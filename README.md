@@ -10,3 +10,14 @@ Design: [docs/superpowers/specs/2026-11-22-homeserver-design.md](docs/superpower
 
 Trunk-based development. Every change is a short-lived branch merged by pull
 request, linked to an issue, written test-first, and gated by CI.
+
+## MCP
+
+Read-only MCP server (streamable HTTP) at `/mcp`, with tools `get_weather` and
+`source_status`. Connect Claude Code on the LAN:
+
+```sh
+claude mcp add --transport http homeserver http://<server>:8000/mcp
+```
+
+Then ask for the current weather.

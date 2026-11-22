@@ -1,17 +1,19 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from homeserver.api.weather import router as weather_router
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
 from homeserver.core.health import router as health_router
 from homeserver.core.scheduler import build_scheduler
+from homeserver.mcp.server import McpDeps, build_mcp
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import make_engine
+from homeserver.store.repo import Repository
 
 
 def default_registry(settings: Settings) -> SourceRegistry:
@@ -32,12 +34,30 @@ def create_app(
     sources = registry if registry is not None else default_registry(resolved)
     app_clock: Clock = clock if clock is not None else SystemClock()
 
+    @contextmanager
+    def default_open_repo() -> Iterator[Repository]:
+        with Session(engine) as session:
+            yield Repository(session)
+
+    mcp = build_mcp(
+        McpDeps(
+            settings=resolved,
+            clock=app_clock,
+            source_names=lambda: [s.name for s in sources.all()],
+            # Looked up on app.state at call time so tests can substitute it.
+            open_repo=lambda: app.state.open_repo(),
+        )
+    )
+    # Must be created before the lifespan runs: it creates mcp.session_manager.
+    mcp_app = mcp.streamable_http_app()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         scheduler = build_scheduler(sources, sessionmaker(engine), app_clock)
         scheduler.start()
         try:
-            yield
+            async with mcp.session_manager.run():
+                yield
         finally:
             scheduler.shutdown(wait=False)
             engine.dispose()
@@ -46,6 +66,10 @@ def create_app(
     app.state.settings = resolved
     app.state.engine = engine
     app.state.clock = app_clock
+    app.state.open_repo = default_open_repo
+    app.state.mcp = mcp
     app.include_router(health_router)
     app.include_router(weather_router)
+    # Last: the MCP app serves /mcp itself and only gets requests no route above handled.
+    app.mount("/", mcp_app)
     return app

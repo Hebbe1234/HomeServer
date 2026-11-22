@@ -31,10 +31,20 @@ async def fetch_current(client: httpx.AsyncClient, lat: float, lon: float) -> We
         response.raise_for_status()
         body = response.json()
     except httpx.HTTPError as exc:
-        raise WeatherFetchError(f"open-meteo request failed: {exc!r}") from exc
+        raise WeatherFetchError(_describe(exc, lat, lon)) from exc
     except ValueError as exc:
         raise WeatherFetchError("open-meteo returned a non-JSON body") from exc
     return _parse(body)
+
+
+def _describe(exc: httpx.HTTPError, lat: float, lon: float) -> str:
+    """Error text for status/logs; must not contain the home coordinates (or request URL)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"open-meteo request failed: HTTP {exc.response.status_code}"
+    detail = str(exc)
+    for secret in (str(lat), str(lon)):
+        detail = detail.replace(secret, "<redacted>")
+    return f"open-meteo request failed: {type(exc).__name__}: {detail}"
 
 
 def _parse(body: object) -> WeatherObservation:
