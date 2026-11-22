@@ -79,6 +79,40 @@ test_port_read_from_env_file() {
   assert_log_has 'curl .*http://127\.0\.0\.1:9123/health' || return 1
 }
 
+test_health_url_uses_host_and_port_from_env_file() {
+  printf '# comment\nHOMESERVER_HOST="192.168.1.10"\nHOMESERVER_PORT=8080\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_has 'curl .*http://192\.168\.1\.10:8080/health' || return 1
+}
+
+test_health_url_defaults_without_env_file_keys() {
+  printf 'POSTGRES_USER=x\n#HOMESERVER_PORT=1111\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  assert_log_has 'curl .*http://127\.0\.0\.1:8000/health' || return 1
+}
+
+test_health_url_zero_host_checks_loopback() {
+  printf 'HOMESERVER_HOST=0.0.0.0\nHOMESERVER_PORT=8080\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  assert_log_has 'curl .*http://127\.0\.0\.1:8080/health' || return 1
+}
+
+test_explicit_health_url_wins() {
+  printf 'HOMESERVER_HOST=192.168.1.10\nHOMESERVER_PORT=8080\n' >"$DEPLOY_DIR/.env"
+  export HEALTH_URL="http://example.test:9/h"
+  run_deploy "$NEW"
+  assert_log_has 'curl .*http://example\.test:9/h' || return 1
+  assert_log_lacks '192\.168' || return 1
+}
+
+test_env_contents_not_printed() {
+  printf 'POSTGRES_PASSWORD=s3cr3t-pw\nHOMESERVER_PORT=8080\n' >"$DEPLOY_DIR/.env"
+  export HEALTH_BODY=''
+  run_deploy "$NEW"
+  ! grep -q 's3cr3t-pw' "$TMP/out" "$TMP/err" || fail "secret printed" || return 1
+}
+
 test_missing_sha_is_usage_error() {
   run_deploy
   [ "$RC" -eq 2 ] || fail "expected exit 2, got $RC" || return 1

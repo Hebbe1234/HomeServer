@@ -17,13 +17,21 @@ HEALTH_SLEEP="${HEALTH_SLEEP:-2}"
 
 cd "$DEPLOY_DIR"
 
+# Read one KEY from .env without sourcing it (it holds secrets); last assignment wins,
+# comments are ignored, surrounding quotes/whitespace/CR are stripped. Prints only the value.
+env_value() {
+  [ -f .env ] || return 0
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=//p" .env | tail -n 1 | tr -d '\r' |
+    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/"
+}
+
 if [ -z "${HEALTH_URL:-}" ]; then
-  port=""
-  if [ -f .env ]; then
-    # Read the port without sourcing the file (it may hold secrets / arbitrary text).
-    port=$(sed -n 's/^HOMESERVER_PORT=//p' .env | tail -n 1 | tr -d '"'"'"'\r ')
-  fi
-  HEALTH_URL="http://127.0.0.1:${port:-${HOMESERVER_PORT:-8000}}/health"
+  host=$(env_value HOMESERVER_HOST)
+  port=$(env_value HOMESERVER_PORT)
+  host="${host:-${HOMESERVER_HOST:-127.0.0.1}}"
+  port="${port:-${HOMESERVER_PORT:-8000}}"
+  [ "$host" = "0.0.0.0" ] && host=127.0.0.1
+  HEALTH_URL="http://${host}:${port}/health"
 fi
 
 compose_up() {
