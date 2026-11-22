@@ -22,12 +22,33 @@ HEALTH_SLEEP="${HEALTH_SLEEP:-2}"
 
 cd "$DEPLOY_DIR"
 
-# Read one KEY from .env without sourcing it (it holds secrets); last assignment wins,
-# comments are ignored, surrounding quotes/whitespace/CR are stripped. Prints only the value.
+# Read one KEY from .env without sourcing it (it holds secrets), the way compose does: an optional
+# leading `export ` is accepted, the last assignment wins, comment lines are ignored. A quoted value
+# keeps everything inside its quotes (including #); an unquoted value loses a trailing whitespace+#
+# comment. CR and surrounding whitespace are stripped. Prints only the value.
 env_value() {
   [ -f .env ] || return 0
-  sed -n "s/^[[:space:]]*$1[[:space:]]*=//p" .env | tail -n 1 | tr -d '\r' |
-    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\\(.*\\)'\$/\\1/"
+  local line last="" found=0 v
+  local re="^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=(.*)\$"
+  local dq='^"([^"]*)"' sq="^'([^']*)'"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    if [[ $line =~ $re ]]; then
+      last=${BASH_REMATCH[2]}
+      found=1
+    fi
+  done <.env
+  [ "$found" -eq 1 ] || return 0
+  v=${last#"${last%%[![:space:]]*}"}
+  if [[ $v =~ $dq ]]; then
+    v=${BASH_REMATCH[1]}
+  elif [[ $v =~ $sq ]]; then
+    v=${BASH_REMATCH[1]}
+  else
+    v=${v%%[[:space:]]#*}
+    v=${v%"${v##*[![:space:]]}"}
+  fi
+  printf '%s\n' "$v"
 }
 
 if [ -z "${HEALTH_URL:-}" ]; then
@@ -40,7 +61,7 @@ if [ -z "${HEALTH_URL:-}" ]; then
 fi
 
 compose_up() {
-  docker compose up -d --build --wait
+  docker compose up -d --build --wait --wait-timeout 300
 }
 
 healthy() {
@@ -54,9 +75,15 @@ healthy() {
   return 1
 }
 
-prev=$(git rev-parse HEAD 2>/dev/null || true)
-if [ -z "$prev" ]; then
-  echo "no previous commit recorded in $DEPLOY_DIR; cannot guarantee rollback, refusing to deploy" >&2
+# git's own error is left visible. If git cannot read the repository at all (typically "dubious
+# ownership" because this ran as the wrong user) say so; only a repository without commits gets the
+# "no previous commit" message.
+if ! prev=$(git rev-parse HEAD) || [ -z "$prev" ]; then
+  if git rev-parse --git-dir >/dev/null 2>&1; then
+    echo "no previous commit recorded in $DEPLOY_DIR; cannot guarantee rollback, refusing to deploy" >&2
+  else
+    echo "cannot read the git repository in $DEPLOY_DIR (see git's error above). Run deploys and compose commands as the runner user, never as root: sudo -u homeserver-runner bash $DEPLOY_DIR/deploy/deploy.sh <sha>" >&2
+  fi
   exit 1
 fi
 
@@ -79,6 +106,8 @@ sha="$full"
 
 if git checkout --detach "$sha" && compose_up && healthy; then
   echo "deployed $sha"
+  # Reclaim the dangling image the rebuild left behind; never fails a good deploy.
+  docker image prune -f >/dev/null || echo "warning: docker image prune failed (disk is not reclaimed)" >&2
   exit 0
 fi
 

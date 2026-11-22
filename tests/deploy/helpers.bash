@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Helpers for deploy script tests: PATH stubs for git, docker, curl and sleep that log every call.
 # Behaviour is controlled with env vars: PREV_SHA, UP_FAIL_ON (compose-up call numbers that fail,
-# space separated), HEALTH_BODY.
+# space separated), HEALTH_BODY, PRUNE_FAIL (docker image prune exits 1), GIT_BROKEN (every git
+# rev-parse fails with a "dubious ownership" error, as when run as the wrong user).
 
 setup_env() {
   TMP=$(mktemp -d)
@@ -15,15 +16,23 @@ setup_env() {
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
-  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL
+  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "git $*" >>"$LOG"
+if [ "$1" = "rev-parse" ] && [ -n "${GIT_BROKEN:-}" ]; then
+  echo "fatal: detected dubious ownership in repository (stub)" >&2
+  exit 128
+fi
 if [ "$1 $2" = "rev-parse --verify" ]; then
   [ -z "${VERIFY_FAIL:-}" ] || exit 128
   # shellcheck disable=SC2016
   echo "${@: -1}" | sed 's/\^{commit}$//'
+  exit 0
+fi
+if [ "$1 $2" = "rev-parse --git-dir" ]; then
+  echo .git
   exit 0
 fi
 if [ "$1" = "rev-parse" ]; then
@@ -39,6 +48,10 @@ if [ "$1 $2" = "compose up" ]; then
   n=$(($(cat "$STATE/up_count" 2>/dev/null || echo 0) + 1))
   echo "$n" >"$STATE/up_count"
   for f in $UP_FAIL_ON; do [ "$f" = "$n" ] && exit 1; done
+fi
+if [ "$1 $2" = "image prune" ] && [ -n "${PRUNE_FAIL:-}" ]; then
+  echo "prune failed (stub)" >&2
+  exit 1
 fi
 exit 0
 STUB

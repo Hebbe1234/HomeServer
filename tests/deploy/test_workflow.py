@@ -70,3 +70,11 @@ def test_script_step_uses_env_sha(job: dict) -> None:
     assert step["env"] == {"SHA": "${{ github.event.workflow_run.head_sha }}"}
     assert 'bash /opt/homeserver/deploy/deploy.sh "$SHA"' in step["run"]
     assert "${{" not in step["run"]
+
+
+def test_compose_services_cap_container_logs() -> None:
+    compose = yaml.safe_load((WORKFLOW.parents[2] / "compose.yaml").read_text())
+    for name in ("db", "app"):
+        logging = compose["services"][name]["logging"]
+        assert logging["driver"] == "json-file", name
+        assert logging["options"] == {"max-size": "10m", "max-file": "3"}, name
