@@ -93,7 +93,8 @@ re-register a configured runner):
 - creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly dump).
 
 Overrides: `DEPLOY_DIR`, `BACKUP_DIR`, `RUNNER_USER`, `REPO_URL`, `RUNNER_URL`, `RUNNER_DIR`,
-`DRY_RUN=1` (print actions only). The installed backup units assume the default paths and user.
+`DRY_RUN=1` (print actions only), `BOOTSTRAP_ASSUME_YES=1` (do not wait for Enter at the `.env`
+pause; prints a warning and continues, so a queued deploy may use placeholder values). The installed backup units assume the default paths and user.
 
 ### Fill in `.env`
 
@@ -140,7 +141,7 @@ Backups are `/opt/homeserver-backups/homeserver-<timestamp>.sql.gz` (last 14 kep
 database volume, so copy `/opt/homeserver-backups` off the machine now and then. Stop the app
 so nothing writes while restoring, load the dump into the running database, start the app.
 `.env` is mode 0600 owned by `homeserver-runner`, so run every `docker compose` command on the
-server as that user (or root):
+server as `sudo -u homeserver-runner`, never as root:
 
 ```sh
 cd /opt/homeserver

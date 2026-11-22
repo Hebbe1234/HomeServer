@@ -181,12 +181,38 @@ test_dry_run_only_prints_pause() {
 }
 
 test_snap_docker_refused() {
-  make_snap_docker
+  make_snap_docker # /snap/bin/docker -> /usr/bin/snap, as on a real host
   run_bootstrap
   [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
   assert_err_has "snap" || return 1
   assert_err_has "docs.docker.com" || return 1
   assert_log_lacks '^useradd' || return 1
+}
+
+test_old_snap_layout_refused() {
+  make_old_snap_docker # resolves to /snap/docker/<rev>/bin/docker
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "snap" || return 1
+  assert_log_lacks '^useradd' || return 1
+}
+
+test_docker_under_snap_path_refused() {
+  # a plain file reached through /snap/bin (unresolved path rule)
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/snap/bin"
+  cp "$TMP/bin/docker" "$TMP/snap/bin/docker"
+  export BOOT_PATH_PREFIX="$TMP/snap/bin"
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "snap" || return 1
+}
+
+test_non_snap_docker_symlink_not_refused() {
+  make_alt_docker
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  ! grep -q "snap" "$TMP/err" || fail "wrongly mentioned snap" || return 1
 }
 
 test_compose_must_work_as_runner_user() {

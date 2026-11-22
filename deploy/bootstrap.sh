@@ -15,7 +15,7 @@
 #   DRY_RUN=1    print what would be done, change nothing
 #   BOOTSTRAP_ASSUME_YES=1  do not wait for Enter at the .env pause (it still prints a warning)
 # Test hooks: BOOTSTRAP_EUID (overrides the root check), BOOTSTRAP_TTY (treat stdin as a terminal),
-# RUNNER_HOME, SYSTEMD_DIR.
+# RUNNER_HOME, SYSTEMD_DIR, SNAP_ROOT (stands in for /snap).
 #
 # The registration token is passed to config.sh through the ACTIONS_RUNNER_INPUT_TOKEN environment
 # variable, not as an argument, so it does not show up in `ps`; it is never echoed or logged.
@@ -56,10 +56,15 @@ as_runner() { runuser -u "$RUNNER_USER" -- "$@"; }
 check_prereqs() {
   [ "${BOOTSTRAP_EUID:-$EUID}" -eq 0 ] || die "must run as root (try: sudo bash $0)"
   command -v docker >/dev/null 2>&1 || die "docker not found. Install Docker first (https://docs.docker.com/engine/install/), then re-run."
-  # Snap Docker has no docker.service (the backup unit requires it) and its confinement blocks builds from /opt.
-  case "$(readlink -f "$(command -v docker)")" in
-    /snap/*) die "docker is installed as a snap, which is not supported here. Remove it (snap remove docker) and install Docker Engine from https://docs.docker.com/engine/install/ with apt, then re-run." ;;
-  esac
+  # Snap Docker has no docker.service (the backup unit requires it) and its confinement blocks builds
+  # from /opt. Snap commands are symlinks (/snap/bin/docker -> /usr/bin/snap), so check the command path
+  # as found, where it resolves to, and whether it resolves to the snap launcher.
+  local dpath dreal snaproot=${SNAP_ROOT:-/snap} # SNAP_ROOT is a test hook
+  dpath=$(command -v docker)
+  dreal=$(readlink -f "$dpath")
+  if [[ $dpath == "$snaproot"/* || $dreal == "$snaproot"/* || ${dreal##*/} == snap ]]; then
+    die "docker is installed as a snap, which is not supported here. Remove it (snap remove docker) and install Docker Engine from https://docs.docker.com/engine/install/ with apt, then re-run."
+  fi
   docker compose version >/dev/null 2>&1 || die "the docker compose plugin is missing. Install docker-compose-plugin, then re-run."
   local c
   for c in git curl tar openssl systemctl runuser; do

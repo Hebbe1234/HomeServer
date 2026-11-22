@@ -134,7 +134,7 @@ run_backup() {
 # script writes are redirected into $TMP via DEPLOY_DIR, BACKUP_DIR, RUNNER_HOME, SYSTEMD_DIR.
 # Knobs: CLONE_FAIL=1, ARCH (uname -m), SHA_OUT (what sha256sum reports), BOOTSTRAP_EUID, BOOT_STDIN,
 # BOOTSTRAP_TTY=1 (treat stdin as a terminal), BOOTSTRAP_ASSUME_YES, RUNNER_DOCKER_FAIL=1 (docker fails
-# when run through runuser), make_snap_docker (docker resolves to a /snap path).
+# when run through runuser), make_snap_docker and friends (real symlink layouts, see below).
 setup_bootstrap_env() {
   TMP=$(mktemp -d)
   export LOG="$TMP/calls.log" STATE="$TMP"
@@ -142,7 +142,7 @@ setup_bootstrap_env() {
   export SYSTEMD_DIR="$TMP/systemd" RUNNER_USER="homeserver-runner"
   export BOOTSTRAP_EUID=0 RUNNER_TOKEN="tok-SECRET-4f9a1c" CLONE_FAIL="" ARCH="x86_64" BOOT_STDIN=/dev/null
   export CONFIG_FAIL=""
-  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL BOOTSTRAP_TTY BOOTSTRAP_ASSUME_YES RUNNER_DOCKER_FAIL
+  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL BOOTSTRAP_TTY BOOTSTRAP_ASSUME_YES RUNNER_DOCKER_FAIL SNAP_ROOT BOOT_PATH_PREFIX
   SHA_X64=$(grep -m1 '^RUNNER_SHA256_X64=' "$REPO_ROOT/deploy/bootstrap.sh" | cut -d'"' -f2 || true)
   export SHA_X64 SHA_OUT="$SHA_X64"
   mkdir -p "$TMP/bin" "$SYSTEMD_DIR" "$TMP/fixture/deploy"
@@ -235,14 +235,32 @@ chmod +x "$d/config.sh" "$d/svc.sh" "$d/bin/installdependencies.sh"
 S
 }
 
-# Make `readlink -f $(command -v docker)` resolve into /snap, as with a snap-installed Docker.
+# Real symlink layouts for the snap check (nothing is faked; SNAP_ROOT stands in for /snap). Each puts a
+# directory first on PATH via BOOT_PATH_PREFIX; the default docker stub is copied to the real target.
+# make_snap_docker:     modern snap: <SNAP_ROOT>/bin/docker -> <tmp>/usr/bin/snap (a file named snap)
+# make_old_snap_docker: older snap: <tmp>/pbin/docker -> <SNAP_ROOT>/docker/2915/bin/docker
+# make_alt_docker:      non-snap: <tmp>/alt/docker -> <tmp>/etc/alternatives/docker -> <tmp>/usr/bin/docker
 make_snap_docker() {
-  rm -f "$TMP/bin/readlink"
-  cat >"$TMP/bin/readlink" <<S
-#!/usr/bin/env bash
-case "\$2" in */docker) echo /snap/docker/2915/bin/docker ;; *) exec $(command -v readlink) "\$@" ;; esac
-S
-  chmod +x "$TMP/bin/readlink"
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/snap/bin" "$TMP/usr/bin"
+  cp "$TMP/bin/docker" "$TMP/usr/bin/snap"
+  ln -s "$TMP/usr/bin/snap" "$TMP/snap/bin/docker"
+  export BOOT_PATH_PREFIX="$TMP/snap/bin"
+}
+make_old_snap_docker() {
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/snap/docker/2915/bin" "$TMP/pbin"
+  cp "$TMP/bin/docker" "$TMP/snap/docker/2915/bin/docker"
+  ln -s "$TMP/snap/docker/2915/bin/docker" "$TMP/pbin/docker"
+  export BOOT_PATH_PREFIX="$TMP/pbin"
+}
+make_alt_docker() {
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/usr/bin" "$TMP/etc/alternatives" "$TMP/alt"
+  cp "$TMP/bin/docker" "$TMP/usr/bin/docker"
+  ln -s "$TMP/usr/bin/docker" "$TMP/etc/alternatives/docker"
+  ln -s "$TMP/etc/alternatives/docker" "$TMP/alt/docker"
+  export BOOT_PATH_PREFIX="$TMP/alt"
 }
 
 # An already registered runner (as left by config.sh); $1=with-service also marks the service installed.
@@ -264,7 +282,7 @@ preinstall_repo() {
 
 run_bootstrap() {
   set +e
-  PATH="$TMP/bin" "$TMP/bin/bash" "$REPO_ROOT/deploy/bootstrap.sh" "$@" <"$BOOT_STDIN" >"$TMP/out" 2>"$TMP/err"
+  PATH="${BOOT_PATH_PREFIX:+$BOOT_PATH_PREFIX:}$TMP/bin" "$TMP/bin/bash" "$REPO_ROOT/deploy/bootstrap.sh" "$@" <"$BOOT_STDIN" >"$TMP/out" 2>"$TMP/err"
   RC=$?
   export RC
   set -e
