@@ -68,3 +68,31 @@ async def test_fetch_current_raises_on_non_json_body() -> None:
         async with httpx.AsyncClient() as client:
             with pytest.raises(WeatherFetchError):
                 await fetch_current(client, 55.68, 12.57)
+
+
+async def test_fetch_error_message_does_not_leak_coordinates() -> None:
+    with respx.mock:
+        respx.get(URL).respond(status_code=503)
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(WeatherFetchError) as info:
+                await fetch_current(client, 55.68, 12.57)
+
+    message = str(info.value)
+    assert "503" in message
+    assert "55.68" not in message
+    assert "12.57" not in message
+    assert "latitude" not in message
+
+
+async def test_connect_error_message_does_not_leak_coordinates() -> None:
+    request_url = f"{URL}?latitude=55.68&longitude=12.57"
+    exc = httpx.ConnectError("cannot reach " + request_url)
+    with respx.mock:
+        respx.get(URL).mock(side_effect=exc)
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(WeatherFetchError) as info:
+                await fetch_current(client, 55.68, 12.57)
+
+    message = str(info.value)
+    assert "55.68" not in message
+    assert "12.57" not in message

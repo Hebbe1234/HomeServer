@@ -1,0 +1,177 @@
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from fastapi import FastAPI
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from sqlalchemy.orm import Session
+
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+from homeserver.sources.base import SourceRegistry, run_source
+from homeserver.sources.weather.source import WeatherSource
+from homeserver.store.repo import Repository
+
+URL = "https://api.open-meteo.com/v1/forecast"
+T0 = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
+
+
+class FixedClock:
+    def __init__(self, now: datetime) -> None:
+        self._now = now
+
+    def now(self) -> datetime:
+        return self._now
+
+
+def payload() -> dict[str, Any]:
+    return {
+        "current": {
+            "time": "2026-11-22T10:00",
+            "temperature_2m": 7.4,
+            "weather_code": 3,
+            "wind_speed_10m": 12.6,
+        }
+    }
+
+
+@pytest.fixture
+def settings(database_url: str) -> Settings:
+    return Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+
+
+@pytest.fixture
+def source(settings: Settings) -> WeatherSource:
+    return WeatherSource(settings.home_lat, settings.home_lon, settings.weather_interval_minutes)
+
+
+@pytest.fixture
+def clock() -> FixedClock:
+    return FixedClock(T0 + timedelta(minutes=5))
+
+
+@pytest.fixture
+def app(
+    settings: Settings, source: WeatherSource, session: Session, clock: FixedClock
+) -> AsyncIterator[FastAPI]:
+    registry = SourceRegistry()
+    registry.register(source)
+    app = create_app(settings, registry=registry, clock=clock)
+
+    @contextmanager
+    def open_repo() -> Iterator[Repository]:
+        yield Repository(session)
+
+    app.state.open_repo = open_repo
+    yield app  # type: ignore[misc]
+    app.state.engine.dispose()
+
+
+@asynccontextmanager
+async def connect(app: FastAPI) -> AsyncIterator[ClientSession]:
+    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    async with (
+        http,
+        app.state.mcp.session_manager.run(),
+        streamable_http_client("http://test/mcp", http_client=http) as (read, write, _),
+        ClientSession(read, write) as client,
+    ):
+        await client.initialize()
+        yield client
+
+
+async def test_lists_tools(app: FastAPI) -> None:
+    async with connect(app) as client:
+        tools = await client.list_tools()
+
+    names = {t.name for t in tools.tools}
+    assert {"get_weather", "source_status"} <= names
+    assert all(t.annotations and t.annotations.readOnlyHint for t in tools.tools)
+
+
+async def test_get_weather_returns_stored_observation(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=payload())
+        await run_source(source, Repository(session), clock)
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_weather", {})
+
+    assert result.isError is False
+    assert result.structuredContent == {
+        "temperature_c": 7.4,
+        "wind_kmh": 12.6,
+        "weather_code": 3,
+        "as_of": "2026-11-22T10:00:00Z",
+        "stale": False,
+    }
+
+
+async def test_get_weather_reports_unavailable_when_empty(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_weather", {})
+
+    assert result.structuredContent == {"available": False, "reason": "no weather data yet"}
+
+
+async def test_source_status_shows_error_after_failed_fetch(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(status_code=503)
+        await run_source(source, Repository(session), clock)
+
+    async with connect(app) as client:
+        result = await client.call_tool("source_status", {})
+
+    assert result.structuredContent is not None
+    [entry] = result.structuredContent["result"]
+    assert entry["source"] == "weather"
+    assert entry["last_success"] is None
+    assert "503" in entry["last_error"]
+    assert "55.68" not in entry["last_error"]
+    assert "12.57" not in entry["last_error"]
+
+
+async def test_source_status_for_source_that_has_not_run(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("source_status", {})
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["result"] == [
+        {"source": "weather", "last_success": None, "last_error": None}
+    ]
+
+
+async def test_mcp_session_runs_in_app_lifespan(settings: Settings, clock: FixedClock) -> None:
+    app = create_app(settings, registry=SourceRegistry(), clock=clock)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+            init = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "t", "version": "0"},
+                },
+            }
+            response = await http.post(
+                "/mcp",
+                json=init,
+                headers={"accept": "application/json, text/event-stream"},
+            )
+            health = await http.get("/health")
+    app.state.engine.dispose()
+
+    assert response.status_code == 200
+    assert health.status_code == 200
