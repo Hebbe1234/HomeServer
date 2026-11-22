@@ -29,6 +29,7 @@ RUNNER_DIR=${RUNNER_DIR:-$RUNNER_HOME/actions-runner}
 SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
 DRY_RUN=${DRY_RUN:-}
 DL_TMP=""
+ENV_CREATED=""
 export GIT_TERMINAL_PROMPT=0 # never hang on a credential prompt; fail and print the deploy-key help
 
 # Pinned runner release (github.com/actions/runner, v2.338.2). Hashes are from the release notes.
@@ -51,12 +52,15 @@ act() {
 as_runner() { runuser -u "$RUNNER_USER" -- "$@"; }
 
 check_prereqs() {
-  [ "${BOOTSTRAP_EUID:-$EUID}" -eq 0 ] || die "must run as root (try: sudo bash deploy/bootstrap.sh)"
+  [ "${BOOTSTRAP_EUID:-$EUID}" -eq 0 ] || die "must run as root (try: sudo bash $0)"
   command -v docker >/dev/null 2>&1 || die "docker not found. Install Docker first (https://docs.docker.com/engine/install/), then re-run."
   docker compose version >/dev/null 2>&1 || die "the docker compose plugin is missing. Install docker-compose-plugin, then re-run."
   local c
   for c in git curl tar openssl systemctl runuser; do
     command -v "$c" >/dev/null 2>&1 || die "required command not found: $c"
+  done
+  for c in ssh-keygen ssh-keyscan; do
+    command -v "$c" >/dev/null 2>&1 || die "required command not found: $c (install the openssh-client package)"
   done
 }
 
@@ -104,7 +108,7 @@ print_key_instructions() {
     sed 's/^/       /' "$RUNNER_HOME/.ssh/id_ed25519.pub" 2>/dev/null || echo "       (no key found; set REPO_URL to an SSH URL so one is generated)"
     echo
     echo "  2. On GitHub: repo Settings -> Deploy keys -> Add deploy key, paste it, leave 'Allow write access' OFF."
-    echo "  3. Re-run: sudo REPO_URL=git@github.com:Hebbe1234/HomeServer.git bash deploy/bootstrap.sh"
+    echo "  3. Re-run: sudo bash $0"
     echo "(Nothing was left behind; the re-run is safe.)"
   } >&2
 }
@@ -148,15 +152,12 @@ create_env() {
   chown "$RUNNER_USER:$RUNNER_USER" "$env.tmp"
   chmod 0600 "$env.tmp"
   mv "$env.tmp" "$env"
+  ENV_CREATED=1
   say "created $env with a generated database password (not shown)"
 }
 
-install_runner() {
+register_runner() {
   local arch sha want tmp tgz url
-  if [ -e "$RUNNER_DIR/.runner" ]; then
-    say "runner already configured in $RUNNER_DIR, skipping registration"
-    return 0
-  fi
   case "$(uname -m)" in
     x86_64) arch=x64 want=$RUNNER_SHA256_X64 ;;
     aarch64) arch=arm64 want=$RUNNER_SHA256_ARM64 ;;
@@ -164,38 +165,61 @@ install_runner() {
   esac
   if [ -n "$DRY_RUN" ]; then
     echo "[dry-run] download actions-runner-linux-$arch-$RUNNER_VERSION.tar.gz, verify sha256, extract to $RUNNER_DIR"
-    echo "[dry-run] read the registration token silently (or from RUNNER_TOKEN), run config.sh --unattended --labels homeserver, svc.sh install/start"
+    echo "[dry-run] run bin/installdependencies.sh as root"
+    echo "[dry-run] read the registration token silently (or from RUNNER_TOKEN), run config.sh --unattended --labels homeserver"
     return 0
   fi
   local token=${RUNNER_TOKEN:-}
   if [ -z "$token" ]; then
-    read -rs -p "Runner registration token (input hidden): " token
+    read -rs -p "Runner registration token (input hidden): " token || true
     echo >&2
   fi
   [ -n "$token" ] || die "no registration token given"
 
   tmp=$(mktemp -d)
-  trap 'rm -rf "$DL_TMP"' EXIT
   DL_TMP=$tmp
+  trap 'rm -rf "$DL_TMP"' EXIT
   tgz="$tmp/runner.tar.gz"
   url="https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-$arch-$RUNNER_VERSION.tar.gz"
   say "downloading runner $RUNNER_VERSION ($arch)"
-  curl -fsSL -o "$tgz" "$url"
+  curl -fsSL --proto '=https' --retry 3 -o "$tgz" "$url"
   sha=$(sha256sum "$tgz" | cut -d' ' -f1)
   [ "$sha" = "$want" ] || die "runner checksum mismatch (expected $want, got $sha); aborting"
 
   mkdir -p "$RUNNER_DIR"
   tar xzf "$tgz" -C "$RUNNER_DIR"
   chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_DIR"
-  (
-    cd "$RUNNER_DIR"
-    ACTIONS_RUNNER_INPUT_TOKEN=$token as_runner ./config.sh --unattended --url "$RUNNER_URL" \
-      --labels homeserver --name "$(hostname)-homeserver" --replace >/dev/null
-    ./svc.sh install "$RUNNER_USER"
-    ./svc.sh start
-  )
+  # System libraries the runner needs (libicu etc.); must run as root, before config.sh checks for them.
+  (cd "$RUNNER_DIR" && ./bin/installdependencies.sh)
+  # config.sh output is shown (it explains failures); the runner never prints the token itself.
+  if ! (cd "$RUNNER_DIR" && ACTIONS_RUNNER_INPUT_TOKEN=$token as_runner ./config.sh --unattended --url "$RUNNER_URL" \
+    --labels homeserver --name "$(hostname)-homeserver" --replace); then
+    token=""
+    die "runner registration failed: the token may have expired (valid ~1h) or dependencies are missing; see output above"
+  fi
   token=""
   unset RUNNER_TOKEN
+}
+
+# The service is checked separately from registration so a re-run converges after an interrupted run.
+# svc.sh install fails if the unit already exists, so it only runs when .service is absent.
+ensure_runner_service() {
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] svc.sh install $RUNNER_USER (if not installed) and svc.sh start (if not running)"
+    return 0
+  fi
+  cd "$RUNNER_DIR"
+  [ -f .service ] || ./svc.sh install "$RUNNER_USER"
+  ./svc.sh status >/dev/null 2>&1 || ./svc.sh start
+}
+
+install_runner() {
+  if [ -e "$RUNNER_DIR/.runner" ]; then
+    say "runner already registered in $RUNNER_DIR, skipping registration"
+  else
+    register_runner
+  fi
+  ensure_runner_service
 }
 
 install_backup() {
@@ -210,11 +234,13 @@ install_backup() {
 }
 
 summary() {
+  local pwnote=""
+  [ -z "$ENV_CREATED" ] || pwnote=" The database password was generated."
   cat <<MSG
 
 Bootstrap finished. Next steps:
   1. Edit $DEPLOY_DIR/.env and set HOMESERVER_HOME_LAT / HOMESERVER_HOME_LON, and HOMESERVER_HOST
-     to this server's LAN IP (the database password was already generated).
+     to this server's LAN IP.$pwnote
   2. The first deploy happens on the next merge to master. A Deploy job may already be queued waiting
      for this runner. To deploy by hand:
        sudo -u $RUNNER_USER bash $DEPLOY_DIR/deploy/deploy.sh <commit-sha>

@@ -126,6 +126,7 @@ setup_bootstrap_env() {
   export DEPLOY_DIR="$TMP/opt/homeserver" BACKUP_DIR="$TMP/backups" RUNNER_HOME="$TMP/home/runner"
   export SYSTEMD_DIR="$TMP/systemd" RUNNER_USER="homeserver-runner"
   export BOOTSTRAP_EUID=0 RUNNER_TOKEN="tok-SECRET-4f9a1c" CLONE_FAIL="" ARCH="x86_64" BOOT_STDIN=/dev/null
+  export CONFIG_FAIL=""
   unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL
   SHA_X64=$(grep -m1 '^RUNNER_SHA256_X64=' "$REPO_ROOT/deploy/bootstrap.sh" | cut -d'"' -f2 || true)
   export SHA_X64 SHA_OUT="$SHA_X64"
@@ -186,20 +187,44 @@ S
 while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done
 cp "$STATE/fixture.tgz" "$o"
 S
-  stub tar <<'S'
-while [ $# -gt 0 ]; do [ "$1" = -C ] && d=$2; shift; done
-mkdir -p "$d"
-cat >"$d/config.sh" <<'C'
+  mkdir -p "$TMP/templates/bin"
+  cat >"$TMP/templates/config.sh" <<'C'
 #!/usr/bin/env bash
 echo "config.sh $* token_env=${ACTIONS_RUNNER_INPUT_TOKEN:+set}" >>"$LOG"
+if [ -n "${CONFIG_FAIL:-}" ]; then echo "Error: Failed to register runner (stub)"; exit 1; fi
+echo "Runner successfully added (stub)"
 touch "$PWD/.runner"
 C
-cat >"$d/svc.sh" <<'C'
+  cat >"$TMP/templates/svc.sh" <<'C'
 #!/usr/bin/env bash
 echo "svc.sh $*" >>"$LOG"
+case "$1" in
+  install) touch "$PWD/.service" ;;
+  start) touch "$STATE/svc_running" ;;
+  status) [ -e "$STATE/svc_running" ] ;;
+esac
 C
-chmod +x "$d/config.sh" "$d/svc.sh"
+  cat >"$TMP/templates/bin/installdependencies.sh" <<'C'
+#!/usr/bin/env bash
+echo "installdependencies.sh $*" >>"$LOG"
+C
+  stub tar <<'S'
+while [ $# -gt 0 ]; do [ "$1" = -C ] && d=$2; shift; done
+mkdir -p "$d/bin"
+cp "$STATE/templates/config.sh" "$STATE/templates/svc.sh" "$d/"
+cp "$STATE/templates/bin/installdependencies.sh" "$d/bin/"
+chmod +x "$d/config.sh" "$d/svc.sh" "$d/bin/installdependencies.sh"
 S
+}
+
+# An already registered runner (as left by config.sh); $1=with-service also marks the service installed.
+make_configured_runner() {
+  local d="$RUNNER_HOME/actions-runner"
+  mkdir -p "$d"
+  cp "$TMP/templates/svc.sh" "$d/"
+  chmod +x "$d/svc.sh"
+  touch "$d/.runner"
+  [ "${1:-}" != with-service ] || touch "$d/.service"
 }
 
 # Pre-existing install: repo checked out, as after a first successful bootstrap run.

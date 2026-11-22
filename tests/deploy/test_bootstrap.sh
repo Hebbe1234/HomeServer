@@ -52,14 +52,85 @@ test_new_env_gets_random_password_not_printed() {
 }
 
 test_skips_runner_registration_when_configured() {
-  mkdir -p "$RUNNER_HOME/actions-runner"
-  touch "$RUNNER_HOME/actions-runner/.runner"
+  make_configured_runner with-service
   run_bootstrap
   [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
   assert_log_lacks 'config\.sh' || return 1
   assert_log_lacks '^curl' || return 1
   assert_log_lacks '^tar' || return 1
-  assert_log_lacks 'svc\.sh' || return 1
+  assert_log_lacks 'svc\.sh install' || return 1
+}
+
+test_rerun_with_runner_but_no_service_installs_service() {
+  make_configured_runner
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_log_lacks 'config\.sh' || return 1
+  assert_log_lacks '^curl' || return 1
+  assert_log_has 'svc\.sh install homeserver-runner' || return 1
+  assert_log_has 'svc\.sh start' || return 1
+}
+
+test_rerun_with_service_does_not_reinstall() {
+  make_configured_runner with-service
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_log_lacks 'svc\.sh install' || return 1
+  assert_log_has 'svc\.sh start' || return 1
+  : >"$LOG"
+  run_bootstrap # now running: status succeeds, start is not repeated
+  assert_log_lacks 'svc\.sh (install|start)' || return 1
+}
+
+test_config_failure_prints_hint_and_fails() {
+  export CONFIG_FAIL=1
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "runner registration failed: the token may have expired" || return 1
+  assert_out_has "Failed to register runner" || return 1
+  ! grep -q "tok-SECRET-4f9a1c" "$TMP/out" "$TMP/err" "$LOG" || fail "token leaked" || return 1
+  assert_log_lacks 'svc\.sh install' || return 1
+}
+
+test_installdependencies_runs_before_config() {
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  local d c
+  d=$(grep -n '^installdependencies\.sh' "$LOG" | head -1 | cut -d: -f1)
+  c=$(grep -n '^config\.sh' "$LOG" | head -1 | cut -d: -f1)
+  [ -n "$d" ] && [ -n "$c" ] && [ "$d" -lt "$c" ] || fail "order wrong: deps=$d config=$c" || return 1
+}
+
+test_empty_token_input_fails() {
+  unset RUNNER_TOKEN
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "no registration token given" || return 1
+  assert_log_lacks 'config\.sh' || return 1
+}
+
+test_requires_ssh_tools() {
+  rm "$TMP/bin/ssh-keygen"
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "openssh-client" || return 1
+}
+
+test_download_uses_https_only_with_retry() {
+  run_bootstrap
+  assert_log_has "^curl .*--proto =https .*--retry 3" || return 1
+}
+
+test_summary_password_claim_only_for_new_env() {
+  run_bootstrap
+  assert_out_has "password was generated" || return 1
+  teardown_env
+  setup_bootstrap_env
+  preinstall_repo
+  echo "POSTGRES_PASSWORD=x" >"$DEPLOY_DIR/.env"
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "second: $RC" || return 1
+  ! grep -qi "password was generated" "$TMP/out" || fail "claims generated for existing .env" || return 1
 }
 
 test_registers_runner_with_label_and_service() {
