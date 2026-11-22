@@ -96,5 +96,7 @@ jobs:
         run: uvx --from shellcheck-py==0.11.0.1 shellcheck -x deploy/*.sh tests/deploy/*.sh tests/deploy/helpers.bash
       - name: Deploy script tests
         run: bash tests/deploy/test_deploy.sh
+      - name: Backup script tests
+        run: bash tests/deploy/test_backup.sh
       - name: Workflow tests
         run: uv run --with pyyaml pytest tests/deploy/test_workflow.py
