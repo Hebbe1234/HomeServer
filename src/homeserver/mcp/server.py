@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import UTC
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
@@ -60,7 +61,9 @@ def build_mcp(deps: McpDeps) -> FastMCP:
                 entries.append(
                     {
                         "source": name,
-                        "last_success": status.last_success.isoformat()
+                        "last_success": status.last_success.astimezone(UTC).strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        )
                         if status and status.last_success
                         else None,
                         "last_error": status.last_error if status else None,

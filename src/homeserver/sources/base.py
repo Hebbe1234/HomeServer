@@ -9,6 +9,16 @@ if TYPE_CHECKING:  # avoid a runtime import cycle: the repository imports Record
 
 logger = logging.getLogger(__name__)
 
+MAX_ERROR_LENGTH = 300
+
+
+def error_text(exc: BaseException) -> str:
+    """The message stored as a source's last_error: never empty, capped in length."""
+    text = str(exc) or type(exc).__name__
+    if len(text) > MAX_ERROR_LENGTH:
+        return text[: MAX_ERROR_LENGTH - 1] + "…"
+    return text
+
 
 @dataclass(frozen=True)
 class Record:
@@ -73,7 +83,7 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None
         logger.exception("source %s failed", source.name)
         try:
             session.rollback()
-            repo.mark_error(source.name, clock.now(), str(exc) or type(exc).__name__)
+            repo.mark_error(source.name, clock.now(), error_text(exc))
             session.commit()
         except Exception:
             logger.exception("could not record error for source %s", source.name)
