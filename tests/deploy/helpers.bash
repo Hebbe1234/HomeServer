@@ -115,3 +115,104 @@ run_backup() {
   export RC
   set -e
 }
+
+# Bootstrap test environment: a hermetic PATH ($TMP/bin only) holding stubs for every system command
+# bootstrap.sh uses that needs root/network, plus symlinks to the real harmless tools. All paths the
+# script writes are redirected into $TMP via DEPLOY_DIR, BACKUP_DIR, RUNNER_HOME, SYSTEMD_DIR.
+# Knobs: CLONE_FAIL=1, ARCH (uname -m), SHA_OUT (what sha256sum reports), BOOTSTRAP_EUID, BOOT_STDIN.
+setup_bootstrap_env() {
+  TMP=$(mktemp -d)
+  export LOG="$TMP/calls.log" STATE="$TMP"
+  export DEPLOY_DIR="$TMP/opt/homeserver" BACKUP_DIR="$TMP/backups" RUNNER_HOME="$TMP/home/runner"
+  export SYSTEMD_DIR="$TMP/systemd" RUNNER_USER="homeserver-runner"
+  export BOOTSTRAP_EUID=0 RUNNER_TOKEN="tok-SECRET-4f9a1c" CLONE_FAIL="" ARCH="x86_64" BOOT_STDIN=/dev/null
+  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL
+  SHA_X64=$(grep -m1 '^RUNNER_SHA256_X64=' "$REPO_ROOT/deploy/bootstrap.sh" | cut -d'"' -f2 || true)
+  export SHA_X64 SHA_OUT="$SHA_X64"
+  mkdir -p "$TMP/bin" "$SYSTEMD_DIR" "$TMP/fixture/deploy"
+  : >"$LOG"
+  cp "$REPO_ROOT/.env.example" "$TMP/fixture/.env.example"
+  cp "$REPO_ROOT"/deploy/homeserver-backup.* "$TMP/fixture/deploy/"
+  echo "fake runner tarball" >"$TMP/fixture.tgz"
+
+  local t
+  for t in bash env cat sed awk grep mkdir rm mv cp chmod mktemp openssl head tr cut stat find sort dirname \
+    basename cmp ls wc hostname printf touch rmdir ln readlink sleep tail; do
+    ln -sf "$(command -v "$t")" "$TMP/bin/$t"
+  done
+  stub() { # stub NAME  (body on stdin; every stub logs its call line first)
+    { echo '#!/usr/bin/env bash'; echo "echo \"$1 \$*\" >>\"\$LOG\""; cat; } >"$TMP/bin/$1"
+    chmod +x "$TMP/bin/$1"
+  }
+  stub id <<'S'
+[ -e "$STATE/user_exists" ]
+S
+  stub useradd <<'S'
+touch "$STATE/user_exists"
+S
+  stub usermod </dev/null
+  stub getent <<'S'
+echo "docker:x:999:"
+S
+  stub chown </dev/null
+  stub systemctl </dev/null
+  stub docker </dev/null
+  stub sha256sum <<'S'
+echo "$SHA_OUT  $1"
+S
+  stub uname <<'S'
+echo "$ARCH"
+S
+  stub ssh-keyscan <<'S'
+echo "github.com ssh-ed25519 AAAAfakehostkey"
+S
+  stub ssh-keygen <<'S'
+while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; shift; done
+echo "PRIVATE-KEY-MATERIAL" >"$f"
+echo "ssh-ed25519 AAAAfakepublic deploy" >"$f.pub"
+S
+  stub runuser <<'S'
+shift 2 # -u USER
+[ "$1" != -- ] || shift
+exec "$@"
+S
+  stub git <<'S'
+if [ "$1" = clone ]; then
+  [ -z "$CLONE_FAIL" ] || { echo "fatal: could not read from remote" >&2; exit 128; }
+  cp -a "$STATE/fixture/." "${@: -1}/" && mkdir -p "${@: -1}/.git"
+fi
+S
+  stub curl <<'S'
+while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done
+cp "$STATE/fixture.tgz" "$o"
+S
+  stub tar <<'S'
+while [ $# -gt 0 ]; do [ "$1" = -C ] && d=$2; shift; done
+mkdir -p "$d"
+cat >"$d/config.sh" <<'C'
+#!/usr/bin/env bash
+echo "config.sh $* token_env=${ACTIONS_RUNNER_INPUT_TOKEN:+set}" >>"$LOG"
+touch "$PWD/.runner"
+C
+cat >"$d/svc.sh" <<'C'
+#!/usr/bin/env bash
+echo "svc.sh $*" >>"$LOG"
+C
+chmod +x "$d/config.sh" "$d/svc.sh"
+S
+}
+
+# Pre-existing install: repo checked out, as after a first successful bootstrap run.
+preinstall_repo() {
+  mkdir -p "$DEPLOY_DIR/.git" "$DEPLOY_DIR/deploy"
+  cp "$TMP/fixture/.env.example" "$DEPLOY_DIR/"
+  cp "$TMP"/fixture/deploy/* "$DEPLOY_DIR/deploy/"
+}
+
+run_bootstrap() {
+  set +e
+  PATH="$TMP/bin" "$TMP/bin/bash" "$REPO_ROOT/deploy/bootstrap.sh" "$@" <"$BOOT_STDIN" >"$TMP/out" 2>"$TMP/err"
+  RC=$?
+  export RC
+  set -e
+}

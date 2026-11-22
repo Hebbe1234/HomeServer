@@ -48,6 +48,95 @@ Endpoints (replace `<host>:<port>` with `HOMESERVER_HOST:HOMESERVER_PORT`):
 - `GET http://<host>:<port>/weather/current`: latest stored weather (404 until the first fetch succeeds).
 - `http://<host>:<port>/mcp`: MCP server (streamable HTTP).
 
+## Deploy to the home server
+
+Every merge to `master` that passes CI is deployed automatically by a self-hosted
+GitHub Actions runner on the home server (`Deploy` workflow). The runner runs
+`deploy/deploy.sh <sha>` as the unprivileged user `homeserver-runner`.
+
+Prerequisites: Debian/Ubuntu server, Docker with the Compose plugin, `git`, `curl`,
+`tar`, `openssl`, and root access.
+
+### One-time setup
+
+1. **Registration token.** In the repo go to Settings -> Actions -> Runners -> New
+   self-hosted runner and copy only the token (the value after `--token`). It expires
+   after about an hour, so do this right before step 3.
+2. **Get the script onto the server** (once), for example on a machine that can read the repo:
+   `scp deploy/bootstrap.sh server:` or `git clone` the repo to a scratch directory
+   (`git clone git@github.com:Hebbe1234/HomeServer.git`). The script clones the
+   repo itself to `/opt/homeserver`.
+3. **Run it:** `sudo bash bootstrap.sh`. It prompts for the token without echoing it
+   (or set `RUNNER_TOKEN` in the environment).
+4. **Deploy key.** The repo is private, so the first run generates an ed25519 key for
+   `homeserver-runner`, prints the public key and stops if the clone fails. Add that
+   public key under repo Settings -> Deploy keys (read-only), then run the script again;
+   it continues where it stopped.
+
+What the bootstrap does (safe to re-run; it never overwrites `.env` and does not
+re-register a configured runner):
+
+- creates the `homeserver-runner` system user and adds it to the `docker` group;
+- clones the repo to `/opt/homeserver` (or `git fetch` if present);
+- creates `.env` from `.env.example` only if missing (mode 0600, random database password);
+- installs the pinned runner release (sha256 verified), registers it with the label
+  `homeserver` and installs it as a systemd service;
+- creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly dump).
+
+Overrides: `DEPLOY_DIR`, `BACKUP_DIR`, `RUNNER_USER`, `REPO_URL`, `RUNNER_URL`, `RUNNER_DIR`,
+`DRY_RUN=1` (print actions only). The installed backup units assume the default paths and user.
+
+### Fill in `.env`
+
+Edit `/opt/homeserver/.env`: set `HOMESERVER_HOME_LAT` / `HOMESERVER_HOME_LON` and
+`HOMESERVER_HOST` (the server's LAN IP). Leave `POSTGRES_PASSWORD` as generated.
+
+### First deploy, manual deploy, rollback
+
+The first deploy happens on the next merge to `master` (a Deploy job may already be queued
+waiting for the new runner). To deploy by hand:
+
+```sh
+sudo -u homeserver-runner bash /opt/homeserver/deploy/deploy.sh <commit-sha>
+```
+
+`deploy.sh` checks out the commit, rebuilds, and waits for `/health`. If the new version never
+becomes healthy it checks out the previous commit and redeploys it, and the job fails. To roll
+back by hand, run the same command with the older commit's sha. The database volume and `.env`
+are never touched.
+
+### Restore a backup
+
+Backups are `/opt/homeserver-backups/homeserver-<timestamp>.sql.gz` (last 14 kept). Stop the app
+so nothing writes while restoring, load the dump into the running database, start the app:
+
+```sh
+cd /opt/homeserver
+docker compose stop app
+gunzip -c /opt/homeserver-backups/<file> | docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose start app
+```
+
+The dump has no `DROP` statements, so restore into an empty database (for a full reset:
+`docker compose down -v` then `docker compose up -d db`, wait until it is healthy, then the
+commands above).
+
+### Runner maintenance
+
+- Logs: `journalctl -u 'actions.runner.*'`; backups: `journalctl -u homeserver-backup`.
+- Update the runner: it self-updates by default. To move to a new pinned version, remove the
+  runner (below), bump `RUNNER_VERSION` and the two hashes in `deploy/bootstrap.sh`, and re-run it.
+- Remove it: `cd /home/homeserver-runner/actions-runner && sudo ./svc.sh stop && sudo ./svc.sh uninstall`,
+  then `sudo -u homeserver-runner ./config.sh remove --token <removal token>` (token from the
+  runner's page in repo Settings).
+
+### Known limits
+
+- If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
+- Changes to `deploy.sh` itself take effect one deploy later (the running deploy used the old copy).
+- An older `master` commit can currently be re-deployed by re-running its workflow (issue #59).
+- A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
+
 ## MCP
 
 Read-only MCP server with tools `get_weather` and `source_status`. Connect

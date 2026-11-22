@@ -1,0 +1,235 @@
+#!/usr/bin/env bash
+# One-time (and safely re-runnable) setup of the HomeServer deploy host. Run as root on Debian/Ubuntu:
+#   sudo bash deploy/bootstrap.sh
+# It creates the non-root runner user, clones the repo, creates .env (only if missing), installs and
+# registers the GitHub Actions self-hosted runner, and enables the nightly backup timer.
+#
+# Env overrides:
+#   DEPLOY_DIR   /opt/homeserver              where the repo is checked out
+#   BACKUP_DIR   /opt/homeserver-backups      where backups are written
+#   RUNNER_USER  homeserver-runner            unprivileged user that runs deploys and the runner
+#   REPO_URL     git@github.com:Hebbe1234/HomeServer.git   clone URL (SSH + deploy key; the repo is private)
+#   RUNNER_URL   https://github.com/Hebbe1234/HomeServer   URL the runner registers against
+#   RUNNER_DIR   /home/$RUNNER_USER/actions-runner
+#   RUNNER_TOKEN registration token; if unset it is read silently from the terminal (only when needed)
+#   DRY_RUN=1    print what would be done, change nothing
+# Test hooks: BOOTSTRAP_EUID (overrides the root check), RUNNER_HOME, SYSTEMD_DIR.
+#
+# The registration token is passed to config.sh through the ACTIONS_RUNNER_INPUT_TOKEN environment
+# variable, not as an argument, so it does not show up in `ps`; it is never echoed or logged.
+set -euo pipefail
+
+DEPLOY_DIR=${DEPLOY_DIR:-/opt/homeserver}
+BACKUP_DIR=${BACKUP_DIR:-/opt/homeserver-backups}
+RUNNER_USER=${RUNNER_USER:-homeserver-runner}
+REPO_URL=${REPO_URL:-git@github.com:Hebbe1234/HomeServer.git}
+RUNNER_URL=${RUNNER_URL:-https://github.com/Hebbe1234/HomeServer}
+RUNNER_HOME=${RUNNER_HOME:-/home/$RUNNER_USER}
+RUNNER_DIR=${RUNNER_DIR:-$RUNNER_HOME/actions-runner}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+DRY_RUN=${DRY_RUN:-}
+DL_TMP=""
+export GIT_TERMINAL_PROMPT=0 # never hang on a credential prompt; fail and print the deploy-key help
+
+# Pinned runner release (github.com/actions/runner, v2.338.2). Hashes are from the release notes.
+RUNNER_VERSION="2.338.2"
+RUNNER_SHA256_X64="baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40"
+RUNNER_SHA256_ARM64="670adb2f268fe21dcbb58b3db0e0aa9d5b3bddfe2c651481336e561ff86de945"
+
+die() { echo "bootstrap: $*" >&2; exit 1; }
+say() { echo "==> $*"; }
+# act DESCRIPTION COMMAND...: run the command, or only print it under DRY_RUN.
+act() {
+  local desc=$1
+  shift
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] $desc"
+  else
+    "$@"
+  fi
+}
+as_runner() { runuser -u "$RUNNER_USER" -- "$@"; }
+
+check_prereqs() {
+  [ "${BOOTSTRAP_EUID:-$EUID}" -eq 0 ] || die "must run as root (try: sudo bash deploy/bootstrap.sh)"
+  command -v docker >/dev/null 2>&1 || die "docker not found. Install Docker first (https://docs.docker.com/engine/install/), then re-run."
+  docker compose version >/dev/null 2>&1 || die "the docker compose plugin is missing. Install docker-compose-plugin, then re-run."
+  local c
+  for c in git curl tar openssl systemctl runuser; do
+    command -v "$c" >/dev/null 2>&1 || die "required command not found: $c"
+  done
+}
+
+create_user() {
+  if id -u "$RUNNER_USER" >/dev/null 2>&1; then
+    say "user $RUNNER_USER exists"
+  else
+    act "create system user $RUNNER_USER" useradd --system --create-home --home-dir "$RUNNER_HOME" --shell /bin/bash "$RUNNER_USER"
+  fi
+  getent group docker >/dev/null 2>&1 || die "group docker does not exist; is Docker installed?"
+  act "add $RUNNER_USER to group docker" usermod -aG docker "$RUNNER_USER"
+}
+
+# Deploy key for cloning the private repo over SSH. Only the PUBLIC key is ever printed.
+# github.com is added to known_hosts with ssh-keyscan (trust on first use, no pinned fingerprint):
+# acceptable here because the key is read-only, the clone is one-off, and a MITM could at worst serve
+# a wrong repo to a machine that then builds it, which the owner sees in the first deploy diff.
+setup_deploy_key() {
+  case "$REPO_URL" in git@* | ssh://*) ;; *) return 0 ;; esac
+  local ssh_dir="$RUNNER_HOME/.ssh" key
+  key="$ssh_dir/id_ed25519"
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] generate ed25519 deploy key $key if missing; add github.com to known_hosts"
+    return 0
+  fi
+  mkdir -p "$ssh_dir"
+  chmod 700 "$ssh_dir"
+  chown "$RUNNER_USER:$RUNNER_USER" "$ssh_dir"
+  if [ ! -e "$key" ]; then
+    as_runner ssh-keygen -q -t ed25519 -N "" -C "homeserver-deploy@$(hostname)" -f "$key"
+    say "generated deploy key $key"
+  fi
+  if ! grep -qs '^github\.com ' "$ssh_dir/known_hosts"; then
+    ssh-keyscan -t ed25519 github.com >>"$ssh_dir/known_hosts" 2>/dev/null
+    chown "$RUNNER_USER:$RUNNER_USER" "$ssh_dir/known_hosts"
+  fi
+}
+
+print_key_instructions() {
+  {
+    echo
+    echo "Could not clone $REPO_URL. The repository is private, so the server needs a read-only deploy key:"
+    echo "  1. Copy this PUBLIC key:"
+    echo
+    sed 's/^/       /' "$RUNNER_HOME/.ssh/id_ed25519.pub" 2>/dev/null || echo "       (no key found; set REPO_URL to an SSH URL so one is generated)"
+    echo
+    echo "  2. On GitHub: repo Settings -> Deploy keys -> Add deploy key, paste it, leave 'Allow write access' OFF."
+    echo "  3. Re-run: sudo REPO_URL=git@github.com:Hebbe1234/HomeServer.git bash deploy/bootstrap.sh"
+    echo "(Nothing was left behind; the re-run is safe.)"
+  } >&2
+}
+
+clone_repo() {
+  if [ -d "$DEPLOY_DIR/.git" ]; then
+    act "git fetch in $DEPLOY_DIR" as_runner git -C "$DEPLOY_DIR" fetch --prune origin
+    return 0
+  fi
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] clone $REPO_URL into $DEPLOY_DIR (owned by $RUNNER_USER)"
+    return 0
+  fi
+  local created=0
+  if [ -e "$DEPLOY_DIR" ]; then
+    [ -z "$(ls -A "$DEPLOY_DIR")" ] || die "$DEPLOY_DIR exists, is not empty and is not a git checkout"
+  else
+    mkdir -p "$DEPLOY_DIR"
+    created=1
+  fi
+  chown "$RUNNER_USER:$RUNNER_USER" "$DEPLOY_DIR"
+  if ! as_runner git clone "$REPO_URL" "$DEPLOY_DIR"; then
+    [ "$created" -eq 0 ] || rm -rf "$DEPLOY_DIR"
+    print_key_instructions
+    exit 1
+  fi
+}
+
+create_env() {
+  local env="$DEPLOY_DIR/.env" pw
+  if [ -e "$env" ]; then
+    say ".env exists, left untouched"
+    return 0
+  fi
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] create $env from .env.example with a random database password (mode 0600)"
+    return 0
+  fi
+  pw=$(openssl rand -hex 16)
+  (umask 077 && sed "s/change-me/$pw/" "$DEPLOY_DIR/.env.example" >"$env.tmp")
+  chown "$RUNNER_USER:$RUNNER_USER" "$env.tmp"
+  chmod 0600 "$env.tmp"
+  mv "$env.tmp" "$env"
+  say "created $env with a generated database password (not shown)"
+}
+
+install_runner() {
+  local arch sha want tmp tgz url
+  if [ -e "$RUNNER_DIR/.runner" ]; then
+    say "runner already configured in $RUNNER_DIR, skipping registration"
+    return 0
+  fi
+  case "$(uname -m)" in
+    x86_64) arch=x64 want=$RUNNER_SHA256_X64 ;;
+    aarch64) arch=arm64 want=$RUNNER_SHA256_ARM64 ;;
+    *) die "unsupported architecture: $(uname -m) (supported: x86_64, aarch64)" ;;
+  esac
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] download actions-runner-linux-$arch-$RUNNER_VERSION.tar.gz, verify sha256, extract to $RUNNER_DIR"
+    echo "[dry-run] read the registration token silently (or from RUNNER_TOKEN), run config.sh --unattended --labels homeserver, svc.sh install/start"
+    return 0
+  fi
+  local token=${RUNNER_TOKEN:-}
+  if [ -z "$token" ]; then
+    read -rs -p "Runner registration token (input hidden): " token
+    echo >&2
+  fi
+  [ -n "$token" ] || die "no registration token given"
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$DL_TMP"' EXIT
+  DL_TMP=$tmp
+  tgz="$tmp/runner.tar.gz"
+  url="https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-$arch-$RUNNER_VERSION.tar.gz"
+  say "downloading runner $RUNNER_VERSION ($arch)"
+  curl -fsSL -o "$tgz" "$url"
+  sha=$(sha256sum "$tgz" | cut -d' ' -f1)
+  [ "$sha" = "$want" ] || die "runner checksum mismatch (expected $want, got $sha); aborting"
+
+  mkdir -p "$RUNNER_DIR"
+  tar xzf "$tgz" -C "$RUNNER_DIR"
+  chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_DIR"
+  (
+    cd "$RUNNER_DIR"
+    ACTIONS_RUNNER_INPUT_TOKEN=$token as_runner ./config.sh --unattended --url "$RUNNER_URL" \
+      --labels homeserver --name "$(hostname)-homeserver" --replace >/dev/null
+    ./svc.sh install "$RUNNER_USER"
+    ./svc.sh start
+  )
+  token=""
+  unset RUNNER_TOKEN
+}
+
+install_backup() {
+  act "create $BACKUP_DIR (0700, $RUNNER_USER)" mkdir -p "$BACKUP_DIR"
+  if [ -z "$DRY_RUN" ]; then
+    chown "$RUNNER_USER:$RUNNER_USER" "$BACKUP_DIR"
+    chmod 0700 "$BACKUP_DIR"
+  fi
+  act "install backup units into $SYSTEMD_DIR" cp "$DEPLOY_DIR/deploy/homeserver-backup.service" "$DEPLOY_DIR/deploy/homeserver-backup.timer" "$SYSTEMD_DIR/"
+  act "systemctl daemon-reload" systemctl daemon-reload
+  act "enable homeserver-backup.timer" systemctl enable --now homeserver-backup.timer
+}
+
+summary() {
+  cat <<MSG
+
+Bootstrap finished. Next steps:
+  1. Edit $DEPLOY_DIR/.env and set HOMESERVER_HOME_LAT / HOMESERVER_HOME_LON, and HOMESERVER_HOST
+     to this server's LAN IP (the database password was already generated).
+  2. The first deploy happens on the next merge to master. A Deploy job may already be queued waiting
+     for this runner. To deploy by hand:
+       sudo -u $RUNNER_USER bash $DEPLOY_DIR/deploy/deploy.sh <commit-sha>
+  3. Backups run nightly (homeserver-backup.timer); check with: systemctl list-timers homeserver-backup.timer
+MSG
+}
+
+main() {
+  check_prereqs
+  create_user
+  setup_deploy_key
+  clone_repo
+  create_env
+  install_runner
+  install_backup
+  summary
+}
+main "$@"
