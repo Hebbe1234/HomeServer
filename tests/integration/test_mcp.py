@@ -194,7 +194,7 @@ async def test_mcp_session_runs_in_app_lifespan(settings: Settings, clock: Fixed
 
 async def test_unknown_path_returns_fastapi_json_404(app: FastAPI) -> None:
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as http:
         response = await http.get("/nope")
 
@@ -205,7 +205,7 @@ async def test_unknown_path_returns_fastapi_json_404(app: FastAPI) -> None:
 
 async def test_trailing_slash_on_rest_route_redirects(app: FastAPI) -> None:
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as http:
         response = await http.get("/weather/current/")
 
