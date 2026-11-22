@@ -21,7 +21,9 @@ services:
       HOMESERVER_HOME_LAT: ${HOMESERVER_HOME_LAT:?set in .env}
       HOMESERVER_HOME_LON: ${HOMESERVER_HOME_LON:?set in .env}
     ports:
-      - "8000:8000"
+      # The container always listens on 0.0.0.0:8000 so the mapping works; the host side of
+      # the mapping follows HOMESERVER_HOST/HOMESERVER_PORT (default loopback only).
+      - "${HOMESERVER_HOST:-127.0.0.1}:${HOMESERVER_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
