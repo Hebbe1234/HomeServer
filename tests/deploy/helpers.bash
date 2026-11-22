@@ -132,7 +132,9 @@ run_backup() {
 # Bootstrap test environment: a hermetic PATH ($TMP/bin only) holding stubs for every system command
 # bootstrap.sh uses that needs root/network, plus symlinks to the real harmless tools. All paths the
 # script writes are redirected into $TMP via DEPLOY_DIR, BACKUP_DIR, RUNNER_HOME, SYSTEMD_DIR.
-# Knobs: CLONE_FAIL=1, ARCH (uname -m), SHA_OUT (what sha256sum reports), BOOTSTRAP_EUID, BOOT_STDIN.
+# Knobs: CLONE_FAIL=1, ARCH (uname -m), SHA_OUT (what sha256sum reports), BOOTSTRAP_EUID, BOOT_STDIN,
+# BOOTSTRAP_TTY=1 (treat stdin as a terminal), BOOTSTRAP_ASSUME_YES, RUNNER_DOCKER_FAIL=1 (docker fails
+# when run through runuser), make_snap_docker (docker resolves to a /snap path).
 setup_bootstrap_env() {
   TMP=$(mktemp -d)
   export LOG="$TMP/calls.log" STATE="$TMP"
@@ -140,7 +142,7 @@ setup_bootstrap_env() {
   export SYSTEMD_DIR="$TMP/systemd" RUNNER_USER="homeserver-runner"
   export BOOTSTRAP_EUID=0 RUNNER_TOKEN="tok-SECRET-4f9a1c" CLONE_FAIL="" ARCH="x86_64" BOOT_STDIN=/dev/null
   export CONFIG_FAIL=""
-  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL
+  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL BOOTSTRAP_TTY BOOTSTRAP_ASSUME_YES RUNNER_DOCKER_FAIL
   SHA_X64=$(grep -m1 '^RUNNER_SHA256_X64=' "$REPO_ROOT/deploy/bootstrap.sh" | cut -d'"' -f2 || true)
   export SHA_X64 SHA_OUT="$SHA_X64"
   mkdir -p "$TMP/bin" "$SYSTEMD_DIR" "$TMP/fixture/deploy"
@@ -170,7 +172,10 @@ echo "docker:x:999:"
 S
   stub chown </dev/null
   stub systemctl </dev/null
-  stub docker </dev/null
+  stub docker <<'S'
+# RUNNER_DOCKER_FAIL: fail when the previous logged call was the runuser that launched this docker.
+[ -z "${RUNNER_DOCKER_FAIL:-}" ] || ! tail -n 2 "$LOG" | head -n 1 | grep -q '^runuser ' || exit 1
+S
   stub sha256sum <<'S'
 echo "$SHA_OUT  $1"
 S
@@ -219,7 +224,7 @@ esac
 C
   cat >"$TMP/templates/bin/installdependencies.sh" <<'C'
 #!/usr/bin/env bash
-echo "installdependencies.sh $*" >>"$LOG"
+echo "installdependencies.sh $* frontend=${DEBIAN_FRONTEND:-}" >>"$LOG"
 C
   stub tar <<'S'
 while [ $# -gt 0 ]; do [ "$1" = -C ] && d=$2; shift; done
@@ -228,6 +233,16 @@ cp "$STATE/templates/config.sh" "$STATE/templates/svc.sh" "$d/"
 cp "$STATE/templates/bin/installdependencies.sh" "$d/bin/"
 chmod +x "$d/config.sh" "$d/svc.sh" "$d/bin/installdependencies.sh"
 S
+}
+
+# Make `readlink -f $(command -v docker)` resolve into /snap, as with a snap-installed Docker.
+make_snap_docker() {
+  rm -f "$TMP/bin/readlink"
+  cat >"$TMP/bin/readlink" <<S
+#!/usr/bin/env bash
+case "\$2" in */docker) echo /snap/docker/2915/bin/docker ;; *) exec $(command -v readlink) "\$@" ;; esac
+S
+  chmod +x "$TMP/bin/readlink"
 }
 
 # An already registered runner (as left by config.sh); $1=with-service also marks the service installed.

@@ -124,6 +124,95 @@ test_empty_token_input_fails() {
   assert_log_lacks 'config\.sh' || return 1
 }
 
+test_pauses_for_env_before_runner_when_interactive() {
+  # Interactive and nobody answers (EOF): bootstrap must stop at the .env pause, before any runner work.
+  export BOOTSTRAP_TTY=1
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected abort at the pause" || return 1
+  assert_out_has "HOMESERVER_HOST" || return 1
+  assert_out_has "HOMESERVER_HOME_LAT" || return 1
+  assert_log_lacks '^curl' || return 1
+  assert_log_lacks '^tar' || return 1
+  assert_log_lacks 'config\.sh' || return 1
+  assert_log_lacks 'svc\.sh' || return 1
+  [ -f "$DEPLOY_DIR/.env" ] || fail ".env should exist before the pause" || return 1
+}
+
+test_pause_continues_on_enter_then_reads_token() {
+  export BOOTSTRAP_TTY=1
+  unset RUNNER_TOKEN
+  printf '\ntok-PROMPT-77ee\n' >"$TMP/stdin"
+  export BOOT_STDIN="$TMP/stdin"
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_log_has 'config\.sh .*token_env=set' || return 1
+  assert_log_has 'svc\.sh start' || return 1
+}
+
+test_non_tty_continues_with_loud_warning() {
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_err_has "WARNING" || return 1
+  assert_err_has "not a terminal" || return 1
+  assert_log_has 'svc\.sh start' || return 1
+}
+
+test_assume_yes_skips_pause_without_waiting() {
+  export BOOTSTRAP_TTY=1 BOOTSTRAP_ASSUME_YES=1
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_err_has "WARNING" || return 1
+  assert_log_has 'svc\.sh start' || return 1
+}
+
+test_no_pause_when_runner_already_registered() {
+  make_configured_runner with-service
+  export BOOTSTRAP_TTY=1
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  ! grep -q WARNING "$TMP/err" || fail "unexpected warning" || return 1
+}
+
+test_dry_run_only_prints_pause() {
+  export DRY_RUN=1 BOOTSTRAP_TTY=1
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_out_has "dry-run.*pause" || return 1
+}
+
+test_snap_docker_refused() {
+  make_snap_docker
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "snap" || return 1
+  assert_err_has "docs.docker.com" || return 1
+  assert_log_lacks '^useradd' || return 1
+}
+
+test_compose_must_work_as_runner_user() {
+  export RUNNER_DOCKER_FAIL=1
+  run_bootstrap
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "as homeserver-runner" || return 1
+  assert_log_has '^runuser -u homeserver-runner -- docker compose version' || return 1
+  assert_log_lacks '^curl' || return 1
+  assert_log_lacks 'config\.sh' || return 1
+}
+
+test_compose_check_runs_after_user_in_docker_group() {
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  local m r
+  m=$(grep -n '^usermod -aG docker' "$LOG" | head -1 | cut -d: -f1)
+  r=$(grep -n '^runuser -u homeserver-runner -- docker compose version' "$LOG" | head -1 | cut -d: -f1)
+  [ -n "$m" ] && [ -n "$r" ] && [ "$m" -lt "$r" ] || fail "usermod=$m runuser-check=$r" || return 1
+}
+
+test_installdependencies_noninteractive() {
+  run_bootstrap
+  assert_log_has '^installdependencies\.sh .*frontend=noninteractive$' || return 1
+}
+
 test_requires_ssh_tools() {
   rm "$TMP/bin/ssh-keygen"
   run_bootstrap

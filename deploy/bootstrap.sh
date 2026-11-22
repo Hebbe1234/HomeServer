@@ -13,7 +13,9 @@
 #   RUNNER_DIR   /home/$RUNNER_USER/actions-runner
 #   RUNNER_TOKEN registration token; if unset it is read silently from the terminal (only when needed)
 #   DRY_RUN=1    print what would be done, change nothing
-# Test hooks: BOOTSTRAP_EUID (overrides the root check), RUNNER_HOME, SYSTEMD_DIR.
+#   BOOTSTRAP_ASSUME_YES=1  do not wait for Enter at the .env pause (it still prints a warning)
+# Test hooks: BOOTSTRAP_EUID (overrides the root check), BOOTSTRAP_TTY (treat stdin as a terminal),
+# RUNNER_HOME, SYSTEMD_DIR.
 #
 # The registration token is passed to config.sh through the ACTIONS_RUNNER_INPUT_TOKEN environment
 # variable, not as an argument, so it does not show up in `ps`; it is never echoed or logged.
@@ -54,6 +56,10 @@ as_runner() { runuser -u "$RUNNER_USER" -- "$@"; }
 check_prereqs() {
   [ "${BOOTSTRAP_EUID:-$EUID}" -eq 0 ] || die "must run as root (try: sudo bash $0)"
   command -v docker >/dev/null 2>&1 || die "docker not found. Install Docker first (https://docs.docker.com/engine/install/), then re-run."
+  # Snap Docker has no docker.service (the backup unit requires it) and its confinement blocks builds from /opt.
+  case "$(readlink -f "$(command -v docker)")" in
+    /snap/*) die "docker is installed as a snap, which is not supported here. Remove it (snap remove docker) and install Docker Engine from https://docs.docker.com/engine/install/ with apt, then re-run." ;;
+  esac
   docker compose version >/dev/null 2>&1 || die "the docker compose plugin is missing. Install docker-compose-plugin, then re-run."
   local c
   for c in git curl tar openssl systemctl runuser; do
@@ -72,6 +78,12 @@ create_user() {
   fi
   getent group docker >/dev/null 2>&1 || die "group docker does not exist; is Docker installed?"
   act "add $RUNNER_USER to group docker" usermod -aG docker "$RUNNER_USER"
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] verify 'docker compose version' works as $RUNNER_USER"
+  else
+    as_runner docker compose version >/dev/null 2>&1 ||
+      die "'docker compose version' fails as $RUNNER_USER (is the docker group applied and the compose plugin installed for all users?). Fix that, then re-run."
+  fi
 }
 
 # Deploy key for cloning the private repo over SSH. Only the PUBLIC key is ever printed.
@@ -190,7 +202,7 @@ register_runner() {
   tar xzf "$tgz" -C "$RUNNER_DIR"
   chown -R "$RUNNER_USER:$RUNNER_USER" "$RUNNER_DIR"
   # System libraries the runner needs (libicu etc.); must run as root, before config.sh checks for them.
-  (cd "$RUNNER_DIR" && ./bin/installdependencies.sh)
+  (cd "$RUNNER_DIR" && DEBIAN_FRONTEND=noninteractive ./bin/installdependencies.sh)
   # config.sh output is shown (it explains failures); the runner never prints the token itself.
   if ! (cd "$RUNNER_DIR" && ACTIONS_RUNNER_INPUT_TOKEN=$token as_runner ./config.sh --unattended --url "$RUNNER_URL" \
     --labels homeserver --name "$(hostname)-homeserver" --replace); then
@@ -211,6 +223,31 @@ ensure_runner_service() {
   cd "$RUNNER_DIR"
   [ -f .service ] || ./svc.sh install "$RUNNER_USER"
   ./svc.sh start # idempotent; (svc.sh status only reports whether the unit exists, so it cannot gate this)
+}
+
+# The runner starts picking up queued Deploy jobs the moment it is installed, and compose reads .env
+# only when it brings the stack up. So the owner must have fixed .env BEFORE the runner exists.
+pause_for_env() {
+  [ ! -e "$RUNNER_DIR/.runner" ] || return 0 # already registered: an earlier run paused here
+  cat <<MSG
+
+Before the runner is installed, edit $DEPLOY_DIR/.env now (in another terminal):
+  - HOMESERVER_HOST      this server's LAN IP (the default 127.0.0.1 is not reachable from the LAN)
+  - HOMESERVER_HOME_LAT / HOMESERVER_HOME_LON   your coordinates
+The runner deploys any queued Deploy run as soon as it starts, using whatever .env holds then.
+MSG
+  if [ -n "$DRY_RUN" ]; then
+    echo "[dry-run] pause here until Enter is pressed (interactive terminal only)"
+    return 0
+  fi
+  if [ -n "${BOOTSTRAP_ASSUME_YES:-}" ]; then
+    echo "WARNING: BOOTSTRAP_ASSUME_YES is set; continuing without waiting. If $DEPLOY_DIR/.env still has placeholder values, a queued deploy will use them." >&2
+  elif [ -n "${BOOTSTRAP_TTY:-}" ] || [ -t 0 ]; then
+    read -r -p "Press Enter when .env is ready (Ctrl-C to stop; the re-run is safe): " _ ||
+      die "no answer at the .env pause; stopped before installing the runner (re-run when .env is ready)"
+  else
+    echo "WARNING: stdin is not a terminal, so bootstrap cannot wait for you to edit .env. Continuing; if .env still has placeholder values, a queued deploy will use them." >&2
+  fi
 }
 
 install_runner() {
@@ -239,8 +276,8 @@ summary() {
   cat <<MSG
 
 Bootstrap finished. Next steps:
-  1. Edit $DEPLOY_DIR/.env and set HOMESERVER_HOME_LAT / HOMESERVER_HOME_LON, and HOMESERVER_HOST
-     to this server's LAN IP.$pwnote
+  1. .env changes (HOMESERVER_HOST, HOMESERVER_HOME_LAT / HOMESERVER_HOME_LON) only take effect when
+     the stack is brought up again: cd $DEPLOY_DIR && sudo -u $RUNNER_USER docker compose up -d$pwnote
   2. The first deploy happens on the next merge to master. A Deploy job may already be queued waiting
      for this runner. To deploy by hand:
        sudo -u $RUNNER_USER bash $DEPLOY_DIR/deploy/deploy.sh <commit-sha>
@@ -254,6 +291,7 @@ main() {
   setup_deploy_key
   clone_repo
   create_env
+  pause_for_env
   install_runner
   install_backup
   summary
