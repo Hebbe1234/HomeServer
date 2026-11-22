@@ -1,0 +1,17 @@
+[Unit]
+Description=HomeServer database backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=homeserver-runner
+Environment=BACKUP_DIR=/opt/homeserver-backups
+ExecStart=/opt/homeserver/deploy/backup.sh
+# Hardening that keeps /var/run/docker.sock reachable via the docker group.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true

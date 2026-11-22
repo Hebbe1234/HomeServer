@@ -88,3 +88,30 @@ assert_log_has() { grep -qE -- "$1" "$LOG" || fail "log missing: $1"; }
 assert_log_lacks() { ! grep -qE -- "$1" "$LOG" || fail "log unexpectedly has: $1"; }
 assert_err_has() { grep -q -- "$1" "$TMP/err" || fail "stderr missing: $1"; }
 assert_out_has() { grep -q -- "$1" "$TMP/out" || fail "stdout missing: $1"; }
+
+# Backup test environment: reuses setup_env, then replaces the docker stub with a pg_dump stand-in.
+# DOCKER_FAIL=1 makes docker exit 1 (db container down); DOCKER_EXIT=N exits N after printing the dump (partial dump); DOCKER_SQL is the "dump" it prints.
+setup_backup_env() {
+  setup_env
+  export BACKUP_DIR="$TMP/backups"
+  export KEEP=14
+  export DOCKER_FAIL="" DOCKER_EXIT="" DOCKER_SQL="-- dump
+CREATE TABLE t (id int);"
+  cat >"$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >>"$LOG"
+echo "cwd $PWD" >>"$LOG"
+[ -z "${DOCKER_FAIL:-}" ] || { echo "service db is not running" >&2; exit 1; }
+printf '%s\n' "$DOCKER_SQL"
+exit "${DOCKER_EXIT:-0}"
+STUB
+  chmod +x "$TMP/bin/docker"
+}
+
+run_backup() {
+  set +e
+  bash "$REPO_ROOT/deploy/backup.sh" "$@" >"$TMP/out" 2>"$TMP/err"
+  RC=$?
+  export RC
+  set -e
+}

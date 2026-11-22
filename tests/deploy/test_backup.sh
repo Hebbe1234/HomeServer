@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Tests for deploy/backup.sh and its systemd units. Run: bash tests/deploy/test_backup.sh
+set -euo pipefail
+
+REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=tests/deploy/helpers.bash
+source "$REPO_ROOT/tests/deploy/helpers.bash"
+
+make_old_backups() {
+  mkdir -p "$BACKUP_DIR"
+  local i
+  for i in $(seq 1 "$1"); do
+    printf 'old %s\n' "$i" | gzip >"$BACKUP_DIR/homeserver-20200101-0000$(printf '%02d' "$i").sql.gz"
+  done
+}
+
+count_backups() { find "$BACKUP_DIR" -maxdepth 1 -name 'homeserver-*.sql.gz' | wc -l; }
+
+test_backup_creates_gz_and_prunes_to_keep() {
+  make_old_backups 16
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(count_backups)" -eq 14 ] || fail "expected 14 backups, got $(count_backups)" || return 1
+  [ ! -e "$BACKUP_DIR/homeserver-20200101-000001.sql.gz" ] || fail "oldest should be pruned" || return 1
+  [ ! -e "$BACKUP_DIR/homeserver-20200101-000003.sql.gz" ] || fail "3rd oldest should be pruned" || return 1
+  [ -e "$BACKUP_DIR/homeserver-20200101-000004.sql.gz" ] || fail "4th oldest should remain" || return 1
+  find "$BACKUP_DIR" -name 'homeserver-*.sql.gz' ! -name 'homeserver-20200101-*' | grep -q . || fail "new backup missing" || return 1
+}
+
+test_backup_fails_when_db_down() {
+  make_old_backups 3
+  export DOCKER_FAIL=1 KEEP=1
+  local before after
+  before=$(find "$BACKUP_DIR" -type f | sort)
+  run_backup
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  after=$(find "$BACKUP_DIR" -type f | sort)
+  [ "$before" = "$after" ] || fail "files changed: before=[$before] after=[$after]" || return 1
+  [ "$(count_backups)" -eq 3 ] || fail "existing backups must survive" || return 1
+}
+
+test_backup_fails_on_empty_dump() {
+  export DOCKER_SQL=""
+  # an empty line is still output; make docker print nothing at all
+  cat >"$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+exit 0
+STUB
+  run_backup
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit for empty dump" || return 1
+  [ -z "$(find "$BACKUP_DIR" -type f)" ] || fail "no files may be left behind" || return 1
+}
+
+test_backup_dir_created_with_0700() {
+  export BACKUP_DIR="$TMP/new/backups"
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(stat -c %a "$BACKUP_DIR")" = "700" ] || fail "dir mode is $(stat -c %a "$BACKUP_DIR")" || return 1
+  local f
+  f=$(find "$BACKUP_DIR" -name 'homeserver-*.sql.gz')
+  [ "$(stat -c %a "$f")" = "600" ] || fail "file mode is $(stat -c %a "$f")" || return 1
+}
+
+test_backup_ignores_unrelated_files() {
+  make_old_backups 3
+  echo hi >"$BACKUP_DIR/notes.txt"
+  echo hi >"$BACKUP_DIR/other.sql.gz"
+  export KEEP=1
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ -e "$BACKUP_DIR/notes.txt" ] || fail "notes.txt was deleted" || return 1
+  [ -e "$BACKUP_DIR/other.sql.gz" ] || fail "other.sql.gz was deleted" || return 1
+  [ "$(count_backups)" -eq 1 ] || fail "expected 1 backup, got $(count_backups)" || return 1
+}
+
+test_backup_never_reads_env_file() {
+  local canary="canary-s3cr3t-pw"
+  echo "POSTGRES_PASSWORD=$canary" >"$DEPLOY_DIR/.env"
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  ! grep -rq -- "$canary" "$TMP/out" "$TMP/err" "$LOG" || fail "canary leaked" || return 1
+  # shellcheck disable=SC2016 # literal $ expected
+  assert_log_has '^docker compose exec -T db sh -c pg_dump -U "\$POSTGRES_USER" "\$POSTGRES_DB"$' || return 1
+  assert_log_has "^cwd $DEPLOY_DIR$" || return 1
+}
+
+test_backup_content_is_valid_gzip() {
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  local f
+  f=$(find "$BACKUP_DIR" -name 'homeserver-*.sql.gz')
+  gzip -t "$f" || fail "not valid gzip" || return 1
+  [ "$(gunzip -c "$f")" = "$DOCKER_SQL" ] || fail "content mismatch" || return 1
+}
+
+test_backup_fails_on_partial_dump() {
+  make_old_backups 3
+  export DOCKER_SQL="-- partial
+CREATE TABLE t (id int);" DOCKER_EXIT=1
+  run_backup
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit for truncated dump" || return 1
+  [ "$(count_backups)" -eq 3 ] || fail "partial dump must not be kept" || return 1
+  [ "$(find "$BACKUP_DIR" -type f | wc -l)" -eq 3 ] || fail "no temp file may remain" || return 1
+}
+
+test_backup_never_prunes_new_file_when_clock_is_behind() {
+  make_old_backups 3
+  printf '#!/usr/bin/env bash\necho 20000101-000000\n' >"$TMP/bin/date"
+  chmod +x "$TMP/bin/date"
+  export KEEP=3
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ -e "$BACKUP_DIR/homeserver-20000101-000000.sql.gz" ] || fail "new backup was pruned" || return 1
+  [ "$(count_backups)" -eq 3 ] || fail "expected 3 backups, got $(count_backups)" || return 1
+}
+
+test_backup_operator_file_kept_and_not_counted() {
+  make_old_backups 3
+  echo keep >"$BACKUP_DIR/homeserver-pre-upgrade.sql.gz"
+  export KEEP=2
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ -e "$BACKUP_DIR/homeserver-pre-upgrade.sql.gz" ] || fail "operator file deleted" || return 1
+  [ "$(find "$BACKUP_DIR" -name 'homeserver-[0-9]*.sql.gz' | wc -l)" -eq 2 ] || fail "expected 2 timestamped backups" || return 1
+}
+
+test_unit_files_have_expected_lines() {
+  local svc="$REPO_ROOT/deploy/homeserver-backup.service" tim="$REPO_ROOT/deploy/homeserver-backup.timer"
+  grep -qx 'ExecStart=/opt/homeserver/deploy/backup.sh' "$svc" || fail "ExecStart" || return 1
+  grep -qx 'User=homeserver-runner' "$svc" || fail "User" || return 1
+  grep -qx 'Type=oneshot' "$svc" || fail "Type" || return 1
+  grep -qx 'OnCalendar=\*-\*-\* 03:30:00' "$tim" || fail "OnCalendar" || return 1
+  grep -qx 'Persistent=true' "$tim" || fail "Persistent" || return 1
+  grep -qx 'WantedBy=timers.target' "$tim" || fail "WantedBy" || return 1
+}
+
+failed=0
+for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
+  setup_backup_env
+  if "$t"; then
+    echo "PASS $t"
+  else
+    echo "FAIL $t"
+    failed=$((failed + 1))
+  fi
+  teardown_env
+done
+[ "$failed" -eq 0 ] || { echo "$failed test(s) failed" >&2; exit 1; }
+echo "all passed"
