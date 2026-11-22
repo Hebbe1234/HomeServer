@@ -1,0 +1,14 @@
+from httpx import ASGITransport, AsyncClient
+
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+
+
+async def test_health_returns_ok() -> None:
+    settings = Settings(database_url="postgresql://u@h/db", home_lat=55.68, home_lon=12.57)
+    app = create_app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "db": "unknown"}
+    assert app.state.settings is settings
