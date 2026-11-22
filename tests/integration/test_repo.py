@@ -1,0 +1,72 @@
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from homeserver.sources.base import Record
+from homeserver.store.models import RecordRow
+from homeserver.store.repo import Repository
+
+T0 = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
+
+
+def make_record(payload: dict[str, object], observed_at: datetime = T0) -> Record:
+    return Record(
+        source="weather",
+        kind="current",
+        external_id="home",
+        payload=payload,
+        observed_at=observed_at,
+    )
+
+
+def test_upsert_is_idempotent(session: Session) -> None:
+    repo = Repository(session)
+    repo.upsert_record(make_record({"temp": 1}))
+    repo.upsert_record(make_record({"temp": 2}))
+
+    count = session.scalar(select(func.count()).select_from(RecordRow))
+    assert count == 1
+    latest = repo.latest_record("weather", "current")
+    assert latest is not None
+    assert latest.payload == {"temp": 2}
+
+
+def test_latest_record_returns_newest_observed_at(session: Session) -> None:
+    repo = Repository(session)
+    repo.upsert_record(make_record({"temp": 1}, T0))
+    newer = Record("weather", "current", "other", {"temp": 9}, T0 + timedelta(hours=1))
+    repo.upsert_record(newer)
+
+    latest = repo.latest_record("weather", "current")
+    assert latest == newer
+    assert repo.latest_record("weather", "missing") is None
+
+
+def test_mark_error_keeps_last_success(session: Session) -> None:
+    repo = Repository(session)
+    assert repo.get_status("weather") is None
+
+    repo.mark_success("weather", T0)
+    later = T0 + timedelta(minutes=15)
+    repo.mark_error("weather", later, "boom")
+
+    status = repo.get_status("weather")
+    assert status is not None
+    assert status.last_success == T0
+    assert status.last_error == "boom"
+    assert status.last_attempt == later
+
+
+def test_mark_success_clears_error(session: Session) -> None:
+    repo = Repository(session)
+    repo.mark_error("weather", T0, "boom")
+    repo.mark_success("weather", T0 + timedelta(minutes=1))
+
+    status = repo.get_status("weather")
+    assert status is not None
+    assert status.last_error is None
+
+
+def test_ping(session: Session) -> None:
+    assert Repository(session).ping() is True
