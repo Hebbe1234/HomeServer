@@ -12,7 +12,7 @@ test_success_deploys_sha() {
   run_deploy "$NEW"
   [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
   assert_log_has "^git checkout --detach $NEW$" || return 1
-  assert_log_has '^docker compose up -d --build --wait$' || return 1
+  assert_log_has '^docker compose up -d --build --wait --wait-timeout 300$' || return 1
   assert_out_has "deployed $NEW" || return 1
   # checkout precedes compose up
   local co up
@@ -121,6 +121,65 @@ test_curl_has_timeouts_and_is_bounded() {
   assert_log_has 'curl .*--max-time' || return 1
   # first attempt (new sha) polls exactly HEALTH_RETRIES times, rollback another HEALTH_RETRIES
   [ "$(grep -c '^curl' "$LOG")" -eq 8 ] || fail "expected 8 curl calls" || return 1
+}
+
+test_env_inline_comment_stripped() {
+  printf 'HOMESERVER_HOST=192.168.1.50 # LAN\nHOMESERVER_PORT=8080\t# web\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_has 'curl .*http://192\.168\.1\.50:8080/health$' || return 1
+}
+
+test_env_export_prefix_supported() {
+  printf 'export HOMESERVER_PORT=8080\n  export   HOMESERVER_HOST=10.1.2.3\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_has 'curl .*http://10\.1\.2\.3:8080/health$' || return 1
+}
+
+test_env_quoted_value_keeps_hash() {
+  printf 'HOMESERVER_HOST="host#1" # c\nHOMESERVER_PORT='"'"'81#2'"'"'\nHOMESERVER_PORT=8080\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  assert_log_has 'curl .*http://host#1:8080/health$' || return 1
+  printf 'HOMESERVER_PORT='"'"'81#2'"'"'\n' >"$DEPLOY_DIR/.env"
+  : >"$LOG"
+  run_deploy "$NEW"
+  assert_log_has 'curl .*http://127\.0\.0\.1:81#2/health$' || return 1
+}
+
+test_prune_called_after_successful_deploy() {
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_has '^docker image prune -f$' || return 1
+  local up pr
+  up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
+  pr=$(grep -n '^docker image prune' "$LOG" | head -1 | cut -d: -f1)
+  [ "$up" -lt "$pr" ] || fail "prune must follow compose up" || return 1
+}
+
+test_prune_not_called_when_deploy_fails() {
+  export HEALTH_BODY=''
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_log_lacks 'image prune' || return 1
+}
+
+test_prune_failure_does_not_fail_deploy() {
+  export PRUNE_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_out_has "deployed $NEW" || return 1
+  assert_err_has "image prune failed" || return 1
+}
+
+test_git_unreadable_mentions_runner_user() {
+  export GIT_BROKEN=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero" || return 1
+  assert_err_has "dubious ownership" || return 1
+  assert_err_has "sudo -u homeserver-runner" || return 1
+  ! grep -q "no previous commit" "$TMP/err" || fail "misleading message" || return 1
+  assert_log_lacks '^git checkout' || return 1
 }
 
 test_rejects_option_like_sha() {

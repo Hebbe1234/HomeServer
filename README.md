@@ -52,50 +52,73 @@ Endpoints (replace `<host>:<port>` with `HOMESERVER_HOST:HOMESERVER_PORT`):
 
 Every merge to `master` that passes CI is deployed automatically by a self-hosted
 GitHub Actions runner on the home server (`Deploy` workflow). The runner runs
-`deploy/deploy.sh <sha>` as the unprivileged user `homeserver-runner`.
+`deploy/deploy.sh <sha>` as the user `homeserver-runner`. Treat that user as root-equivalent:
+it is in the `docker` group, which can control the whole machine.
 
-Prerequisites: Debian/Ubuntu server, Docker with the Compose plugin, `git`, `curl`,
+Prerequisites: Debian/Ubuntu server, Docker Engine with the Compose plugin installed with apt
+from docs.docker.com (the snap package is refused), `git`, `curl`,
 `tar`, `openssl`, `openssh-client` and root access.
 
 ### One-time setup
 
-1. **Registration token.** In the repo go to Settings -> Actions -> Runners -> New
-   self-hosted runner and copy only the token (the value after `--token`). It expires
-   after about an hour, so do this right before step 3.
+1. **Cancel queued deploys.** In the repo's Actions tab, cancel any queued or pending
+   `Deploy` runs first (or accept that the first one deploys right away). A runner picks
+   up waiting jobs the moment it starts. Queued runs older than 24h fail on their own (red
+   runs and failure emails), which is harmless.
 2. **Get the script onto the server** (once), for example on a machine that can read the repo:
    `scp deploy/bootstrap.sh server:` or `git clone` the repo to a scratch directory
    (`git clone git@github.com:Hebbe1234/HomeServer.git`). The script clones the
    repo itself to `/opt/homeserver`.
-3. **Run it:** `sudo bash bootstrap.sh`. It prompts for the token without echoing it.
-   (`RUNNER_TOKEN` exists for automation or a root shell only: `sudo` resets the environment,
-   so exporting it before `sudo` does not work.)
+3. **Run it:** `sudo bash bootstrap.sh`. The first run stops after printing the deploy
+   key (step 4); no token is needed yet.
 4. **Deploy key.** The repo is private, so the first run generates an ed25519 key for
    `homeserver-runner`, prints the public key and stops if the clone fails. Add that
-   public key under repo Settings -> Deploy keys (read-only), then run the script again;
-   it continues where it stopped.
+   public key under repo Settings -> Deploy keys (read-only).
+5. **Registration token, then run it again.** Right before the second run, go to Settings ->
+   Actions -> Runners -> New self-hosted runner and copy only the token (the value after
+   `--token`); it expires after about an hour. Run `sudo bash bootstrap.sh` again: it creates
+   `.env`, then pauses and asks you to edit it (see below) before it installs the runner, and
+   prompts for the token without echoing it. (`RUNNER_TOKEN` exists for automation or a root
+   shell only: `sudo` resets the environment, so exporting it before `sudo` does not work.)
 
 What the bootstrap does (safe to re-run; it never overwrites `.env` and does not
 re-register a configured runner):
 
 - creates the `homeserver-runner` system user and adds it to the `docker` group;
 - clones the repo to `/opt/homeserver` (or `git fetch` if present);
-- creates `.env` from `.env.example` only if missing (mode 0600, random database password);
+- creates `.env` from `.env.example` only if missing (mode 0600, random database password) and
+  pauses so you can fill it in before the runner starts;
 - installs the pinned runner release (sha256 verified), registers it with the label
   `homeserver` and installs it as a systemd service;
 - creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly dump).
 
 Overrides: `DEPLOY_DIR`, `BACKUP_DIR`, `RUNNER_USER`, `REPO_URL`, `RUNNER_URL`, `RUNNER_DIR`,
-`DRY_RUN=1` (print actions only). The installed backup units assume the default paths and user.
+`DRY_RUN=1` (print actions only), `BOOTSTRAP_ASSUME_YES=1` (do not wait for Enter at the `.env`
+pause; prints a warning and continues, so a queued deploy may use placeholder values). The installed backup units assume the default paths and user.
 
 ### Fill in `.env`
 
-Edit `/opt/homeserver/.env`: set `HOMESERVER_HOME_LAT` / `HOMESERVER_HOME_LON` and
-`HOMESERVER_HOST` (the server's LAN IP). Leave `POSTGRES_PASSWORD` as generated.
+Edit `/opt/homeserver/.env` while bootstrap is paused (before the runner is installed): set
+`HOMESERVER_HOME_LAT` / `HOMESERVER_HOME_LON` and `HOMESERVER_HOST` (the server's LAN IP).
+Leave `POSTGRES_PASSWORD` as generated. If bootstrap is not run from a terminal it cannot wait
+and prints a warning instead.
+
+Compose reads `.env` only when the stack is brought up, so to apply later `.env` changes run:
+
+```sh
+cd /opt/homeserver && sudo -u homeserver-runner docker compose up -d
+```
+
+`HOMESERVER_HOST` is a fixed LAN IP, so give the server a DHCP reservation on your router.
+After a reboot, check that the app came back (`curl http://<host>:<port>/health`).
+
+Run manual deploys and every `docker compose` command as `sudo -u homeserver-runner`, never
+as root: git refuses the checkout ("dubious ownership") and files get the wrong owner.
 
 ### First deploy, manual deploy, rollback
 
 The first deploy happens on the next merge to `master` (a Deploy job may already be queued
-waiting for the new runner). To deploy by hand:
+waiting for the new runner; see step 1). To deploy by hand:
 
 ```sh
 sudo -u homeserver-runner bash /opt/homeserver/deploy/deploy.sh <commit-sha>
@@ -106,17 +129,24 @@ becomes healthy it checks out the previous commit and redeploys it, and the job 
 back by hand, run the same command with the older commit's sha. The database volume and `.env`
 are never touched.
 
+Rollback restores the CODE, not the SCHEMA. The app runs `alembic upgrade head` on start, so if
+the new version applied a migration before failing its health check, the old code meets a
+newer database schema and keeps crashing; `deploy.sh` then prints `ROLLBACK FAILED`. The same
+happens when an older sha is deployed after a newer one (issue #59). In that case fix forward
+(deploy a corrected commit), or restore the latest backup (next section).
+
 ### Restore a backup
 
-Backups are `/opt/homeserver-backups/homeserver-<timestamp>.sql.gz` (last 14 kept). Stop the app
+Backups are `/opt/homeserver-backups/homeserver-<timestamp>.sql.gz` (last 14 kept). They live on the same disk as the
+database volume, so copy `/opt/homeserver-backups` off the machine now and then. Stop the app
 so nothing writes while restoring, load the dump into the running database, start the app.
 `.env` is mode 0600 owned by `homeserver-runner`, so run every `docker compose` command on the
-server as that user (or root):
+server as `sudo -u homeserver-runner`, never as root:
 
 ```sh
 cd /opt/homeserver
 sudo -u homeserver-runner docker compose stop app
-sudo bash -c "gunzip -c /opt/homeserver-backups/<file>" | sudo -u homeserver-runner docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+sudo bash -c "gunzip -c /opt/homeserver-backups/<file>" | sudo -u homeserver-runner docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"'
 sudo -u homeserver-runner docker compose start app
 ```
 
@@ -140,6 +170,9 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
 - If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
 - Changes to `deploy.sh` itself take effect one deploy later (the running deploy used the old copy).
 - An older `master` commit can currently be re-deployed by re-running its workflow (issue #59).
+- The self-hosted runner can run any workflow from this repo that targets its label (any
+  branch or PR) until the job-started hook is added (issue "Restrict the self-hosted runner..."),
+  so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
 
 ## MCP

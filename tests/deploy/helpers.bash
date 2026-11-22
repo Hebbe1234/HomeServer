@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Helpers for deploy script tests: PATH stubs for git, docker, curl and sleep that log every call.
 # Behaviour is controlled with env vars: PREV_SHA, UP_FAIL_ON (compose-up call numbers that fail,
-# space separated), HEALTH_BODY.
+# space separated), HEALTH_BODY, PRUNE_FAIL (docker image prune exits 1), GIT_BROKEN (every git
+# rev-parse fails with a "dubious ownership" error, as when run as the wrong user).
 
 setup_env() {
   TMP=$(mktemp -d)
@@ -15,15 +16,23 @@ setup_env() {
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
-  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL
+  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "git $*" >>"$LOG"
+if [ "$1" = "rev-parse" ] && [ -n "${GIT_BROKEN:-}" ]; then
+  echo "fatal: detected dubious ownership in repository (stub)" >&2
+  exit 128
+fi
 if [ "$1 $2" = "rev-parse --verify" ]; then
   [ -z "${VERIFY_FAIL:-}" ] || exit 128
   # shellcheck disable=SC2016
   echo "${@: -1}" | sed 's/\^{commit}$//'
+  exit 0
+fi
+if [ "$1 $2" = "rev-parse --git-dir" ]; then
+  echo .git
   exit 0
 fi
 if [ "$1" = "rev-parse" ]; then
@@ -39,6 +48,10 @@ if [ "$1 $2" = "compose up" ]; then
   n=$(($(cat "$STATE/up_count" 2>/dev/null || echo 0) + 1))
   echo "$n" >"$STATE/up_count"
   for f in $UP_FAIL_ON; do [ "$f" = "$n" ] && exit 1; done
+fi
+if [ "$1 $2" = "image prune" ] && [ -n "${PRUNE_FAIL:-}" ]; then
+  echo "prune failed (stub)" >&2
+  exit 1
 fi
 exit 0
 STUB
@@ -119,7 +132,9 @@ run_backup() {
 # Bootstrap test environment: a hermetic PATH ($TMP/bin only) holding stubs for every system command
 # bootstrap.sh uses that needs root/network, plus symlinks to the real harmless tools. All paths the
 # script writes are redirected into $TMP via DEPLOY_DIR, BACKUP_DIR, RUNNER_HOME, SYSTEMD_DIR.
-# Knobs: CLONE_FAIL=1, ARCH (uname -m), SHA_OUT (what sha256sum reports), BOOTSTRAP_EUID, BOOT_STDIN.
+# Knobs: CLONE_FAIL=1, ARCH (uname -m), SHA_OUT (what sha256sum reports), BOOTSTRAP_EUID, BOOT_STDIN,
+# BOOTSTRAP_TTY=1 (treat stdin as a terminal), BOOTSTRAP_ASSUME_YES, RUNNER_DOCKER_FAIL=1 (docker fails
+# when run through runuser), make_snap_docker and friends (real symlink layouts, see below).
 setup_bootstrap_env() {
   TMP=$(mktemp -d)
   export LOG="$TMP/calls.log" STATE="$TMP"
@@ -127,7 +142,7 @@ setup_bootstrap_env() {
   export SYSTEMD_DIR="$TMP/systemd" RUNNER_USER="homeserver-runner"
   export BOOTSTRAP_EUID=0 RUNNER_TOKEN="tok-SECRET-4f9a1c" CLONE_FAIL="" ARCH="x86_64" BOOT_STDIN=/dev/null
   export CONFIG_FAIL=""
-  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL
+  unset RUNNER_DIR DRY_RUN REPO_URL RUNNER_URL BOOTSTRAP_TTY BOOTSTRAP_ASSUME_YES RUNNER_DOCKER_FAIL SNAP_ROOT BOOT_PATH_PREFIX
   SHA_X64=$(grep -m1 '^RUNNER_SHA256_X64=' "$REPO_ROOT/deploy/bootstrap.sh" | cut -d'"' -f2 || true)
   export SHA_X64 SHA_OUT="$SHA_X64"
   mkdir -p "$TMP/bin" "$SYSTEMD_DIR" "$TMP/fixture/deploy"
@@ -157,7 +172,10 @@ echo "docker:x:999:"
 S
   stub chown </dev/null
   stub systemctl </dev/null
-  stub docker </dev/null
+  stub docker <<'S'
+# RUNNER_DOCKER_FAIL: fail when the previous logged call was the runuser that launched this docker.
+[ -z "${RUNNER_DOCKER_FAIL:-}" ] || ! tail -n 2 "$LOG" | head -n 1 | grep -q '^runuser ' || exit 1
+S
   stub sha256sum <<'S'
 echo "$SHA_OUT  $1"
 S
@@ -206,7 +224,7 @@ esac
 C
   cat >"$TMP/templates/bin/installdependencies.sh" <<'C'
 #!/usr/bin/env bash
-echo "installdependencies.sh $*" >>"$LOG"
+echo "installdependencies.sh $* frontend=${DEBIAN_FRONTEND:-}" >>"$LOG"
 C
   stub tar <<'S'
 while [ $# -gt 0 ]; do [ "$1" = -C ] && d=$2; shift; done
@@ -215,6 +233,34 @@ cp "$STATE/templates/config.sh" "$STATE/templates/svc.sh" "$d/"
 cp "$STATE/templates/bin/installdependencies.sh" "$d/bin/"
 chmod +x "$d/config.sh" "$d/svc.sh" "$d/bin/installdependencies.sh"
 S
+}
+
+# Real symlink layouts for the snap check (nothing is faked; SNAP_ROOT stands in for /snap). Each puts a
+# directory first on PATH via BOOT_PATH_PREFIX; the default docker stub is copied to the real target.
+# make_snap_docker:     modern snap: <SNAP_ROOT>/bin/docker -> <tmp>/usr/bin/snap (a file named snap)
+# make_old_snap_docker: older snap: <tmp>/pbin/docker -> <SNAP_ROOT>/docker/2915/bin/docker
+# make_alt_docker:      non-snap: <tmp>/alt/docker -> <tmp>/etc/alternatives/docker -> <tmp>/usr/bin/docker
+make_snap_docker() {
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/snap/bin" "$TMP/usr/bin"
+  cp "$TMP/bin/docker" "$TMP/usr/bin/snap"
+  ln -s "$TMP/usr/bin/snap" "$TMP/snap/bin/docker"
+  export BOOT_PATH_PREFIX="$TMP/snap/bin"
+}
+make_old_snap_docker() {
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/snap/docker/2915/bin" "$TMP/pbin"
+  cp "$TMP/bin/docker" "$TMP/snap/docker/2915/bin/docker"
+  ln -s "$TMP/snap/docker/2915/bin/docker" "$TMP/pbin/docker"
+  export BOOT_PATH_PREFIX="$TMP/pbin"
+}
+make_alt_docker() {
+  export SNAP_ROOT="$TMP/snap"
+  mkdir -p "$TMP/usr/bin" "$TMP/etc/alternatives" "$TMP/alt"
+  cp "$TMP/bin/docker" "$TMP/usr/bin/docker"
+  ln -s "$TMP/usr/bin/docker" "$TMP/etc/alternatives/docker"
+  ln -s "$TMP/etc/alternatives/docker" "$TMP/alt/docker"
+  export BOOT_PATH_PREFIX="$TMP/alt"
 }
 
 # An already registered runner (as left by config.sh); $1=with-service also marks the service installed.
@@ -236,7 +282,7 @@ preinstall_repo() {
 
 run_bootstrap() {
   set +e
-  PATH="$TMP/bin" "$TMP/bin/bash" "$REPO_ROOT/deploy/bootstrap.sh" "$@" <"$BOOT_STDIN" >"$TMP/out" 2>"$TMP/err"
+  PATH="${BOOT_PATH_PREFIX:+$BOOT_PATH_PREFIX:}$TMP/bin" "$TMP/bin/bash" "$REPO_ROOT/deploy/bootstrap.sh" "$@" <"$BOOT_STDIN" >"$TMP/out" 2>"$TMP/err"
   RC=$?
   export RC
   set -e
