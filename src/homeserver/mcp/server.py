@@ -31,7 +31,7 @@ def build_mcp(deps: McpDeps) -> FastMCP:
     # Host header check (DNS rebinding protection) would reject real clients.
     mcp = FastMCP(
         "homeserver",
-        streamable_http_path="/mcp",
+        streamable_http_path="/",
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
 

@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.routing import Route
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.weather import router as weather_router
 from homeserver.core.clock import Clock, SystemClock
@@ -14,6 +16,17 @@ from homeserver.sources.base import SourceRegistry
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import make_engine
 from homeserver.store.repo import Repository
+
+
+class _BareMcpPath:
+    """ASGI app serving the MCP app for exactly /mcp (no trailing slash), without a redirect."""
+
+    def __init__(self, mcp_app: ASGIApp) -> None:
+        self._mcp_app = mcp_app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        inner = dict(scope, path="/", root_path=scope.get("root_path", "") + "/mcp")
+        await self._mcp_app(inner, receive, send)
 
 
 def default_registry(settings: Settings) -> SourceRegistry:
@@ -70,6 +83,9 @@ def create_app(
     app.state.mcp = mcp
     app.include_router(health_router)
     app.include_router(weather_router)
-    # Last: the MCP app serves /mcp itself and only gets requests no route above handled.
-    app.mount("/", mcp_app)
+    # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
+    # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are
+    # configured with) is served directly: a Mount alone would answer it with a redirect.
+    app.router.routes.append(Route("/mcp", endpoint=_BareMcpPath(mcp_app)))
+    app.mount("/mcp", mcp_app)
     return app
