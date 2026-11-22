@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:  # avoid a runtime import cycle: the repository imports Record from here
@@ -19,6 +19,11 @@ class Record:
     external_id: str
     payload: dict[str, Any]
     observed_at: datetime
+
+    def __post_init__(self) -> None:
+        if self.observed_at.tzinfo is None or self.observed_at.utcoffset() is None:
+            raise ValueError("Record.observed_at must be timezone-aware")
+        object.__setattr__(self, "observed_at", self.observed_at.astimezone(UTC))
 
 
 @dataclass(frozen=True)

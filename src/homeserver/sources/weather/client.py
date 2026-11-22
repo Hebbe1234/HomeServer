@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -5,6 +6,10 @@ import httpx
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = 10.0
+
+# httpx logs every request URL at INFO, and ours carries the home coordinates.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 class WeatherFetchError(Exception):
@@ -31,7 +36,7 @@ async def fetch_current(client: httpx.AsyncClient, lat: float, lon: float) -> We
         response.raise_for_status()
         body = response.json()
     except httpx.HTTPError as exc:
-        raise WeatherFetchError(_describe(exc, lat, lon)) from exc
+        raise WeatherFetchError(_describe(exc, lat, lon)) from None  # chained text has the URL
     except ValueError as exc:
         raise WeatherFetchError("open-meteo returned a non-JSON body") from exc
     return _parse(body)

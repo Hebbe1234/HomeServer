@@ -1,11 +1,15 @@
+import logging
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
 import respx
 
+from homeserver.sources.base import run_source
 from homeserver.sources.weather.client import WeatherFetchError, fetch_current
+from homeserver.sources.weather.source import WeatherSource
 
 URL = "https://api.open-meteo.com/v1/forecast"
 
@@ -96,3 +100,25 @@ async def test_connect_error_message_does_not_leak_coordinates() -> None:
     message = str(info.value)
     assert "55.68" not in message
     assert "12.57" not in message
+
+
+@pytest.mark.parametrize("failure", ["503", "timeout"])
+async def test_failed_run_does_not_log_coordinates(
+    failure: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    lat, lon = 55.6812, 12.5734
+    leaky_url = f"{URL}?latitude={lat}&longitude={lon}"
+    source = WeatherSource(lat, lon, 15)
+    repo = MagicMock()
+    clock = MagicMock()
+    clock.now.return_value = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
+    with respx.mock, caplog.at_level(logging.DEBUG):
+        if failure == "503":
+            respx.get(URL).respond(status_code=503)
+        else:
+            respx.get(URL).mock(side_effect=httpx.ReadTimeout("timed out: " + leaky_url))
+        await run_source(source, repo, clock)
+
+    assert "weather failed" in caplog.text  # the failure was logged ...
+    assert str(lat) not in caplog.text  # ... without the coordinates
+    assert str(lon) not in caplog.text
