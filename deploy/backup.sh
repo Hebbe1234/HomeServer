@@ -28,10 +28,15 @@ mv "$tmp" "$final"
 chmod 0600 "$final"
 echo "backup written: $final"
 
-# Prune: keep the newest KEEP dumps (names sort chronologically); only homeserver-*.sql.gz is touched.
-mapfile -t files < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'homeserver-*.sql.gz' | sort)
-if [ "${#files[@]}" -gt "$KEEP" ]; then
-  for f in "${files[@]:0:${#files[@]}-KEEP}"; do
-    rm -f -- "$f"
-  done
-fi
+# Prune: keep the newest KEEP timestamped dumps (names sort chronologically). Only
+# homeserver-YYYYmmdd-HHMMSS.sql.gz is considered, and the file just written is never deleted,
+# even if the clock is behind and it sorts first. Operator-named files are neither pruned nor counted.
+mapfile -t files < <(find "$BACKUP_DIR" -maxdepth 1 -type f \
+  -name 'homeserver-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9].sql.gz' | sort)
+excess=$((${#files[@]} - KEEP))
+for f in "${files[@]}"; do
+  [ "$excess" -gt 0 ] || break
+  [ "$f" != "$final" ] || continue
+  rm -f -- "$f"
+  excess=$((excess - 1))
+done

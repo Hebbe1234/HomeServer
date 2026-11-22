@@ -93,6 +93,37 @@ test_backup_content_is_valid_gzip() {
   [ "$(gunzip -c "$f")" = "$DOCKER_SQL" ] || fail "content mismatch" || return 1
 }
 
+test_backup_fails_on_partial_dump() {
+  make_old_backups 3
+  export DOCKER_SQL="-- partial
+CREATE TABLE t (id int);" DOCKER_EXIT=1
+  run_backup
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit for truncated dump" || return 1
+  [ "$(count_backups)" -eq 3 ] || fail "partial dump must not be kept" || return 1
+  [ "$(find "$BACKUP_DIR" -type f | wc -l)" -eq 3 ] || fail "no temp file may remain" || return 1
+}
+
+test_backup_never_prunes_new_file_when_clock_is_behind() {
+  make_old_backups 3
+  printf '#!/usr/bin/env bash\necho 20000101-000000\n' >"$TMP/bin/date"
+  chmod +x "$TMP/bin/date"
+  export KEEP=3
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ -e "$BACKUP_DIR/homeserver-20000101-000000.sql.gz" ] || fail "new backup was pruned" || return 1
+  [ "$(count_backups)" -eq 3 ] || fail "expected 3 backups, got $(count_backups)" || return 1
+}
+
+test_backup_operator_file_kept_and_not_counted() {
+  make_old_backups 3
+  echo keep >"$BACKUP_DIR/homeserver-pre-upgrade.sql.gz"
+  export KEEP=2
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ -e "$BACKUP_DIR/homeserver-pre-upgrade.sql.gz" ] || fail "operator file deleted" || return 1
+  [ "$(find "$BACKUP_DIR" -name 'homeserver-[0-9]*.sql.gz' | wc -l)" -eq 2 ] || fail "expected 2 timestamped backups" || return 1
+}
+
 test_unit_files_have_expected_lines() {
   local svc="$REPO_ROOT/deploy/homeserver-backup.service" tim="$REPO_ROOT/deploy/homeserver-backup.timer"
   grep -qx 'ExecStart=/opt/homeserver/deploy/backup.sh' "$svc" || fail "ExecStart" || return 1
