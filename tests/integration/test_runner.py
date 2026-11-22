@@ -39,7 +39,8 @@ def rec(external_id: str, temp: int) -> Record:
 
 
 def count(session: Session) -> int:
-    return session.scalar(select(func.count()).select_from(RecordRow)) or 0
+    stmt = select(func.count()).select_from(RecordRow).where(RecordRow.source == "fake")
+    return session.scalar(stmt) or 0
 
 
 async def test_run_source_stores_records_and_marks_success(session: Session) -> None:
