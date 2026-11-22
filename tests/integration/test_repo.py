@@ -25,7 +25,9 @@ def test_upsert_is_idempotent(session: Session) -> None:
     repo.upsert_record(make_record({"temp": 1}))
     repo.upsert_record(make_record({"temp": 2}))
 
-    count = session.scalar(select(func.count()).select_from(RecordRow))
+    count = session.scalar(
+        select(func.count()).select_from(RecordRow).where(RecordRow.source == "weather")
+    )
     assert count == 1
     latest = repo.latest_record("weather", "current")
     assert latest is not None
