@@ -15,11 +15,17 @@ setup_env() {
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
-  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR
+  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "git $*" >>"$LOG"
+if [ "$1 $2" = "rev-parse --verify" ]; then
+  [ -z "${VERIFY_FAIL:-}" ] || exit 128
+  # shellcheck disable=SC2016
+  echo "${@: -1}" | sed 's/\^{commit}$//'
+  exit 0
+fi
 if [ "$1" = "rev-parse" ]; then
   [ -n "$PREV_SHA" ] && echo "$PREV_SHA" && exit 0
   exit 128

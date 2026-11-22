@@ -6,7 +6,7 @@ REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # shellcheck source=tests/deploy/helpers.bash
 source "$REPO_ROOT/tests/deploy/helpers.bash"
 
-NEW=newsha222
+NEW=abc1234def
 
 test_success_deploys_sha() {
   run_deploy "$NEW"
@@ -111,6 +111,47 @@ test_env_contents_not_printed() {
   export HEALTH_BODY=''
   run_deploy "$NEW"
   ! grep -q 's3cr3t-pw' "$TMP/out" "$TMP/err" || fail "secret printed" || return 1
+}
+
+test_curl_has_timeouts_and_is_bounded() {
+  export HEALTH_BODY=''
+  export HEALTH_RETRIES=4
+  run_deploy "$NEW"
+  assert_log_has 'curl .*--connect-timeout' || return 1
+  assert_log_has 'curl .*--max-time' || return 1
+  # first attempt (new sha) polls exactly HEALTH_RETRIES times, rollback another HEALTH_RETRIES
+  [ "$(grep -c '^curl' "$LOG")" -eq 8 ] || fail "expected 8 curl calls" || return 1
+}
+
+test_rejects_option_like_sha() {
+  local bad
+  for bad in --force -x; do
+    : >"$LOG"
+    run_deploy "$bad"
+    [ "$RC" -eq 2 ] || fail "$bad: expected exit 2, got $RC" || return 1
+    assert_err_has "invalid sha" || return 1
+    [ ! -s "$LOG" ] || fail "$bad: git/docker was called" || return 1
+  done
+}
+
+test_rejects_branch_name_sha() {
+  local bad
+  for bad in master origin/master HEAD; do
+    : >"$LOG"
+    run_deploy "$bad"
+    [ "$RC" -eq 2 ] || fail "$bad: expected exit 2, got $RC" || return 1
+    assert_err_has "invalid sha" || return 1
+    [ ! -s "$LOG" ] || fail "$bad: git/docker was called" || return 1
+  done
+}
+
+test_unknown_sha_fails_without_compose() {
+  export VERIFY_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose' || return 1
+  assert_err_has "not found" || return 1
 }
 
 test_missing_sha_is_usage_error() {

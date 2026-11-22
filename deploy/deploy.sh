@@ -10,6 +10,11 @@ if [ -z "$sha" ]; then
   echo "usage: deploy.sh <sha>" >&2
   exit 2
 fi
+# Only a hex commit id: rejects options (--force), branch names and refs that never passed CI.
+if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
+  echo "invalid sha: expected 7-40 hex characters" >&2
+  exit 2
+fi
 
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/homeserver}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
@@ -41,7 +46,7 @@ compose_up() {
 healthy() {
   local i body
   for ((i = 1; i <= HEALTH_RETRIES; i++)); do
-    if body=$(curl -fsS "$HEALTH_URL" 2>/dev/null) && [[ "$body" == *'"db":"up"'* ]]; then
+    if body=$(curl -fsS --connect-timeout 2 --max-time 5 "$HEALTH_URL" 2>/dev/null) && [[ "$body" == *'"db":"up"'* ]]; then
       return 0
     fi
     sleep "$HEALTH_SLEEP"
@@ -64,7 +69,15 @@ rollback() {
   fi
 }
 
-if git fetch --all --prune && git checkout --detach "$sha" && compose_up && healthy; then
+# Nothing has changed yet, so failing here needs no rollback.
+git fetch --all --prune
+if ! full=$(git rev-parse --verify --quiet "${sha}^{commit}") || [ -z "$full" ]; then
+  echo "commit $sha not found after fetch; nothing deployed" >&2
+  exit 1
+fi
+sha="$full"
+
+if git checkout --detach "$sha" && compose_up && healthy; then
   echo "deployed $sha"
   exit 0
 fi
