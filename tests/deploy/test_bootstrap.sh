@@ -77,9 +77,24 @@ test_rerun_with_service_does_not_reinstall() {
   [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
   assert_log_lacks 'svc\.sh install' || return 1
   assert_log_has 'svc\.sh start' || return 1
-  : >"$LOG"
-  run_bootstrap # now running: status succeeds, start is not repeated
-  assert_log_lacks 'svc\.sh (install|start)' || return 1
+}
+
+test_rerun_service_installed_but_stopped_starts_it() {
+  make_configured_runner with-service # unit exists, not running (no svc_running marker)
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  assert_log_lacks 'svc\.sh install' || return 1
+  assert_log_has 'svc\.sh start' || return 1
+  assert_log_lacks 'config\.sh' || return 1
+}
+
+test_fresh_install_starts_service() {
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  local i s
+  i=$(grep -n '^svc\.sh install' "$LOG" | head -1 | cut -d: -f1)
+  s=$(grep -n '^svc\.sh start' "$LOG" | head -1 | cut -d: -f1)
+  [ -n "$i" ] && [ -n "$s" ] && [ "$i" -lt "$s" ] || fail "install=$i start=$s" || return 1
 }
 
 test_config_failure_prints_hint_and_fails() {

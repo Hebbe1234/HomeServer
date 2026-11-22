@@ -205,12 +205,12 @@ register_runner() {
 # svc.sh install fails if the unit already exists, so it only runs when .service is absent.
 ensure_runner_service() {
   if [ -n "$DRY_RUN" ]; then
-    echo "[dry-run] svc.sh install $RUNNER_USER (if not installed) and svc.sh start (if not running)"
+    echo "[dry-run] svc.sh install $RUNNER_USER (if not installed) and svc.sh start"
     return 0
   fi
   cd "$RUNNER_DIR"
   [ -f .service ] || ./svc.sh install "$RUNNER_USER"
-  ./svc.sh status >/dev/null 2>&1 || ./svc.sh start
+  ./svc.sh start # idempotent; (svc.sh status only reports whether the unit exists, so it cannot gate this)
 }
 
 install_runner() {

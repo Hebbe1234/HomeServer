@@ -201,7 +201,7 @@ echo "svc.sh $*" >>"$LOG"
 case "$1" in
   install) touch "$PWD/.service" ;;
   start) touch "$STATE/svc_running" ;;
-  status) [ -e "$STATE/svc_running" ] ;;
+  status) [ -e "$PWD/.service" ] ;; # real template: 1 only when the unit is missing, else 0 (running or not)
 esac
 C
   cat >"$TMP/templates/bin/installdependencies.sh" <<'C'

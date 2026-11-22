@@ -121,7 +121,7 @@ sudo -u homeserver-runner docker compose start app
 ```
 
 The dump has no `DROP` statements, so restore into an empty database. For a full reset use
-`sudo -u homeserver-runner docker compose down -v`, then `docker compose up -d db`, wait until it
+`sudo -u homeserver-runner docker compose down -v`, then `sudo -u homeserver-runner docker compose up -d db`, wait until it
 is healthy, and run the restore. WARNING: `down -v` deletes the database volume and all stored
 data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`) and keep a copy.
 
