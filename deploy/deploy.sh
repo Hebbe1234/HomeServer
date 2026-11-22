@@ -104,6 +104,17 @@ if ! full=$(git rev-parse --verify --quiet "${sha}^{commit}") || [ -z "$full" ];
 fi
 sha="$full"
 
+# Never deploy something that is not on master, and never downgrade: a late CI run for an older
+# push (or a re-run of an old workflow) must not replace a newer deployed commit.
+if ! git merge-base --is-ancestor "$sha" origin/master; then
+  echo "commit $sha is not on origin/master; nothing deployed" >&2
+  exit 1
+fi
+if [ "$sha" != "$prev" ] && git merge-base --is-ancestor "$sha" "$prev"; then
+  echo "commit $sha is older than the deployed commit $prev; nothing deployed"
+  exit 0
+fi
+
 if git checkout --detach "$sha" && compose_up && healthy; then
   echo "deployed $sha"
   # Reclaim the dangling image the rebuild left behind; never fails a good deploy.

@@ -213,6 +213,31 @@ test_unknown_sha_fails_without_compose() {
   assert_err_has "not found" || return 1
 }
 
+test_commit_not_on_master_is_refused() {
+  export NOT_ON_MASTER=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has "not on origin/master" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose' || return 1
+}
+
+test_older_commit_is_skipped_without_failing() {
+  export OLDER_THAN_DEPLOYED=1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_out_has "older than the deployed commit" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose' || return 1
+}
+
+test_redeploying_the_current_commit_still_runs() {
+  export OLDER_THAN_DEPLOYED=1 PREV_SHA=feed1234
+  run_deploy "$PREV_SHA"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_has '^docker compose up' || return 1
+}
+
 test_missing_sha_is_usage_error() {
   run_deploy
   [ "$RC" -eq 2 ] || fail "expected exit 2, got $RC" || return 1
