@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Tests for deploy/deploy.sh. Run: bash tests/deploy/test_deploy.sh
+set -euo pipefail
+
+REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=tests/deploy/helpers.bash
+source "$REPO_ROOT/tests/deploy/helpers.bash"
+
+NEW=newsha222
+
+test_success_deploys_sha() {
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_has "^git checkout --detach $NEW$" || return 1
+  assert_log_has '^docker compose up -d --build --wait$' || return 1
+  assert_out_has "deployed $NEW" || return 1
+  # checkout precedes compose up
+  local co up
+  co=$(grep -n "^git checkout --detach $NEW$" "$LOG" | head -1 | cut -d: -f1)
+  up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
+  [ "$co" -lt "$up" ] || fail "checkout must precede compose up" || return 1
+}
+
+test_health_failure_rolls_back() {
+  export HEALTH_BODY='{"status":"ok","db":"down"}'
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_log_has "^git checkout --detach $PREV_SHA$" || return 1
+  [ "$(grep -c '^docker compose up' "$LOG")" -eq 2 ] || fail "expected two compose up calls" || return 1
+}
+
+test_rollback_succeeds_when_previous_is_healthy() {
+  export HEALTH_UP_ONLY_FOR="$PREV_SHA"
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "failed deploy must still exit non-zero" || return 1
+  assert_out_has "rolled back to $PREV_SHA" || return 1
+}
+
+test_rollback_failure_is_reported() {
+  export HEALTH_BODY='{"status":"ok","db":"down"}'
+  export UP_FAIL_ON="2"
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has "ROLLBACK FAILED" || return 1
+}
+
+test_first_compose_up_failure_rolls_back() {
+  export UP_FAIL_ON="1"
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_log_has "^git checkout --detach $PREV_SHA$" || return 1
+}
+
+test_no_previous_commit_fails_clearly() {
+  export PREV_SHA=""
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has "no previous commit" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose up' || return 1
+}
+
+test_env_and_volume_untouched() {
+  echo "POSTGRES_PASSWORD=secret" >"$DEPLOY_DIR/.env"
+  local before
+  before=$(cksum <"$DEPLOY_DIR/.env")
+  export HEALTH_BODY=''
+  run_deploy "$NEW"
+  assert_log_lacks 'down' || return 1
+  assert_log_lacks ' -v' || return 1
+  assert_log_lacks 'volume' || return 1
+  [ "$before" = "$(cksum <"$DEPLOY_DIR/.env")" ] || fail ".env was modified" || return 1
+}
+
+test_port_read_from_env_file() {
+  printf 'HOMESERVER_PORT=9123\nOTHER=x\n' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_has 'curl .*http://127\.0\.0\.1:9123/health' || return 1
+}
+
+test_missing_sha_is_usage_error() {
+  run_deploy
+  [ "$RC" -eq 2 ] || fail "expected exit 2, got $RC" || return 1
+  assert_log_lacks '^git' || return 1
+}
+
+failed=0
+for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
+  setup_env
+  if "$t"; then
+    echo "PASS $t"
+  else
+    echo "FAIL $t"
+    failed=$((failed + 1))
+  fi
+  teardown_env
+done
+[ "$failed" -eq 0 ] || { echo "$failed test(s) failed" >&2; exit 1; }
+echo "all passed"

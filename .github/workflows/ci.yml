@@ -86,3 +86,13 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: shellcheck
+        run: uv run --with shellcheck-py shellcheck deploy/*.sh tests/deploy/*.sh
+      - name: Deploy script tests
+        run: bash tests/deploy/test_deploy.sh
