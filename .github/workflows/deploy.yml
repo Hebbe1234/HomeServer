@@ -1,0 +1,34 @@
+name: Deploy
+
+# Deploys only after CI succeeded for a push to master of this repository.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: [self-hosted, homeserver]
+    timeout-minutes: 20
+    steps:
+      # No actions/checkout: deploy.sh manages the clone in /opt/homeserver.
+      # The script that runs here is the one from the currently deployed
+      # commit; it then checks out the new sha, so changes to deploy.sh take
+      # effect one deploy later.
+      - name: Deploy
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: bash /opt/homeserver/deploy/deploy.sh "$SHA"
