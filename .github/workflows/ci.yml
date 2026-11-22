@@ -98,5 +98,7 @@ jobs:
         run: bash tests/deploy/test_deploy.sh
       - name: Backup script tests
         run: bash tests/deploy/test_backup.sh
+      - name: Bootstrap script tests
+        run: bash tests/deploy/test_bootstrap.sh
       - name: Workflow tests
         run: uv run --with pyyaml pytest tests/deploy/test_workflow.py
