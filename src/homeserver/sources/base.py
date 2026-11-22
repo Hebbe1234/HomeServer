@@ -1,6 +1,13 @@
+import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:  # avoid a runtime import cycle: the repository imports Record from here
+    from homeserver.core.clock import Clock
+    from homeserver.store.repo import Repository
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -22,3 +29,47 @@ class SourceStatus:
     last_success: datetime | None
     last_error: str | None
     last_attempt: datetime | None
+
+
+class Source(Protocol):
+    name: str
+    interval_minutes: int
+
+    async def fetch(self) -> list[Record]: ...
+
+
+class SourceRegistry:
+    def __init__(self) -> None:
+        self._sources: list[Source] = []
+
+    def register(self, source: Source) -> None:
+        if any(s.name == source.name for s in self._sources):
+            raise ValueError(f"source already registered: {source.name}")
+        self._sources.append(source)
+
+    def all(self) -> list[Source]:
+        return list(self._sources)
+
+
+async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None:
+    """Fetch once and store the result atomically; never raises.
+
+    All upserts and the success mark share one transaction. On any failure that work is
+    rolled back (previously stored data is untouched) and the error is recorded separately.
+    """
+    session = repo.session
+    try:
+        records = await source.fetch()
+        for record in records:
+            repo.upsert_record(record)
+        repo.mark_success(source.name, clock.now())
+        session.commit()
+    except Exception as exc:
+        logger.exception("source %s failed", source.name)
+        try:
+            session.rollback()
+            repo.mark_error(source.name, clock.now(), str(exc) or type(exc).__name__)
+            session.commit()
+        except Exception:
+            logger.exception("could not record error for source %s", source.name)
+            session.rollback()
