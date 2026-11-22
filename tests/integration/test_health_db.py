@@ -8,7 +8,7 @@ from homeserver.main import create_app
 async def _get_health(database_url: str) -> tuple[int, dict[str, str]]:
     settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
     app = create_app(settings)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
         response = await client.get("/health")
     return response.status_code, response.json()
 

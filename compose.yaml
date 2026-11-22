@@ -25,6 +25,8 @@ services:
       HOMESERVER_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       HOMESERVER_HOME_LAT: ${HOMESERVER_HOME_LAT:?set in .env}
       HOMESERVER_HOME_LON: ${HOMESERVER_HOME_LON:?set in .env}
+      # Host header names the API accepts: loopback, the published address and any extras.
+      HOMESERVER_ALLOWED_HOSTS: localhost,127.0.0.1,${HOMESERVER_HOST:-127.0.0.1},${HOMESERVER_ALLOWED_HOSTS:-}
     ports:
       # The container always listens on 0.0.0.0:8000 so the mapping works; the host side of
       # the mapping follows HOMESERVER_HOST/HOMESERVER_PORT (default loopback only).

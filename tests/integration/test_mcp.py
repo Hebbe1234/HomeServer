@@ -74,11 +74,11 @@ def app(
 
 @asynccontextmanager
 async def connect(app: FastAPI) -> AsyncIterator[ClientSession]:
-    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost")
     async with (
         http,
         app.state.mcp.session_manager.run(),
-        streamable_http_client("http://test/mcp", http_client=http) as (read, write, _),
+        streamable_http_client("http://localhost/mcp", http_client=http) as (read, write, _),
         ClientSession(read, write) as client,
     ):
         await client.initialize()
@@ -169,7 +169,7 @@ async def test_mcp_session_runs_in_app_lifespan(settings: Settings, clock: Fixed
     app = create_app(settings, registry=SourceRegistry(), clock=clock)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
             init = {
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -194,7 +194,7 @@ async def test_mcp_session_runs_in_app_lifespan(settings: Settings, clock: Fixed
 
 async def test_unknown_path_returns_fastapi_json_404(app: FastAPI) -> None:
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as http:
         response = await http.get("/nope")
 
@@ -205,7 +205,7 @@ async def test_unknown_path_returns_fastapi_json_404(app: FastAPI) -> None:
 
 async def test_trailing_slash_on_rest_route_redirects(app: FastAPI) -> None:
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as http:
         response = await http.get("/weather/current/")
 

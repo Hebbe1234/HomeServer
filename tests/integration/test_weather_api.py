@@ -73,7 +73,7 @@ def app(settings: Settings, session: Session, clock: FixedClock) -> Iterator[Fas
 
 async def get_current(app: FastAPI) -> httpx.Response:
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
         return await client.get("/weather/current")
 
 

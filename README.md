@@ -27,6 +27,9 @@ Edit `.env`:
   loopback only. To reach the server from the LAN, set it to the server's LAN IP
   (for example `192.168.1.50`), not `0.0.0.0`, which would expose every interface.
 - `HOMESERVER_PORT`: host port (default `8000`).
+- `HOMESERVER_ALLOWED_HOSTS` (optional): extra Host header names, comma separated (for example
+  `homeserver.lan`). Loopback and `HOMESERVER_HOST` are always accepted; requests with any other
+  `Host` get a 400 (protection against DNS rebinding).
 
 Start, watch and stop:
 

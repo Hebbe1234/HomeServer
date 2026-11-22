@@ -27,12 +27,19 @@ class McpDeps:
 
 def build_mcp(deps: McpDeps) -> FastMCP:
     """Read-only MCP tools over the same query layer the REST API uses."""
-    # The server is LAN-only and reached by arbitrary hostnames, so the localhost-only
-    # Host header check (DNS rebinding protection) would reject real clients.
+    # DNS-rebinding protection: only the configured hostnames (any port) may be used as Host.
+    # The bare name covers a Host header without a port, "name:*" any port.
+    allowed = [
+        entry
+        for h in deps.settings.allowed_host_list
+        for entry in ((h,) if ":" in h else (h, f"{h}:*"))
+    ]
     mcp = FastMCP(
         "homeserver",
         streamable_http_path="/",
-        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True, allowed_hosts=allowed
+        ),
     )
 
     @mcp.tool(annotations=READ_ONLY)

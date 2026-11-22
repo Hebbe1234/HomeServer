@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     weather_max_age_minutes: int = 45
     host: str = "127.0.0.1"
     port: int = 8000
+    # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
+    allowed_hosts: str = "localhost,127.0.0.1"
+
+    @property
+    def allowed_host_list(self) -> list[str]:
+        return [h.strip() for h in self.allowed_hosts.split(",") if h.strip()]
 
 
 @lru_cache
