@@ -175,3 +175,24 @@ async def test_mcp_session_runs_in_app_lifespan(settings: Settings, clock: Fixed
 
     assert response.status_code == 200
     assert health.status_code == 200
+
+
+async def test_unknown_path_returns_fastapi_json_404(app: FastAPI) -> None:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as http:
+        response = await http.get("/nope")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"] == "application/json"
+    assert response.json() == {"detail": "Not Found"}
+
+
+async def test_trailing_slash_on_rest_route_redirects(app: FastAPI) -> None:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as http:
+        response = await http.get("/weather/current/")
+
+    assert response.status_code == 307
+    assert response.headers["location"].endswith("/weather/current")
