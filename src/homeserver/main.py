@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager, contextmanager
 
 from fastapi import FastAPI
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -76,6 +77,7 @@ def create_app(
             engine.dispose()
 
     app = FastAPI(title="HomeServer", lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=resolved.allowed_host_list)
     app.state.settings = resolved
     app.state.engine = engine
     app.state.clock = app_clock
