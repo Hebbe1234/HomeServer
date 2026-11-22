@@ -1,0 +1,96 @@
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from homeserver.core.clock import Clock
+from homeserver.sources.base import Record, run_source
+from homeserver.store.models import RecordRow
+from homeserver.store.repo import Repository
+
+T0 = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
+
+
+class FixedClock:
+    def __init__(self, now: datetime) -> None:
+        self._now = now
+
+    def now(self) -> datetime:
+        return self._now
+
+
+class FakeSource:
+    name = "fake"
+    interval_minutes = 5
+
+    def __init__(self, records: list[Record], error: Exception | None = None) -> None:
+        self._records = records
+        self._error = error
+
+    async def fetch(self) -> list[Record]:
+        records = list(self._records)  # built before the failure, as in a partial fetch
+        if self._error is not None:
+            raise self._error
+        return records
+
+
+def rec(external_id: str, temp: int) -> Record:
+    return Record("fake", "current", external_id, {"temp": temp}, T0)
+
+
+def count(session: Session) -> int:
+    return session.scalar(select(func.count()).select_from(RecordRow)) or 0
+
+
+async def test_run_source_stores_records_and_marks_success(session: Session) -> None:
+    clock: Clock = FixedClock(T0)
+    await run_source(FakeSource([rec("a", 1), rec("b", 2)]), Repository(session), clock)
+
+    assert count(session) == 2
+    status = Repository(session).get_status("fake")
+    assert status is not None
+    assert status.last_success == T0
+    assert status.last_error is None
+    assert status.last_attempt == T0
+
+
+async def test_run_source_records_error_and_does_not_raise(session: Session) -> None:
+    await run_source(FakeSource([], RuntimeError("boom")), Repository(session), FixedClock(T0))
+
+    status = Repository(session).get_status("fake")
+    assert status is not None
+    assert status.last_error == "boom"
+    assert status.last_success is None
+    assert status.last_attempt == T0
+
+
+async def test_failed_run_keeps_previously_stored_records(session: Session) -> None:
+    repo = Repository(session)
+    await run_source(FakeSource([rec("a", 1)]), repo, FixedClock(T0))
+
+    later = T0 + timedelta(minutes=5)
+    await run_source(FakeSource([rec("a", 99)], RuntimeError("boom")), repo, FixedClock(later))
+
+    stored = repo.latest_record("fake", "current")
+    assert stored is not None
+    assert stored.payload == {"temp": 1}
+    status = repo.get_status("fake")
+    assert status is not None
+    assert status.last_success == T0
+    assert status.last_error == "boom"
+    assert status.last_attempt == later
+
+
+async def test_partial_failure_stores_nothing(session: Session) -> None:
+    class BadPayload(FakeSource):
+        async def fetch(self) -> list[Record]:
+            # the second record cannot be stored (non-serialisable payload)
+            return [rec("a", 1), Record("fake", "current", "b", {"x": object()}, T0)]
+
+    await run_source(BadPayload([]), Repository(session), FixedClock(T0))
+
+    assert count(session) == 0
+    status = Repository(session).get_status("fake")
+    assert status is not None
+    assert status.last_error
+    assert status.last_success is None

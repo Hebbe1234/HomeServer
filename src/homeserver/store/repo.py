@@ -13,6 +13,11 @@ class Repository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    @property
+    def session(self) -> Session:
+        """The underlying session; the caller owns commit/rollback."""
+        return self._session
+
     def upsert_record(self, r: Record) -> None:
         stmt = insert(RecordRow).values(
             source=r.source,
