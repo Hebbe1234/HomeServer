@@ -140,6 +140,21 @@ async def test_source_status_shows_error_after_failed_fetch(
     assert "12.57" not in entry["last_error"]
 
 
+async def test_source_status_formats_last_success_as_utc_z(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=payload())
+        await run_source(source, Repository(session), clock)
+
+    async with connect(app) as client:
+        result = await client.call_tool("source_status", {})
+
+    assert result.structuredContent is not None
+    [entry] = result.structuredContent["result"]
+    assert entry["last_success"] == clock.now().astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 async def test_source_status_for_source_that_has_not_run(app: FastAPI) -> None:
     async with connect(app) as client:
         result = await client.call_tool("source_status", {})
