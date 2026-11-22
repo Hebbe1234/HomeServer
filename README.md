@@ -169,7 +169,7 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
 
 - If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
 - Changes to `deploy.sh` itself take effect one deploy later (the running deploy used the old copy).
-- An older `master` commit can currently be re-deployed by re-running its workflow (issue #59).
+- `deploy.sh` refuses commits that are not on `origin/master` and skips (exit 0) commits older than the deployed one, so re-running an old workflow cannot downgrade the server.
 - The self-hosted runner can run any workflow from this repo that targets its label (any
   branch or PR) until the job-started hook is added (issue "Restrict the self-hosted runner..."),
   so keep push access to the repo restricted.

@@ -2,7 +2,8 @@
 # Helpers for deploy script tests: PATH stubs for git, docker, curl and sleep that log every call.
 # Behaviour is controlled with env vars: PREV_SHA, UP_FAIL_ON (compose-up call numbers that fail,
 # space separated), HEALTH_BODY, PRUNE_FAIL (docker image prune exits 1), GIT_BROKEN (every git
-# rev-parse fails with a "dubious ownership" error, as when run as the wrong user).
+# rev-parse fails with a "dubious ownership" error, as when run as the wrong user), NOT_ON_MASTER (the sha
+# is not an ancestor of origin/master), OLDER_THAN_DEPLOYED (the sha is an ancestor of the deployed commit).
 
 setup_env() {
   TMP=$(mktemp -d)
@@ -16,7 +17,7 @@ setup_env() {
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
-  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN
+  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -30,6 +31,10 @@ if [ "$1 $2" = "rev-parse --verify" ]; then
   # shellcheck disable=SC2016
   echo "${@: -1}" | sed 's/\^{commit}$//'
   exit 0
+fi
+if [ "$1 $2" = "merge-base --is-ancestor" ]; then
+  if [ "$4" = "origin/master" ]; then [ -z "${NOT_ON_MASTER:-}" ]; exit; fi
+  [ -n "${OLDER_THAN_DEPLOYED:-}" ]; exit
 fi
 if [ "$1 $2" = "rev-parse --git-dir" ]; then
   echo .git
