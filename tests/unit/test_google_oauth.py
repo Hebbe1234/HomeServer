@@ -13,7 +13,7 @@ from tests.helpers import T0, FixedClock
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
-REDIRECT = "http://homeserver.lan:8000/oauth/google/callback"
+REDIRECT = "http://localhost:8000/oauth/google/callback"
 SECRET = "client-secret-value"  # noqa: S105 - fake test value
 REFRESH = "refresh-token-value"
 
