@@ -13,7 +13,7 @@ from homeserver.core.config import Settings, get_settings
 from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
-from homeserver.mcp.server import McpDeps, build_mcp
+from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import make_engine
@@ -65,7 +65,7 @@ def create_app(
         )
     )
     # Must be created before the lifespan runs: it creates mcp.session_manager.
-    mcp_app = mcp.streamable_http_app()
+    mcp_app = build_mcp_app(mcp, resolved)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
