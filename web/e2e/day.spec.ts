@@ -49,6 +49,18 @@ async function noSidewaysScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+// The narrowest phones: the long "now" line must fit without sideways scrolling.
+test.describe("very narrow phone", () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test("a normal day fits", async ({ page, browserName }) => {
+    await open(page, NORMAL);
+    await expect(page.getByText("now · Mon 23 Nov · 19:42")).toBeVisible();
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: `e2e-results/narrow-320-${browserName}.png`, fullPage: true });
+  });
+});
+
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {
     test.use({ viewport: { width: shape.width, height: shape.height } });
@@ -59,7 +71,7 @@ for (const shape of SHAPES) {
       await expect(page.getByText("23", { exact: true })).toBeVisible();
       await expect(page.getByText("November", { exact: true })).toBeVisible();
       await expect(page.getByText("Padel with Mikkel")).toBeVisible();
-      await expect(page.getByText("now 19:42")).toBeVisible();
+      await expect(page.getByText("now · Mon 23 Nov · 19:42")).toBeVisible();
       await expect(page.getByText("19:42", { exact: true })).toBeVisible(); // the clock
       await expect(page.getByText("7°")).toBeVisible();
       await expect(page.getByText("Light rain")).toBeVisible();
