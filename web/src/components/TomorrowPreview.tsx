@@ -6,7 +6,7 @@ const MAX_ITEMS = 3;
 function when(item: DayItem): string {
   if (item.group === "all_day") return "All day";
   if (item.group === "timed") return clockTime(item.start);
-  return "";
+  return "Anytime"; // a task with a date but no time
 }
 
 export function TomorrowPreview({ items }: { items: DayItem[] }) {

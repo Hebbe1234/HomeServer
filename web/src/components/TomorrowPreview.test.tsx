@@ -24,6 +24,21 @@ describe("TomorrowPreview", () => {
     expect(screen.getByText("Dentist")).toBeInTheDocument();
     expect(screen.getByText("All day")).toBeInTheDocument();
     expect(screen.getByText("Renew loans")).toBeInTheDocument();
+    expect(screen.getByText("Anytime")).toBeInTheDocument(); // a task without a time
+  });
+
+  it("fills the time column for every row, so rows line up", () => {
+    render(
+      <TomorrowPreview
+        items={[
+          item({ id: "a", title: "Dentist", start: "2026-11-24T09:15:00+01:00" }),
+          item({ id: "b", kind: "task", title: "Pay bill", group: "anytime", start: "2026-11-24" }),
+          item({ id: "c", kind: "task", title: "Call mum", group: "anytime", start: "2026-11-24" }),
+        ]}
+      />,
+    );
+    const columns = screen.getAllByRole("listitem").map((li) => li.querySelector(".tl-when")?.textContent);
+    expect(columns).toEqual(["09:15", "Anytime", "Anytime"]);
   });
 
   it("shows at most three items", () => {
