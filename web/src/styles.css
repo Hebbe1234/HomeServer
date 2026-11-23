@@ -1,0 +1,87 @@
+/* Paper-light, editorial: the "day as a timeline" mood chosen from the mockups. */
+:root {
+  --paper: #f3efe6;
+  --ink: #25221c;
+  --muted: #7a7264;
+  --rule: #25221c22;
+  --accent: #b4562f;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --touch: 44px; /* smallest comfortable touch target */
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: clamp(16px, 1.6vw, 22px);
+  line-height: 1.4;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh; /* Safari 15.4+, Chrome 108+; older browsers use the line above */
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) 2.1fr;
+  gap: 4vw;
+  padding: max(3vh, env(safe-area-inset-top)) 4vw max(3vh, env(safe-area-inset-bottom));
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.date {
+  font-family: var(--serif);
+}
+
+.date-day {
+  font-size: 3.2em;
+  line-height: 1;
+}
+
+.date-month {
+  margin-top: 0.3em;
+  font-size: 1.3em;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.timeline {
+  min-width: 0;
+}
+
+/* Portrait screens and phones: one column, date on top. */
+@media (max-width: 700px), (orientation: portrait) {
+  .screen {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .side {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  .date-day {
+    font-size: 2.4em;
+  }
+}
