@@ -65,7 +65,7 @@ def create_app(
         McpDeps(
             settings=resolved,
             clock=app_clock,
-            source_names=lambda: [s.name for s in sources.all()],
+            sources=sources.all,
             # Looked up on app.state at call time so tests can substitute it.
             open_repo=lambda: app.state.open_repo(),
         )
