@@ -1,5 +1,5 @@
 import type { DayItem, ItemState } from "../api/today";
-import { clockTime, formatClock, formatDayMonth } from "../format";
+import { clockTime, formatClock, formatDate, formatDayMonth, isoDate } from "../format";
 
 interface Props {
   /** In the order the hub gives them; this component never re-sorts. */
@@ -64,6 +64,13 @@ function build(items: DayItem[], now: Date, showNow: boolean): Node[] {
   return nodes;
 }
 
+/** "now · Mon 23 Nov · 19:42": the marker only shows on today, so the viewer's date is the day. */
+function nowLabel(now: Date): string {
+  const today = isoDate(now);
+  const weekday = formatDate(today).weekdayShort;
+  return `now · ${weekday} ${formatDayMonth(today)} · ${formatClock(now)}`;
+}
+
 function whenText(item: DayItem): string {
   if (item.group === "overdue") return formatDayMonth(item.start ?? "");
   if (item.group !== "timed") return "";
@@ -92,7 +99,7 @@ export function Timeline({ items, now, showNow }: Props) {
         if (node.type === "now") {
           return (
             <li key={node.key} className="tl-now" data-kind="now">
-              now {formatClock(now)}
+              {nowLabel(now)}
             </li>
           );
         }

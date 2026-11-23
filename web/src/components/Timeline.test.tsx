@@ -96,7 +96,24 @@ describe("Timeline", () => {
     const rows = screen.getAllByRole("listitem").map((li) => li.getAttribute("data-title") ?? li.getAttribute("data-kind"));
     expect(rows.indexOf("now")).toBe(rows.indexOf("Dinner") + 1);
     expect(rows.indexOf("now")).toBe(rows.indexOf("Padel") - 1);
-    expect(screen.getByText(/^now \d\d:\d\d$/)).toBeInTheDocument();
+    expect(screen.getByText(/^now · \w{3} \d{1,2} \w{3} · \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it("shows the date and the time on the now line", () => {
+    render(<Timeline items={[dinner, padel]} now={NOW} showNow />);
+    // NOW is 19:42 on Monday 23 November in Copenhagen; the test machine's own zone may differ
+    const label = screen.getByText(/^now · /).textContent ?? "";
+    const local = new Date(NOW);
+    const hh = String(local.getHours()).padStart(2, "0");
+    const mm = String(local.getMinutes()).padStart(2, "0");
+    expect(label.endsWith(` · ${hh}:${mm}`)).toBe(true);
+    expect(label).toMatch(/ · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) · /);
+  });
+
+  it("uses the viewer's date, so the label is right just after midnight too", () => {
+    const afterMidnight = new Date(2026, 10, 24, 0, 5);
+    render(<Timeline items={[item({ id: "x", title: "Night", start: "2026-11-24T00:30:00+01:00" })]} now={afterMidnight} showNow />);
+    expect(screen.getByText("now · Tue 24 Nov · 00:05")).toBeInTheDocument();
   });
 
   it("puts the marker first before the day starts and last after it has ended", () => {
