@@ -78,7 +78,7 @@ async def connect(app: FastAPI) -> AsyncIterator[ClientSession]:
     async with (
         http,
         app.state.mcp.session_manager.run(),
-        streamable_http_client("http://localhost/mcp", http_client=http) as (read, write, _),
+        streamable_http_client("http://localhost/mcp", http_client=http) as (read, write),
         ClientSession(read, write) as client,
     ):
         await client.initialize()
@@ -91,7 +91,7 @@ async def test_lists_tools(app: FastAPI) -> None:
 
     names = {t.name for t in tools.tools}
     assert {"get_weather", "source_status"} <= names
-    assert all(t.annotations and t.annotations.readOnlyHint for t in tools.tools)
+    assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
 
 async def test_get_weather_returns_stored_observation(
