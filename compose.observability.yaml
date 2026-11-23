@@ -44,10 +44,14 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/agent-runs.json
     ports:
       - "${HOMESERVER_HOST:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - grafanadata:/var/lib/grafana
+      # Everything is provisioned as code (read-only), so Grafana state needs no backup.
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - loki
     mem_limit: 512m

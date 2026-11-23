@@ -1,0 +1,10 @@
+# Provisioned as code: the Loki datasource with a fixed uid that the dashboards refer to.
+apiVersion: 1
+datasources:
+  - name: Loki
+    uid: loki-agent-logs
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: false
