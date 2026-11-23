@@ -4,7 +4,7 @@
 
 **Goal:** Store the owner's library loans and reservations as a source and expose them through `GET /library` and MCP `get_library`, behind a `LibraryClient` interface served by a fake client.
 
-**Architecture:** A `library` source mirrors `TodoistSource` (one snapshot `Record` per fetch). A `LibraryClient` protocol hides where data comes from; this plan ships only `FakeLibraryClient`. The website-login client is a later plan, written after the feasibility spike. Until it exists the source is never registered, so the feature is inert in production.
+**Architecture:** A `library` source mirrors `TodoistSource` (one snapshot `Record` per fetch). A `LibraryClient` protocol hides where data comes from; this plan ships only `FakeLibraryClient`. The website-login client is Tasks 7 and 8 below, written after the feasibility spike (done: feasible, see the spec's "Spike result"). Until Task 7 lands the source is never registered, so the feature is inert in production.
 
 **Tech Stack:** Python 3.12, FastAPI, pydantic-settings, SQLAlchemy (existing repo), MCP SDK, pytest, ruff, strict mypy, `uv`.
 
@@ -15,7 +15,7 @@
 - Source name `library`, record kind `library_snapshot`, interval default 360 minutes, max age default 1440 minutes.
 - Secrets are `SecretStr`, env prefix `HOMESERVER_`, blank string means unset: `HOMESERVER_LIBRARY_CARD`, `HOMESERVER_LIBRARY_PIN`.
 - New setting `HOMESERVER_TIMEZONE`, default `Europe/Copenhagen`, must be a valid IANA zone.
-- The CPR and PIN must never appear in the database, logs, `last_error`, URLs, exception text or test fixtures (use obviously fake values such as `0000000000` / `0000`).
+- The card number (or CPR) and PIN must never appear in the database, logs, `last_error`, URLs, exception text or test fixtures (use obviously fake values such as `0000000000` / `0000`).
 - Read-only: no renew, cancel or reserve.
 - After a `LibraryAuthError` the source never calls the client again until the process restarts.
 - Quality gates for every task: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, `uv run pytest tests/unit`. Integration tests need `HOMESERVER_TEST_DATABASE_URL` (see the project memory for the local `pgserver` setup; CI provides Postgres).
@@ -44,7 +44,7 @@
 - [ ] **Step 1: Write failing tests** in `tests/unit/test_config.py`: `test_library_secrets_blank_is_unset` (empty `HOMESERVER_LIBRARY_CARD`/`PIN` give `None`); `test_library_defaults` (360, 1440, `"Europe/Copenhagen"`); `test_library_interval_must_be_positive` (0 raises `ValidationError`, same style as the weather cases); `test_timezone_must_be_valid` (`"Mars/Base"` raises `ValidationError`); `test_library_secrets_not_in_repr` (`"0000000000"` and `"0000"` absent from `repr(settings)`).
 - [ ] **Step 2: Run** `uv run pytest tests/unit/test_config.py -v`. Expected: the new tests FAIL.
 - [ ] **Step 3: Implement** the fields above; add both secrets to the existing `_blank_is_unset` validator list; add a `field_validator("timezone")` that raises `ValueError` unless `zoneinfo.ZoneInfo(value)` succeeds.
-- [ ] **Step 4: Update** `.env.example` (commented `HOMESERVER_LIBRARY_CARD=`, `_PIN=`, `_INTERVAL_MINUTES=360`, `_MAX_AGE_MINUTES=1440`, `HOMESERVER_TIMEZONE=Europe/Copenhagen`, with a note that card is the CPR number) and `compose.yaml` (`${VAR:-}` for card and pin only).
+- [ ] **Step 4: Update** `.env.example` (commented `HOMESERVER_LIBRARY_CARD=`, `_PIN=`, `_INTERVAL_MINUTES=360`, `_MAX_AGE_MINUTES=1440`, `HOMESERVER_TIMEZONE=Europe/Copenhagen`, with a note that card is the library card number (laanernummer; a CPR also works, but prefer the card number)) and `compose.yaml` (`${VAR:-}` for card and pin only).
 - [ ] **Step 5: Run** the gates. Expected: all PASS.
 - [ ] **Step 6: Commit** `feat(config): library and timezone settings`.
 
@@ -134,12 +134,57 @@
 **Files:**
 - Modify: `README.md` (a "Library" section next to the Todoist one), `docs/superpowers/specs/2026-11-23-library-design.md` (status line)
 
-- [ ] **Step 1: Write** the README section: what the source shows, the two secrets and that the card is the CPR number stored only in `.env`, that it is inert until the website client lands, and `GET /library` / `get_library` shapes.
+- [ ] **Step 1: Write** the README section: what the source shows, the two secrets and that the card is the library card number (a CPR also works) stored only in `.env`, that it is inert until the website client lands, and `GET /library` / `get_library` shapes.
 - [ ] **Step 2: Run** the gates. Expected: PASS.
 - [ ] **Step 3: Commit** `docs(library): README section`.
+
+### Task 7: Website client (login, token, loans and reservations)
+
+Depends on Tasks 1-3 (interface and settings). Independent of Tasks 4-5.
+
+**Files:**
+- Create: `src/homeserver/sources/library/website_client.py`, `tests/unit/test_library_website_client.py`, `tests/fixtures/library/` (anonymised fixtures)
+- Modify: `src/homeserver/sources/library/__init__.py` (`build_library_client` returns the website client when card and PIN are set)
+
+**Interfaces:**
+- Consumes: `LibraryClient`, `LibrarySnapshot`, `Loan`, `Reservation`, `LibraryAuthError` (Task 2), settings (Task 1), `httpx` (already a dependency).
+- Produces: `class WebsiteLibraryClient(card: str, pin: str, *, transport: httpx.AsyncBaseTransport | None = None)` implementing `fetch()`. A fresh `httpx.AsyncClient` with a cookie jar per `fetch`; User-Agent `homeserver (personal use)`; sequential requests; no retries; timeouts.
+
+**Flow (all facts from the spec's "Spike result"):**
+1. `GET https://www.aalborgbibliotekerne.dk/login`, follow redirects; it must end on `login.bib.dk`, else `RuntimeError("login page not reached")`.
+2. Parse the HTML for `form#borchk-login-form`: the `action` and all `<input>` name/value pairs (use the standard library `html.parser`, no new dependency). No such form: `RuntimeError("login form not found")`.
+3. `POST` the form with `loginBibDkUserId=<card>`, `pincode=<pin>` plus the hidden fields. If the final URL is still on `login.bib.dk` the login failed: raise `LibraryAuthError("library login failed")` (never include the response body or the credentials). Exactly one login attempt per `fetch`, never a retry.
+4. `GET https://www.aalborgbibliotekerne.dk/dpl-react/user-tokens`; extract the `user` token with a regex over `setToken("user", "...")`; missing token: `LibraryAuthError`.
+5. Read the data API base from `data-fbs-base-url` on the `/user/me/loans` page (fallback `https://fbs-openplatform.dbc.dk`), then call loans and reservations with `Authorization: Bearer`, paths exactly as in the spec.
+6. Map to `Loan(id=str(loanId), title=recordId, due=date.fromisoformat(dueDate))` and `Reservation(id=str(reservationId), title=recordId, state, pickup_by)`. Titles are the `recordId` until Task 8. `state` is `"ready"` when `pickupDeadline` is not null or the API state is a known ready value, otherwise `"waiting"`; unknown states must not raise.
+
+**Tests (TDD, `httpx.MockTransport`, fixtures in `tests/fixtures/library/`):**
+- [ ] `test_login_success_returns_snapshot` (fixtures: login page with a form, token script with both tokens, loans JSON with two loans, reservations JSON with one ready and one waiting).
+- [ ] `test_failed_login_raises_auth_error` (POST ends on `login.bib.dk`); message contains neither card nor PIN.
+- [ ] `test_missing_login_form_raises_runtime_error`.
+- [ ] `test_missing_user_token_raises_auth_error`.
+- [ ] `test_only_one_login_post_per_fetch`.
+- [ ] `test_credentials_never_in_error_or_log` (caplog and exception text for a failing fetch).
+- [ ] `test_unknown_reservation_state_does_not_raise`.
+- [ ] `test_user_agent_header_sent`.
+Fixtures are anonymised by hand: fake ids, fake record ids, no real titles, no real tokens. Quality gates as in Global Constraints.
+- [ ] Commit `feat(library): website client`.
+
+### Task 8: Resolve titles from record ids
+
+Depends on Task 7.
+
+**Files:**
+- Modify: `src/homeserver/sources/library/website_client.py`, `tests/unit/test_library_website_client.py`; fixtures as needed.
+
+**Goal:** show real titles (and authors if cheap) instead of `recordId`.
+
+- [ ] **Step 1: Investigate** how the site resolves a `recordId` to a title through `https://biblio-adapter.dbc.dk` by reading the site's public JavaScript (`https://www.aalborgbibliotekerne.dk/libraries/dpl-react/bundle.js` and the chunks it loads; search for `biblio` and `recordId`). Record the endpoint, method, auth and response shape in the spec's "Spike result" section. If the endpoint needs the logged-in user token, call it with that token; if it works with the public `library` token, use that. If it cannot be done without a browser or a new credential, stop and comment on #125 instead of guessing.
+- [ ] **Step 2: Write failing tests** with a mock transport: titles resolved for each loan and reservation; one request per distinct `recordId` or one batched call, whichever the API allows; a failed lookup falls back to the `recordId` (a lookup problem must not fail the whole fetch); lookups are sequential and capped (no more than 50 per fetch).
+- [ ] **Step 3: Implement**, run the gates, commit `feat(library): resolve titles`.
 
 ---
 
 ## Self-review notes
 
-Spec coverage: source, data shape, client interface and fake, settings and secrets, stop-after-auth-error, scrubbing, query with overdue/timezone, REST, MCP, docs are each in a task. The spike, the website client, the HA tile and reminders are deliberately outside this plan (spec non-goals or a later plan). Types: `Loan`/`Reservation`/`LibrarySnapshot` (Task 2) feed the payload in Task 3, which Task 4 reads; `LibraryResult` (Task 4) is what Task 5 serialises.
+Spec coverage: source, data shape, client interface and fake, settings and secrets, stop-after-auth-error, scrubbing, query with overdue/timezone, REST, MCP, docs are each in a task. The website client (Tasks 7-8) comes from the spike result. The HA tile is gone with Home Assistant; a web-frontend tile and reminders are outside this plan (spec non-goals or a later plan). Types: `Loan`/`Reservation`/`LibrarySnapshot` (Task 2) feed the payload in Task 3, which Task 4 reads; `LibraryResult` (Task 4) is what Task 5 serialises.
