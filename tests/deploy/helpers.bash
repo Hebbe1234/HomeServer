@@ -18,7 +18,10 @@ setup_env() {
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
-  unset COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
+  export BACKUP_SCRIPT="$TMP/backup-stub.sh"
+  # shellcheck disable=SC2016 # expanded when the stub runs
+  printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
+  unset BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -54,6 +57,9 @@ if [ "$1 $2" = "compose up" ]; then
   n=$(($(cat "$STATE/up_count" 2>/dev/null || echo 0) + 1))
   echo "$n" >"$STATE/up_count"
   for f in $UP_FAIL_ON; do [ "$f" = "$n" ] && exit 1; done
+fi
+if [ "$1 $2" = "compose build" ] && [ -n "${BUILD_FAIL:-}" ]; then
+  exit 1
 fi
 if [ "$1 $2" = "compose config" ] && [ -n "${COMPOSE_CONFIG_FAIL:-}" ]; then
   echo "invalid compose file (stub)" >&2
