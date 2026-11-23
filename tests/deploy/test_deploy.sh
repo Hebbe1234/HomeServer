@@ -209,7 +209,7 @@ test_unknown_sha_fails_without_compose() {
   run_deploy "$NEW"
   [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
   assert_log_lacks '^git checkout' || return 1
-  assert_log_lacks '^docker compose' || return 1
+  assert_log_lacks '^docker compose up' || return 1
   assert_err_has "not found" || return 1
 }
 
@@ -219,7 +219,7 @@ test_commit_not_on_master_is_refused() {
   [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
   assert_err_has "not on origin/master" || return 1
   assert_log_lacks '^git checkout' || return 1
-  assert_log_lacks '^docker compose' || return 1
+  assert_log_lacks '^docker compose up' || return 1
 }
 
 test_older_commit_is_skipped_without_failing() {
@@ -228,7 +228,7 @@ test_older_commit_is_skipped_without_failing() {
   [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
   assert_out_has "older than the deployed commit" || return 1
   assert_log_lacks '^git checkout' || return 1
-  assert_log_lacks '^docker compose' || return 1
+  assert_log_lacks '^docker compose up' || return 1
 }
 
 test_redeploying_the_current_commit_still_runs() {
@@ -242,6 +242,46 @@ test_missing_sha_is_usage_error() {
   run_deploy
   [ "$RC" -eq 2 ] || fail "expected exit 2, got $RC" || return 1
   assert_log_lacks '^git' || return 1
+}
+
+test_concurrent_deploy_is_refused_without_touching_state() {
+  exec 8>"$DEPLOY_DIR/.deploy.lock"
+  flock -n 8 || fail "could not take test lock" || return 1
+  run_deploy "$NEW"
+  exec 8>&-
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has "another deploy is running" || return 1
+  [ ! -s "$LOG" ] || fail "git/docker was called" || return 1
+}
+
+test_lock_is_released_after_deploy() {
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "first run: expected exit 0" || return 1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "second run: expected exit 0" || return 1
+}
+
+test_missing_env_aborts_before_checkout() {
+  rm -f "$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has ".env" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose up' || return 1
+}
+
+test_invalid_compose_aborts_before_checkout() {
+  export COMPOSE_CONFIG_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has "docker compose config" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose up' || return 1
+}
+
+test_valid_compose_is_checked_quietly() {
+  run_deploy "$NEW"
+  assert_log_has '^docker compose config -q$' || return 1
 }
 
 failed=0
