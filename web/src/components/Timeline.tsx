@@ -64,11 +64,11 @@ function build(items: DayItem[], now: Date, showNow: boolean): Node[] {
   return nodes;
 }
 
-/** "now · Mon 23 Nov · 19:42": the marker only shows on today, so the viewer's date is the day. */
+/** "Mon 23 Nov · 19:42": the marker only shows on today, so the viewer's date is the day. */
 function nowLabel(now: Date): string {
   const today = isoDate(now);
   const weekday = formatDate(today).weekdayShort;
-  return `now · ${weekday} ${formatDayMonth(today)} · ${formatClock(now)}`;
+  return `${weekday} ${formatDayMonth(today)} · ${formatClock(now)}`;
 }
 
 function whenText(item: DayItem): string {

@@ -80,7 +80,7 @@ describe("App clock", () => {
     render(<App />);
     const side = screen.getByRole("complementary", { name: "Date and weather" });
     expect(within(side).getByText("19:42")).toBeInTheDocument();
-    expect(await screen.findByText("now · Mon 23 Nov · 19:42")).toBeInTheDocument();
+    expect(await screen.findByText("Mon 23 Nov · 19:42")).toBeInTheDocument();
     vi.useRealTimers();
   });
 });

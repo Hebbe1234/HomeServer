@@ -55,7 +55,7 @@ test.describe("very narrow phone", () => {
 
   test("a normal day fits", async ({ page, browserName }) => {
     await open(page, NORMAL);
-    await expect(page.getByText("now · Mon 23 Nov · 19:42")).toBeVisible();
+    await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
     await noSidewaysScroll(page);
     await page.screenshot({ path: `e2e-results/narrow-320-${browserName}.png`, fullPage: true });
   });
@@ -71,7 +71,7 @@ for (const shape of SHAPES) {
       await expect(page.getByText("23", { exact: true })).toBeVisible();
       await expect(page.getByText("November", { exact: true })).toBeVisible();
       await expect(page.getByText("Padel with Mikkel")).toBeVisible();
-      await expect(page.getByText("now · Mon 23 Nov · 19:42")).toBeVisible();
+      await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
       await expect(page.getByText("19:42", { exact: true })).toBeVisible(); // the clock
       await expect(page.getByText("7°")).toBeVisible();
       await expect(page.getByText("Light rain")).toBeVisible();
