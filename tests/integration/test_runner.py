@@ -1,5 +1,7 @@
+import logging
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -95,3 +97,15 @@ async def test_partial_failure_stores_nothing(session: Session) -> None:
     assert status is not None
     assert status.last_error
     assert status.last_success is None
+
+
+async def test_successful_run_logs_info_line(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="homeserver.sources.base"):
+        await run_source(
+            FakeSource([rec("a", 1), rec("b", 2)]), Repository(session), FixedClock(T0)
+        )
+
+    infos = [r for r in caplog.records if r.levelno == logging.INFO]
+    assert any("fake" in r.getMessage() and "2" in r.getMessage() for r in infos)
