@@ -19,6 +19,24 @@ services:
         max-file: "3"
     restart: unless-stopped
 
+  # Reads the agent log directory (read-only, nothing else is mounted) and pushes it to Loki.
+  promtail:
+    image: grafana/promtail:${PROMTAIL_IMAGE_TAG:-3.4.2}
+    command: ["-config.file=/etc/promtail/promtail.yaml"]
+    volumes:
+      - ./grafana/promtail.yaml:/etc/promtail/promtail.yaml:ro
+      - ${AGENT_LOG_DIR:-/var/log/homeserver-agents}:/var/log/agents:ro
+      - promtailpositions:/positions
+    depends_on:
+      - loki
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:${GRAFANA_IMAGE_TAG:-11.5.2}
     environment:
@@ -42,4 +60,5 @@ services:
 
 volumes:
   lokidata:
+  promtailpositions:
   grafanadata:
