@@ -12,12 +12,13 @@ setup_env() {
   export STATE="$TMP"
   mkdir -p "$DEPLOY_DIR" "$TMP/bin"
   : >"$LOG"
+  : >"$DEPLOY_DIR/.env"
   export PREV_SHA="prevsha111"
   export UP_FAIL_ON=""
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
-  unset HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
+  unset COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -53,6 +54,10 @@ if [ "$1 $2" = "compose up" ]; then
   n=$(($(cat "$STATE/up_count" 2>/dev/null || echo 0) + 1))
   echo "$n" >"$STATE/up_count"
   for f in $UP_FAIL_ON; do [ "$f" = "$n" ] && exit 1; done
+fi
+if [ "$1 $2" = "compose config" ] && [ -n "${COMPOSE_CONFIG_FAIL:-}" ]; then
+  echo "invalid compose file (stub)" >&2
+  exit 1
 fi
 if [ "$1 $2" = "image prune" ] && [ -n "${PRUNE_FAIL:-}" ]; then
   echo "prune failed (stub)" >&2

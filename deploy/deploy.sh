@@ -22,6 +22,23 @@ HEALTH_SLEEP="${HEALTH_SLEEP:-2}"
 
 cd "$DEPLOY_DIR"
 
+# One deploy at a time: a second concurrent run exits before touching git or compose.
+exec 9>"$DEPLOY_DIR/.deploy.lock"
+if ! flock -n 9; then
+  echo "another deploy is running (lock $DEPLOY_DIR/.deploy.lock); nothing deployed" >&2
+  exit 1
+fi
+
+# Preflight, before anything changes: .env must exist and the compose config must be valid.
+if [ ! -f .env ]; then
+  echo "missing $DEPLOY_DIR/.env; create it (see .env.example) before deploying; nothing deployed" >&2
+  exit 1
+fi
+if ! docker compose config -q; then
+  echo "docker compose config failed (see error above); nothing deployed" >&2
+  exit 1
+fi
+
 # Read one KEY from .env without sourcing it (it holds secrets), the way compose does: an optional
 # leading `export ` is accepted, the last assignment wins, comment lines are ignored. A quoted value
 # keeps everything inside its quotes (including #); an unquoted value loses a trailing whitespace+#
