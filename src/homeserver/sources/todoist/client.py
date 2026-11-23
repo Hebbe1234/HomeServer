@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 
@@ -9,6 +10,14 @@ MAX_PAGES = 50  # safety net against a cursor that never ends
 
 class TodoistFetchError(Exception):
     """Todoist could not be reached or returned an unusable response."""
+
+
+class TodoistWriteError(Exception):
+    """A change to Todoist failed. The message never contains the token or a response body."""
+
+
+class TodoistTaskGone(TodoistWriteError):
+    """Todoist does not know the task (already completed or deleted there)."""
 
 
 @dataclass(frozen=True)
@@ -77,3 +86,18 @@ def _parse_task(item: object) -> TodoistTask:
         )
     except (TypeError, ValueError) as exc:
         raise TodoistFetchError(f"todoist task has malformed fields: {exc}") from exc
+
+
+async def close_task(client: httpx.AsyncClient, token: str, task_id: str) -> None:
+    """Complete a task. A recurring task advances to its next date; a normal one is finished."""
+    url = f"{TODOIST_TASKS_URL}/{quote(task_id, safe='')}/close"
+    try:
+        response = await client.post(url, headers={"Authorization": f"Bearer {token}"})
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise TodoistTaskGone("todoist does not know this task") from None
+        raise TodoistWriteError(f"todoist close failed: HTTP {exc.response.status_code}") from None
+    except httpx.HTTPError as exc:
+        # The chained exception text may echo request details, so it is not kept.
+        raise TodoistWriteError(f"todoist close failed: {type(exc).__name__}") from None

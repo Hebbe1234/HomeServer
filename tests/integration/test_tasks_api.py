@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+import respx
 from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy.orm import Session
@@ -114,3 +115,125 @@ async def test_tasks_ordered_by_due_then_priority(app: FastAPI, session: Session
     body = (await get_tasks(app)).json()
 
     assert [t["id"] for t in body["tasks"]] == ["a", "b", "nodue"]
+
+
+# --- POST /tasks/{id}/complete ----------------------------------------------------------------
+
+CLOSE = "https://api.todoist.com/api/v1/tasks/{}/close"
+
+
+def _open_task(task_id: str, content: str = "Buy milk") -> dict[str, object]:
+    return {
+        "id": task_id,
+        "content": content,
+        "due": "2026-11-23",
+        "priority": 1,
+        "project_id": "p",
+    }
+
+
+async def complete(app: FastAPI, task_id: str) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(f"/tasks/{task_id}/complete")
+
+
+async def listed(app: FastAPI) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get("/tasks")
+
+
+async def test_complete_closes_in_todoist_and_drops_the_task_from_the_snapshot(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1"), _open_task("2", "Call mum")])
+
+    with respx.mock:
+        route = respx.post(CLOSE.format("1")).respond(204)
+        response = await complete(app, "1")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": "1", "completed": True}
+    assert route.call_count == 1
+    body = (await listed(app)).json()
+    assert [t["id"] for t in body["tasks"]] == ["2"]
+    # the snapshot keeps its own age: completing a task does not make the data look fresher
+    assert body["as_of"] == "2026-11-22T10:00:00Z"
+
+
+async def test_complete_twice_is_a_404_the_second_time(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(CLOSE.format("1")).respond(204)
+        first = await complete(app, "1")
+        second = await complete(app, "1")
+
+    assert first.status_code == 200
+    assert second.status_code == 404
+
+
+async def test_complete_unknown_task_is_404_and_calls_nothing(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(url__regex=r"https://api\.todoist\.com/.*").respond(204)
+        response = await complete(app, "999")
+
+    assert response.status_code == 404
+    assert route.call_count == 0
+    assert [t["id"] for t in (await listed(app)).json()["tasks"]] == ["1"]
+
+
+async def test_complete_without_any_snapshot_is_404(app: FastAPI) -> None:
+    assert (await complete(app, "1")).status_code == 404
+
+
+async def test_complete_when_todoist_already_closed_it_still_removes_it(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(CLOSE.format("1")).respond(404)
+        response = await complete(app, "1")
+
+    assert response.status_code == 200
+    assert (await listed(app)).json()["tasks"] == []
+
+
+async def test_complete_when_todoist_fails_is_502_and_keeps_the_task(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(CLOSE.format("1")).respond(500, text="tok")
+        response = await complete(app, "1")
+
+    assert response.status_code == 502
+    assert "tok" not in response.text.replace("todoist", "")
+    assert [t["id"] for t in (await listed(app)).json()["tasks"]] == ["1"]
+
+
+async def test_complete_without_a_todoist_token_is_503(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    app = create_app(settings, clock=clock)
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    _store(session, T0, [_open_task("1")])
+
+    response = await complete(app, "1")
+
+    assert response.status_code == 503
+    app.state.engine.dispose()
+
+
+async def test_complete_only_accepts_post(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        assert (await client.get("/tasks/1/complete")).status_code == 405
