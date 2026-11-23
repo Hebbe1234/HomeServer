@@ -78,7 +78,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         tools = await client.list_tools()
 
     names = {t.name for t in tools.tools}
-    assert {"get_weather", "source_status", "list_tasks", "list_events"} <= names
+    assert {"get_weather", "source_status", "list_tasks", "list_events", "get_today"} <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
 
@@ -331,3 +331,44 @@ async def test_list_events_reports_unavailable_when_empty(app: FastAPI) -> None:
         result = await client.call_tool("list_events", {})
 
     assert result.structured_content == {"available": False, "reason": "no event data yet"}
+
+
+async def test_get_today_returns_the_merged_day(app: FastAPI, session: Session) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "todoist",
+            "task_snapshot",
+            T0.isoformat(),
+            {
+                "tasks": [
+                    {
+                        "id": "t1",
+                        "content": "Book train",
+                        "due": "2026-11-22",
+                        "priority": 1,
+                        "project_id": "p",
+                    }
+                ]
+            },
+            T0,
+        )
+    )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_today", {})
+        other = await client.call_tool("get_today", {"date": "2026-11-23"})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["date"] == "2026-11-22"
+    assert [i["id"] for i in body["items"]] == ["t1"]
+    assert other.structured_content is not None and other.structured_content["date"] == "2026-11-23"
+
+
+async def test_get_today_rejects_a_bad_date(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_today", {"date": "next tuesday"})
+
+    assert result.is_error is True
