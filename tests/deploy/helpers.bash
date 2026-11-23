@@ -19,6 +19,7 @@ setup_env() {
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
   export BACKUP_SCRIPT="$TMP/backup-stub.sh"
+  # shellcheck disable=SC2016 # expanded when the stub runs
   printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
   unset BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
 
