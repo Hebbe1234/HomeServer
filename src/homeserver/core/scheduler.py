@@ -1,18 +1,17 @@
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy.orm import Session, sessionmaker
 
 from homeserver.core.clock import Clock
 from homeserver.sources.base import Source, SourceRegistry, run_source
-from homeserver.store.repo import Repository
+from homeserver.store.db import OpenRepo
 
 
-async def _run_job(source: Source, session_factory: "sessionmaker[Session]", clock: Clock) -> None:
-    with session_factory() as session:
-        await run_source(source, Repository(session), clock)
+async def _run_job(source: Source, open_repo: OpenRepo, clock: Clock) -> None:
+    with open_repo() as repo:
+        await run_source(source, repo, clock)
 
 
 def build_scheduler(
-    registry: SourceRegistry, session_factory: "sessionmaker[Session]", clock: Clock
+    registry: SourceRegistry, open_repo: OpenRepo, clock: Clock
 ) -> AsyncIOScheduler:
     """One interval job per source; each also runs once as soon as the scheduler starts."""
     scheduler = AsyncIOScheduler(timezone="UTC")
@@ -20,7 +19,7 @@ def build_scheduler(
         scheduler.add_job(
             _run_job,
             "interval",
-            args=[source, session_factory, clock],
+            args=[source, open_repo, clock],
             minutes=source.interval_minutes,
             id=source.name,
             next_run_time=clock.now(),

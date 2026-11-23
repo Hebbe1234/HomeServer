@@ -1,6 +1,5 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import httpx
 import pytest
@@ -16,31 +15,10 @@ from homeserver.sources.base import run_source
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.models import RecordRow
 from homeserver.store.repo import Repository
+from tests.helpers import FixedClock, open_meteo_payload
 
 URL = "https://api.open-meteo.com/v1/forecast"
 T0 = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
-
-
-class FixedClock:
-    def __init__(self, now: datetime) -> None:
-        self._now = now
-
-    def now(self) -> datetime:
-        return self._now
-
-    def advance(self, delta: timedelta) -> None:
-        self._now += delta
-
-
-def payload(time: str = "2026-11-22T10:00", temp: float = 7.4) -> dict[str, Any]:
-    return {
-        "current": {
-            "time": time,
-            "temperature_2m": temp,
-            "weather_code": 3,
-            "wind_speed_10m": 12.6,
-        }
-    }
 
 
 def weather_rows(session: Session) -> int:
@@ -94,9 +72,9 @@ async def test_current_weather_returns_latest_with_as_of(
 ) -> None:
     repo = Repository(session)
     with respx.mock:
-        respx.get(URL).respond(json=payload("2026-11-22T09:00", temp=5.0))
+        respx.get(URL).respond(json=open_meteo_payload("2026-11-22T09:00", temp=5.0))
         await run_source(source, repo, clock)
-        respx.get(URL).respond(json=payload("2026-11-22T10:00", temp=7.4))
+        respx.get(URL).respond(json=open_meteo_payload("2026-11-22T10:00", temp=7.4))
         await run_source(source, repo, clock)
 
     response = await get_current(app)
@@ -115,7 +93,7 @@ async def test_current_weather_marked_stale_after_max_age(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
 
     clock.advance(timedelta(minutes=46 - 5))  # now exactly 46 minutes after as_of
@@ -129,7 +107,7 @@ async def test_not_stale_exactly_at_max_age(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
 
     clock.advance(timedelta(minutes=45 - 5))
@@ -141,7 +119,7 @@ async def test_failed_fetch_still_serves_old_data_and_stale(
 ) -> None:
     repo = Repository(session)
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, repo, clock)
 
         clock.advance(timedelta(minutes=60))
@@ -177,7 +155,7 @@ async def test_timeout_is_recorded_in_source_status(
 async def test_payload_missing_fields_fails_loudly_and_stores_nothing(
     session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
-    bad = payload()
+    bad = open_meteo_payload()
     del bad["current"]["temperature_2m"]
     repo = Repository(session)
     with respx.mock:

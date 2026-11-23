@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import httpx
 import pytest
@@ -17,28 +16,10 @@ from homeserver.main import create_app
 from homeserver.sources.base import SourceRegistry, run_source
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.repo import Repository
+from tests.helpers import FixedClock, open_meteo_payload
 
 URL = "https://api.open-meteo.com/v1/forecast"
 T0 = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
-
-
-class FixedClock:
-    def __init__(self, now: datetime) -> None:
-        self._now = now
-
-    def now(self) -> datetime:
-        return self._now
-
-
-def payload() -> dict[str, Any]:
-    return {
-        "current": {
-            "time": "2026-11-22T10:00",
-            "temperature_2m": 7.4,
-            "weather_code": 3,
-            "wind_speed_10m": 12.6,
-        }
-    }
 
 
 @pytest.fixture
@@ -105,7 +86,7 @@ async def test_get_weather_returns_stored_observation(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
 
     async with connect(app) as client:
@@ -125,7 +106,7 @@ async def test_get_weather_includes_last_error_when_source_failing(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
         respx.get(URL).respond(status_code=503)
         await run_source(source, Repository(session), clock)
@@ -183,7 +164,7 @@ async def test_source_status_formats_last_success_as_utc_z(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
 
     async with connect(app) as client:
@@ -214,7 +195,7 @@ async def test_source_status_matches_rest_sources(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
         respx.get(URL).respond(status_code=503)
         await run_source(source, Repository(session), clock)
@@ -236,9 +217,9 @@ async def test_source_status_reports_stale_and_last_attempt(
     app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
 ) -> None:
     with respx.mock:
-        respx.get(URL).respond(json=payload())
+        respx.get(URL).respond(json=open_meteo_payload())
         await run_source(source, Repository(session), clock)
-    clock._now += timedelta(hours=2)
+    clock.advance(timedelta(hours=2))
 
     async with connect(app) as client:
         result = await client.call_tool("source_status", {})
