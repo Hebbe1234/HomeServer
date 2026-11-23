@@ -1,8 +1,10 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
 
 
@@ -32,3 +34,42 @@ def get_current_weather(repo: Repository, settings: Settings, clock: Clock) -> W
         as_of=observed_at,
         stale=clock.now() - observed_at > max_age,
     )
+
+
+@dataclass(frozen=True)
+class SourceStatusResult:
+    """Fetch health of one source. Datetimes are timezone-aware UTC."""
+
+    source: str
+    last_success: datetime | None
+    last_error: str | None
+    last_attempt: datetime | None
+    stale: bool  # never succeeded, or the last success is older than the source's max age
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    return value.astimezone(UTC) if value is not None else None
+
+
+def get_source_statuses(
+    repo: Repository, clock: Clock, sources: Sequence[Source]
+) -> list[SourceStatusResult]:
+    """Status of each given source, in the given order (sources that never ran included)."""
+    now = clock.now()
+    results: list[SourceStatusResult] = []
+    for source in sources:
+        status = repo.get_status(source.name)
+        last_success = _utc(status.last_success) if status else None
+        stale = last_success is None or now - last_success > timedelta(
+            minutes=source.max_age_minutes
+        )
+        results.append(
+            SourceStatusResult(
+                source=source.name,
+                last_success=last_success,
+                last_error=status.last_error if status else None,
+                last_attempt=_utc(status.last_attempt) if status else None,
+                stale=stale,
+            )
+        )
+    return results

@@ -7,6 +7,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from homeserver.api.sources import router as sources_router
 from homeserver.api.weather import router as weather_router
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
@@ -34,7 +35,12 @@ class _BareMcpPath:
 def default_registry(settings: Settings) -> SourceRegistry:
     registry = SourceRegistry()
     registry.register(
-        WeatherSource(settings.home_lat, settings.home_lon, settings.weather_interval_minutes)
+        WeatherSource(
+            settings.home_lat,
+            settings.home_lon,
+            settings.weather_interval_minutes,
+            settings.weather_max_age_minutes,
+        )
     )
     return registry
 
@@ -59,7 +65,7 @@ def create_app(
         McpDeps(
             settings=resolved,
             clock=app_clock,
-            source_names=lambda: [s.name for s in sources.all()],
+            sources=sources.all,
             # Looked up on app.state at call time so tests can substitute it.
             open_repo=lambda: app.state.open_repo(),
         )
@@ -83,10 +89,12 @@ def create_app(
     app.state.settings = resolved
     app.state.engine = engine
     app.state.clock = app_clock
+    app.state.registry = sources
     app.state.open_repo = default_open_repo
     app.state.mcp = mcp
     app.include_router(health_router)
     app.include_router(weather_router)
+    app.include_router(sources_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are
     # configured with) is served directly: a Mount alone would answer it with a redirect.

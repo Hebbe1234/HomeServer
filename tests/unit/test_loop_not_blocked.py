@@ -41,6 +41,7 @@ class SlowRepo:
 class OneSource:
     name = "one"
     interval_minutes = 5
+    max_age_minutes = 15
 
     async def fetch(self) -> list[Record]:
         return [Record("one", "k", "1", {}, T0)]
@@ -82,7 +83,7 @@ async def test_mcp_tool_does_not_block_the_event_loop() -> None:
 
     settings = Settings(database_url="postgresql://u@h/db", home_lat=1, home_lon=1)
     mcp = build_mcp(
-        McpDeps(settings, FixedClock(), lambda: ["one"], open_repo)  # type: ignore[arg-type]
+        McpDeps(settings, FixedClock(), lambda: [OneSource()], open_repo)  # type: ignore[arg-type]
     )
 
     async def call() -> Any:

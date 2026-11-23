@@ -7,10 +7,11 @@ from homeserver.sources.weather.client import TIMEOUT_SECONDS, fetch_current
 class WeatherSource:
     name = "weather"
 
-    def __init__(self, lat: float, lon: float, interval_minutes: int) -> None:
+    def __init__(self, lat: float, lon: float, interval_minutes: int, max_age_minutes: int) -> None:
         self._lat = lat
         self._lon = lon
         self.interval_minutes = interval_minutes
+        self.max_age_minutes = max_age_minutes
 
     async def fetch(self) -> list[Record]:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:

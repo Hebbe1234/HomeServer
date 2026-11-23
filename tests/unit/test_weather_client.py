@@ -108,7 +108,7 @@ async def test_failed_run_does_not_log_coordinates(
 ) -> None:
     lat, lon = 55.6812, 12.5734
     leaky_url = f"{URL}?latitude={lat}&longitude={lon}"
-    source = WeatherSource(lat, lon, 15)
+    source = WeatherSource(lat, lon, 15, 45)
     repo = MagicMock()
     clock = MagicMock()
     clock.now.return_value = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
