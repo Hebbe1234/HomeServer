@@ -2,6 +2,8 @@
 # Deploy a commit to the home server, rolling back if the health check never goes green.
 # Usage: deploy.sh <sha>
 # Env: DEPLOY_DIR (/opt/homeserver), HEALTH_URL, HEALTH_RETRIES (30), HEALTH_SLEEP (2).
+# DEPLOY_PULL=1 also refreshes base images (docker compose build --pull) before the new build.
+# BACKUP_SCRIPT overrides the pre-deploy backup (default $DEPLOY_DIR/deploy/backup.sh); its failure aborts.
 # Never touches .env or the database volume.
 set -euo pipefail
 
@@ -19,6 +21,8 @@ fi
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/homeserver}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 HEALTH_SLEEP="${HEALTH_SLEEP:-2}"
+DEPLOY_PULL="${DEPLOY_PULL:-}"
+BACKUP_SCRIPT="${BACKUP_SCRIPT:-$DEPLOY_DIR/deploy/backup.sh}"
 
 cd "$DEPLOY_DIR"
 
@@ -132,7 +136,18 @@ if [ "$sha" != "$prev" ] && git merge-base --is-ancestor "$sha" "$prev"; then
   exit 0
 fi
 
-if git checkout --detach "$sha" && compose_up && healthy; then
+# Dump the database before anything changes so a migration can be restored; no backup, no deploy.
+if ! bash "$BACKUP_SCRIPT"; then
+  echo "backup failed; nothing deployed" >&2
+  exit 1
+fi
+
+pull_images() {
+  [ "$DEPLOY_PULL" = 1 ] || return 0
+  docker compose build --pull
+}
+
+if git checkout --detach "$sha" && pull_images && compose_up && healthy; then
   echo "deployed $sha"
   # Reclaim the dangling image the rebuild left behind; never fails a good deploy.
   docker image prune -f >/dev/null || echo "warning: docker image prune failed (disk is not reclaimed)" >&2

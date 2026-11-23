@@ -284,6 +284,55 @@ test_valid_compose_is_checked_quietly() {
   assert_log_has '^docker compose config -q$' || return 1
 }
 
+test_backup_runs_before_compose_up() {
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_has '^backup-stub$' || return 1
+  local bk co up
+  bk=$(grep -n '^backup-stub$' "$LOG" | head -1 | cut -d: -f1)
+  co=$(grep -n "^git checkout --detach $NEW$" "$LOG" | head -1 | cut -d: -f1)
+  up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
+  [ "$bk" -lt "$co" ] && [ "$bk" -lt "$up" ] || fail "backup must precede checkout and compose up" || return 1
+}
+
+test_backup_failure_aborts_deploy() {
+  export BACKUP_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_err_has "backup failed" || return 1
+  assert_log_lacks '^git checkout' || return 1
+  assert_log_lacks '^docker compose up' || return 1
+}
+
+test_backup_skipped_for_older_commit() {
+  export OLDER_THAN_DEPLOYED=1
+  run_deploy "$NEW"
+  assert_log_lacks '^backup-stub$' || return 1
+}
+
+test_no_pull_by_default() {
+  run_deploy "$NEW"
+  assert_log_lacks 'compose build' || return 1
+}
+
+test_deploy_pull_flag_builds_with_pull_before_up() {
+  export DEPLOY_PULL=1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_has '^docker compose build --pull$' || return 1
+  local b up
+  b=$(grep -n '^docker compose build --pull' "$LOG" | head -1 | cut -d: -f1)
+  up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
+  [ "$b" -lt "$up" ] || fail "pull build must precede compose up" || return 1
+}
+
+test_pull_failure_rolls_back() {
+  export DEPLOY_PULL=1 BUILD_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_log_has "^git checkout --detach $PREV_SHA$" || return 1
+}
+
 failed=0
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   setup_env

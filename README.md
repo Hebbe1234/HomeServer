@@ -127,9 +127,11 @@ waiting for the new runner; see step 1). To deploy by hand:
 sudo -u homeserver-runner bash /opt/homeserver/deploy/deploy.sh <commit-sha>
 ```
 
-`deploy.sh` checks out the commit, rebuilds, and waits for `/health`. If the new version never
+`deploy.sh` first runs `deploy/backup.sh` (a failed backup aborts the deploy before anything changes; the
+database container must be running, so on the very first deploy create the stack once by hand), then checks out the commit, rebuilds, and waits for `/health`. If the new version never
 becomes healthy it checks out the previous commit and redeploys it, and the job fails. To roll
-back by hand, run the same command with the older commit's sha. The database volume and `.env`
+back by hand, run the same command with the older commit's sha. Set `DEPLOY_PULL=1` to also refresh base
+images (`docker compose build --pull`) for that deploy. The database volume and `.env`
 are never touched.
 
 Rollback restores the CODE, not the SCHEMA. The app runs `alembic upgrade head` on start, so if
