@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,12 +8,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="HOMESERVER_")
 
     database_url: str
-    home_lat: float
-    home_lon: float
-    weather_interval_minutes: int = 15
-    weather_max_age_minutes: int = 45
-    host: str = "127.0.0.1"
-    port: int = 8000
+    home_lat: float = Field(ge=-90, le=90)
+    home_lon: float = Field(ge=-180, le=180)
+    weather_interval_minutes: int = Field(default=15, gt=0)
+    weather_max_age_minutes: int = Field(default=45, gt=0)
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
 
