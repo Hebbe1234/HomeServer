@@ -25,7 +25,7 @@ _HaLoader.add_multi_constructor("!", _include)
 
 
 def _load(relative: str) -> Any:
-    return yaml.load((HA_DIR / relative).read_text(), Loader=_HaLoader)
+    return yaml.load((HA_DIR / relative).read_text(), Loader=_HaLoader)  # noqa: S506 - SafeLoader subclass
 
 
 @pytest.fixture(scope="session")
