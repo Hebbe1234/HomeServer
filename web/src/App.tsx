@@ -1,34 +1,27 @@
-import { useEffect, useState } from "react";
+import { formatDate, isoDate } from "./format";
+import { useNow } from "./hooks/useNow";
+import { useToday } from "./hooks/useToday";
 
-type Hub = "checking" | "up" | "down";
-
-// Placeholder page: proves the build, the serving and the API reachability end to end, and shows
-// which browser the device runs (used to check the tablets, issue #159). The Day screen replaces it.
 export default function App() {
-  const [hub, setHub] = useState<Hub>("checking");
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/health")
-      .then((response) => {
-        if (!cancelled) setHub(response.ok ? "up" : "down");
-      })
-      .catch(() => {
-        if (!cancelled) setHub("down");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const status =
-    hub === "checking" ? "Checking the hub..." : hub === "up" ? "Hub reachable" : "Can't reach the hub";
+  const { data } = useToday();
+  const now = useNow();
+  // Until the hub has answered, show the viewer's own date rather than an empty column.
+  const date = formatDate(data?.date ?? isoDate(now));
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: "2rem", maxWidth: "40rem" }}>
-      <h1>HomeServer</h1>
-      <p>{status}</p>
-      <p style={{ color: "#6b655a", fontSize: "0.9rem" }}>{navigator.userAgent}</p>
-    </main>
+    <div className="screen">
+      <aside className="side" aria-label="Date and weather">
+        <div className="date">
+          <div className="date-day">
+            <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>
+          </div>
+          <div className="date-month">{date.month}</div>
+        </div>
+        <div className="slot" data-slot="weather" />
+      </aside>
+      <main className="timeline" aria-label="Timeline">
+        <div className="slot" data-slot="timeline" />
+      </main>
+    </div>
   );
 }
