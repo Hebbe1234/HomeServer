@@ -140,12 +140,41 @@ describe("Timeline", () => {
     expect(position()).toBeGreaterThan(before);
   });
 
-  it("shows no marker on another day or when there is nothing timed to anchor it", () => {
-    const { unmount } = render(<Timeline items={[standup, padel]} now={NOW} showNow={false} />);
+  it("shows no marker on another day", () => {
+    render(<Timeline items={[standup, padel]} now={NOW} showNow={false} />);
     expect(document.querySelector('[data-kind="now"]')).toBeNull();
-    unmount();
-    render(<Timeline items={[train, bill]} now={NOW} showNow />);
-    expect(document.querySelector('[data-kind="now"]')).toBeNull();
+  });
+
+  describe("without timed items the marker still shows", () => {
+    function order(): string[] {
+      return screen.getAllByRole("listitem").map((li) => li.getAttribute("data-title") ?? li.getAttribute("data-kind") ?? "");
+    }
+
+    it("after overdue and all-day items and before the anytime tasks", () => {
+      render(<Timeline items={[bill, holiday, train]} now={NOW} showNow />);
+      expect(order()).toEqual(["label", "Pay bill", "label", "Holiday", "now", "label", "Book train"]);
+    });
+
+    it("last when there are only overdue items", () => {
+      render(<Timeline items={[bill]} now={NOW} showNow />);
+      expect(order()).toEqual(["label", "Pay bill", "now"]);
+    });
+
+    it("first when there are only anytime tasks", () => {
+      render(<Timeline items={[train]} now={NOW} showNow />);
+      expect(order()).toEqual(["now", "label", "Book train"]);
+    });
+
+    it("alone when the day is empty", () => {
+      render(<Timeline items={[]} now={NOW} showNow />);
+      expect(order()).toEqual(["now"]);
+      expect(screen.getByText(/ · \d\d:\d\d$/)).toBeInTheDocument();
+    });
+
+    it("but never on another day, even when empty", () => {
+      render(<Timeline items={[bill, train]} now={NOW} showNow={false} />);
+      expect(document.querySelector('[data-kind="now"]')).toBeNull();
+    });
   });
 
   it("marks urgent and high priority tasks and leaves normal ones plain", () => {

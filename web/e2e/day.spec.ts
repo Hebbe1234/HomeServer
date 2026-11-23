@@ -88,6 +88,14 @@ for (const shape of SHAPES) {
       await page.screenshot({ path: `e2e-results/empty-${shape.name}-${browserName}.png`, fullPage: true });
     });
 
+    test("a day with only an overdue task still has the date and time line", async ({ page, browserName }) => {
+      await open(page, { ...NORMAL, items: [NORMAL.items[0]!], tomorrow_preview: [] });
+      await expect(page.getByText("Pay bill")).toBeVisible();
+      await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+      await noSidewaysScroll(page);
+      await page.screenshot({ path: `e2e-results/overdue-only-${shape.name}-${browserName}.png`, fullPage: true });
+    });
+
     test("stale weather and calendar", async ({ page, browserName }) => {
       await open(page, {
         ...NORMAL,

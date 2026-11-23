@@ -37,7 +37,7 @@ export default function App() {
         </aside>
         <main className="timeline" aria-label="Timeline">
           <div className="slot" data-slot="timeline">
-            {data && data.items.length > 0 && (
+            {data && (isToday || data.items.length > 0) && (
               <Timeline items={data.items} now={now} showNow={isToday} />
             )}
             {data && data.items.length === 0 && !data.in_window && (

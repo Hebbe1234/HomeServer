@@ -54,6 +54,13 @@ describe("Day screen states", () => {
     expect(screen.getByText("Nothing planned")).toBeInTheDocument();
   });
 
+  it("shows the date and time line even on an empty day, above Nothing planned", async () => {
+    render(<App />);
+    await advance(0);
+    expect(screen.getByText("Mon 23 Nov · 12:00")).toBeInTheDocument();
+    expect(screen.getByText("Nothing planned")).toBeInTheDocument();
+  });
+
   it("says there is no data for a day outside the window", async () => {
     answers = [day({ in_window: false })];
     render(<App />);
