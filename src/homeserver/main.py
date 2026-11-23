@@ -6,6 +6,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
@@ -17,9 +18,10 @@ from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
+from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
-from homeserver.store.db import make_engine, make_open_repo
+from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 
 
 class _BareMcpPath:
@@ -33,7 +35,7 @@ class _BareMcpPath:
         await self._mcp_app(inner, receive, send)
 
 
-def default_registry(settings: Settings) -> SourceRegistry:
+def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> SourceRegistry:
     registry = SourceRegistry()
     registry.register(
         WeatherSource(
@@ -51,6 +53,27 @@ def default_registry(settings: Settings) -> SourceRegistry:
                 settings.todoist_max_age_minutes,
             )
         )
+    if settings.google_client_id is not None and settings.google_client_secret is not None:
+        # Registered once the client is configured; it idles until the one-time consent has
+        # stored a refresh token, so no restart is needed after consenting.
+        repo_opener = open_repo
+
+        def get_refresh_token() -> str | None:
+            if repo_opener is None:
+                return None
+            with repo_opener() as repo:
+                token = repo.get_oauth_token(GOOGLE_PROVIDER)
+                return token.refresh_token if token is not None else None
+
+        registry.register(
+            GcalSource(
+                settings.google_client_id,
+                settings.google_client_secret.get_secret_value(),
+                get_refresh_token,
+                settings.gcal_interval_minutes,
+                settings.gcal_max_age_minutes,
+            )
+        )
     return registry
 
 
@@ -62,10 +85,9 @@ def create_app(
     resolved = settings if settings is not None else get_settings()
     configure_logging(resolved.log_level)
     engine = make_engine(resolved.database_url)
-    sources = registry if registry is not None else default_registry(resolved)
-    app_clock: Clock = clock if clock is not None else SystemClock()
-
     open_repo = make_open_repo(engine)
+    sources = registry if registry is not None else default_registry(resolved, open_repo)
+    app_clock: Clock = clock if clock is not None else SystemClock()
 
     mcp = build_mcp(
         McpDeps(
