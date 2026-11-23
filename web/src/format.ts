@@ -36,3 +36,22 @@ export function formatDate(iso: string): DateParts {
     month: part({ month: "long" }),
   };
 }
+
+/** "20 Nov" for the date part of an ISO date or datetime; empty if it is not one. */
+export function formatDayMonth(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return "";
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return `${date.getDate()} ${new Intl.DateTimeFormat(LOCALE, { month: "short" }).format(date)}`;
+}
+
+/** "HH:MM" as written in an ISO datetime (the hub already uses the home time zone); "" if none. */
+export function clockTime(iso: string | null): string {
+  const match = iso ? /T(\d{2}:\d{2})/.exec(iso) : null;
+  return match?.[1] ?? "";
+}
+
+/** "HH:MM" of a moment in the viewer's own time zone. */
+export function formatClock(moment: Date): string {
+  return `${String(moment.getHours()).padStart(2, "0")}:${String(moment.getMinutes()).padStart(2, "0")}`;
+}

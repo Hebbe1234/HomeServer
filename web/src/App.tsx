@@ -1,3 +1,4 @@
+import { Timeline } from "./components/Timeline";
 import { WeatherNote } from "./components/WeatherNote";
 import { formatDate, isoDate } from "./format";
 import { useNow } from "./hooks/useNow";
@@ -25,7 +26,9 @@ export default function App() {
         </div>
       </aside>
       <main className="timeline" aria-label="Timeline">
-        <div className="slot" data-slot="timeline" />
+        <div className="slot" data-slot="timeline">
+          {data && <Timeline items={data.items} now={now} showNow={data.date === isoDate(now)} />}
+        </div>
       </main>
     </div>
   );
