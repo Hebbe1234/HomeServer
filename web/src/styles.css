@@ -48,6 +48,21 @@ body {
   gap: 2rem;
 }
 
+.when {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.clock {
+  display: block;
+  font-size: 4.2em;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; /* digits keep their width, so the clock does not jitter */
+}
+
 .date {
   font-family: var(--serif);
 }
@@ -107,6 +122,10 @@ body {
 
   .date-day {
     font-size: 2.4em;
+  }
+
+  .clock {
+    font-size: 3em;
   }
 }
 
