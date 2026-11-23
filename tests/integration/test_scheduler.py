@@ -20,6 +20,7 @@ class NamedSource:
     def __init__(self, name: str, interval_minutes: int) -> None:
         self.name = name
         self.interval_minutes = interval_minutes
+        self.max_age_minutes = interval_minutes * 3
         self.calls = 0
 
     async def fetch(self) -> list[Record]:
