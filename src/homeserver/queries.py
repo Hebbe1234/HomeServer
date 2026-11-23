@@ -37,6 +37,47 @@ def get_current_weather(repo: Repository, settings: Settings, clock: Clock) -> W
 
 
 @dataclass(frozen=True)
+class TaskResult:
+    id: str
+    content: str
+    due: str | None  # ISO date or datetime
+    priority: int  # 1 (normal) .. 4 (urgent)
+    project_id: str
+
+
+@dataclass(frozen=True)
+class TaskListResult:
+    tasks: list[TaskResult]  # soonest due first, undated last
+    as_of: datetime  # time of the snapshot, timezone-aware UTC
+    stale: bool
+
+
+def get_tasks(repo: Repository, settings: Settings, clock: Clock) -> TaskListResult | None:
+    """Active tasks from the latest Todoist snapshot, or None if there is none yet."""
+    record = repo.latest_record("todoist", "task_snapshot")
+    if record is None:
+        return None
+    observed_at = record.observed_at.astimezone(UTC)
+    tasks = [
+        TaskResult(
+            id=t["id"],
+            content=t["content"],
+            due=t.get("due"),
+            priority=t["priority"],
+            project_id=t["project_id"],
+        )
+        for t in record.payload["tasks"]
+    ]
+    # Dated tasks first by due day, then urgent first, then by due time and text for a stable
+    # order; undated tasks last.
+    tasks.sort(
+        key=lambda t: (t.due is None, (t.due or "")[:10], -t.priority, t.due or "", t.content, t.id)
+    )
+    max_age = timedelta(minutes=settings.todoist_max_age_minutes)
+    return TaskListResult(tasks=tasks, as_of=observed_at, stale=clock.now() - observed_at > max_age)
+
+
+@dataclass(frozen=True)
 class SourceStatusResult:
     """Fetch health of one source. Datetimes are timezone-aware UTC."""
 
