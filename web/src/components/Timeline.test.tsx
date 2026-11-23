@@ -196,6 +196,14 @@ describe("Timeline", () => {
     expect(screen.getByText("Odd")).toBeInTheDocument();
   });
 
+  it("draws the now line through its label: a flex row with a line before and after (CSS contract)", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(/\.tl-now\s*\{[^}]*display:\s*flex/);
+    expect(css).toMatch(/\.tl-now::before[^{]*\{[^}]*height:\s*2px/);
+    expect(css).toMatch(/\.tl-now::after[^{]*\{[^}]*flex:\s*1/);
+    expect(css).not.toMatch(/\.tl-now\s*\{[^}]*border-top/); // the old line sat above the label
+  });
+
   it("lets long titles wrap instead of breaking the layout (CSS contract)", () => {
     const css = readFileSync("src/styles.css", "utf8") // vitest runs from web/;
     expect(css).toMatch(/\.tl-title[^}]*overflow-wrap:\s*anywhere/);
