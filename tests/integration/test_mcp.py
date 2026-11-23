@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
-from homeserver.sources.base import SourceRegistry, run_source
+from homeserver.sources.base import Record, SourceRegistry, run_source
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock, open_meteo_payload
@@ -78,7 +78,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         tools = await client.list_tools()
 
     names = {t.name for t in tools.tools}
-    assert {"get_weather", "source_status"} <= names
+    assert {"get_weather", "source_status", "list_tasks"} <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
 
@@ -276,3 +276,30 @@ async def test_trailing_slash_on_rest_route_redirects(app: FastAPI) -> None:
 
     assert response.status_code == 307
     assert response.headers["location"].endswith("/weather/current")
+
+
+async def test_list_tasks_returns_stored_tasks(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    task = {"id": "1", "content": "buy milk", "due": "2026-11-23", "priority": 4, "project_id": "p"}
+    Repository(session).upsert_record(
+        Record("todoist", "task_snapshot", T0.isoformat(), {"tasks": [task]}, T0)
+    )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("list_tasks", {})
+
+    assert result.is_error is False
+    assert result.structured_content == {
+        "tasks": [task],
+        "as_of": "2026-11-22T10:00:00Z",
+        "stale": False,
+    }
+
+
+async def test_list_tasks_reports_unavailable_when_empty(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("list_tasks", {})
+
+    assert result.structured_content == {"available": False, "reason": "no task data yet"}
