@@ -38,7 +38,9 @@ body {
   display: grid;
   grid-template-columns: minmax(13rem, 1fr) 2.1fr;
   gap: 4vw;
-  padding: max(3vh, env(safe-area-inset-top)) 4vw max(3vh, env(safe-area-inset-bottom));
+  padding:
+    max(3vh, env(safe-area-inset-top)) max(4vw, 18px, env(safe-area-inset-right))
+    max(3vh, env(safe-area-inset-bottom)) max(4vw, 18px, env(safe-area-inset-left));
 }
 
 .side {
@@ -111,6 +113,7 @@ body {
 @media (max-width: 700px), (orientation: portrait) {
   .screen {
     grid-template-columns: minmax(0, 1fr);
+    align-content: start; /* rows hug their content; spare height must not stretch the date row */
     gap: 2rem;
   }
 
@@ -132,7 +135,7 @@ body {
 /* Timeline */
 .tl {
   list-style: none;
-  margin: 0;
+  margin: 0 0 0 0.6em; /* room for the dots left of the line, away from the screen edge */
   padding: 0 0 0 1.2em;
   border-left: 2px solid var(--rule);
 }
@@ -271,7 +274,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 10;
-  padding: 0.7em 4vw;
+  padding: 0.7em max(4vw, 18px);
   background: var(--accent);
   color: #fff;
 }

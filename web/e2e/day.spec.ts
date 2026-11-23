@@ -61,6 +61,27 @@ test.describe("very narrow phone", () => {
   });
 });
 
+// A real phone (Chrome on Android, about 360 CSS px) with a short day: the page is shorter than
+// the screen, which used to leave a big empty band above the date.
+test.describe("phone with a short day", () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test("content starts at the top with comfortable side margins", async ({ page, browserName }) => {
+    await open(page, { ...NORMAL, items: [NORMAL.items[0]!], tomorrow_preview: [NORMAL.tomorrow_preview[0]!] });
+    const date = await page.locator(".date-weekday").boundingBox();
+    expect(date).not.toBeNull();
+    expect(date!.y).toBeLessThan(48);
+    expect(date!.x).toBeGreaterThanOrEqual(16);
+    const dot = await page.locator(".tl-item").first().evaluate((el) => {
+      const dotLeft = el.getBoundingClientRect().left - 1.62 * parseFloat(getComputedStyle(el).fontSize);
+      return dotLeft;
+    });
+    expect(dot).toBeGreaterThanOrEqual(16);
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: `e2e-results/phone-360-${browserName}.png`, fullPage: true });
+  });
+});
+
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {
     test.use({ viewport: { width: shape.width, height: shape.height } });
