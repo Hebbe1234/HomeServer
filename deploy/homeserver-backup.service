@@ -2,9 +2,15 @@
 Description=HomeServer database backup
 Requires=docker.service
 After=docker.service
+OnFailure=homeserver-backup-failed.service
+# OnFailure fires only once the retries below are exhausted.
+StartLimitIntervalSec=1h
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=60
 User=homeserver-runner
 Environment=BACKUP_DIR=/opt/homeserver-backups
 ExecStart=/opt/homeserver/deploy/backup.sh

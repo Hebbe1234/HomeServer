@@ -1,0 +1,12 @@
+[Unit]
+Description=Notify that the HomeServer database backup failed
+
+[Service]
+Type=oneshot
+User=homeserver-runner
+# Optional: BACKUP_NOTIFY_CMD=... (e.g. a curl to a push service)
+EnvironmentFile=-/etc/homeserver/backup-notify.env
+ExecStart=/opt/homeserver/deploy/backup-notify.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true

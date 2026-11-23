@@ -270,7 +270,7 @@ install_backup() {
     chown "$RUNNER_USER:$RUNNER_USER" "$BACKUP_DIR"
     chmod 0700 "$BACKUP_DIR"
   fi
-  act "install backup units into $SYSTEMD_DIR" cp "$DEPLOY_DIR/deploy/homeserver-backup.service" "$DEPLOY_DIR/deploy/homeserver-backup.timer" "$SYSTEMD_DIR/"
+  act "install backup units into $SYSTEMD_DIR" cp "$DEPLOY_DIR/deploy/homeserver-backup.service" "$DEPLOY_DIR/deploy/homeserver-backup-failed.service" "$DEPLOY_DIR/deploy/homeserver-backup.timer" "$SYSTEMD_DIR/"
   act "systemctl daemon-reload" systemctl daemon-reload
   act "enable homeserver-backup.timer" systemctl enable --now homeserver-backup.timer
 }
