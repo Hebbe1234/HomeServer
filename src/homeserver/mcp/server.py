@@ -4,9 +4,10 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import ToolAnnotations
+from mcp_types import ToolAnnotations
+from starlette.applications import Starlette
 
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.weather import CurrentWeather
@@ -16,7 +17,7 @@ from homeserver.queries import get_current_weather, get_source_statuses
 from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
 
-READ_ONLY = ToolAnnotations(readOnlyHint=True)
+READ_ONLY = ToolAnnotations(read_only_hint=True)
 
 
 @dataclass(frozen=True)
@@ -27,22 +28,9 @@ class McpDeps:
     open_repo: Callable[[], AbstractContextManager[Repository]]
 
 
-def build_mcp(deps: McpDeps) -> FastMCP:
+def build_mcp(deps: McpDeps) -> MCPServer:
     """Read-only MCP tools over the same query layer the REST API uses."""
-    # DNS-rebinding protection: only the configured hostnames (any port) may be used as Host.
-    # The bare name covers a Host header without a port, "name:*" any port.
-    allowed = [
-        entry
-        for h in deps.settings.allowed_host_list
-        for entry in ((h,) if ":" in h else (h, f"{h}:*"))
-    ]
-    mcp = FastMCP(
-        "homeserver",
-        streamable_http_path="/",
-        transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=True, allowed_hosts=allowed
-        ),
-    )
+    mcp = MCPServer("homeserver")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_weather() -> dict[str, Any]:
@@ -84,3 +72,18 @@ def build_mcp(deps: McpDeps) -> FastMCP:
         return await asyncio.to_thread(load)
 
     return mcp
+
+
+def build_mcp_app(mcp: MCPServer, settings: Settings) -> Starlette:
+    """Streamable-HTTP ASGI app serving the endpoint at "/" of the sub-app it is mounted as."""
+    # DNS-rebinding protection: only the configured hostnames (any port) may be used as Host.
+    # The bare name covers a Host header without a port, "name:*" any port.
+    allowed = [
+        entry for h in settings.allowed_host_list for entry in ((h,) if ":" in h else (h, f"{h}:*"))
+    ]
+    return mcp.streamable_http_app(
+        streamable_http_path="/",
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True, allowed_hosts=allowed
+        ),
+    )
