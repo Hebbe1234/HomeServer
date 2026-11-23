@@ -1,0 +1,103 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import type { DayItem, Today } from "../src/api/today";
+
+// Three screen shapes: the Lenovo tablet (16:10 landscape), the iPad (squarer landscape) and a
+// phone in portrait.
+const SHAPES = [
+  { name: "wide-16x10", width: 1920, height: 1200 },
+  { name: "ipad-landscape", width: 1180, height: 820 },
+  { name: "phone-portrait", width: 390, height: 844 },
+];
+
+const NOW = new Date("2026-11-23T18:42:00Z"); // 19:42 in Copenhagen
+const FRESH = { available: true, as_of: "2026-11-23T18:30:00Z", stale: false };
+
+function item(extra: Partial<DayItem> & Pick<DayItem, "id" | "title">): DayItem {
+  return { kind: "event", group: "timed", start: null, end: null, priority: null, state: null, ...extra };
+}
+
+const NORMAL: Today = {
+  date: "2026-11-23",
+  in_window: true,
+  items: [
+    item({ id: "bill", kind: "task", title: "Pay bill", group: "overdue", start: "2026-11-20", priority: 3 }),
+    item({ id: "holiday", title: "Holiday", group: "all_day", start: "2026-11-23", end: "2026-11-24" }),
+    item({ id: "standup", title: "Standup", start: "2026-11-23T09:00:00+01:00", end: "2026-11-23T09:30:00+01:00" }),
+    item({ id: "dinner", title: "Dinner", start: "2026-11-23T19:00:00+01:00", end: "2026-11-23T20:00:00+01:00" }),
+    item({ id: "padel", title: "Padel with Mikkel", start: "2026-11-23T20:30:00+01:00", end: "2026-11-23T21:30:00+01:00" }),
+    item({ id: "call", kind: "task", title: "Call mum", start: "2026-11-23T21:00:00+01:00", priority: 4 }),
+    item({ id: "train", kind: "task", title: "Book train tickets for the long weekend in Aalborg", group: "anytime", start: "2026-11-23" }),
+  ],
+  tomorrow_preview: [item({ id: "dentist", title: "Dentist", start: "2026-11-24T09:15:00+01:00" })],
+  weather: { temperature_c: 7.4, wind_kmh: 17.6, weather_code: 61, as_of: "2026-11-23T18:30:00Z", stale: false },
+  sources: { weather: FRESH, todoist: FRESH, gcal: FRESH },
+};
+
+async function open(page: Page, answer: Today | "down"): Promise<void> {
+  await page.clock.setFixedTime(NOW); // pins Date only; timers keep running
+  await page.route("**/today*", (route) =>
+    answer === "down" ? route.abort("connectionrefused") : route.fulfill({ json: answer }),
+  );
+  await page.goto("/");
+}
+
+async function noSidewaysScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+for (const shape of SHAPES) {
+  test.describe(shape.name, () => {
+    test.use({ viewport: { width: shape.width, height: shape.height } });
+
+    test("a normal day", async ({ page, browserName }) => {
+      await open(page, NORMAL);
+      await expect(page.getByText("Mon", { exact: true })).toBeVisible();
+      await expect(page.getByText("23", { exact: true })).toBeVisible();
+      await expect(page.getByText("November", { exact: true })).toBeVisible();
+      await expect(page.getByText("Padel with Mikkel")).toBeVisible();
+      await expect(page.getByText("now 19:42")).toBeVisible();
+      await expect(page.getByText("7°")).toBeVisible();
+      await expect(page.getByText("Light rain")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Tomorrow" })).toBeVisible();
+      await expect(page.getByText("Can't reach the hub")).toHaveCount(0);
+      await noSidewaysScroll(page);
+      await page.screenshot({ path: `e2e-results/day-${shape.name}-${browserName}.png`, fullPage: true });
+    });
+
+    test("an empty day", async ({ page, browserName }) => {
+      await open(page, { ...NORMAL, items: [], tomorrow_preview: [] });
+      await expect(page.getByText("Nothing planned")).toBeVisible();
+      await noSidewaysScroll(page);
+      await page.screenshot({ path: `e2e-results/empty-${shape.name}-${browserName}.png`, fullPage: true });
+    });
+
+    test("stale weather and calendar", async ({ page, browserName }) => {
+      await open(page, {
+        ...NORMAL,
+        weather: { ...NORMAL.weather!, stale: true, as_of: "2026-11-23T16:30:00Z" },
+        sources: {
+          weather: { available: true, as_of: "2026-11-23T16:30:00Z", stale: true },
+          todoist: FRESH,
+          gcal: { available: true, as_of: "2026-11-23T16:30:00Z", stale: true },
+        },
+      });
+      await expect(page.getByText("Weather: 2 h old")).toBeVisible();
+      await expect(page.getByText("Calendar: 2 h old")).toBeVisible();
+      await expect(page.getByText("Padel with Mikkel")).toBeVisible(); // stale data stays visible
+      await noSidewaysScroll(page);
+      await page.screenshot({ path: `e2e-results/stale-${shape.name}-${browserName}.png`, fullPage: true });
+    });
+
+    test("the hub is down", async ({ page, browserName }) => {
+      await open(page, "down");
+      await expect(page.getByRole("alert")).toContainText("Can't reach the hub");
+      await expect(page.getByText("Nothing planned")).toHaveCount(0);
+      await noSidewaysScroll(page);
+      await page.screenshot({ path: `e2e-results/down-${shape.name}-${browserName}.png`, fullPage: true });
+    });
+  });
+}

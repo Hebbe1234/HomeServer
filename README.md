@@ -275,6 +275,7 @@ cd web
 npm ci
 npm run typecheck && npm run lint && npm test   # checks (also run in CI)
 npm run build                                   # writes web/dist
+npm run e2e                                     # browser smoke test (needs `npx playwright install chromium webkit`)
 ```
 
 To see it from a local hub: `HOMESERVER_WEB_DIST=web/dist uv run uvicorn ...` (without the

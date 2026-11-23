@@ -149,7 +149,8 @@ body {
 }
 
 .tl-when {
-  flex: 0 0 6.2em;
+  flex: 0 0 7.6em;
+  white-space: nowrap;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 0.85em;
@@ -222,7 +223,7 @@ body {
 .tomorrow-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 1.2em; /* lines up with the timeline above */
 }
 
 .tomorrow-item {
