@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     home_lon: float = Field(ge=-180, le=180)
     weather_interval_minutes: int = Field(default=15, gt=0)
     weather_max_age_minutes: int = Field(default=45, gt=0)
+    # Todoist is only enabled when a token is set (see docs/ for how to create one).
+    todoist_token: SecretStr | None = None
+    todoist_interval_minutes: int = Field(default=15, gt=0)
+    todoist_max_age_minutes: int = Field(default=45, gt=0)
     log_level: str = "INFO"
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
