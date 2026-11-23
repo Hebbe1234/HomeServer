@@ -48,8 +48,10 @@ if [ -n "$(docker compose ps -q homeassistant 2>/dev/null)" ]; then
   docker compose exec -T homeassistant tar -czf - -C /config \
     --exclude=./configuration.yaml --exclude=./packages --exclude=./dashboards \
     --exclude='./home-assistant_v2.db*' --exclude='./home-assistant.log*' . >"$ha_tmp"
-  [ -s "$ha_tmp" ] && gzip -t "$ha_tmp" && tar -tzf "$ha_tmp" >/dev/null ||
-    { echo "backup failed: empty or invalid homeassistant archive" >&2; exit 1; }
+  if ! { [ -s "$ha_tmp" ] && gzip -t "$ha_tmp" && tar -tzf "$ha_tmp" >/dev/null; }; then
+    echo "backup failed: empty or invalid homeassistant archive" >&2
+    exit 1
+  fi
   have_ha=1
 else
   echo "warning: homeassistant container not found; skipping ha_config backup" >&2
