@@ -43,9 +43,12 @@ daily brief (#20).
 
 - No documented public patron API was found. The Danish public libraries'
   Adgangsplatformen needs a client ID registered through DBC with the
-  libraries' approval; whether a private project can get one is unknown.
+  libraries' approval, which the owner does not expect to get.
 - The owner logs in with CPR and PIN, so scripting the website login is
-  plausible but undocumented and may break or be against the library's terms.
+  plausible but undocumented, may break when the site changes, and may be
+  against the library's terms (the owner accepts this for their own account).
+- The client must be polite: a plain identifying User-Agent, no parallel
+  requests, the fetch interval above, and no retry loops.
 - Same source contract as the other sources: `Source` protocol, one `Record`
   per snapshot, settings via `HOMESERVER_*` env, `SecretStr` for secrets, source
   only registered when its settings are present.
@@ -53,28 +56,30 @@ daily brief (#20).
 ## Approaches considered
 
 - **A. Official Adgangsplatformen client.** Cleanest and supported, but needs
-  the library's and DBC's approval and may be refused. Blocks on a person.
-- **B. Script the website login (CPR + PIN).** Works without permission; fragile
-  and undocumented, isolated in one client module, failures show as stale.
-- **C. Build the hub side behind a `LibraryClient` interface (chosen), spike B
-  first.** Known work (storage, queries, REST, MCP, config, secrets handling)
-  is done and tested against a fake client now; the real client is one module
-  chosen by what the spike and the library's answer show. A and B both fit.
+  the library's and DBC's approval. Rejected by the owner: they expect never to
+  get that approval, so it is not pursued.
+- **B. Script the website login (CPR + PIN) (chosen by the owner).** Works
+  without permission; fragile and undocumented, isolated in one client module,
+  failures show as stale.
+- Built the same way either route: the hub side sits behind a `LibraryClient`
+  interface, so known work (storage, queries, REST, MCP, config, secrets
+  handling) is done and tested against a fake client, and the website client is
+  one module. If the library ever offers an official route, it replaces that
+  module only.
 - Considered, not chosen: parsing the library's reminder emails. It avoids
   storing a CPR but only reports events ("due soon", "ready"), not full status,
   and needs mailbox access the hub does not have.
 
-The owner left the choice of route to Claude ("fine with other options");
-C with a B spike is Claude's call, not something the owner picked.
-
 ## Design
 
 **Spike (throwaway, not committed).** A script run by the owner on the server
-with CPR and PIN in environment variables. It logs in, fetches loans and
-reservations, and prints only counts and due dates. Output decides whether B is
-viable. In parallel the owner may ask the library about A (a `needs-human`
-step). If neither works, the hub side still ships against the fake client and
-the feature stays disabled until a client exists.
+with CPR and PIN in environment variables. It logs in the way the website does,
+fetches loans and reservations, and prints only counts and due dates. It
+settles feasibility before the real client is written: what the login flow
+needs (redirects, tokens, any extra step such as MitID or a captcha), and where
+the loan data comes from (a JSON endpoint or HTML). If the login turns out to
+need MitID or a captcha, the real client cannot be built; the hub side still
+ships against the fake client and the feature stays disabled.
 
 **Data.** Source `library`, kind `library_snapshot`, one record per fetch, whole
 current state in the payload (a disappeared loan is simply absent from the next
@@ -121,4 +126,4 @@ client gets recorded-fixture tests once it exists.
 Module layout and names, payload field details beyond the sketch, the
 mechanism for "stop after auth error", exact HTTP/JSON handling of the real
 client, and the PR split (suggested: PR 1 hub side with fake client; PR 2 real
-client; HA tile in the HA plan).
+client, written after the spike; HA tile in the HA plan).
