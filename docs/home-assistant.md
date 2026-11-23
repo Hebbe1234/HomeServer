@@ -45,6 +45,15 @@ dashboard shows a banner such as "Weather: old data, as of HH:MM". What to do:
 
 ## Backups
 
-`ha_config` is **not yet backed up**: `deploy/backup.sh` only dumps Postgres. Until issue #66
-lands, losing the volume means repeating the onboarding. The dashboards and sensors themselves
-are in git and are not affected.
+`deploy/backup.sh` archives `ha_config` (onboarding, users, entity registry) next to the Postgres dump as
+`/opt/homeserver-backups/homeassistant-<timestamp>.tar.gz` (same retention, #66). The repo-owned config
+(`configuration.yaml`, `packages`, `dashboards`), the recorder database and logs are not included: the first
+three are in git and the history lives in the hub.
+
+Restore (stop HA first; run as `sudo -u homeserver-runner` in `/opt/homeserver`):
+
+```sh
+docker compose stop homeassistant
+docker compose run --rm --no-deps -T --entrypoint sh homeassistant -c 'cd /config && tar -xzf -' < /opt/homeserver-backups/<homeassistant-file>
+docker compose start homeassistant
+```
