@@ -4,7 +4,14 @@ import httpx
 import pytest
 import respx
 
-from homeserver.sources.todoist.client import TodoistFetchError, TodoistTask, fetch_active_tasks
+from homeserver.sources.todoist.client import (
+    TodoistFetchError,
+    TodoistTask,
+    TodoistTaskGone,
+    TodoistWriteError,
+    close_task,
+    fetch_active_tasks,
+)
 
 URL = "https://api.todoist.com/api/v1/tasks"
 TOKEN = "s3cret-token-value"  # noqa: S105 - fake test value
@@ -114,3 +121,58 @@ async def test_raises_on_malformed_task() -> None:
         respx.get(URL).respond(json={"results": [{"id": "1"}]})
         with pytest.raises(TodoistFetchError, match="content"):
             await _fetch()
+
+
+# --- closing a task (the hub's first write) ---------------------------------------------------
+
+CLOSE_URL = "https://api.todoist.com/api/v1/tasks/8001/close"
+
+
+async def _close(task_id: str = "8001") -> None:
+    async with httpx.AsyncClient() as client:
+        await close_task(client, TOKEN, task_id)
+
+
+async def test_close_task_posts_to_the_close_endpoint_with_the_token() -> None:
+    with respx.mock:
+        route = respx.post(CLOSE_URL).respond(204)
+        await _close()
+
+    assert route.call_count == 1
+    assert route.calls.last.request.headers["authorization"] == f"Bearer {TOKEN}"
+
+
+async def test_close_task_quotes_the_task_id_into_the_path() -> None:
+    with respx.mock:
+        route = respx.post("https://api.todoist.com/api/v1/tasks/a%2Fb%3F/close").respond(204)
+        await _close("a/b?")
+
+    assert route.call_count == 1
+
+
+async def test_close_task_404_means_the_task_is_gone() -> None:
+    with respx.mock:
+        respx.post(CLOSE_URL).respond(404, text="no such task")
+        with pytest.raises(TodoistTaskGone):
+            await _close()
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 429, 500, 503])
+async def test_close_task_errors_never_leak_the_token_or_the_body(status: int) -> None:
+    with respx.mock:
+        respx.post(CLOSE_URL).respond(status, text=f"boom {TOKEN}")
+        with pytest.raises(TodoistWriteError) as caught:
+            await _close()
+
+    assert TOKEN not in str(caught.value) and "boom" not in str(caught.value)
+    assert str(status) in str(caught.value)
+
+
+async def test_close_task_network_errors_are_write_errors_without_details() -> None:
+    with respx.mock:
+        respx.post(CLOSE_URL).mock(side_effect=httpx.ConnectError(f"cannot reach {TOKEN}"))
+        with pytest.raises(TodoistWriteError) as caught:
+            await _close()
+
+    assert TOKEN not in str(caught.value)
+    assert "ConnectError" in str(caught.value)

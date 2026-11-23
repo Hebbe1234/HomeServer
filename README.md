@@ -51,7 +51,16 @@ Endpoints (replace `<host>:<port>` with `HOMESERVER_HOST:HOMESERVER_PORT`):
 
 - `GET http://<host>:<port>/health`: liveness and database status.
 - `GET http://<host>:<port>/weather/current`: latest stored weather (404 until the first fetch succeeds).
+- `GET http://<host>:<port>/tasks`, `/events`, `/today`: stored Todoist tasks, calendar events and the merged day.
+- `POST http://<host>:<port>/tasks/<id>/complete`: completes a Todoist task (the hub's only write, see below).
 - `http://<host>:<port>/mcp`: MCP server (streamable HTTP).
+
+**The one write.** `POST /tasks/<id>/complete` closes the task in Todoist (a recurring task advances to
+its next date) and removes it from the stored list at once. It takes no body, only acts on a task id the
+hub already holds (404 otherwise, which is also the answer to a second tap), needs `HOMESERVER_TODOIST_TOKEN`
+(503 without it) and answers 502 if Todoist fails; the token never leaves the server. There is no login:
+anyone who can reach the app on your network can complete tasks, so keep it LAN-only and set
+`HOMESERVER_HOST` and `HOMESERVER_ALLOWED_HOSTS` to the addresses you really use.
 
 ## Deploy to the home server
 
