@@ -15,6 +15,7 @@ from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
+from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import make_engine, make_open_repo
 
@@ -40,6 +41,14 @@ def default_registry(settings: Settings) -> SourceRegistry:
             settings.weather_max_age_minutes,
         )
     )
+    if settings.todoist_token is not None:
+        registry.register(
+            TodoistSource(
+                settings.todoist_token.get_secret_value(),
+                settings.todoist_interval_minutes,
+                settings.todoist_max_age_minutes,
+            )
+        )
     return registry
 
 
