@@ -27,6 +27,9 @@ services:
       HOMESERVER_HOME_LON: ${HOMESERVER_HOME_LON:?set in .env}
       # Host header names the API accepts: loopback, the published address and any extras.
       HOMESERVER_TODOIST_TOKEN: ${HOMESERVER_TODOIST_TOKEN:-}
+      HOMESERVER_GOOGLE_CLIENT_ID: ${HOMESERVER_GOOGLE_CLIENT_ID:-}
+      HOMESERVER_GOOGLE_CLIENT_SECRET: ${HOMESERVER_GOOGLE_CLIENT_SECRET:-}
+      HOMESERVER_GOOGLE_REDIRECT_URI: ${HOMESERVER_GOOGLE_REDIRECT_URI:-}
       HOMESERVER_ALLOWED_HOSTS: localhost,127.0.0.1,app,${HOMESERVER_HOST:-127.0.0.1},${HOMESERVER_ALLOWED_HOSTS:-}
     ports:
       # The container always listens on 0.0.0.0:8000 so the mapping works; the host side of

@@ -16,13 +16,23 @@ class Settings(BaseSettings):
     todoist_token: SecretStr | None = None
     todoist_interval_minutes: int = Field(default=15, gt=0)
     todoist_max_age_minutes: int = Field(default=45, gt=0)
+    # Google Calendar OAuth (see docs/ for how to create the client). All three are needed.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    google_redirect_uri: str | None = None
     log_level: str = "INFO"
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
 
-    @field_validator("todoist_token", mode="before")
+    @field_validator(
+        "todoist_token",
+        "google_client_id",
+        "google_client_secret",
+        "google_redirect_uri",
+        mode="before",
+    )
     @classmethod
-    def _blank_token_is_unset(cls, value: object) -> object:
+    def _blank_is_unset(cls, value: object) -> object:
         # compose passes an empty string when the variable is not set in .env
         if isinstance(value, str) and not value.strip():
             return None
