@@ -1,0 +1,45 @@
+# Optional observability stack: Loki stores the agent logs, Grafana shows them.
+# Not part of the default stack. Enable it by adding this file in .env:
+#   COMPOSE_FILE=compose.yaml:compose.observability.yaml
+# It is a separate file (not a compose profile) because compose evaluates `${VAR:?}` even for services
+# of an inactive profile, which would force every default deployment to set the Grafana password.
+services:
+  loki:
+    image: grafana/loki:${LOKI_IMAGE_TAG:-3.4.2}
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./grafana/loki.yaml:/etc/loki/loki.yaml:ro
+      - lokidata:/loki
+    # No ports: only reachable by Grafana (and the log shipper) on the compose network.
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:${GRAFANA_IMAGE_TAG:-11.5.2}
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "${HOMESERVER_HOST:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - loki
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  lokidata:
+  grafanadata:
