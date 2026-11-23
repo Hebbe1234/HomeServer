@@ -81,3 +81,39 @@ def test_mark_success_clears_error(session: Session) -> None:
 
 def test_ping(session: Session) -> None:
     assert Repository(session).ping() is True
+
+
+def test_oauth_token_missing_returns_none(session: Session) -> None:
+    assert Repository(session).get_oauth_token("google") is None
+
+
+def test_oauth_token_set_get_and_overwrite(session: Session) -> None:
+    repo = Repository(session)
+    repo.set_oauth_token("google", "refresh-1", "calendar.readonly", T0)
+    first = repo.get_oauth_token("google")
+    assert first is not None
+    assert (first.provider, first.refresh_token, first.scope, first.updated_at) == (
+        "google",
+        "refresh-1",
+        "calendar.readonly",
+        T0,
+    )
+
+    later = T0 + timedelta(hours=1)
+    repo.set_oauth_token("google", "refresh-2", "calendar.events.readonly", later)
+    second = repo.get_oauth_token("google")
+    assert second is not None
+    assert (second.refresh_token, second.scope, second.updated_at) == (
+        "refresh-2",
+        "calendar.events.readonly",
+        later,
+    )
+    assert repo.get_oauth_token("other") is None
+
+
+def test_oauth_token_repr_hides_secret(session: Session) -> None:
+    repo = Repository(session)
+    repo.set_oauth_token("google", "super-secret-value", "s", T0)
+    token = repo.get_oauth_token("google")
+    assert token is not None
+    assert "super-secret-value" not in repr(token)

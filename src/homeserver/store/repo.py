@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sqlalchemy import select, text
@@ -6,7 +7,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from homeserver.sources.base import Record, SourceStatus
-from homeserver.store.models import RecordRow, SourceStatusRow
+from homeserver.store.models import OAuthTokenRow, RecordRow, SourceStatusRow
+
+
+@dataclass(frozen=True)
+class OAuthToken:
+    """A stored OAuth refresh token; the secret is kept out of repr so logs cannot leak it."""
+
+    provider: str
+    refresh_token: str = field(repr=False)
+    scope: str
+    updated_at: datetime
 
 
 class Repository:
@@ -66,6 +77,22 @@ class Repository:
         if row is None:
             return None
         return SourceStatus(row.source, row.last_success, row.last_error, row.last_attempt)
+
+    def get_oauth_token(self, provider: str) -> OAuthToken | None:
+        row = self._session.get(OAuthTokenRow, provider)
+        if row is None:
+            return None
+        return OAuthToken(row.provider, row.refresh_token, row.scope, row.updated_at)
+
+    def set_oauth_token(self, provider: str, refresh_token: str, scope: str, at: datetime) -> None:
+        stmt = insert(OAuthTokenRow).values(
+            provider=provider, refresh_token=refresh_token, scope=scope, updated_at=at
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["provider"],
+            set_={"refresh_token": refresh_token, "scope": scope, "updated_at": at},
+        )
+        self._session.execute(stmt)
 
     def ping(self) -> bool:
         try:

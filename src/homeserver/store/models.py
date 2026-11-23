@@ -29,3 +29,12 @@ class SourceStatusRow(Base):
     last_success: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
     last_attempt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OAuthTokenRow(Base):
+    __tablename__ = "oauth_token"
+
+    provider: Mapped[str] = mapped_column(String(64), primary_key=True)
+    refresh_token: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
