@@ -7,6 +7,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from homeserver.api.sources import router as sources_router
 from homeserver.api.weather import router as weather_router
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
@@ -88,10 +89,12 @@ def create_app(
     app.state.settings = resolved
     app.state.engine = engine
     app.state.clock = app_clock
+    app.state.registry = sources
     app.state.open_repo = default_open_repo
     app.state.mcp = mcp
     app.include_router(health_router)
     app.include_router(weather_router)
+    app.include_router(sources_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are
     # configured with) is served directly: a Mount alone would answer it with a redirect.
