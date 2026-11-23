@@ -136,8 +136,19 @@ if [ "$sha" != "$prev" ] && git merge-base --is-ancestor "$sha" "$prev"; then
   exit 0
 fi
 
+# A brand-new server has nothing to back up: no compose container and no compose volume exists yet,
+# and the backup would only wait for a database that this very deploy is about to create. Any leftover
+# container or volume (even a stopped stack) counts as existing data and is backed up as usual.
+first_deploy() {
+  local project="${COMPOSE_PROJECT_NAME:-$(basename "$DEPLOY_DIR")}"
+  [ -z "$(docker compose ps -aq 2>/dev/null)" ] &&
+    [ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$project" 2>/dev/null)" ]
+}
+
 # Dump the database before anything changes so a migration can be restored; no backup, no deploy.
-if ! bash "$BACKUP_SCRIPT"; then
+if first_deploy; then
+  echo "first deploy: no existing containers or volumes, skipping the pre-deploy backup" >&2
+elif ! bash "$BACKUP_SCRIPT"; then
   echo "backup failed; nothing deployed" >&2
   exit 1
 fi
