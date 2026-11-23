@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -73,18 +74,27 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None
     rolled back (previously stored data is untouched) and the error is recorded separately.
     """
     session = repo.session
-    try:
-        records = await source.fetch()
+
+    def store(records: list[Record]) -> None:
         for record in records:
             repo.upsert_record(record)
         repo.mark_success(source.name, clock.now())
         session.commit()
+
+    def store_error(exc: Exception) -> None:
+        session.rollback()
+        repo.mark_error(source.name, clock.now(), error_text(exc))
+        session.commit()
+
+    # The repository is synchronous: run its calls in a worker thread so they never block the
+    # event loop (the session is only used by one thread at a time).
+    try:
+        records = await source.fetch()
+        await asyncio.to_thread(store, records)
     except Exception as exc:
         logger.exception("source %s failed", source.name)
         try:
-            session.rollback()
-            repo.mark_error(source.name, clock.now(), error_text(exc))
-            session.commit()
+            await asyncio.to_thread(store_error, exc)
         except Exception:
             logger.exception("could not record error for source %s", source.name)
-            session.rollback()
+            await asyncio.to_thread(session.rollback)
