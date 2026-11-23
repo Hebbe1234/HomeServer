@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -43,10 +44,14 @@ def build_mcp(deps: McpDeps) -> FastMCP:
     )
 
     @mcp.tool(annotations=READ_ONLY)
-    def get_weather() -> dict[str, Any]:
+    async def get_weather() -> dict[str, Any]:
         """Current weather at home, with the observation time (as_of) and a stale flag."""
-        with deps.open_repo() as repo:
-            result = get_current_weather(repo, deps.settings, deps.clock)
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_current_weather(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
         if result is None:
             return {"available": False, "reason": "no weather data yet"}
         body = CurrentWeather(
@@ -59,23 +64,27 @@ def build_mcp(deps: McpDeps) -> FastMCP:
         return body.model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
-    def source_status() -> list[dict[str, Any]]:
+    async def source_status() -> list[dict[str, Any]]:
         """Per data source: last successful fetch and last error, if any."""
-        entries: list[dict[str, Any]] = []
-        with deps.open_repo() as repo:
-            for name in deps.source_names():
-                status = repo.get_status(name)
-                entries.append(
-                    {
-                        "source": name,
-                        "last_success": status.last_success.astimezone(UTC).strftime(
-                            "%Y-%m-%dT%H:%M:%SZ"
-                        )
-                        if status and status.last_success
-                        else None,
-                        "last_error": status.last_error if status else None,
-                    }
-                )
-        return entries
+
+        def load() -> list[dict[str, Any]]:
+            entries: list[dict[str, Any]] = []
+            with deps.open_repo() as repo:
+                for name in deps.source_names():
+                    status = repo.get_status(name)
+                    entries.append(
+                        {
+                            "source": name,
+                            "last_success": status.last_success.astimezone(UTC).strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            )
+                            if status and status.last_success
+                            else None,
+                            "last_error": status.last_error if status else None,
+                        }
+                    )
+            return entries
+
+        return await asyncio.to_thread(load)
 
     return mcp
