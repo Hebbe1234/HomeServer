@@ -64,6 +64,30 @@ body {
   color: var(--muted);
 }
 
+.weather {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+}
+
+.weather-temp {
+  font-size: 2.6em;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.weather-condition,
+.weather-wind,
+.weather-missing {
+  margin: 0.35em 0 0;
+  color: var(--muted);
+}
+
+.note {
+  margin-top: 0.8em;
+  font-size: 0.85em;
+  color: var(--accent);
+}
+
 .timeline {
   min-width: 0;
 }

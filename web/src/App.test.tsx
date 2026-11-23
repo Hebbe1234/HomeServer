@@ -38,6 +38,20 @@ describe("App shell", () => {
     expect(document.querySelector('[data-slot="timeline"]')).not.toBeNull();
   });
 
+  it("shows today's weather note under the date", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T12:00:00"));
+    const withWeather = {
+      ...DAY,
+      weather: { temperature_c: 7.4, wind_kmh: 12.6, weather_code: 61, as_of: "2026-11-23T11:50:00Z", stale: false },
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withWeather))));
+    render(<App />);
+    expect(await screen.findByText("7°")).toBeInTheDocument();
+    expect(screen.getByText("Light rain")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
   it("does not show the browser's user-agent any more", async () => {
     render(<App />);
     await screen.findByText("23");
