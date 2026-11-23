@@ -1,0 +1,14 @@
+# Repo-owned Home Assistant config. Mounted read-only over the ha_config volume (see compose.yaml).
+default_config:
+
+homeassistant:
+  packages: !include_dir_named packages
+
+lovelace:
+  dashboards:
+    dashboard-homeserver:
+      mode: yaml
+      filename: dashboards/home.yaml
+      title: HomeServer
+      icon: mdi:home
+      show_in_sidebar: true

@@ -1,0 +1,29 @@
+title: HomeServer
+views:
+  - title: Home
+    path: home
+    type: panel
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: conditional
+            conditions:
+              - entity: binary_sensor.homeserver_weather_stale
+                state: "on"
+            card:
+              type: markdown
+              content: >-
+                **Weather: old data**, as of
+                {{ as_timestamp(states('sensor.homeserver_weather_as_of')) | timestamp_custom('%H:%M %d/%m') }}
+          - type: horizontal-stack
+            cards:
+              - type: tile
+                entity: sensor.homeserver_weather_temperature
+                name: Temperature
+                state_content: state
+              - type: tile
+                entity: sensor.homeserver_weather_condition
+                name: Condition
+              - type: tile
+                entity: sensor.homeserver_weather_wind
+                name: Wind
