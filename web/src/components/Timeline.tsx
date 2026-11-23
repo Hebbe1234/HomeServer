@@ -48,16 +48,27 @@ function build(items: DayItem[], now: Date, showNow: boolean): Node[] {
     nodes.push({ type: "item", key: `${item.kind}-${item.id}`, item });
   }
 
-  const timed = nodes
-    .map((node, index) => ({ node, index }))
-    .filter((entry) => entry.node.type === "item" && entry.node.item.group === "timed");
-  if (showNow && timed.length > 0) {
-    const t = now.getTime();
-    let insertAt = timed[0]!.index; // before the first timed item unless something has started
-    for (const { node, index } of timed) {
-      if (node.type !== "item") continue;
-      const start = startMs(node.item);
-      if (start !== null && start <= t) insertAt = index + 1;
+  if (showNow) {
+    const timed = nodes
+      .map((node, index) => ({ node, index }))
+      .filter((entry) => entry.node.type === "item" && entry.node.item.group === "timed");
+    let insertAt: number;
+    if (timed.length > 0) {
+      const t = now.getTime();
+      insertAt = timed[0]!.index; // before the first timed item unless something has started
+      for (const { node, index } of timed) {
+        if (node.type !== "item") continue;
+        const start = startMs(node.item);
+        if (start !== null && start <= t) insertAt = index + 1;
+      }
+    } else {
+      // No timed items: after overdue and all-day, before the tasks without a time.
+      const anytime = nodes.findIndex(
+        (node) =>
+          (node.type === "label" && node.key === "label-anytime") ||
+          (node.type === "item" && node.item.group === "anytime"),
+      );
+      insertAt = anytime === -1 ? nodes.length : anytime;
     }
     nodes.splice(insertAt, 0, { type: "now", key: "now" });
   }
