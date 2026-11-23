@@ -304,6 +304,23 @@ test_backup_failure_aborts_deploy() {
   assert_log_lacks '^docker compose up' || return 1
 }
 
+test_first_deploy_skips_backup() {
+  export FRESH_INSTALL=1 BACKUP_FAIL=1 # a backup attempt would fail, so skipping is what lets this pass
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_lacks '^backup-stub$' || return 1
+  assert_err_has "first deploy" || return 1
+  assert_out_has "deployed $NEW" || return 1
+}
+
+test_existing_volume_without_containers_is_still_backed_up() {
+  export NO_CONTAINERS=1 BACKUP_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  assert_log_has '^backup-stub$' || return 1
+  assert_log_lacks '^git checkout' || return 1
+}
+
 test_backup_skipped_for_older_commit() {
   export OLDER_THAN_DEPLOYED=1
   run_deploy "$NEW"
