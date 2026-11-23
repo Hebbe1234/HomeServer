@@ -78,6 +78,47 @@ def get_tasks(repo: Repository, settings: Settings, clock: Clock) -> TaskListRes
 
 
 @dataclass(frozen=True)
+class EventResult:
+    id: str
+    summary: str
+    start: str  # ISO datetime, or ISO date for all-day events
+    end: str
+    all_day: bool
+
+
+@dataclass(frozen=True)
+class EventListResult:
+    events: list[EventResult]  # chronological
+    as_of: datetime  # time of the snapshot, timezone-aware UTC
+    stale: bool
+
+
+def _start_instant(event: EventResult) -> datetime:
+    """Sort key: all-day dates count as midnight UTC, datetimes without offset as UTC."""
+    moment = datetime.fromisoformat(event.start)
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
+def list_events(repo: Repository, settings: Settings, clock: Clock) -> EventListResult | None:
+    """Events from the latest Google Calendar snapshot, or None if there is none yet."""
+    record = repo.latest_record("gcal", "event_snapshot")
+    if record is None:
+        return None
+    observed_at = record.observed_at.astimezone(UTC)
+    events = [
+        EventResult(
+            id=e["id"], summary=e["summary"], start=e["start"], end=e["end"], all_day=e["all_day"]
+        )
+        for e in record.payload["events"]
+    ]
+    events.sort(key=lambda e: (_start_instant(e), e.summary, e.id))
+    max_age = timedelta(minutes=settings.gcal_max_age_minutes)
+    return EventListResult(
+        events=events, as_of=observed_at, stale=clock.now() - observed_at > max_age
+    )
+
+
+@dataclass(frozen=True)
 class SourceStatusResult:
     """Fetch health of one source. Datetimes are timezone-aware UTC."""
 
