@@ -104,8 +104,8 @@ async def test_get_weather_returns_stored_observation(
     async with connect(app) as client:
         result = await client.call_tool("get_weather", {})
 
-    assert result.isError is False
-    assert result.structuredContent == {
+    assert result.is_error is False
+    assert result.structured_content == {
         "temperature_c": 7.4,
         "wind_kmh": 12.6,
         "weather_code": 3,
@@ -126,9 +126,9 @@ async def test_get_weather_includes_last_error_when_source_failing(
     async with connect(app) as client:
         result = await client.call_tool("get_weather", {})
 
-    assert result.structuredContent is not None
-    assert result.structuredContent["temperature_c"] == 7.4
-    assert "503" in result.structuredContent["last_error"]
+    assert result.structured_content is not None
+    assert result.structured_content["temperature_c"] == 7.4
+    assert "503" in result.structured_content["last_error"]
 
 
 async def test_get_weather_unavailable_includes_last_error(
@@ -141,16 +141,16 @@ async def test_get_weather_unavailable_includes_last_error(
     async with connect(app) as client:
         result = await client.call_tool("get_weather", {})
 
-    assert result.structuredContent is not None
-    assert result.structuredContent["available"] is False
-    assert "503" in result.structuredContent["last_error"]
+    assert result.structured_content is not None
+    assert result.structured_content["available"] is False
+    assert "503" in result.structured_content["last_error"]
 
 
 async def test_get_weather_reports_unavailable_when_empty(app: FastAPI) -> None:
     async with connect(app) as client:
         result = await client.call_tool("get_weather", {})
 
-    assert result.structuredContent == {"available": False, "reason": "no weather data yet"}
+    assert result.structured_content == {"available": False, "reason": "no weather data yet"}
 
 
 async def test_source_status_shows_error_after_failed_fetch(
@@ -163,8 +163,8 @@ async def test_source_status_shows_error_after_failed_fetch(
     async with connect(app) as client:
         result = await client.call_tool("source_status", {})
 
-    assert result.structuredContent is not None
-    [entry] = result.structuredContent["result"]
+    assert result.structured_content is not None
+    [entry] = result.structured_content["result"]
     assert entry["source"] == "weather"
     assert entry["last_success"] is None
     assert "503" in entry["last_error"]
@@ -182,8 +182,8 @@ async def test_source_status_formats_last_success_as_utc_z(
     async with connect(app) as client:
         result = await client.call_tool("source_status", {})
 
-    assert result.structuredContent is not None
-    [entry] = result.structuredContent["result"]
+    assert result.structured_content is not None
+    [entry] = result.structured_content["result"]
     assert entry["last_success"] == clock.now().astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -191,8 +191,8 @@ async def test_source_status_for_source_that_has_not_run(app: FastAPI) -> None:
     async with connect(app) as client:
         result = await client.call_tool("source_status", {})
 
-    assert result.structuredContent is not None
-    assert result.structuredContent["result"] == [
+    assert result.structured_content is not None
+    assert result.structured_content["result"] == [
         {"source": "weather", "last_success": None, "last_error": None}
     ]
 
