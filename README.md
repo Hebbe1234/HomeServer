@@ -225,6 +225,10 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
   so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
 
+## Observability
+
+An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
+
 ## MCP
 
 Read-only MCP server with tools `get_weather` and `source_status`. Connect

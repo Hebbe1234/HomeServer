@@ -1,0 +1,59 @@
+# Observability: agent logs in Grafana
+
+An optional stack shows the logs of the cron agents (the implementer and the breakdown job) in Grafana.
+Promtail reads the log files, Loki stores them, Grafana shows them. It is not part of the default stack.
+
+## Log in
+
+Open `http://<HOMESERVER_HOST>:3000` (the default port is `GRAFANA_PORT`, 3000). Anonymous access and
+sign-up are off, so you must log in with `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD`. The home page is
+the provisioned dashboard "Agent runs": run timeline per job with exit code (0 ok, 1 failure, 124 timeout),
+latest summary per job, run count and last-run time per job, and the logs with a `job` filter and free-text search.
+
+## Turn it on
+
+The stack lives in a separate compose file, enabled in the server `.env` with
+`COMPOSE_FILE=compose.yaml:compose.observability.yaml` (not a compose profile, because compose would then demand
+the Grafana password for every deployment). On the server:
+
+```bash
+sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD
+sudo bash /opt/homeserver/deploy/set-secret.sh --apply COMPOSE_FILE   # enter compose.yaml:compose.observability.yaml
+```
+
+The password is read from a hidden prompt and never shown. The one-time owner steps are #144 (create the log
+directory and point the cron jobs at it) and #145 (set the login, enable the stack, check the dashboard).
+Optional image pins: `LOKI_IMAGE_TAG`, `GRAFANA_IMAGE_TAG`, `PROMTAIL_IMAGE_TAG`.
+
+## Where the logs come from
+
+`AGENT_LOG_DIR` (default `/var/log/homeserver-agents`) is mounted read-only into Promtail, nothing else is.
+The file name prefix decides the `job` label and the timestamp in the name becomes the `run` label:
+
+| File                              | `job`         |
+| --------------------------------- | ------------- |
+| `run-<YYYYMMDD-HHMMSS>.log`       | `implementer` |
+| `breakdown-<YYYYMMDD-HHMMSS>.log` | `breakdown`   |
+
+Each file starts with `== <iso ts> start` and ends with `== <iso ts> exit <code>`; the exit code is stored as
+structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124"` finds timeouts.
+
+### Add another job
+
+1. Make the job write `<prefix>-<YYYYMMDD-HHMMSS>.log` into the log directory with the same start and exit lines.
+2. In `grafana/promtail.yaml` copy a scrape config, then change `job_name`, the `job` label, the `__path__`
+   glob and the filename regex to the new prefix.
+3. Add the prefix to the `find ... -mtime +14 -delete` cleanup in the cron script.
+
+The dashboard picks the new `job` up automatically.
+
+## Retention
+
+Loki keeps 14 days (`retention_period: 336h` in `grafana/loki.yaml`), which matches the `find -mtime +14`
+cleanup of the log files, so old logs vanish from both at the same time.
+
+## Backup
+
+Grafana is fully provisioned from `grafana/provisioning/` and `grafana/dashboards/` (mounted read-only), so it
+needs no backup: recreating the container restores everything. The logs themselves are a 14 day window of files
+that exist on disk anyway; Loki's volume is not backed up either.
