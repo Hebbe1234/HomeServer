@@ -1,8 +1,7 @@
-from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from sqlalchemy.orm import Session, sessionmaker
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -17,8 +16,7 @@ from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.weather.source import WeatherSource
-from homeserver.store.db import make_engine
-from homeserver.store.repo import Repository
+from homeserver.store.db import make_engine, make_open_repo
 
 
 class _BareMcpPath:
@@ -56,10 +54,7 @@ def create_app(
     sources = registry if registry is not None else default_registry(resolved)
     app_clock: Clock = clock if clock is not None else SystemClock()
 
-    @contextmanager
-    def default_open_repo() -> Iterator[Repository]:
-        with Session(engine) as session:
-            yield Repository(session)
+    open_repo = make_open_repo(engine)
 
     mcp = build_mcp(
         McpDeps(
@@ -75,7 +70,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        scheduler = build_scheduler(sources, sessionmaker(engine), app_clock)
+        scheduler = build_scheduler(sources, open_repo, app_clock)
         scheduler.start()
         try:
             async with mcp.session_manager.run():
@@ -90,7 +85,7 @@ def create_app(
     app.state.engine = engine
     app.state.clock = app_clock
     app.state.registry = sources
-    app.state.open_repo = default_open_repo
+    app.state.open_repo = open_repo
     app.state.mcp = mcp
     app.include_router(health_router)
     app.include_router(weather_router)

@@ -3,28 +3,24 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
 
 from homeserver.queries import get_source_statuses
-from homeserver.store.repo import Repository
 
 router = APIRouter()
 
 
 def get_db_status(request: Request) -> str:
     """Ping the database; "up" when reachable, "down" otherwise."""
-    with Session(request.app.state.engine) as session:
-        return "up" if Repository(session).ping() else "down"
+    with request.app.state.open_repo() as repo:
+        return "up" if repo.ping() else "down"
 
 
 def get_degraded_sources(request: Request) -> list[str]:
     """Names of sources that are stale or whose last fetch failed ([] if the DB is unreachable)."""
     registry = request.app.state.registry
     try:
-        with Session(request.app.state.engine) as session:
-            statuses = get_source_statuses(
-                Repository(session), request.app.state.clock, registry.all()
-            )
+        with request.app.state.open_repo() as repo:
+            statuses = get_source_statuses(repo, request.app.state.clock, registry.all())
     except SQLAlchemyError:
         return []  # the DB check reports "down" on its own
     return [s.source for s in statuses if s.stale or s.last_error is not None]

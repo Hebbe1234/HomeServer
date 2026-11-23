@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from homeserver.core.config import Settings
 from homeserver.queries import SourceStatusResult, get_current_weather, get_source_statuses
 from homeserver.sources.base import Record, SourceStatus
+from tests.helpers import FixedClock
 
 
 class StubRepo:
@@ -11,14 +12,6 @@ class StubRepo:
 
     def latest_record(self, source: str, kind: str) -> Record | None:
         return self._record
-
-
-class FixedClock:
-    def __init__(self, now: datetime) -> None:
-        self._now = now
-
-    def now(self) -> datetime:
-        return self._now
 
 
 def test_as_of_is_normalised_to_utc_for_non_utc_observation() -> None:

@@ -9,16 +9,9 @@ from homeserver.core.clock import Clock
 from homeserver.sources.base import Record, run_source
 from homeserver.store.models import RecordRow
 from homeserver.store.repo import Repository
+from tests.helpers import FixedClock
 
 T0 = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
-
-
-class FixedClock:
-    def __init__(self, now: datetime) -> None:
-        self._now = now
-
-    def now(self) -> datetime:
-        return self._now
 
 
 class FakeSource:
@@ -83,6 +76,20 @@ async def test_failed_run_keeps_previously_stored_records(session: Session) -> N
     assert status.last_success == T0
     assert status.last_error == "boom"
     assert status.last_attempt == later
+
+
+async def test_same_observation_twice_keeps_one_row_and_latest_payload(session: Session) -> None:
+    repo = Repository(session)
+    await run_source(FakeSource([rec("a", 1)]), repo, FixedClock(T0))
+    await run_source(FakeSource([rec("a", 2)]), repo, FixedClock(T0 + timedelta(minutes=5)))
+
+    assert count(session) == 1
+    stored = repo.latest_record("fake", "current")
+    assert stored is not None
+    assert stored.payload == {"temp": 2}
+    status = repo.get_status("fake")
+    assert status is not None
+    assert status.last_success == T0 + timedelta(minutes=5)
 
 
 async def test_partial_failure_stores_nothing(session: Session) -> None:

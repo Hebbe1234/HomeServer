@@ -13,20 +13,10 @@ from homeserver.main import create_app
 from homeserver.sources.base import run_source
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.repo import Repository
+from tests.helpers import FixedClock
 
 URL = "https://api.open-meteo.com/v1/forecast"
 T0 = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
-
-
-class FixedClock:
-    def __init__(self, now: datetime) -> None:
-        self._now = now
-
-    def now(self) -> datetime:
-        return self._now
-
-    def advance(self, delta: timedelta) -> None:
-        self._now += delta
 
 
 @pytest.fixture

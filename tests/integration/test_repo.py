@@ -45,6 +45,15 @@ def test_latest_record_returns_newest_observed_at(session: Session) -> None:
     assert repo.latest_record("weather", "missing") is None
 
 
+def test_latest_record_ignores_insert_order(session: Session) -> None:
+    repo = Repository(session)
+    newer = Record("weather", "current", "newer", {"temp": 9}, T0 + timedelta(hours=1))
+    repo.upsert_record(newer)
+    repo.upsert_record(Record("weather", "current", "older", {"temp": 1}, T0))
+
+    assert repo.latest_record("weather", "current") == newer
+
+
 def test_mark_error_keeps_last_success(session: Session) -> None:
     repo = Repository(session)
     assert repo.get_status("weather") is None

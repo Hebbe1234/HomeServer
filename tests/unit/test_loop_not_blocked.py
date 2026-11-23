@@ -10,13 +10,9 @@ from homeserver.core.config import Settings
 from homeserver.mcp.server import McpDeps, build_mcp
 from homeserver.sources.base import Record, run_source
 from homeserver.store import db
+from tests.helpers import FixedClock
 
 T0 = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
-
-
-class FixedClock:
-    def now(self) -> datetime:
-        return T0
 
 
 class SlowRepo:

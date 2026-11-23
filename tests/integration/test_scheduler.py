@@ -2,12 +2,13 @@ import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy import Engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from homeserver.core.config import Settings
 from homeserver.core.scheduler import build_scheduler
 from homeserver.main import create_app
-from homeserver.sources.base import Record, SourceRegistry
+from homeserver.sources.base import Record, SourceRegistry, SourceStatus
+from homeserver.store.db import make_open_repo
 from homeserver.store.repo import Repository
 
 
@@ -28,12 +29,24 @@ class NamedSource:
         return [Record(self.name, "current", "home", {"n": self.calls}, datetime.now(UTC))]
 
 
+async def _wait_for_success(engine: Engine, name: str, max_wait_s: float = 10.0) -> SourceStatus:
+    """Poll until the source's first run has committed a success (or fail after `max_wait_s`)."""
+    deadline = asyncio.get_running_loop().time() + max_wait_s
+    while asyncio.get_running_loop().time() < deadline:
+        with Session(engine) as session:
+            status = Repository(session).get_status(name)
+        if status is not None and status.last_success is not None:
+            return status
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"source {name!r} did not complete a run within {max_wait_s}s")
+
+
 def test_one_job_per_registered_source(engine: Engine) -> None:
     registry = SourceRegistry()
     registry.register(NamedSource("a", 5))
     registry.register(NamedSource("b", 10))
 
-    scheduler = build_scheduler(registry, sessionmaker(engine), SystemLikeClock())
+    scheduler = build_scheduler(registry, make_open_repo(engine), SystemLikeClock())
 
     assert sorted(job.id for job in scheduler.get_jobs()) == ["a", "b"]
 
@@ -46,14 +59,7 @@ async def test_lifespan_runs_each_source_once_at_startup(engine: Engine, databas
     app = create_app(settings, registry)
 
     async with app.router.lifespan_context(app):
-        for _ in range(50):
-            if source.calls:
-                break
-            await asyncio.sleep(0.1)
-        await asyncio.sleep(0.3)  # let the run commit
+        status = await _wait_for_success(engine, "startup-check")
 
     assert source.calls == 1
-    with Session(engine) as session:
-        status = Repository(session).get_status("startup-check")
-    assert status is not None
     assert status.last_success is not None

@@ -4,7 +4,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -23,8 +22,8 @@ class CurrentWeather(BaseModel):
 
 
 def get_repo(request: Request) -> Iterator[Repository]:
-    with Session(request.app.state.engine) as session:
-        yield Repository(session)
+    with request.app.state.open_repo() as repo:
+        yield repo
 
 
 @router.get("/weather/current")
