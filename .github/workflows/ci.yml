@@ -78,19 +78,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker build -t homeserver:ci .
 
-  ha-config:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Validate the Home Assistant config (check_config)
-        run: |
-          tag=$(sed -n 's/.*HA_IMAGE_TAG:-\([0-9.]*\)}.*/\1/p' compose.yaml)
-          test -n "$tag"
-          tmp=$(mktemp -d)
-          cp -r homeassistant/. "$tmp/"
-          docker run --rm -v "$tmp:/config" "ghcr.io/home-assistant/home-assistant:$tag" \
-            python -m homeassistant --script check_config -c /config
-
   compose-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -115,8 +102,6 @@ jobs:
             -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}')
           echo "HTTP $status"
           test "$status" = "200"
-      - name: Home Assistant serves the weather sensors
-        run: bash tests/homeassistant/smoke.sh
       - name: Show logs on failure
         if: failure()
         run: docker compose logs
@@ -130,7 +115,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - name: shellcheck
-        run: uvx --from shellcheck-py==0.11.0.1 shellcheck -x deploy/*.sh tests/deploy/*.sh tests/deploy/helpers.bash tests/homeassistant/*.sh
+        run: uvx --from shellcheck-py==0.11.0.1 shellcheck -x deploy/*.sh tests/deploy/*.sh tests/deploy/helpers.bash
       - name: Deploy script tests
         run: bash tests/deploy/test_deploy.sh
       - name: Backup script tests

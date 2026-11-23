@@ -2,7 +2,7 @@
 
 Personal data hub: collects data from the apps I use (weather, Todoist,
 Google Calendar, ...), stores it with history, and exposes it via a REST API
-and an MCP server. Home Assistant shows it on tablets around the home.
+and an MCP server. A web page of our own for the tablets around the home is planned (issue #155).
 
 Design: [docs/superpowers/specs/2026-11-22-homeserver-design.md](docs/superpowers/specs/2026-11-22-homeserver-design.md)
 
@@ -93,7 +93,7 @@ re-register a configured runner):
   pauses so you can fill it in before the runner starts;
 - installs the pinned runner release (sha256 verified), registers it with the label
   `homeserver` and installs it as a systemd service;
-- creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly Postgres dump plus an archive of the Home Assistant `ha_config` volume).
+- creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly Postgres dump).
 
 Overrides: `DEPLOY_DIR`, `BACKUP_DIR`, `RUNNER_USER`, `REPO_URL`, `RUNNER_URL`, `RUNNER_DIR`,
 `DRY_RUN=1` (print actions only), `BOOTSTRAP_ASSUME_YES=1` (do not wait for Enter at the `.env`
@@ -170,8 +170,6 @@ sudo bash -c "gunzip -c /opt/homeserver-backups/<file>" | sudo -u homeserver-run
 sudo -u homeserver-runner docker compose start app
 ```
 
-Home Assistant's state is restored separately, see `docs/home-assistant.md`.
-
 The dump has no `DROP` statements, so restore into an empty database. For a full reset use
 `sudo -u homeserver-runner docker compose down -v`, then `sudo -u homeserver-runner docker compose up -d db`, wait until it
 is healthy, and run the restore. WARNING: `down -v` deletes the database volume and all stored
@@ -204,10 +202,6 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
   (`SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`). If GitHub rotates it, update the constants
   in `deploy/bootstrap.sh`.
 
-### Home Assistant
-
-Onboarding, tablet URL and adding tiles: see [docs/home-assistant.md](docs/home-assistant.md).
-
 ### Known limits
 
 - If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
@@ -217,10 +211,6 @@ Onboarding, tablet URL and adding tiles: see [docs/home-assistant.md](docs/home-
   branch or PR) until the job-started hook is added (issue "Restrict the self-hosted runner..."),
   so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
-
-## Home Assistant
-
-Tablet dashboards run on Home Assistant; setup and operation are in [docs/home-assistant.md](docs/home-assistant.md).
 
 ## MCP
 
