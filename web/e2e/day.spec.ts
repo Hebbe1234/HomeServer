@@ -60,6 +60,7 @@ for (const shape of SHAPES) {
       await expect(page.getByText("November", { exact: true })).toBeVisible();
       await expect(page.getByText("Padel with Mikkel")).toBeVisible();
       await expect(page.getByText("now 19:42")).toBeVisible();
+      await expect(page.getByText("19:42", { exact: true })).toBeVisible(); // the clock
       await expect(page.getByText("7°")).toBeVisible();
       await expect(page.getByText("Light rain")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Tomorrow" })).toBeVisible();

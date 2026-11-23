@@ -65,3 +65,22 @@ describe("App shell", () => {
     expect(within(side).getByText(String(new Date().getDate()))).toBeInTheDocument();
   });
 });
+
+describe("App clock", () => {
+  it("shows the time, and the now marker agrees with it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 23, 19, 42, 10));
+    const withItems = {
+      ...DAY,
+      items: [
+        { kind: "event", id: "a", title: "Dinner", group: "timed", start: "2026-11-23T19:00:00+01:00", end: "2026-11-23T20:00:00+01:00", priority: null, state: "current" },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withItems))));
+    render(<App />);
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    expect(within(side).getByText("19:42")).toBeInTheDocument();
+    expect(await screen.findByText("now 19:42")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+});

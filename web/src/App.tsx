@@ -1,3 +1,4 @@
+import { Clock } from "./components/Clock";
 import { HubBanner } from "./components/HubBanner";
 import { SourceNotes } from "./components/SourceNotes";
 import { Timeline } from "./components/Timeline";
@@ -21,11 +22,14 @@ export default function App() {
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
       <div className="screen">
         <aside className="side" aria-label="Date and weather">
-          <div className="date">
-            <div className="date-day">
-              <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>
+          <div className="when">
+            <div className="date">
+              <div className="date-day">
+                <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>
+              </div>
+              <div className="date-month">{date.month}</div>
             </div>
-            <div className="date-month">{date.month}</div>
+            <Clock now={now} />
           </div>
           <div className="slot" data-slot="weather">
             {data && <WeatherNote weather={data.weather} isToday={isToday} now={now} />}
