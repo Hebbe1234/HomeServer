@@ -29,6 +29,7 @@ class TaskOut(BaseModel):
     due: str | None
     priority: int
     project_id: str
+    labels: list[str]
 
 
 class TaskList(BaseModel):

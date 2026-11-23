@@ -25,6 +25,8 @@ Edit `.env`:
 - `HOMESERVER_HOME_LAT` / `HOMESERVER_HOME_LON`: your home coordinates (used for the weather).
 - `HOMESERVER_TIMEZONE` (optional): IANA time zone that decides where a day starts and ends in
   `GET /today` (default `Europe/Copenhagen`).
+- `HOMESERVER_TODOIST_HIDDEN_LABEL` (optional): Todoist tasks with this label are left out of `GET /today`
+  and the screens (default `gemt`; blank hides nothing). `GET /tasks` still lists them, with their labels.
 - `HOMESERVER_HOST`: the address the port is published on. The default `127.0.0.1` is
   loopback only. To reach the server from the LAN, set it to the server's LAN IP
   (for example `192.168.1.50`), not `0.0.0.0`, which would expose every interface.

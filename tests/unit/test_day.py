@@ -293,3 +293,57 @@ def test_unreadable_items_are_skipped_not_fatal(bad: str) -> None:
         ),
     )
     assert ids(result.items) == ["okev", "ok"]
+
+
+def labelled(task_id: str, due: str | None, labels: list[str], priority: int = 1) -> TaskResult:
+    return TaskResult(
+        id=task_id, content=task_id, due=due, priority=priority, project_id="p", labels=labels
+    )
+
+
+def hidden_day(tasks: list[TaskResult], hidden: str = "gemt", target: date = TODAY):
+    return build_day(target, NOW, CPH, tasks_of(*tasks), None, None, hidden_label=hidden)
+
+
+def test_tasks_with_the_hidden_label_are_left_out_of_every_group() -> None:
+    result = hidden_day(
+        [
+            labelled("overdue", "2026-11-20", ["gemt"]),
+            labelled("timed", "2026-11-23T20:00:00Z", ["gemt"]),
+            labelled("anytime", "2026-11-23", ["gemt"]),
+            labelled("shown", "2026-11-23", ["home"]),
+            labelled("tomorrow", "2026-11-24", ["gemt"]),
+        ]
+    )
+    assert ids(result.items) == ["shown"]
+    assert result.tomorrow_preview == []
+
+
+def test_the_hidden_label_matches_exactly_but_ignores_case() -> None:
+    result = hidden_day(
+        [
+            labelled("upper", "2026-11-23", ["Gemt"]),
+            labelled("longer", "2026-11-23", ["gemt-ikke"]),
+            labelled("shorter", "2026-11-23", ["gem"]),
+            labelled("among", "2026-11-23", ["a", "GEMT"]),
+        ]
+    )
+    assert sorted(ids(result.items)) == ["longer", "shorter"]
+
+
+def test_a_blank_hidden_label_hides_nothing() -> None:
+    result = hidden_day([labelled("t", "2026-11-23", ["gemt"])], hidden="")
+    assert ids(result.items) == ["t"]
+
+
+def test_hiding_does_not_touch_events() -> None:
+    result = build_day(
+        TODAY,
+        NOW,
+        CPH,
+        tasks_of(labelled("h", "2026-11-23", ["gemt"])),
+        events_of(event("e", "gemt", "2026-11-23T21:00:00+01:00")),
+        None,
+        hidden_label="gemt",
+    )
+    assert ids(result.items) == ["e"]

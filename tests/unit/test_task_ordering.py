@@ -68,3 +68,20 @@ def test_stale_uses_todoist_max_age() -> None:
     assert at_limit is not None and not at_limit.stale
     assert past is not None and past.stale
     assert past.as_of == OBSERVED
+
+
+def test_snapshots_stored_before_labels_existed_still_load() -> None:
+    record = Record("todoist", "task_snapshot", "x", {"tasks": [_task("1", None, 1)]}, OBSERVED)
+    result = get_tasks(StubRepo(record), _settings(), FixedClock(OBSERVED))  # type: ignore[arg-type]
+
+    assert result is not None
+    assert result.tasks[0].labels == []
+
+
+def test_labels_come_through_from_the_snapshot() -> None:
+    stored = {**_task("1", None, 1), "labels": ["gemt"]}
+    record = Record("todoist", "task_snapshot", "x", {"tasks": [stored]}, OBSERVED)
+    result = get_tasks(StubRepo(record), _settings(), FixedClock(OBSERVED))  # type: ignore[arg-type]
+
+    assert result is not None
+    assert result.tasks[0].labels == ["gemt"]

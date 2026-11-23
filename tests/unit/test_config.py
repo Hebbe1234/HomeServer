@@ -81,3 +81,10 @@ def test_timezone_defaults_to_copenhagen_and_must_be_a_known_zone(
         Settings(_env_file=None)  # type: ignore[call-arg]
     monkeypatch.setenv("HOMESERVER_TIMEZONE", "UTC")
     assert Settings(_env_file=None).timezone == "UTC"  # type: ignore[call-arg]
+
+
+def test_hidden_label_defaults_to_gemt_and_can_be_blank(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    assert Settings(_env_file=None).todoist_hidden_label == "gemt"  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_TODOIST_HIDDEN_LABEL", "")
+    assert Settings(_env_file=None).todoist_hidden_label == ""  # type: ignore[call-arg]

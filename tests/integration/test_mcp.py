@@ -292,7 +292,7 @@ async def test_list_tasks_returns_stored_tasks(
 
     assert result.is_error is False
     assert result.structured_content == {
-        "tasks": [task],
+        "tasks": [{**task, "labels": []}],
         "as_of": "2026-11-22T10:00:00Z",
         "stale": False,
     }
@@ -372,3 +372,32 @@ async def test_get_today_rejects_a_bad_date(app: FastAPI) -> None:
         result = await client.call_tool("get_today", {"date": "next tuesday"})
 
     assert result.is_error is True
+
+
+async def test_get_today_leaves_out_tasks_labelled_gemt(app: FastAPI, session: Session) -> None:
+    def task(task_id: str, labels: list[str]) -> dict[str, object]:
+        return {
+            "id": task_id,
+            "content": task_id,
+            "due": "2026-11-22",
+            "priority": 1,
+            "project_id": "p",
+            "labels": labels,
+        }
+
+    Repository(session).upsert_record(
+        Record(
+            "todoist",
+            "task_snapshot",
+            T0.isoformat(),
+            {"tasks": [task("hidden", ["gemt"]), task("shown", [])]},
+            T0,
+        )
+    )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_today", {})
+
+    assert result.structured_content is not None
+    assert [i["id"] for i in result.structured_content["items"]] == ["shown"]

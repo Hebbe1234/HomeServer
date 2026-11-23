@@ -82,6 +82,7 @@ async def test_tasks_fresh_snapshot_with_as_of(app: FastAPI, session: Session) -
                 "due": "2026-11-23",
                 "priority": 2,
                 "project_id": "p",
+                "labels": [],
             }
         ],
         "as_of": "2026-11-22T10:00:00Z",
@@ -237,3 +238,13 @@ async def test_complete_only_accepts_post(app: FastAPI) -> None:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
         assert (await client.get("/tasks/1/complete")).status_code == 405
+
+
+async def test_tasks_still_lists_hidden_tasks_with_their_labels(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [{**_task("1", "2026-11-23", 1), "labels": ["gemt", "home"]}])
+
+    body = (await get_tasks(app)).json()
+
+    assert [(t["id"], t["labels"]) for t in body["tasks"]] == [("1", ["gemt", "home"])]
