@@ -1,0 +1,99 @@
+"""The Promtail config maps agent log files to Loki labels; check it against fixture logs."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+yaml = pytest.importorskip("yaml")
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "tests" / "fixtures" / "agent-logs"
+CONFIG = yaml.safe_load((ROOT / "grafana" / "promtail.yaml").read_text())
+LOG_DIR = "/var/log/agents"
+
+
+def _scrape(job: str) -> dict:
+    return next(c for c in CONFIG["scrape_configs"] if c["job_name"] == job)
+
+
+def _labels(job: str) -> dict:
+    return _scrape(job)["static_configs"][0]["labels"]
+
+
+def _stage(job: str, kind: str) -> dict:
+    return next(s[kind] for s in _scrape(job)["pipeline_stages"] if kind in s)
+
+
+def test_loki_is_the_only_destination() -> None:
+    assert [c["url"] for c in CONFIG["clients"]] == ["http://loki:3100/loki/api/v1/push"]
+
+
+@pytest.mark.parametrize(("job", "prefix"), [("implementer", "run"), ("breakdown", "breakdown")])
+def test_job_label_and_glob_per_file_prefix(job: str, prefix: str) -> None:
+    labels = _labels(job)
+    assert labels["job"] == job
+    assert labels["__path__"] == f"{LOG_DIR}/{prefix}-*.log"
+
+
+def test_globs_cover_each_fixture_exactly_once() -> None:
+    import fnmatch
+
+    for path in sorted(FIXTURES.glob("*.log")):
+        hits = [
+            j
+            for j in ("implementer", "breakdown")
+            if fnmatch.fnmatch(str(Path(LOG_DIR) / path.name), _labels(j)["__path__"])
+        ]
+        expected = "implementer" if path.name.startswith("run-") else "breakdown"
+        assert hits == [expected], path.name
+
+
+@pytest.mark.parametrize("job", ["implementer", "breakdown"])
+def test_run_label_comes_from_the_timestamp_in_the_file_name(job: str) -> None:
+    regex = _stage(job, "regex")
+    assert regex["source"] == "filename"
+    pattern = re.compile(regex["expression"])
+    prefix = "run" if job == "implementer" else "breakdown"
+    path = next(FIXTURES.glob(f"{prefix}-*.log"))
+    match = pattern.search(f"{LOG_DIR}/{path.name}")
+    assert match
+    assert match["run"] == re.search(r"\d{8}-\d{6}", path.name)[0]
+    assert "run" in _stage(job, "labels")
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        ("run-20261123-143001.log", "0"),
+        ("run-20261123-153001.log", "1"),
+        ("run-20261123-163001.log", "124"),
+        ("breakdown-20261123-083001.log", "0"),
+        ("breakdown-20261123-093001.log", "1"),
+        ("breakdown-20261123-103001.log", "124"),
+    ],
+)
+def test_exit_marker_parsed_from_the_last_line(name: str, code: str) -> None:
+    job = "implementer" if name.startswith("run-") else "breakdown"
+    exit_stage = next(
+        s["regex"]
+        for s in _scrape(job)["pipeline_stages"]
+        if "exit_code" in s.get("regex", {}).get("expression", "")
+    )
+    text = (FIXTURES / name).read_text()
+    match = re.search(exit_stage["expression"], text)
+    assert match
+    assert match["exit_code"] == code
+
+
+def test_exit_code_is_structured_metadata_not_a_label() -> None:
+    stage = _stage("implementer", "structured_metadata")
+    assert "exit_code" in stage
+    assert "exit_code" not in _stage("implementer", "labels")
+
+
+def test_multiline_keeps_the_summary_in_one_entry() -> None:
+    multi = _stage("implementer", "multiline")
+    first = re.compile(multi["firstline"])
+    assert first.match("== 2026-11-23T14:30:01+00:00 start")
+    assert not first.match("- #146: merged.")

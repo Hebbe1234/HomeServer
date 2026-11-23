@@ -1,0 +1,57 @@
+# Ships the cron agent logs to Loki. The log directory is mounted read-only at /var/log/agents.
+#   run-<YYYYMMDD-HHMMSS>.log        -> job=implementer
+#   breakdown-<YYYYMMDD-HHMMSS>.log  -> job=breakdown
+# One stream per file: the `run` label is the timestamp from the file name. To ship another job,
+# copy a scrape config below and change job_name, job label, glob prefix and regex prefix.
+# Each file starts with `== <iso ts> start` and ends with `== <iso ts> exit <code>`; the exit code
+# (0 ok, 1 failure, 124 timeout) is stored as structured metadata `exit_code` on the entry holding
+# the exit line, so e.g. {job="breakdown"} | exit_code="124" finds timeouts.
+server:
+  disable: true
+
+positions:
+  filename: /positions/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: implementer
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: implementer
+          __path__: /var/log/agents/run-*.log
+    pipeline_stages:
+      - regex:
+          source: filename
+          expression: '/run-(?P<run>\d{8}-\d{6})\.log$'
+      - labels:
+          run:
+      - multiline:
+          firstline: '^== \S+ start$'
+          max_wait_time: 10s
+      - regex:
+          expression: '(?m)^== \S+ exit (?P<exit_code>\d+)$'
+      - structured_metadata:
+          exit_code:
+
+  - job_name: breakdown
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: breakdown
+          __path__: /var/log/agents/breakdown-*.log
+    pipeline_stages:
+      - regex:
+          source: filename
+          expression: '/breakdown-(?P<run>\d{8}-\d{6})\.log$'
+      - labels:
+          run:
+      - multiline:
+          firstline: '^== \S+ start$'
+          max_wait_time: 10s
+      - regex:
+          expression: '(?m)^== \S+ exit (?P<exit_code>\d+)$'
+      - structured_metadata:
+          exit_code:

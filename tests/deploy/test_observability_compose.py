@@ -103,3 +103,22 @@ def test_loki_retention_is_14_days() -> None:
     text = (ROOT / "grafana" / "loki.yaml").read_text()
     assert "retention_period: 336h" in text
     assert "retention_enabled: true" in text
+
+
+def test_promtail_mounts_only_the_log_directory_read_only(tmp_path: Path) -> None:
+    env = BASE_ENV | GRAFANA_ENV | {"AGENT_LOG_DIR": "/srv/agent-logs"}
+    promtail = _services(tmp_path, env, profile=True)["promtail"]
+    mounts = {v["target"]: v for v in promtail["volumes"]}
+    logs = mounts["/var/log/agents"]
+    assert (logs["source"], logs["read_only"]) == ("/srv/agent-logs", True)
+    assert not promtail.get("ports")
+    # Everything else is the read-only config file and the positions volume.
+    assert set(mounts) == {"/var/log/agents", "/etc/promtail/promtail.yaml", "/positions"}
+    assert mounts["/etc/promtail/promtail.yaml"]["read_only"] is True
+    assert "/var/run/docker.sock" not in str(promtail["volumes"])
+
+
+def test_log_directory_defaults_to_the_cron_log_location(tmp_path: Path) -> None:
+    promtail = _services(tmp_path, BASE_ENV | GRAFANA_ENV, profile=True)["promtail"]
+    sources = {v["source"] for v in promtail["volumes"]}
+    assert "/var/log/homeserver-agents" in sources
