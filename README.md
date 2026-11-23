@@ -168,6 +168,23 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
   then `sudo -u homeserver-runner bash -c 'cd /home/homeserver-runner/actions-runner && ./config.sh remove --token <removal token>'`
   (token from the runner's page in repo Settings).
 
+### Updating installed units, and reusing a database volume
+
+- **Unit files are copied, not linked.** Bootstrap copies `homeserver-backup.service`,
+  `homeserver-backup-failed.service` and `homeserver-backup.timer` into `/etc/systemd/system` once.
+  Deploys do not refresh them, so after a repo change to any of these files, re-run
+  `sudo bash /opt/homeserver/deploy/bootstrap.sh` on the server (it is idempotent: it re-copies the
+  units, runs `systemctl daemon-reload` and re-enables the timer).
+- **A leftover `homeserver_pgdata` volume keeps its old password.** Postgres only reads
+  `POSTGRES_PASSWORD` when it first initialises the volume. If a volume with that name already
+  exists from an earlier install and bootstrap generated a new `.env` password, the first deploy
+  (and its rollback) fails to authenticate. Either copy the old password into `.env`, or, if the
+  data is disposable, remove the volume (`docker volume rm homeserver_pgdata`) before deploying.
+- **The GitHub SSH host key is pinned**, not fetched with `ssh-keyscan`. Bootstrap writes
+  GitHub's published ed25519 key to the runner user's `known_hosts` after checking its fingerprint
+  (`SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`). If GitHub rotates it, update the constants
+  in `deploy/bootstrap.sh`.
+
 ### Known limits
 
 - If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
