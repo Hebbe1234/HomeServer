@@ -93,7 +93,7 @@ re-register a configured runner):
   pauses so you can fill it in before the runner starts;
 - installs the pinned runner release (sha256 verified), registers it with the label
   `homeserver` and installs it as a systemd service;
-- creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly dump).
+- creates `/opt/homeserver-backups` and enables `homeserver-backup.timer` (nightly Postgres dump plus an archive of the Home Assistant `ha_config` volume).
 
 Overrides: `DEPLOY_DIR`, `BACKUP_DIR`, `RUNNER_USER`, `REPO_URL`, `RUNNER_URL`, `RUNNER_DIR`,
 `DRY_RUN=1` (print actions only), `BOOTSTRAP_ASSUME_YES=1` (do not wait for Enter at the `.env`
@@ -154,6 +154,8 @@ sudo -u homeserver-runner docker compose stop app
 sudo bash -c "gunzip -c /opt/homeserver-backups/<file>" | sudo -u homeserver-runner docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" "$POSTGRES_DB"'
 sudo -u homeserver-runner docker compose start app
 ```
+
+Home Assistant's state is restored separately, see `docs/home-assistant.md`.
 
 The dump has no `DROP` statements, so restore into an empty database. For a full reset use
 `sudo -u homeserver-runner docker compose down -v`, then `sudo -u homeserver-runner docker compose up -d db`, wait until it

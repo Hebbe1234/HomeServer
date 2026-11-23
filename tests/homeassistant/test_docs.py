@@ -10,7 +10,7 @@ def test_runbook_covers_required_topics() -> None:
         assert word in text, word
 
 
-def test_runbook_gives_tablet_url_and_backup_gap() -> None:
+def test_runbook_gives_tablet_url_and_backup() -> None:
     text = RUNBOOK.read_text()
     assert "http://<server-lan-ip>:8123/dashboard-homeserver" in text
     assert "#66" in text
