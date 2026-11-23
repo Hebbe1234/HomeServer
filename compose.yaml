@@ -26,7 +26,7 @@ services:
       HOMESERVER_HOME_LAT: ${HOMESERVER_HOME_LAT:?set in .env}
       HOMESERVER_HOME_LON: ${HOMESERVER_HOME_LON:?set in .env}
       # Host header names the API accepts: loopback, the published address and any extras.
-      HOMESERVER_ALLOWED_HOSTS: localhost,127.0.0.1,${HOMESERVER_HOST:-127.0.0.1},${HOMESERVER_ALLOWED_HOSTS:-}
+      HOMESERVER_ALLOWED_HOSTS: localhost,127.0.0.1,app,${HOMESERVER_HOST:-127.0.0.1},${HOMESERVER_ALLOWED_HOSTS:-}
     ports:
       # The container always listens on 0.0.0.0:8000 so the mapping works; the host side of
       # the mapping follows HOMESERVER_HOST/HOMESERVER_PORT (default loopback only).
@@ -52,5 +52,39 @@ services:
         max-file: "3"
     restart: unless-stopped
 
+  homeassistant:
+    # Display only: reads the app over the compose network (see homeassistant/packages).
+    image: ghcr.io/home-assistant/home-assistant:${HA_IMAGE_TAG:-2026.11.2}
+    environment:
+      TZ: ${TZ:-Europe/Copenhagen}
+    volumes:
+      - ha_config:/config
+      # Repo-owned config on top of the volume; HA state (onboarding, users) stays in ha_config.
+      - ./homeassistant/configuration.yaml:/config/configuration.yaml:ro
+      - ./homeassistant/packages:/config/packages:ro
+      - ./homeassistant/dashboards:/config/dashboards:ro
+    ports:
+      - "${HA_HOST:-127.0.0.1}:${HA_PORT:-8123}:8123"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8123/manifest.json', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  ha_config:
