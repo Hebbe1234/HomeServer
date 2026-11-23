@@ -1,0 +1,159 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from homeserver.sources.gcal.client import (
+    GcalAuthError,
+    GcalEvent,
+    GcalFetchError,
+    fetch_events,
+    refresh_access_token,
+)
+
+TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
+EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+SECRET = "client-secret-value"  # noqa: S105 - fake test value
+REFRESH = "refresh-token-value"
+ACCESS = "access-token-value"
+NOW = datetime(2026, 11, 23, 8, 0, tzinfo=UTC)
+
+
+async def _refresh() -> str:
+    async with httpx.AsyncClient() as client:
+        return await refresh_access_token(client, "cid", SECRET, REFRESH)
+
+
+async def _events(days: int = 7) -> list[GcalEvent]:
+    async with httpx.AsyncClient() as client:
+        return await fetch_events(client, ACCESS, NOW, days)
+
+
+async def test_refresh_returns_access_token() -> None:
+    with respx.mock:
+        route = respx.post(TOKEN_URL).respond(json={"access_token": ACCESS, "expires_in": 3599})
+        assert await _refresh() == ACCESS
+    body = route.calls[0].request.content.decode()
+    assert "grant_type=refresh_token" in body
+    assert "client_id=cid" in body
+
+
+@pytest.mark.parametrize("status", [400, 401])
+async def test_refresh_invalid_grant_is_an_auth_error_without_leaking(status: int) -> None:
+    with respx.mock:
+        respx.post(TOKEN_URL).respond(
+            status,
+            json={"error": "invalid_grant", "error_description": f"{SECRET} {REFRESH}"},
+        )
+        with pytest.raises(GcalAuthError) as info:
+            await _refresh()
+    assert "invalid_grant" in str(info.value)
+    assert SECRET not in str(info.value)
+    assert REFRESH not in str(info.value)
+
+
+async def test_refresh_server_error_is_a_fetch_error() -> None:
+    with respx.mock:
+        respx.post(TOKEN_URL).respond(503)
+        with pytest.raises(GcalFetchError) as info:
+            await _refresh()
+    assert not isinstance(info.value, GcalAuthError)
+
+
+async def test_refresh_network_error_does_not_leak() -> None:
+    with respx.mock:
+        respx.post(TOKEN_URL).mock(side_effect=httpx.ConnectError(f"boom {SECRET}"))
+        with pytest.raises(GcalFetchError) as info:
+            await _refresh()
+    assert SECRET not in str(info.value)
+
+
+async def test_refresh_without_access_token_is_an_error() -> None:
+    with respx.mock:
+        respx.post(TOKEN_URL).respond(json={"expires_in": 1})
+        with pytest.raises(GcalFetchError):
+            await _refresh()
+
+
+SAMPLE: dict[str, Any] = {
+    "items": [
+        {
+            "id": "e1",
+            "summary": "Standup",
+            "start": {"dateTime": "2026-11-23T09:00:00+01:00"},
+            "end": {"dateTime": "2026-11-23T09:15:00+01:00"},
+        },
+        {
+            "id": "e2",
+            "summary": "Birthday",
+            "start": {"date": "2026-11-24"},
+            "end": {"date": "2026-11-25"},
+        },
+        {
+            "id": "e3",
+            "start": {"dateTime": "2026-11-25T10:00:00Z"},
+            "end": {"dateTime": "2026-11-25T11:00:00Z"},
+        },
+    ]
+}
+
+
+async def test_parses_timed_all_day_and_untitled_events() -> None:
+    with respx.mock:
+        respx.get(EVENTS_URL).respond(json=SAMPLE)
+        events = await _events()
+    assert events == [
+        GcalEvent("e1", "Standup", "2026-11-23T09:00:00+01:00", "2026-11-23T09:15:00+01:00", False),
+        GcalEvent("e2", "Birthday", "2026-11-24", "2026-11-25", True),
+        GcalEvent("e3", "(no title)", "2026-11-25T10:00:00Z", "2026-11-25T11:00:00Z", False),
+    ]
+
+
+async def test_request_window_and_auth_header() -> None:
+    with respx.mock:
+        route = respx.get(EVENTS_URL).respond(json={"items": []})
+        await _events(days=3)
+    request = route.calls[0].request
+    assert request.headers["Authorization"] == f"Bearer {ACCESS}"
+    params = request.url.params
+    assert params["singleEvents"] == "true"
+    assert params["orderBy"] == "startTime"
+    assert params["timeMin"] == "2026-11-23T08:00:00Z"
+    assert params["timeMax"] == "2026-11-26T08:00:00Z"
+
+
+async def test_follows_pagination() -> None:
+    with respx.mock:
+        route = respx.get(EVENTS_URL)
+        route.side_effect = [
+            httpx.Response(200, json={"items": SAMPLE["items"][:1], "nextPageToken": "p2"}),
+            httpx.Response(200, json={"items": SAMPLE["items"][1:2]}),
+        ]
+        events = await _events()
+    assert [e.id for e in events] == ["e1", "e2"]
+    assert route.calls[1].request.url.params["pageToken"] == "p2"
+
+
+async def test_events_401_is_an_auth_error_without_leaking() -> None:
+    with respx.mock:
+        respx.get(EVENTS_URL).respond(401, json={"error": {"message": ACCESS}})
+        with pytest.raises(GcalAuthError) as info:
+            await _events()
+    assert ACCESS not in str(info.value)
+
+
+async def test_events_server_error_and_bad_body_are_fetch_errors() -> None:
+    with respx.mock:
+        respx.get(EVENTS_URL).respond(500)
+        with pytest.raises(GcalFetchError):
+            await _events()
+    with respx.mock:
+        respx.get(EVENTS_URL).respond(200, text="not json")
+        with pytest.raises(GcalFetchError):
+            await _events()
+    with respx.mock:
+        respx.get(EVENTS_URL).respond(json={"items": [{"id": "x", "start": {}, "end": {}}]})
+        with pytest.raises(GcalFetchError):
+            await _events()
