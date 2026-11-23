@@ -11,6 +11,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from sqlalchemy.orm import Session
 
+from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import SourceRegistry, run_source
@@ -67,6 +68,7 @@ def app(
     registry = SourceRegistry()
     registry.register(source)
     app = create_app(settings, registry=registry, clock=clock)
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
 
     @contextmanager
     def open_repo() -> Iterator[Repository]:
@@ -198,8 +200,53 @@ async def test_source_status_for_source_that_has_not_run(app: FastAPI) -> None:
 
     assert result.structuredContent is not None
     assert result.structuredContent["result"] == [
-        {"source": "weather", "last_success": None, "last_error": None}
+        {
+            "source": "weather",
+            "last_success": None,
+            "last_error": None,
+            "last_attempt": None,
+            "stale": True,
+        }
     ]
+
+
+async def test_source_status_matches_rest_sources(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=payload())
+        await run_source(source, Repository(session), clock)
+        respx.get(URL).respond(status_code=503)
+        await run_source(source, Repository(session), clock)
+
+    async with connect(app) as client:
+        result = await client.call_tool("source_status", {})
+    rest = await httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ).get("/sources")
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["result"] == rest.json()
+    [entry] = rest.json()
+    assert entry["stale"] is False
+    assert entry["last_error"] is not None
+
+
+async def test_source_status_reports_stale_and_last_attempt(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=payload())
+        await run_source(source, Repository(session), clock)
+    clock._now += timedelta(hours=2)
+
+    async with connect(app) as client:
+        result = await client.call_tool("source_status", {})
+
+    assert result.structuredContent is not None
+    [entry] = result.structuredContent["result"]
+    assert entry["stale"] is True
+    assert entry["last_attempt"] == "2026-11-22T10:05:00Z"
 
 
 async def test_mcp_session_runs_in_app_lifespan(settings: Settings, clock: FixedClock) -> None:
