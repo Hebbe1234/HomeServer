@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
+    gcal_interval_minutes: int = Field(default=15, gt=0)
+    gcal_max_age_minutes: int = Field(default=45, gt=0)
     log_level: str = "INFO"
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
