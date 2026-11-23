@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -46,6 +46,7 @@ class TaskResult:
     due: str | None  # ISO date or datetime
     priority: int  # 1 (normal) .. 4 (urgent)
     project_id: str
+    labels: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,7 @@ def get_tasks(repo: Repository, settings: Settings, clock: Clock) -> TaskListRes
             due=t.get("due"),
             priority=t["priority"],
             project_id=t["project_id"],
+            labels=list(t.get("labels", [])),
         )
         for t in record.payload["tasks"]
     ]
@@ -303,8 +305,16 @@ def build_day(
     tasks: TaskListResult | None,
     events: EventListResult | None,
     weather: WeatherResult | None,
+    hidden_label: str = "",
 ) -> DayResult:
-    """The merged, ordered timeline of one day from the stored snapshots (pure, no I/O)."""
+    """The merged, ordered timeline of one day from the stored snapshots (pure, no I/O).
+
+    Tasks carrying `hidden_label` (case-insensitive, exact) are left out; blank hides nothing.
+    """
+    if tasks is not None and hidden_label:
+        wanted = hidden_label.casefold()
+        visible = [t for t in tasks.tasks if wanted not in (x.casefold() for x in t.labels)]
+        tasks = TaskListResult(tasks=visible, as_of=tasks.as_of, stale=tasks.stale)
     local_now = now.astimezone(tz)
     today = local_now.date()
     last = today + timedelta(days=WINDOW_DAYS - 1)
@@ -343,4 +353,5 @@ def get_day(repo: Repository, settings: Settings, clock: Clock, day: date | None
         get_tasks(repo, settings, clock),
         list_events(repo, settings, clock),
         get_current_weather(repo, settings, clock),
+        settings.todoist_hidden_label,
     )

@@ -176,3 +176,41 @@ async def test_close_task_network_errors_are_write_errors_without_details() -> N
 
     assert TOKEN not in str(caught.value)
     assert "ConnectError" in str(caught.value)
+
+
+# --- labels -----------------------------------------------------------------------------------
+
+
+def _with_labels(labels: object) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "id": "1",
+        "content": "x",
+        "priority": 1,
+        "project_id": "p",
+        "due": None,
+    }
+    if labels is not _MISSING:
+        item["labels"] = labels
+    return {"results": [item], "next_cursor": None}
+
+
+_MISSING = object()
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (["gemt", "Home"], ["gemt", "Home"]),
+        ([], []),
+        (_MISSING, []),
+        (None, []),
+        ("gemt", []),  # not a list: ignored, never a crash
+        (["gemt", 3, None], ["gemt"]),  # only strings are labels
+    ],
+)
+async def test_labels_are_parsed_defensively(raw: object, expected: list[str]) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=_with_labels(raw))
+        tasks = await _fetch()
+
+    assert tasks[0].labels == expected

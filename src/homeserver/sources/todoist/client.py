@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import quote
 
 import httpx
@@ -27,6 +27,7 @@ class TodoistTask:
     due: str | None  # ISO date, or datetime when the task has a time
     priority: int  # 1 (normal) .. 4 (urgent), as in the Todoist API
     project_id: str
+    labels: list[str] = field(default_factory=list)  # Todoist label names
 
 
 async def fetch_active_tasks(client: httpx.AsyncClient, token: str) -> list[TodoistTask]:
@@ -83,6 +84,7 @@ def _parse_task(item: object) -> TodoistTask:
             due=due_text,
             priority=int(item["priority"]),
             project_id=str(item["project_id"]),
+            labels=_labels(item.get("labels")),
         )
     except (TypeError, ValueError) as exc:
         raise TodoistFetchError(f"todoist task has malformed fields: {exc}") from exc
@@ -101,3 +103,10 @@ async def close_task(client: httpx.AsyncClient, token: str, task_id: str) -> Non
     except httpx.HTTPError as exc:
         # The chained exception text may echo request details, so it is not kept.
         raise TodoistWriteError(f"todoist close failed: {type(exc).__name__}") from None
+
+
+def _labels(value: object) -> list[str]:
+    """Label names from a task; anything that is not a list of strings counts as no labels."""
+    if not isinstance(value, list):
+        return []
+    return [label for label in value if isinstance(label, str)]

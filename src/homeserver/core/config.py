@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     todoist_token: SecretStr | None = None
     todoist_interval_minutes: int = Field(default=15, gt=0)
     todoist_max_age_minutes: int = Field(default=45, gt=0)
+    # Tasks with this Todoist label stay out of /today and the screens ("gemt"). Blank: none.
+    todoist_hidden_label: str = "gemt"
     # Google Calendar OAuth (see docs/ for how to create the client). All three are needed.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None

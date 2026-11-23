@@ -48,8 +48,15 @@ async def test_fetch_returns_one_snapshot_record() -> None:
     assert record.external_id == NOW.isoformat()
     assert record.observed_at == NOW
     assert record.payload["tasks"] == [
-        {"id": "1", "content": "A", "due": None, "priority": 2, "project_id": "p"},
-        {"id": "2", "content": "B", "due": "2026-11-23", "priority": 4, "project_id": "p"},
+        {"id": "1", "content": "A", "due": None, "priority": 2, "project_id": "p", "labels": []},
+        {
+            "id": "2",
+            "content": "B",
+            "due": "2026-11-23",
+            "priority": 4,
+            "project_id": "p",
+            "labels": [],
+        },
     ]
 
 
@@ -98,3 +105,24 @@ def test_empty_token_counts_as_not_configured(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("HOMESERVER_TODOIST_TOKEN", "")
     names = [s.name for s in default_registry(_settings()).all()]
     assert names == ["weather"]
+
+
+async def test_snapshot_payload_carries_each_tasks_labels() -> None:
+    with respx.mock:
+        respx.get("https://api.todoist.com/api/v1/tasks").respond(
+            json={
+                "results": [
+                    {
+                        "id": "1",
+                        "content": "Stop",
+                        "priority": 1,
+                        "project_id": "p",
+                        "labels": ["gemt"],
+                    }
+                ],
+                "next_cursor": None,
+            }
+        )
+        records = await TodoistSource("tok", 15, 45).fetch()
+
+    assert records[0].payload["tasks"][0]["labels"] == ["gemt"]

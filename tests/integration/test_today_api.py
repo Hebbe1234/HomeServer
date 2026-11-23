@@ -159,3 +159,25 @@ async def test_today_other_day_and_outside_the_window(app: FastAPI) -> None:
 
 async def test_today_rejects_a_bad_date(app: FastAPI) -> None:
     assert (await get_today(app, "?date=tomorrow")).status_code == 422
+
+
+async def test_today_hides_tasks_labelled_gemt_but_a_blank_setting_shows_them(
+    app: FastAPI, session: Session
+) -> None:
+    tasks = [
+        {
+            "id": "h",
+            "content": "Stop",
+            "due": "2026-11-20",
+            "priority": 1,
+            "project_id": "p",
+            "labels": ["gemt"],
+        },
+        {"id": "s", "content": "Shown", "due": "2026-11-22", "priority": 1, "project_id": "p"},
+    ]
+    store(session, "todoist", "task_snapshot", {"tasks": tasks})
+
+    assert [i["id"] for i in (await get_today(app)).json()["items"]] == ["s"]
+
+    app.state.settings = app.state.settings.model_copy(update={"todoist_hidden_label": ""})
+    assert [i["id"] for i in (await get_today(app)).json()["items"]] == ["h", "s"]
