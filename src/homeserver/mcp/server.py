@@ -10,10 +10,11 @@ from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
 from homeserver.api.sources import SourceStatusOut
+from homeserver.api.tasks import TaskList, TaskOut
 from homeserver.api.weather import CurrentWeather
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_current_weather, get_source_statuses
+from homeserver.queries import get_current_weather, get_source_statuses, get_tasks
 from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
 
@@ -70,6 +71,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             return [SourceStatusOut.from_result(r).model_dump(mode="json") for r in results]
 
         return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_tasks() -> dict[str, Any]:
+        """Active Todoist tasks (dated first, then urgent first), with as_of and a stale flag."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_tasks(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no task data yet"}
+        body = TaskList(
+            tasks=[TaskOut(**vars(t)) for t in result.tasks],
+            as_of=result.as_of,
+            stale=result.stale,
+        )
+        return body.model_dump(mode="json")
 
     return mcp
 
