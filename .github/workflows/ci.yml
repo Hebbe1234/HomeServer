@@ -182,6 +182,32 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  observability-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Throwaway credentials, only ever used inside this job.
+      GRAFANA_ADMIN_USER: admin
+      GRAFANA_ADMIN_PASSWORD: ci-throwaway-grafana-password
+      AGENT_LOG_DIR: ${{ github.workspace }}/tests/fixtures/agent-logs
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create .env (the base file needs these to render)
+        run: |
+          cp .env.example .env
+          sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-throwaway-password/' .env
+      - name: Start only the observability services against the fixture logs
+        run: |
+          docker compose -f compose.yaml -f compose.observability.yaml up -d loki promtail grafana
+      - name: Smoke test Loki, Grafana auth, the provisioned dashboard and the fixture runs
+        run: bash tests/deploy/observability_smoke.sh
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml -f compose.observability.yaml logs
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.yaml -f compose.observability.yaml down -v
+
   shell:
     runs-on: ubuntu-latest
     steps:

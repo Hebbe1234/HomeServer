@@ -50,3 +50,24 @@ def test_dependabot_docker_ecosystem() -> None:
     assert len(docker) == 1
     assert docker[0]["directory"] == "/"
     assert docker[0]["schedule"]["interval"] == "weekly"
+
+
+def test_observability_smoke_job_uses_fixture_logs_and_cleans_up(ci: dict) -> None:
+    job = ci["jobs"]["observability-smoke"]
+    runs = _runs(job)
+    assert "compose.observability.yaml" in runs
+    assert job["env"]["AGENT_LOG_DIR"].endswith("tests/fixtures/agent-logs")
+    assert "tests/deploy/observability_smoke.sh" in runs
+    steps = {s.get("name", ""): s for s in job["steps"]}
+    assert any(s.get("if") == "failure()" and "logs" in s.get("run", "") for s in steps.values())
+    assert any(s.get("if") == "always()" and "down -v" in s.get("run", "") for s in steps.values())
+
+
+def test_observability_smoke_uses_throwaway_credentials_only(ci: dict) -> None:
+    text = yaml.safe_dump(ci["jobs"]["observability-smoke"])
+    assert "GRAFANA_ADMIN_PASSWORD" in text
+    assert "secrets." not in text
+
+
+def test_default_smoke_job_does_not_start_the_observability_stack(ci: dict) -> None:
+    assert "observability" not in _runs(ci["jobs"]["compose-smoke"])
