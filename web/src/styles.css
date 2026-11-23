@@ -212,13 +212,30 @@ body {
   text-transform: uppercase;
 }
 
+/* The line runs through its label: ── MON 23 NOV · 19:42 ────────── */
 .tl-now {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
   color: var(--accent);
   font-size: 0.8em;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  border-top: 2px solid var(--accent);
-  padding-top: 0.3em;
+  white-space: nowrap;
+}
+
+.tl-now::before {
+  content: "";
+  flex: 0 0 1.2em;
+  height: 2px;
+  background: var(--accent);
+}
+
+.tl-now::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: var(--accent);
 }
 
 .tl-prio {
