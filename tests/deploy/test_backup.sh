@@ -134,6 +134,62 @@ test_unit_files_have_expected_lines() {
   grep -qx 'WantedBy=timers.target' "$tim" || fail "WantedBy" || return 1
 }
 
+test_backup_waits_for_db_then_succeeds() {
+  # db reports not-ready for the first 2 probes, then healthy
+  echo 0 >"$TMP/probes"
+  cat >"$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >>"$LOG"
+case "$*" in
+  *pg_isready*)
+    n=$(($(cat "$TMP/probes") + 1)); echo "$n" >"$TMP/probes"
+    [ "$n" -gt 2 ] || exit 2 ;;
+  *) printf '%s\n' "$DOCKER_SQL" ;;
+esac
+STUB
+  chmod +x "$TMP/bin/docker"
+  export TMP WAIT_TIMEOUT=10 WAIT_INTERVAL=0
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC: $(cat "$TMP/err")" || return 1
+  [ "$(cat "$TMP/probes")" -eq 3 ] || fail "expected 3 probes" || return 1
+  [ "$(count_backups)" -eq 1 ] || fail "backup missing" || return 1
+}
+
+test_backup_db_never_ready_fails_clearly() {
+  export DOCKER_FAIL=1 WAIT_TIMEOUT=1 WAIT_INTERVAL=1
+  run_backup
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  grep -q 'database not ready' "$TMP/err" || fail "no clear message: $(cat "$TMP/err")" || return 1
+}
+
+test_unit_has_retry_and_onfailure() {
+  local svc="$REPO_ROOT/deploy/homeserver-backup.service"
+  grep -qx 'Restart=on-failure' "$svc" || fail "Restart" || return 1
+  grep -q '^RestartSec=' "$svc" || fail "RestartSec" || return 1
+  grep -qx 'OnFailure=homeserver-backup-failed.service' "$svc" || fail "OnFailure" || return 1
+  grep -q '^StartLimitBurst=' "$svc" || fail "StartLimitBurst" || return 1
+  [ -f "$REPO_ROOT/deploy/homeserver-backup-failed.service" ] || fail "notify unit missing" || return 1
+}
+
+test_notify_script_logs_and_runs_command() {
+  BACKUP_NOTIFY_CMD="echo notified >$TMP/notified" bash "$REPO_ROOT/deploy/backup-notify.sh" >"$TMP/out" 2>"$TMP/err" || fail "notify failed" || return 1
+  grep -q 'backup failed' "$TMP/err" || fail "no journal line" || return 1
+  [ "$(cat "$TMP/notified")" = notified ] || fail "command not run" || return 1
+  # a failing notify command must not break the notify unit, and no command is fine
+  BACKUP_NOTIFY_CMD="false" bash "$REPO_ROOT/deploy/backup-notify.sh" >/dev/null 2>&1 || fail "should tolerate failing cmd" || return 1
+  env -u BACKUP_NOTIFY_CMD bash "$REPO_ROOT/deploy/backup-notify.sh" >/dev/null 2>&1 || fail "should work without cmd" || return 1
+}
+
+test_units_pass_systemd_analyze() {
+  command -v systemd-analyze >/dev/null || { echo "skip: no systemd-analyze"; return 0; }
+  local d="$TMP/units" out
+  mkdir -p "$d"
+  cp "$REPO_ROOT"/deploy/homeserver-backup*.service "$REPO_ROOT"/deploy/homeserver-backup.timer "$d/"
+  # ExecStart paths do not exist on dev hosts; only complain about unit syntax problems
+  out=$(systemd-analyze verify "$d"/homeserver-backup.service "$d"/homeserver-backup-failed.service "$d"/homeserver-backup.timer 2>&1 || true)
+  ! grep -Ei 'unknown (key|section)|invalid|failed to parse|bad (unit|setting)' <<<"$out" || fail "$out" || return 1
+}
+
 failed=0
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   setup_backup_env

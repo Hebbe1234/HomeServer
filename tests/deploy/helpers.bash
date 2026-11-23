@@ -153,7 +153,7 @@ setup_bootstrap_env() {
   mkdir -p "$TMP/bin" "$SYSTEMD_DIR" "$TMP/fixture/deploy"
   : >"$LOG"
   cp "$REPO_ROOT/.env.example" "$TMP/fixture/.env.example"
-  cp "$REPO_ROOT"/deploy/homeserver-backup.* "$TMP/fixture/deploy/"
+  cp "$REPO_ROOT"/deploy/homeserver-backup* "$TMP/fixture/deploy/"
   echo "fake runner tarball" >"$TMP/fixture.tgz"
 
   local t

@@ -311,6 +311,7 @@ test_backup_units_installed_and_timer_enabled() {
   run_bootstrap
   [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
   cmp -s "$SYSTEMD_DIR/homeserver-backup.service" "$REPO_ROOT/deploy/homeserver-backup.service" || fail "service not installed" || return 1
+  cmp -s "$SYSTEMD_DIR/homeserver-backup-failed.service" "$REPO_ROOT/deploy/homeserver-backup-failed.service" || fail "notify unit not installed" || return 1
   cmp -s "$SYSTEMD_DIR/homeserver-backup.timer" "$REPO_ROOT/deploy/homeserver-backup.timer" || fail "timer not installed" || return 1
   assert_log_has 'systemctl daemon-reload' || return 1
   assert_log_has 'systemctl enable --now homeserver-backup\.timer' || return 1
