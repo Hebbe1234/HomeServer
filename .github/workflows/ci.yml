@@ -8,12 +8,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -23,6 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - run: uv sync --locked
       - run: uv run mypy src
 
@@ -47,8 +55,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - run: uv sync --locked
-      - run: uv run pytest -v
+      - name: Alembic upgrade head
+        run: uv run alembic upgrade head
+        env:
+          HOMESERVER_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/homeserver_test
+          HOMESERVER_HOME_LAT: "0"
+          HOMESERVER_HOME_LON: "0"
+      - name: Alembic check (models match migrations)
+        run: uv run alembic check
+        env:
+          HOMESERVER_DATABASE_URL: postgresql+psycopg://test:test@localhost:5432/homeserver_test
+          HOMESERVER_HOME_LAT: "0"
+          HOMESERVER_HOME_LON: "0"
+      - run: uv run pytest -v --cov=homeserver --cov-report=term-missing
 
   docker:
     runs-on: ubuntu-latest
@@ -101,4 +123,4 @@ jobs:
       - name: Bootstrap script tests
         run: bash tests/deploy/test_bootstrap.sh
       - name: Workflow tests
-        run: uv run --with pyyaml pytest tests/deploy/test_workflow.py
+        run: uv run --with pyyaml pytest tests/deploy/test_workflow.py tests/deploy/test_ci_workflow.py
