@@ -70,9 +70,7 @@ check_prereqs() {
   for c in git curl tar openssl systemctl runuser; do
     command -v "$c" >/dev/null 2>&1 || die "required command not found: $c"
   done
-  for c in ssh-keygen ssh-keyscan; do
-    command -v "$c" >/dev/null 2>&1 || die "required command not found: $c (install the openssh-client package)"
-  done
+  command -v ssh-keygen >/dev/null 2>&1 || die "required command not found: ssh-keygen (install the openssh-client package)"
 }
 
 create_user() {
@@ -92,15 +90,23 @@ create_user() {
 }
 
 # Deploy key for cloning the private repo over SSH. Only the PUBLIC key is ever printed.
-# github.com is added to known_hosts with ssh-keyscan (trust on first use, no pinned fingerprint):
-# acceptable here because the key is read-only, the clone is one-off, and a MITM could at worst serve
-# a wrong repo to a machine that then builds it, which the owner sees in the first deploy diff.
+# github.com's published ed25519 host key is pinned below (no trust on first use). Source:
+# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+# If GitHub ever rotates it, update both constants from that page.
+GITHUB_HOSTKEY="AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+GITHUB_HOSTKEY_FP="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+
+# Fingerprint (SHA256:<base64, unpadded>) of a base64 public key blob.
+hostkey_fingerprint() {
+  printf 'SHA256:%s' "$(printf '%s' "$1" | openssl base64 -d -A | openssl dgst -sha256 -binary | openssl base64 -A | tr -d '=')"
+}
+
 setup_deploy_key() {
   case "$REPO_URL" in git@* | ssh://*) ;; *) return 0 ;; esac
   local ssh_dir="$RUNNER_HOME/.ssh" key
   key="$ssh_dir/id_ed25519"
   if [ -n "$DRY_RUN" ]; then
-    echo "[dry-run] generate ed25519 deploy key $key if missing; add github.com to known_hosts"
+    echo "[dry-run] generate ed25519 deploy key $key if missing; add the pinned github.com host key to known_hosts"
     return 0
   fi
   mkdir -p "$ssh_dir"
@@ -111,7 +117,9 @@ setup_deploy_key() {
     say "generated deploy key $key"
   fi
   if ! grep -qs '^github\.com ' "$ssh_dir/known_hosts"; then
-    ssh-keyscan -t ed25519 github.com >>"$ssh_dir/known_hosts" 2>/dev/null
+    [ "$(hostkey_fingerprint "$GITHUB_HOSTKEY")" = "$GITHUB_HOSTKEY_FP" ] ||
+      die "pinned github.com host key does not match its fingerprint; refusing to trust it"
+    echo "github.com ssh-ed25519 $GITHUB_HOSTKEY" >>"$ssh_dir/known_hosts"
     chown "$RUNNER_USER:$RUNNER_USER" "$ssh_dir/known_hosts"
   fi
 }

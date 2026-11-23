@@ -246,6 +246,15 @@ test_requires_ssh_tools() {
   assert_err_has "openssh-client" || return 1
 }
 
+test_known_hosts_pinned_without_keyscan() {
+  run_bootstrap
+  [ "$RC" -eq 0 ] || fail "expected 0, got $RC" || return 1
+  local kh="$RUNNER_HOME/.ssh/known_hosts"
+  grep -qx 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' "$kh" || fail "pinned key missing from known_hosts" || return 1
+  ! grep -q AAAAfakehostkey "$kh" || fail "scanned key present" || return 1
+  assert_log_lacks 'ssh-keyscan' || return 1
+}
+
 test_download_uses_https_only_with_retry() {
   run_bootstrap
   assert_log_has "^curl .*--proto =https .*--retry 3" || return 1
