@@ -82,7 +82,7 @@ if [ -z "${HEALTH_URL:-}" ]; then
 fi
 
 compose_up() {
-  docker compose up -d --build --wait --wait-timeout 300
+  docker compose up -d --build --remove-orphans --wait --wait-timeout 300
 }
 
 healthy() {

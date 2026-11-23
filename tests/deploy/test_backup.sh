@@ -144,7 +144,6 @@ case "$*" in
   *pg_isready*)
     n=$(($(cat "$TMP/probes") + 1)); echo "$n" >"$TMP/probes"
     [ "$n" -gt 2 ] || exit 2 ;;
-  *"ps -q"*) ;; # no homeassistant container: that step is skipped
   *) printf '%s\n' "$DOCKER_SQL" ;;
 esac
 STUB
@@ -191,47 +190,14 @@ test_units_pass_systemd_analyze() {
   ! grep -Ei 'unknown (key|section)|invalid|failed to parse|bad (unit|setting)' <<<"$out" || fail "$out" || return 1
 }
 
-count_ha_backups() { find "$BACKUP_DIR" -maxdepth 1 -name 'homeassistant-*.tar.gz' | wc -l; }
-
-test_backup_includes_ha_config() {
+test_backup_makes_no_homeassistant_calls() {
+  # Home Assistant was removed (#162): the backup is the Postgres dump only.
   run_backup
   [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
-  [ "$(count_ha_backups)" -eq 1 ] || fail "expected 1 ha backup, got $(count_ha_backups)" || return 1
-  local f
-  f=$(find "$BACKUP_DIR" -name 'homeassistant-*.tar.gz')
-  tar -tzf "$f" | grep -q 'onboarding' || fail "onboarding file missing in archive" || return 1
-  [ "$(stat -c %a "$f")" = "600" ] || fail "file mode is $(stat -c %a "$f")" || return 1
-  assert_log_has 'exec -T homeassistant tar .*--exclude' || return 1
-}
-
-test_backup_prunes_ha_backups_to_keep() {
-  mkdir -p "$BACKUP_DIR"
-  local i
-  for i in 1 2 3 4; do
-    printf 'x' | gzip >"$BACKUP_DIR/homeassistant-20200101-00000$i.tar.gz"
-  done
-  echo keep >"$BACKUP_DIR/homeassistant-manual.tar.gz"
-  export KEEP=2
-  run_backup
-  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
-  [ "$(find "$BACKUP_DIR" -name 'homeassistant-[0-9]*.tar.gz' | wc -l)" -eq 2 ] || fail "expected 2 timestamped ha backups" || return 1
-  [ -e "$BACKUP_DIR/homeassistant-manual.tar.gz" ] || fail "operator file deleted" || return 1
-}
-
-test_backup_skips_ha_when_container_absent() {
-  export HA_DOWN=1
-  run_backup
-  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
-  [ "$(count_ha_backups)" -eq 0 ] || fail "no ha backup expected" || return 1
   [ "$(count_backups)" -eq 1 ] || fail "db backup missing" || return 1
-  grep -q 'homeassistant' "$TMP/err" || fail "no skip warning" || return 1
-}
-
-test_backup_fails_and_keeps_nothing_when_ha_tar_fails() {
-  export HA_TAR_FAIL=1
-  run_backup
-  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
-  [ -z "$(find "$BACKUP_DIR" -type f)" ] || fail "no files may be left behind" || return 1
+  [ -z "$(find "$BACKUP_DIR" -name 'homeassistant-*' | head -1)" ] || fail "no ha backup expected" || return 1
+  ! grep -qi 'homeassistant' "$LOG" || fail "backup still talks to homeassistant: $(grep -i homeassistant "$LOG")" || return 1
+  ! grep -qi 'homeassistant' "$TMP/err" || fail "unexpected homeassistant warning" || return 1
 }
 
 failed=0

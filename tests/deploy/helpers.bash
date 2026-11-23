@@ -21,7 +21,7 @@ setup_env() {
   export BACKUP_SCRIPT="$TMP/backup-stub.sh"
   # shellcheck disable=SC2016 # expanded when the stub runs
   printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
-  unset FRESH_INSTALL NO_CONTAINERS HA_DOWN HA_TAR_FAIL BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
+  unset FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -141,16 +141,6 @@ CREATE TABLE t (id int);"
 echo "docker $*" >>"$LOG"
 echo "cwd $PWD" >>"$LOG"
 [ -z "${DOCKER_FAIL:-}" ] || { echo "service db is not running" >&2; exit 1; }
-case "$*" in
-  *"ps -q homeassistant"*)
-    [ -n "${HA_DOWN:-}" ] || echo "hacontainer"
-    exit 0 ;;
-  *"exec -T homeassistant tar"*)
-    [ -z "${HA_TAR_FAIL:-}" ] || { echo "tar failed (stub)" >&2; exit 1; }
-    d=$(mktemp -d); mkdir "$d/.storage"; echo '{"onboarding":true}' >"$d/.storage/onboarding"
-    tar -czf - -C "$d" . ; rm -rf "$d"
-    exit 0 ;;
-esac
 printf '%s\n' "$DOCKER_SQL"
 exit "${DOCKER_EXIT:-0}"
 STUB

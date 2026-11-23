@@ -12,7 +12,7 @@ test_success_deploys_sha() {
   run_deploy "$NEW"
   [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
   assert_log_has "^git checkout --detach $NEW$" || return 1
-  assert_log_has '^docker compose up -d --build --wait --wait-timeout 300$' || return 1
+  assert_log_has '^docker compose up -d --build --remove-orphans --wait --wait-timeout 300$' || return 1
   assert_out_has "deployed $NEW" || return 1
   # checkout precedes compose up
   local co up
