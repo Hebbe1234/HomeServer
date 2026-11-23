@@ -187,6 +187,10 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
   (`SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`). If GitHub rotates it, update the constants
   in `deploy/bootstrap.sh`.
 
+### Home Assistant
+
+Onboarding, tablet URL and adding tiles: see [docs/home-assistant.md](docs/home-assistant.md).
+
 ### Known limits
 
 - If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
@@ -196,6 +200,10 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
   branch or PR) until the job-started hook is added (issue "Restrict the self-hosted runner..."),
   so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
+
+## Home Assistant
+
+Tablet dashboards run on Home Assistant; setup and operation are in [docs/home-assistant.md](docs/home-assistant.md).
 
 ## MCP
 
