@@ -72,6 +72,24 @@ jobs:
           HOMESERVER_HOME_LON: "0"
       - run: uv run pytest -v --cov=homeserver --cov-report=term-missing
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -94,6 +112,17 @@ jobs:
           body=$(curl -fsS http://127.0.0.1:8000/health)
           echo "$body"
           echo "$body" | grep -q '"db":"up"'
+      - name: The web app is served at / and API paths stay JSON
+        run: |
+          page=$(curl -fsS http://127.0.0.1:8000/)
+          echo "$page" | grep -q '<div id="root">'
+          asset=$(echo "$page" | grep -o '/assets/[^"]*\.js' | head -1)
+          test -n "$asset"
+          curl -fsS -o /dev/null "http://127.0.0.1:8000$asset"
+          curl -fsS http://127.0.0.1:8000/some/client/route | grep -q '<div id="root">'
+          status=$(curl -sS -o /tmp/api404 -w '%{http_code}' http://127.0.0.1:8000/weather/nope)
+          test "$status" = "404"
+          grep -q '"detail"' /tmp/api404
       - name: MCP initialize returns 200
         run: |
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/mcp \

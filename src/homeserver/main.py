@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -23,6 +24,7 @@ from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
+from homeserver.web import mount_web
 
 
 class _BareMcpPath:
@@ -132,4 +134,6 @@ def create_app(
     # configured with) is served directly: a Mount alone would answer it with a redirect.
     app.router.routes.append(Route("/mcp", endpoint=_BareMcpPath(mcp_app)))
     app.mount("/mcp", mcp_app)
+    if resolved.web_dist and (Path(resolved.web_dist) / "index.html").is_file():
+        mount_web(app, Path(resolved.web_dist))  # last: its catch-all must not shadow any route
     return app

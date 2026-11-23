@@ -249,3 +249,20 @@ drop and recreate the `public` schema, so the database name must contain
 export HOMESERVER_TEST_DATABASE_URL=postgresql://user:password@localhost:5432/homeserver_test
 uv run pytest
 ```
+
+### Web app
+
+The tablet page lives in `web/` (React + TypeScript, built with Vite; design:
+[docs/superpowers/specs/2026-11-23-web-frontend-design.md](docs/superpowers/specs/2026-11-23-web-frontend-design.md)).
+The Docker image builds it and the hub serves it at `/`; no Node is needed on the server.
+Unknown API paths (`/weather/...`, `/today/...`, ...) stay JSON 404s and never fall back to the app.
+
+```sh
+cd web
+npm ci
+npm run typecheck && npm run lint && npm test   # checks (also run in CI)
+npm run build                                   # writes web/dist
+```
+
+To see it from a local hub: `HOMESERVER_WEB_DIST=web/dist uv run uvicorn ...` (without the
+variable the hub serves only the API), or `npm run dev` for the Vite dev server (it proxies `/health`).

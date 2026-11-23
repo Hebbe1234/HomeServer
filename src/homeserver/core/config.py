@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     gcal_interval_minutes: int = Field(default=15, gt=0)
     gcal_max_age_minutes: int = Field(default=45, gt=0)
     log_level: str = "INFO"
+    # Directory with the built web app (web/dist). Unset: the hub serves only the API.
+    web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
 
@@ -31,6 +33,7 @@ class Settings(BaseSettings):
         "google_client_id",
         "google_client_secret",
         "google_redirect_uri",
+        "web_dist",
         mode="before",
     )
     @classmethod
