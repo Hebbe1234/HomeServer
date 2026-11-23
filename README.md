@@ -118,6 +118,21 @@ After a reboot, check that the app came back (`curl http://<host>:<port>/health`
 Run manual deploys and every `docker compose` command as `sudo -u homeserver-runner`, never
 as root: git refuses the checkout ("dubious ownership") and files get the wrong owner.
 
+### Secrets in `.env`
+
+Add or change a secret on the server without it showing up anywhere (hidden prompt, never an
+argument, never printed, so not in shell history or `ps`):
+
+```
+sudo bash /opt/homeserver/deploy/set-secret.sh --apply HOMESERVER_TODOIST_TOKEN
+sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_GOOGLE_CLIENT_ID HOMESERVER_GOOGLE_CLIENT_SECRET
+sudo bash /opt/homeserver/deploy/set-secret.sh --list     # which variables are set, never their values
+```
+
+It replaces an existing assignment (no duplicates), keeps other lines and the file's owner and
+mode, and with `--apply` runs `docker compose up -d` so the app picks the change up. Values with a
+single quote are refused.
+
 ### First deploy, manual deploy, rollback
 
 The first deploy happens on the next merge to `master` (a Deploy job may already be queued
