@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -12,10 +13,17 @@ from starlette.applications import Starlette
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import TaskList, TaskOut
+from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_current_weather, get_source_statuses, get_tasks, list_events
+from homeserver.queries import (
+    get_current_weather,
+    get_day,
+    get_source_statuses,
+    get_tasks,
+    list_events,
+)
 from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
 
@@ -108,6 +116,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             stale=result.stale,
         )
         return body.model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_today(date: str | None = None) -> dict[str, Any]:
+        """One day (ISO date, default today at home) as a merged timeline of calendar events and
+        tasks in time order: overdue tasks, all-day events, timed items, then tasks without a
+        time. Also tomorrow's first items, today's weather, and per-source freshness."""
+        day = datetime.date.fromisoformat(date) if date else None
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_day(repo, deps.settings, deps.clock, day)
+
+        result = await asyncio.to_thread(load)
+        return Today.from_result(result).model_dump(mode="json")
 
     return mcp
 

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     gcal_interval_minutes: int = Field(default=15, gt=0)
     gcal_max_age_minutes: int = Field(default=45, gt=0)
     log_level: str = "INFO"
+    # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
+    timezone: str = "Europe/Copenhagen"
     # Directory with the built web app (web/dist). Unset: the hub serves only the API.
     web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
@@ -41,6 +44,15 @@ class Settings(BaseSettings):
         # compose passes an empty string when the variable is not set in .env
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"unknown time zone: {value!r}") from None
         return value
 
     @property

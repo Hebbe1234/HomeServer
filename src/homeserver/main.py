@@ -12,6 +12,7 @@ from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
+from homeserver.api.today import router as today_router
 from homeserver.api.weather import router as weather_router
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
@@ -127,6 +128,7 @@ def create_app(
     app.include_router(weather_router)
     app.include_router(tasks_router)
     app.include_router(events_router)
+    app.include_router(today_router)
     app.include_router(sources_router)
     app.include_router(oauth_google_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path

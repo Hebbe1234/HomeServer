@@ -1,6 +1,9 @@
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -155,3 +158,189 @@ def get_source_statuses(
             )
         )
     return results
+
+
+logger = logging.getLogger(__name__)
+
+WINDOW_DAYS = 14  # today and 13 days ahead: the calendar snapshot reaches 14 days
+PREVIEW_ITEMS = 3
+
+Group = Literal["overdue", "all_day", "timed", "anytime"]
+GROUP_ORDER: dict[Group, int] = {"overdue": 0, "all_day": 1, "timed": 2, "anytime": 3}
+
+
+@dataclass(frozen=True)
+class DayItem:
+    kind: Literal["event", "task"]
+    id: str
+    title: str
+    group: Group
+    start: str | None  # ISO local datetime for timed items, ISO date for all-day/anytime/overdue
+    end: str | None
+    priority: int | None  # tasks only, 1 (normal) .. 4 (urgent)
+    state: Literal["ended", "current", "upcoming"] | None  # timed items on today only
+
+
+@dataclass(frozen=True)
+class SourceInfo:
+    available: bool  # the source has stored data
+    as_of: datetime | None
+    stale: bool
+
+
+@dataclass(frozen=True)
+class DayResult:
+    date: date
+    in_window: bool  # outside today..+13 days there is no data, which is not the same as empty
+    items: list[DayItem]
+    tomorrow_preview: list[DayItem]
+    weather: WeatherResult | None  # today only
+    sources: dict[str, SourceInfo]
+
+
+def _local(text: str, tz: ZoneInfo) -> datetime:
+    """Parse an ISO datetime into the home zone; a time without offset is already local."""
+    moment = datetime.fromisoformat(text)
+    return moment.replace(tzinfo=tz) if moment.tzinfo is None else moment.astimezone(tz)
+
+
+def _day_bounds(day: date, tz: ZoneInfo) -> tuple[datetime, datetime]:
+    return (
+        datetime.combine(day, time.min, tzinfo=tz),
+        datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz),
+    )
+
+
+def _event_entry(
+    e: EventResult, day: date, today: date, now: datetime, tz: ZoneInfo
+) -> tuple[tuple[object, ...], DayItem] | None:
+    if e.all_day:
+        first = date.fromisoformat(e.start[:10])
+        last = max(date.fromisoformat(e.end[:10]), first + timedelta(days=1))  # exclusive
+        if not first <= day < last:
+            return None
+        item = DayItem("event", e.id, e.summary, "all_day", e.start, e.end, None, None)
+        return (GROUP_ORDER["all_day"], e.summary, e.id), item
+    start, end = _local(e.start, tz), _local(e.end, tz)
+    effective_end = max(start, end)
+    day_start, day_end = _day_bounds(day, tz)
+    covers = (
+        day_start <= start < day_end
+        if effective_end == start
+        else start < day_end and effective_end > day_start
+    )
+    if not covers:
+        return None
+    state: Literal["ended", "current", "upcoming"] | None = None
+    if day == today:
+        state = "ended" if now >= effective_end else "current" if now >= start else "upcoming"
+    item = DayItem(
+        "event", e.id, e.summary, "timed", start.isoformat(), end.isoformat(), None, state
+    )
+    return (GROUP_ORDER["timed"], start, 0, e.summary, e.id), item
+
+
+def _task_entry(
+    t: TaskResult, day: date, today: date, now: datetime, tz: ZoneInfo
+) -> tuple[tuple[object, ...], DayItem] | None:
+    if t.due is None:
+        return None
+    if len(t.due) == 10:  # a date without a time
+        due_day = date.fromisoformat(t.due)
+        if due_day == day:
+            item = DayItem("task", t.id, t.content, "anytime", t.due, None, t.priority, None)
+            return (GROUP_ORDER["anytime"], -t.priority, t.content, t.id), item
+        if due_day < today and day == today:
+            item = DayItem("task", t.id, t.content, "overdue", t.due, None, t.priority, None)
+            return (GROUP_ORDER["overdue"], due_day, -t.priority, t.content, t.id), item
+        return None
+    due = _local(t.due, tz)
+    if due.date() == day:
+        state: Literal["ended", "current", "upcoming"] | None = None
+        if day == today:
+            state = "ended" if now >= due else "upcoming"
+        item = DayItem("task", t.id, t.content, "timed", due.isoformat(), None, t.priority, state)
+        return (GROUP_ORDER["timed"], due, 1, t.content, t.id), item
+    if due.date() < today and day == today:
+        item = DayItem("task", t.id, t.content, "overdue", due.isoformat(), None, t.priority, None)
+        return (GROUP_ORDER["overdue"], due.date(), -t.priority, t.content, t.id), item
+    return None
+
+
+def _items_for(
+    day: date,
+    today: date,
+    now: datetime,
+    tz: ZoneInfo,
+    tasks: TaskListResult | None,
+    events: EventListResult | None,
+) -> list[DayItem]:
+    entries: list[tuple[tuple[object, ...], DayItem]] = []
+    for e in events.events if events else []:
+        try:
+            entry = _event_entry(e, day, today, now, tz)
+        except ValueError:
+            logger.warning("skipping event %s: unreadable date", e.id)
+            continue
+        if entry:
+            entries.append(entry)
+    for t in tasks.tasks if tasks else []:
+        try:
+            task_entry = _task_entry(t, day, today, now, tz)
+        except ValueError:
+            logger.warning("skipping task %s: unreadable due date", t.id)
+            continue
+        if task_entry:
+            entries.append(task_entry)
+    entries.sort(key=lambda entry: entry[0])
+    return [item for _, item in entries]
+
+
+def build_day(
+    day: date,
+    now: datetime,
+    tz: ZoneInfo,
+    tasks: TaskListResult | None,
+    events: EventListResult | None,
+    weather: WeatherResult | None,
+) -> DayResult:
+    """The merged, ordered timeline of one day from the stored snapshots (pure, no I/O)."""
+    local_now = now.astimezone(tz)
+    today = local_now.date()
+    last = today + timedelta(days=WINDOW_DAYS - 1)
+    sources = {
+        "weather": SourceInfo(
+            weather is not None,
+            weather.as_of if weather else None,
+            weather.stale if weather else False,
+        ),
+        "todoist": SourceInfo(
+            tasks is not None, tasks.as_of if tasks else None, tasks.stale if tasks else False
+        ),
+        "gcal": SourceInfo(
+            events is not None, events.as_of if events else None, events.stale if events else False
+        ),
+    }
+    if not today <= day <= last:
+        return DayResult(day, False, [], [], None, sources)
+    items = _items_for(day, today, local_now, tz, tasks, events)
+    preview: list[DayItem] = []
+    if day + timedelta(days=1) <= last:
+        preview = _items_for(day + timedelta(days=1), today, local_now, tz, tasks, events)[
+            :PREVIEW_ITEMS
+        ]
+    return DayResult(day, True, items, preview, weather if day == today else None, sources)
+
+
+def get_day(repo: Repository, settings: Settings, clock: Clock, day: date | None) -> DayResult:
+    """`build_day` over the latest stored snapshots; `day` defaults to today at home."""
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    return build_day(
+        day if day is not None else now.astimezone(tz).date(),
+        now,
+        tz,
+        get_tasks(repo, settings, clock),
+        list_events(repo, settings, clock),
+        get_current_weather(repo, settings, clock),
+    )

@@ -80,7 +80,6 @@ async def test_other_files_in_the_build_are_served_as_they_are(dist: Path) -> No
         "/events/nope",
         "/sources/nope",
         "/oauth/nope",
-        "/today",
         "/today/nope",
         "/api/nope",
     ],

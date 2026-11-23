@@ -69,3 +69,15 @@ def test_todoist_token_is_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.todoist_token is not None
     assert settings.todoist_token.get_secret_value() == "abc123"
     assert "abc123" not in repr(settings)
+
+
+def test_timezone_defaults_to_copenhagen_and_must_be_a_known_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _base_env(monkeypatch)
+    assert Settings(_env_file=None).timezone == "Europe/Copenhagen"  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_TIMEZONE", "Europe/Aalborg")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_TIMEZONE", "UTC")
+    assert Settings(_env_file=None).timezone == "UTC"  # type: ignore[call-arg]
