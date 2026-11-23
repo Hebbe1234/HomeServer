@@ -51,3 +51,21 @@ def test_settings_reject_out_of_range(
 def test_settings_have_no_unused_host_port() -> None:
     assert "host" not in Settings.model_fields
     assert "port" not in Settings.model_fields
+
+
+def test_todoist_settings_default_to_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.delenv("HOMESERVER_TODOIST_TOKEN", raising=False)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.todoist_token is None
+    assert settings.todoist_interval_minutes == 15
+    assert settings.todoist_max_age_minutes == 45
+
+
+def test_todoist_token_is_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv("HOMESERVER_TODOIST_TOKEN", "abc123")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.todoist_token is not None
+    assert settings.todoist_token.get_secret_value() == "abc123"
+    assert "abc123" not in repr(settings)
