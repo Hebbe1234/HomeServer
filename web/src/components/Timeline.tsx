@@ -1,0 +1,118 @@
+import type { DayItem, ItemState } from "../api/today";
+import { clockTime, formatClock, formatDayMonth } from "../format";
+
+interface Props {
+  /** In the order the hub gives them; this component never re-sorts. */
+  items: DayItem[];
+  now: Date;
+  /** The now marker belongs on today only. */
+  showNow: boolean;
+}
+
+type Node =
+  | { type: "label"; key: string; text: string }
+  | { type: "item"; key: string; item: DayItem }
+  | { type: "now"; key: string };
+
+function startMs(item: DayItem): number | null {
+  if (!item.start || item.start.length <= 10) return null; // a plain date has no time of day
+  const ms = Date.parse(item.start);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** ended / current / upcoming from the clock, so it stays right between two fetches. */
+function stateOf(item: DayItem, now: Date): ItemState | null {
+  if (item.group !== "timed") return null;
+  const start = startMs(item);
+  if (start === null) return item.state;
+  const end = item.end ? Date.parse(item.end) : Number.NaN;
+  const t = now.getTime();
+  if (item.kind === "event" && end > start) return t >= end ? "ended" : t >= start ? "current" : "upcoming";
+  return t >= start ? "ended" : "upcoming";
+}
+
+function build(items: DayItem[], now: Date, showNow: boolean): Node[] {
+  const nodes: Node[] = [];
+  let last: DayItem["group"] | null = null;
+  const labels: Partial<Record<DayItem["group"], string>> = {
+    overdue: "Overdue",
+    all_day: "All day",
+    anytime: "Anytime",
+  };
+  for (const item of items) {
+    if (item.group !== last) {
+      const text = labels[item.group];
+      if (text) nodes.push({ type: "label", key: `label-${item.group}`, text });
+      last = item.group;
+    }
+    nodes.push({ type: "item", key: `${item.kind}-${item.id}`, item });
+  }
+
+  const timed = nodes
+    .map((node, index) => ({ node, index }))
+    .filter((entry) => entry.node.type === "item" && entry.node.item.group === "timed");
+  if (showNow && timed.length > 0) {
+    const t = now.getTime();
+    let insertAt = timed[0]!.index; // before the first timed item unless something has started
+    for (const { node, index } of timed) {
+      if (node.type !== "item") continue;
+      const start = startMs(node.item);
+      if (start !== null && start <= t) insertAt = index + 1;
+    }
+    nodes.splice(insertAt, 0, { type: "now", key: "now" });
+  }
+  return nodes;
+}
+
+function whenText(item: DayItem): string {
+  if (item.group === "overdue") return formatDayMonth(item.start ?? "");
+  if (item.group !== "timed") return "";
+  const start = clockTime(item.start);
+  const end = clockTime(item.end);
+  return item.kind === "event" && end && end !== start ? `${start}–${end}` : start;
+}
+
+function Priority({ priority }: { priority: number | null }) {
+  if (priority === 4) return <span className="tl-prio tl-prio-4" aria-label="Urgent">!!</span>;
+  if (priority === 3) return <span className="tl-prio tl-prio-3" aria-label="High priority">!</span>;
+  return null;
+}
+
+export function Timeline({ items, now, showNow }: Props) {
+  return (
+    <ol className="tl">
+      {build(items, now, showNow).map((node) => {
+        if (node.type === "label") {
+          return (
+            <li key={node.key} className="tl-label" data-kind="label">
+              {node.text}
+            </li>
+          );
+        }
+        if (node.type === "now") {
+          return (
+            <li key={node.key} className="tl-now" data-kind="now">
+              now {formatClock(now)}
+            </li>
+          );
+        }
+        const { item } = node;
+        const state = stateOf(item, now);
+        return (
+          <li
+            key={node.key}
+            className="tl-item"
+            data-kind={item.kind}
+            data-group={item.group}
+            data-title={item.title}
+            {...(state ? { "data-state": state } : {})}
+          >
+            <span className="tl-when">{whenText(item)}</span>
+            <span className="tl-title">{item.title}</span>
+            {item.kind === "task" && <Priority priority={item.priority} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

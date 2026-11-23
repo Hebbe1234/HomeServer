@@ -109,3 +109,96 @@ body {
     font-size: 2.4em;
   }
 }
+
+/* Timeline */
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 1.2em;
+  border-left: 2px solid var(--rule);
+}
+
+.tl > li {
+  position: relative;
+  margin: 0 0 0.9em;
+}
+
+.tl-item::before {
+  content: "";
+  position: absolute;
+  left: -1.62em;
+  top: 0.55em;
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.tl-item[data-kind="task"]::before {
+  background: var(--paper);
+  border: 2px solid var(--accent);
+}
+
+.tl-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2em 0.9em;
+  min-height: var(--touch);
+  padding: 0.25em 0;
+}
+
+.tl-when {
+  flex: 0 0 6.2em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85em;
+}
+
+.tl-title {
+  flex: 1 1 10em;
+  min-width: 0;
+  font-size: 1.15em;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tl-item[data-state="ended"] {
+  opacity: 0.5;
+}
+
+.tl-item[data-state="current"] .tl-title {
+  font-weight: 700;
+}
+
+.tl-item[data-state="current"]::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 0.35em #b4562f33;
+}
+
+.tl-item[data-group="overdue"] .tl-when,
+.tl-item[data-group="overdue"] .tl-title {
+  color: var(--accent);
+}
+
+.tl-label {
+  margin-top: 1.2em;
+  color: var(--muted);
+  font-size: 0.8em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tl-now {
+  color: var(--accent);
+  font-size: 0.8em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border-top: 2px solid var(--accent);
+  padding-top: 0.3em;
+}
+
+.tl-prio {
+  color: var(--accent);
+  font-weight: 700;
+}

@@ -1,0 +1,156 @@
+import { readFileSync } from "node:fs";
+
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import type { DayItem } from "../api/today";
+import { Timeline } from "./Timeline";
+
+const NOW = new Date("2026-11-23T18:42:00Z"); // 19:42 in Copenhagen
+
+function item(extra: Partial<DayItem> & Pick<DayItem, "id" | "title">): DayItem {
+  return {
+    kind: "event",
+    group: "timed",
+    start: null,
+    end: null,
+    priority: null,
+    state: null,
+    ...extra,
+  };
+}
+
+const standup = item({
+  id: "standup",
+  title: "Standup",
+  start: "2026-11-23T09:00:00+01:00",
+  end: "2026-11-23T09:30:00+01:00",
+  state: "ended",
+});
+const dinner = item({
+  id: "dinner",
+  title: "Dinner",
+  start: "2026-11-23T19:00:00+01:00",
+  end: "2026-11-23T20:00:00+01:00",
+  state: "current",
+});
+const padel = item({
+  id: "padel",
+  title: "Padel",
+  start: "2026-11-23T20:30:00+01:00",
+  end: "2026-11-23T21:30:00+01:00",
+  state: "upcoming",
+});
+const call = item({
+  id: "call",
+  kind: "task",
+  title: "Call mum",
+  start: "2026-11-23T21:00:00+01:00",
+  priority: 4,
+  state: "upcoming",
+});
+const holiday = item({ id: "holiday", title: "Holiday", group: "all_day", start: "2026-11-23", end: "2026-11-24" });
+const bill = item({ id: "bill", kind: "task", title: "Pay bill", group: "overdue", start: "2026-11-20", priority: 3 });
+const train = item({ id: "train", kind: "task", title: "Book train", group: "anytime", start: "2026-11-23", priority: 1 });
+
+function titles(): string[] {
+  return screen.getAllByRole("listitem").map((li) => li.getAttribute("data-title") ?? "").filter(Boolean);
+}
+
+describe("Timeline", () => {
+  it("renders the items in the order the hub gave them, never re-sorted", () => {
+    render(<Timeline items={[padel, standup, bill, train, holiday, call]} now={NOW} showNow={false} />);
+    expect(titles()).toEqual(["Padel", "Standup", "Pay bill", "Book train", "Holiday", "Call mum"]);
+  });
+
+  it("labels the groups: overdue, all day and the anytime divider", () => {
+    render(<Timeline items={[bill, holiday, dinner, train]} now={NOW} showNow={false} />);
+    expect(screen.getByText("Overdue")).toBeInTheDocument();
+    expect(screen.getByText("All day")).toBeInTheDocument();
+    expect(screen.getByText("Anytime")).toBeInTheDocument();
+  });
+
+  it("shows start and end for an event, only the time for a task, the due day for overdue", () => {
+    render(<Timeline items={[bill, padel, call]} now={NOW} showNow={false} />);
+    expect(screen.getByText("20:30–21:30")).toBeInTheDocument();
+    expect(screen.getByText("21:00")).toBeInTheDocument();
+    expect(screen.getByText("20 Nov")).toBeInTheDocument();
+  });
+
+  it("works out ended / current / upcoming from the clock, not from the hub's older answer", () => {
+    render(<Timeline items={[standup, dinner, padel]} now={NOW} showNow />);
+    const state = (title: string) =>
+      screen.getByText(title).closest("li")?.getAttribute("data-state");
+    expect(state("Standup")).toBe("ended");
+    expect(state("Dinner")).toBe("current");
+    expect(state("Padel")).toBe("upcoming");
+
+    // an hour on, the hub has not refetched yet, but the clock says the dinner is over
+    const later = new Date("2026-11-23T19:42:00Z");
+    render(<Timeline items={[dinner]} now={later} showNow />);
+    expect(screen.getAllByText("Dinner")[1]?.closest("li")?.getAttribute("data-state")).toBe("ended");
+  });
+
+  it("puts the now marker between the last started and the next item", () => {
+    render(<Timeline items={[standup, dinner, padel, call]} now={NOW} showNow />);
+    const rows = screen.getAllByRole("listitem").map((li) => li.getAttribute("data-title") ?? li.getAttribute("data-kind"));
+    expect(rows.indexOf("now")).toBe(rows.indexOf("Dinner") + 1);
+    expect(rows.indexOf("now")).toBe(rows.indexOf("Padel") - 1);
+    expect(screen.getByText(/^now \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it("puts the marker first before the day starts and last after it has ended", () => {
+    const early = new Date("2026-11-23T06:00:00Z"); // 07:00
+    const { unmount } = render(<Timeline items={[standup, padel]} now={early} showNow />);
+    let rows = screen.getAllByRole("listitem").map((li) => li.getAttribute("data-title") ?? li.getAttribute("data-kind"));
+    expect(rows).toEqual(["now", "Standup", "Padel"]);
+    unmount();
+
+    const late = new Date("2026-11-23T23:00:00Z"); // midnight
+    render(<Timeline items={[standup, padel]} now={late} showNow />);
+    rows = screen.getAllByRole("listitem").map((li) => li.getAttribute("data-title") ?? li.getAttribute("data-kind"));
+    expect(rows).toEqual(["Standup", "Padel", "now"]);
+  });
+
+  it("moves the marker with the clock without any new data", () => {
+    const items = [standup, dinner, padel];
+    const { rerender } = render(<Timeline items={items} now={NOW} showNow />);
+    const position = () =>
+      screen.getAllByRole("listitem").findIndex((li) => li.getAttribute("data-kind") === "now");
+    const before = position();
+    rerender(<Timeline items={items} now={new Date("2026-11-23T20:00:00Z")} showNow />);
+    expect(position()).toBeGreaterThan(before);
+  });
+
+  it("shows no marker on another day or when there is nothing timed to anchor it", () => {
+    const { unmount } = render(<Timeline items={[standup, padel]} now={NOW} showNow={false} />);
+    expect(screen.queryByText(/^now /)).toBeNull();
+    unmount();
+    render(<Timeline items={[train, bill]} now={NOW} showNow />);
+    expect(screen.queryByText(/^now /)).toBeNull();
+  });
+
+  it("marks urgent and high priority tasks and leaves normal ones plain", () => {
+    render(<Timeline items={[call, bill, train]} now={NOW} showNow={false} />);
+    expect(within(screen.getByText("Call mum").closest("li")!).getByLabelText("Urgent")).toBeInTheDocument();
+    expect(within(screen.getByText("Pay bill").closest("li")!).getByLabelText("High priority")).toBeInTheDocument();
+    expect(within(screen.getByText("Book train").closest("li")!).queryByLabelText(/priority|Urgent/)).toBeNull();
+  });
+
+  it("is read-only: no buttons, links or inputs yet", () => {
+    render(<Timeline items={[padel, call, bill]} now={NOW} showNow />);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
+  it("copes with an item whose time cannot be read: still listed, no crash", () => {
+    render(<Timeline items={[item({ id: "x", title: "Odd", start: "garbage", end: null })]} now={NOW} showNow />);
+    expect(screen.getByText("Odd")).toBeInTheDocument();
+  });
+
+  it("lets long titles wrap instead of breaking the layout (CSS contract)", () => {
+    const css = readFileSync("src/styles.css", "utf8") // vitest runs from web/;
+    expect(css).toMatch(/\.tl-title[^}]*overflow-wrap:\s*anywhere/);
+  });
+});
