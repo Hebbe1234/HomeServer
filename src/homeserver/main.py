@@ -6,6 +6,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from homeserver.api.events import router as events_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.sources import router as sources_router
@@ -123,6 +124,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(weather_router)
     app.include_router(tasks_router)
+    app.include_router(events_router)
     app.include_router(sources_router)
     app.include_router(oauth_google_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path

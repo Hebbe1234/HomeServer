@@ -78,7 +78,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         tools = await client.list_tools()
 
     names = {t.name for t in tools.tools}
-    assert {"get_weather", "source_status", "list_tasks"} <= names
+    assert {"get_weather", "source_status", "list_tasks", "list_events"} <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
 
@@ -303,3 +303,31 @@ async def test_list_tasks_reports_unavailable_when_empty(app: FastAPI) -> None:
         result = await client.call_tool("list_tasks", {})
 
     assert result.structured_content == {"available": False, "reason": "no task data yet"}
+
+
+async def test_list_events_returns_stored_events_in_order(app: FastAPI, session: Session) -> None:
+    def event(event_id: str, start: str) -> dict[str, object]:
+        return {"id": event_id, "summary": event_id, "start": start, "end": start, "all_day": False}
+
+    first, second = event("a", "2026-11-23T08:00:00+00:00"), event("b", "2026-11-23T09:00:00+00:00")
+    Repository(session).upsert_record(
+        Record("gcal", "event_snapshot", T0.isoformat(), {"events": [second, first]}, T0)
+    )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("list_events", {})
+
+    assert result.is_error is False
+    assert result.structured_content == {
+        "events": [first, second],
+        "as_of": "2026-11-22T10:00:00Z",
+        "stale": False,
+    }
+
+
+async def test_list_events_reports_unavailable_when_empty(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("list_events", {})
+
+    assert result.structured_content == {"available": False, "reason": "no event data yet"}

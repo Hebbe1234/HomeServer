@@ -9,12 +9,13 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
+from homeserver.api.events import EventList, EventOut
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import TaskList, TaskOut
 from homeserver.api.weather import CurrentWeather
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_current_weather, get_source_statuses, get_tasks
+from homeserver.queries import get_current_weather, get_source_statuses, get_tasks, list_events
 from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
 
@@ -85,6 +86,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             return {"available": False, "reason": "no task data yet"}
         body = TaskList(
             tasks=[TaskOut(**vars(t)) for t in result.tasks],
+            as_of=result.as_of,
+            stale=result.stale,
+        )
+        return body.model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="list_events")
+    async def list_calendar_events() -> dict[str, Any]:
+        """Upcoming Google Calendar events (chronological), with as_of and a stale flag."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return list_events(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no event data yet"}
+        body = EventList(
+            events=[EventOut(**vars(e)) for e in result.events],
             as_of=result.as_of,
             stale=result.stale,
         )
