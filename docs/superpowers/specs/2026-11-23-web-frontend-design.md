@@ -136,10 +136,14 @@ configured (#39). A shared secret or per-tablet token is a follow-up if the LAN 
 
 ### Home Assistant
 
-HA is dropped from the default stack once the Day screen is deployed and the owner has used it. My
-proposal: leave the HA service and config in the repo until then, then remove them in a follow-up
-change and close or re-scope issues #6 (and its children), #67 and #107. The "smart home later"
-idea in the main design is unaffected: if HA returns, it returns for devices, not as the dashboard.
+Update 2026-11-23 (owner decision): Home Assistant is dropped now, not later. Nothing used it yet,
+and nothing replaces it in the stack: the hub app serves the web app itself. Removal is the first
+issue of the epic (#162: service, config, tests, CI jobs, backup step, docs; deploy runs with
+`--remove-orphans`), done before the front-end skeleton because both touch `Dockerfile`,
+`compose.yaml` and CI. Deleting the old `ha_config` volume on the server is a separate owner-only
+issue. The Home Assistant issues (#6 and children, #65, #67, #68, #107) and the HA i18n issues
+(#128-#133) were closed as superseded. The "smart home later" idea in the main design is
+unaffected: if HA ever returns, it returns for devices, not as the dashboard.
 
 ## Parts the owner decided
 
@@ -153,7 +157,7 @@ idea in the main design is unaffected: if HA returns, it returns for devices, no
 - Same app, same port, same origin; no separate web server or container.
 - Light mood only in v1 (no dark mode), tablets first, phone must not break.
 - Write endpoint is unauthenticated on the LAN in v1.
-- Keep HA files in the repo until the new page is in use, then remove.
+- (Superseded, see "Home Assistant": HA is removed first, not kept.)
 
 ## Left to the builder
 
@@ -161,7 +165,7 @@ idea in the main design is unaffected: if HA returns, it returns for devices, no
 - Choice of styling approach and data-fetching library; Node version and package manager.
 - Wire format details of `/today` beyond the fields above; how "anytime" and overdue tasks look.
 - Breakdown into issues and PRs (the expected shape: hub endpoints, front-end skeleton with CI and
-  Docker, Day screen, day navigation, task completion, HA removal).
+  Docker, Day screen, day navigation, task completion; HA removal comes first).
 
 ## Details settled after the builder check (my calls, checked against the code)
 
@@ -186,8 +190,7 @@ idea in the main design is unaffected: if HA returns, it returns for devices, no
   state, so there is nothing to be "idempotent" about: a task id the hub no longer holds returns 404
   and the page treats 404 on a tap as "already done" and simply removes the item.
 - **Routes.** The app has no `/` route today, so the front end can own `/` and unknown paths.
-- **Home Assistant removal** is not part of this plan's first delivery; it is a separate, later
-  change. (The "expected shape" above lists it only as a last, owner-gated issue.)
+- **Home Assistant removal** is the first delivery of the plan (#162), see "Home Assistant".
 
 ## Open questions
 
