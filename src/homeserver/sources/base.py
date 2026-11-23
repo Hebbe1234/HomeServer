@@ -91,6 +91,7 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None
     try:
         records = await source.fetch()
         await asyncio.to_thread(store, records)
+        logger.info("source %s fetched %d records", source.name, len(records))
     except Exception as exc:
         logger.exception("source %s failed", source.name)
         try:

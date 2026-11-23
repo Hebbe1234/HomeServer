@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     home_lon: float = Field(ge=-180, le=180)
     weather_interval_minutes: int = Field(default=15, gt=0)
     weather_max_age_minutes: int = Field(default=45, gt=0)
+    log_level: str = "INFO"
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
 

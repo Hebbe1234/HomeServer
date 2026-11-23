@@ -114,6 +114,38 @@ async def test_get_weather_returns_stored_observation(
     }
 
 
+async def test_get_weather_includes_last_error_when_source_failing(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=payload())
+        await run_source(source, Repository(session), clock)
+        respx.get(URL).respond(status_code=503)
+        await run_source(source, Repository(session), clock)
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_weather", {})
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["temperature_c"] == 7.4
+    assert "503" in result.structuredContent["last_error"]
+
+
+async def test_get_weather_unavailable_includes_last_error(
+    app: FastAPI, session: Session, source: WeatherSource, clock: FixedClock
+) -> None:
+    with respx.mock:
+        respx.get(URL).respond(status_code=503)
+        await run_source(source, Repository(session), clock)
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_weather", {})
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["available"] is False
+    assert "503" in result.structuredContent["last_error"]
+
+
 async def test_get_weather_reports_unavailable_when_empty(app: FastAPI) -> None:
     async with connect(app) as client:
         result = await client.call_tool("get_weather", {})

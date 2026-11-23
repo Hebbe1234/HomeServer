@@ -47,13 +47,18 @@ def build_mcp(deps: McpDeps) -> FastMCP:
     async def get_weather() -> dict[str, Any]:
         """Current weather at home, with the observation time (as_of) and a stale flag."""
 
-        def load() -> Any:
+        def load() -> tuple[Any, str | None]:
             with deps.open_repo() as repo:
-                return get_current_weather(repo, deps.settings, deps.clock)
+                status = repo.get_status("weather")
+                error = status.last_error if status else None
+                return get_current_weather(repo, deps.settings, deps.clock), error
 
-        result = await asyncio.to_thread(load)
+        result, last_error = await asyncio.to_thread(load)
         if result is None:
-            return {"available": False, "reason": "no weather data yet"}
+            unavailable: dict[str, Any] = {"available": False, "reason": "no weather data yet"}
+            if last_error:
+                unavailable["last_error"] = last_error
+            return unavailable
         body = CurrentWeather(
             temperature_c=result.temperature_c,
             wind_kmh=result.wind_kmh,
@@ -61,7 +66,10 @@ def build_mcp(deps: McpDeps) -> FastMCP:
             as_of=result.as_of,
             stale=result.stale,
         )
-        return body.model_dump(mode="json")
+        data = body.model_dump(mode="json")
+        if last_error:
+            data["last_error"] = last_error
+        return data
 
     @mcp.tool(annotations=READ_ONLY)
     async def source_status() -> list[dict[str, Any]]:

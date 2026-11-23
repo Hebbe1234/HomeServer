@@ -11,6 +11,7 @@ from homeserver.api.weather import router as weather_router
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
 from homeserver.core.health import router as health_router
+from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp
 from homeserver.sources.base import SourceRegistry
@@ -44,6 +45,7 @@ def create_app(
     clock: Clock | None = None,
 ) -> FastAPI:
     resolved = settings if settings is not None else get_settings()
+    configure_logging(resolved.log_level)
     engine = make_engine(resolved.database_url)
     sources = registry if registry is not None else default_registry(resolved)
     app_clock: Clock = clock if clock is not None else SystemClock()
