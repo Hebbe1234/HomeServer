@@ -55,7 +55,12 @@ def settings(database_url: str) -> Settings:
 
 @pytest.fixture
 def source(settings: Settings) -> WeatherSource:
-    return WeatherSource(settings.home_lat, settings.home_lon, settings.weather_interval_minutes)
+    return WeatherSource(
+        settings.home_lat,
+        settings.home_lon,
+        settings.weather_interval_minutes,
+        settings.weather_max_age_minutes,
+    )
 
 
 @pytest.fixture

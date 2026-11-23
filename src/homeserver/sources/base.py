@@ -50,6 +50,7 @@ class SourceStatus:
 class Source(Protocol):
     name: str
     interval_minutes: int
+    max_age_minutes: int  # data older than this counts as stale
 
     async def fetch(self) -> list[Record]: ...
 

@@ -41,6 +41,7 @@ class SlowRepo:
 class OneSource:
     name = "one"
     interval_minutes = 5
+    max_age_minutes = 15
 
     async def fetch(self) -> list[Record]:
         return [Record("one", "k", "1", {}, T0)]

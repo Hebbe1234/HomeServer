@@ -24,6 +24,7 @@ class FixedClock:
 class FakeSource:
     name = "fake"
     interval_minutes = 5
+    max_age_minutes = 15
 
     def __init__(self, records: list[Record], error: Exception | None = None) -> None:
         self._records = records

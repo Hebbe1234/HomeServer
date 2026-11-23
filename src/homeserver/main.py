@@ -34,7 +34,12 @@ class _BareMcpPath:
 def default_registry(settings: Settings) -> SourceRegistry:
     registry = SourceRegistry()
     registry.register(
-        WeatherSource(settings.home_lat, settings.home_lon, settings.weather_interval_minutes)
+        WeatherSource(
+            settings.home_lat,
+            settings.home_lon,
+            settings.weather_interval_minutes,
+            settings.weather_max_age_minutes,
+        )
     )
     return registry
 
