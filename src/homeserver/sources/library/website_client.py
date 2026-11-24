@@ -94,9 +94,15 @@ class WebsiteLibraryClient:
             )
             loan_list = [_loan(item) for item in loans]
             reservation_list = [_reservation(item) for item in reservations]
+            # Interlibrary loans are not in the catalogue lookup but carry their own title.
+            own_titles = _own_titles(loans)
             titles = await _resolve_titles(
-                http, tokens[1], [x.title for x in loan_list] + [x.title for x in reservation_list]
+                http,
+                tokens[1],
+                [x.title for x in loan_list if x.title not in own_titles]
+                + [x.title for x in reservation_list],
             )
+            titles = {**own_titles, **titles}
         return LibrarySnapshot(
             loans=[replace(x, title=titles.get(x.title, x.title)) for x in loan_list],
             reservations=[replace(x, title=titles.get(x.title, x.title)) for x in reservation_list],
@@ -169,6 +175,18 @@ async def _resolve_titles(
         if title:
             titles[record_id] = title
     return titles
+
+
+def _own_titles(loans: list[dict[str, Any]]) -> dict[str, str]:
+    """Title per record id for loans that carry their own record (interlibrary loans)."""
+    own: dict[str, str] = {}
+    for item in loans:
+        details = item.get("loanDetails", {})
+        record = details.get("ilBibliographicRecord") or {}
+        title = str(record.get("title") or "").strip()
+        if title:
+            own[str(details["recordId"])] = title
+    return own
 
 
 def _loan(item: dict[str, Any]) -> Loan:
