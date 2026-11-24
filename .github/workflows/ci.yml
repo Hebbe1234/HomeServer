@@ -223,5 +223,7 @@ jobs:
         run: bash tests/deploy/test_set_secret.sh
       - name: Bootstrap script tests
         run: bash tests/deploy/test_bootstrap.sh
+      - name: Runner job hook tests
+        run: bash tests/deploy/test_runner_hook.sh
       - name: Workflow tests
         run: uv run --with pyyaml pytest tests/deploy/test_workflow.py tests/deploy/test_ci_workflow.py
