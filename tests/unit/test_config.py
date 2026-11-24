@@ -159,3 +159,14 @@ def test_default_registry_contains_electricity(monkeypatch: pytest.MonkeyPatch) 
     registry = default_registry(Settings(_env_file=None))  # type: ignore[call-arg]
     [source] = [s for s in registry.all() if s.name == "electricity"]
     assert (source.interval_minutes, source.max_age_minutes) == (60, 180)
+
+
+def test_backup_dir_defaults_to_backups_and_blank_means_skip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HOMESERVER_DATABASE_URL", "postgresql+psycopg://x/y")
+    monkeypatch.setenv("HOMESERVER_HOME_LAT", "55")
+    monkeypatch.setenv("HOMESERVER_HOME_LON", "12")
+    assert Settings(_env_file=None).backup_dir == "/backups"  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_BACKUP_DIR", "")
+    assert Settings(_env_file=None).backup_dir is None  # type: ignore[call-arg]

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
     server_health_disk_paths: str = "/,/data"
+    # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
+    backup_dir: str | None = "/backups"
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
@@ -54,6 +56,7 @@ class Settings(BaseSettings):
         "google_client_secret",
         "google_redirect_uri",
         "web_dist",
+        "backup_dir",
         mode="before",
     )
     @classmethod

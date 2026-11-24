@@ -45,6 +45,9 @@ services:
       # The container always listens on 0.0.0.0:8000 so the mapping works; the host side of
       # the mapping follows HOMESERVER_HOST/HOMESERVER_PORT (default loopback only).
       - "${HOMESERVER_HOST:-127.0.0.1}:${HOMESERVER_PORT:-8000}:8000"
+    volumes:
+      # Read-only view of the nightly dumps, for the backup freshness check.
+      - ${HOMESERVER_BACKUP_DIR:-/opt/homeserver-backups}:/backups:ro
     depends_on:
       db:
         condition: service_healthy
