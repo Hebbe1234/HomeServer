@@ -4,7 +4,9 @@ Undocumented and fragile by nature (see the library design spec, "Spike result")
 Credentials must never reach logs, exception text or URLs.
 """
 
+import logging
 import re
+from dataclasses import replace
 from datetime import date
 from html.parser import HTMLParser
 from typing import Any
@@ -24,9 +26,15 @@ LOGIN_HOST = "login.bib.dk"
 AGENCY = "785100"
 DEFAULT_FBS_BASE = "https://fbs-openplatform.dbc.dk"
 USER_AGENT = "homeserver (personal use)"
+FBI_URL = "https://fbi-api.dbc.dk/fbcms-vis/graphql"
+MAX_TITLE_LOOKUPS = 50
+TITLE_QUERY = "query($faust: String!) { manifestation(faust: $faust) { titles { full } } }"
 READY_STATES = {"ready", "readyforpickup", "ready_for_pickup"}
 
+log = logging.getLogger(__name__)
+
 _USER_TOKEN = re.compile(r"""setToken\(\s*["']user["']\s*,\s*["']([^"']+)["']\s*\)""")
+_LIBRARY_TOKEN = re.compile(r"""setToken\(\s*["']library["']\s*,\s*["']([^"']+)["']\s*\)""")
 _FBS_BASE = re.compile(r"""data-fbs-base-url\s*=\s*["']([^"']+)["']""")
 
 
@@ -74,7 +82,8 @@ class WebsiteLibraryClient:
             headers={"User-Agent": USER_AGENT},
         ) as http:
             await self._login(http)
-            token = await self._user_token(http)
+            tokens = await self._tokens(http)
+            token = tokens[0]
             base = await self._fbs_base(http)
             auth = {"Authorization": f"Bearer {token}"}
             loans = await _get_json(
@@ -83,9 +92,14 @@ class WebsiteLibraryClient:
             reservations = await _get_json(
                 http, f"{base}/external/v1/{AGENCY}/patrons/patronid/reservations/v2", auth
             )
+            loan_list = [_loan(item) for item in loans]
+            reservation_list = [_reservation(item) for item in reservations]
+            titles = await _resolve_titles(
+                http, tokens[1], [x.title for x in loan_list] + [x.title for x in reservation_list]
+            )
         return LibrarySnapshot(
-            loans=[_loan(item) for item in loans],
-            reservations=[_reservation(item) for item in reservations],
+            loans=[replace(x, title=titles.get(x.title, x.title)) for x in loan_list],
+            reservations=[replace(x, title=titles.get(x.title, x.title)) for x in reservation_list],
         )
 
     async def _login(self, http: httpx.AsyncClient) -> None:
@@ -104,12 +118,14 @@ class WebsiteLibraryClient:
         if result.url.host == LOGIN_HOST:
             raise LibraryAuthError("library login failed")
 
-    async def _user_token(self, http: httpx.AsyncClient) -> str:
+    async def _tokens(self, http: httpx.AsyncClient) -> tuple[str, str | None]:
+        """The user token (data API) and the public library token (title lookups, may be absent)."""
         response = await http.get(f"{SITE}/dpl-react/user-tokens")
-        match = _USER_TOKEN.search(response.text) if response.is_success else None
-        if match is None:
+        user = _USER_TOKEN.search(response.text) if response.is_success else None
+        if user is None:
             raise LibraryAuthError("library user token not found")
-        return match.group(1)
+        library = _LIBRARY_TOKEN.search(response.text)
+        return user.group(1), library.group(1) if library else None
 
     async def _fbs_base(self, http: httpx.AsyncClient) -> str:
         response = await http.get(f"{SITE}/user/me/loans")
@@ -124,6 +140,35 @@ async def _get_json(http: httpx.AsyncClient, url: str, headers: dict[str, str]) 
     if not isinstance(data, list):
         raise RuntimeError("unexpected library response")
     return data
+
+
+async def _resolve_titles(
+    http: httpx.AsyncClient, token: str | None, record_ids: list[str]
+) -> dict[str, str]:
+    """Title per distinct record id via the site's catalogue API (FBI GraphQL).
+
+    Sequential, at most MAX_TITLE_LOOKUPS per fetch. Any failure leaves that id unresolved, so the
+    caller falls back to the record id; a lookup problem never fails the fetch.
+    """
+    titles: dict[str, str] = {}
+    if token is None:
+        return titles
+    for record_id in list(dict.fromkeys(record_ids))[:MAX_TITLE_LOOKUPS]:
+        try:
+            response = await http.post(
+                FBI_URL,
+                headers={"Authorization": f"Bearer {token}"},
+                json={"query": TITLE_QUERY, "variables": {"faust": record_id}},
+            )
+            response.raise_for_status()
+            full = response.json()["data"]["manifestation"]["titles"]["full"]
+            title = str(full[0]).strip()
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            log.warning("library title lookup failed for one record")
+            continue
+        if title:
+            titles[record_id] = title
+    return titles
 
 
 def _loan(item: dict[str, Any]) -> Loan:
