@@ -256,7 +256,7 @@ def test_timeline_colour_depends_on_the_agent() -> None:
 
 
 def test_timeline_bars_are_wide_enough_to_see_the_colour() -> None:
-    # At the default step a 7 day range drew 1 pixel bars; one bar per hour matches the hourly cadence.
+    # The default step drew 1 pixel bars over 7 days; one bar per hour matches the hourly cadence.
     timeline = next(p for p in _panels() if p["type"] == "timeseries")
     assert timeline["interval"] == "1h"
     custom = timeline["fieldConfig"]["defaults"]["custom"]
