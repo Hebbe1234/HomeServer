@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set secrets in the server's .env without ever showing them: prompted with no echo, never passed as
 # an argument (so not in shell history or `ps`), never printed. Run it on the server:
-#   sudo bash /opt/homeserver/deploy/set-secret.sh [--apply] KEY [KEY...]
+#   sudo bash /opt/homeserver/deploy/set-secret.sh [--no-apply] KEY [KEY...]
 #   sudo bash /opt/homeserver/deploy/set-secret.sh --list     # names only, never values
 # An existing assignment of KEY is replaced (no duplicates); other lines, comments and the file's
 # owner and mode are kept. --apply then runs `docker compose up -d` so the app picks the change up
@@ -15,14 +15,15 @@ DEPLOY_DIR=${DEPLOY_DIR:-/opt/homeserver}
 ENV_FILE="$DEPLOY_DIR/.env"
 
 usage() {
-  echo "usage: set-secret.sh [--apply] KEY [KEY...] | --list" >&2
+  echo "usage: set-secret.sh [--no-apply] KEY [KEY...] | --list" >&2
   exit 2
 }
 
-apply=0 list=0 keys=()
+apply=1 list=0 keys=()
 for arg in "$@"; do
   case "$arg" in
     --apply) apply=1 ;;
+    --no-apply) apply=0 ;;
     --list) list=1 ;;
     -*) usage ;;
     *) keys+=("$arg") ;;
@@ -105,5 +106,5 @@ if [ "$apply" -eq 1 ]; then
     docker compose up -d
   fi
 else
-  echo "to apply: cd $DEPLOY_DIR && docker compose up -d   (or run again with --apply)"
+  echo "not applied (--no-apply): run  cd $DEPLOY_DIR && docker compose up -d  to use the new values"
 fi

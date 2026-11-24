@@ -117,10 +117,18 @@ test_apply_recreates_stack_without_leaking() {
   assert_log_lacks "$SECRET" || return 1
 }
 
-test_without_apply_does_not_touch_docker() {
+test_apply_is_the_default() {
   run_set "$SECRET"$'\n' HOMESERVER_TODOIST_TOKEN
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_has '^docker compose up -d$' || return 1
+  assert_log_lacks "$SECRET" || return 1
+}
+
+test_no_apply_does_not_touch_docker() {
+  run_set "$SECRET"$'\n' --no-apply HOMESERVER_TODOIST_TOKEN
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
   assert_log_lacks '^docker' || return 1
-  assert_out_has "docker compose up -d" || return 1
+  assert_out_has "not applied" || return 1
 }
 
 failed=0
