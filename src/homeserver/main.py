@@ -12,6 +12,7 @@ from homeserver.api.library import router as library_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.prices import router as prices_router
+from homeserver.api.server_health import router as server_health_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.today import router as today_router
@@ -178,6 +179,7 @@ def create_app(
     app.include_router(events_router)
     app.include_router(today_router)
     app.include_router(sources_router)
+    app.include_router(server_health_router)
     app.include_router(oauth_google_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are
