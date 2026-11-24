@@ -62,7 +62,7 @@ def test_services_present_with_the_stack(tmp_path: Path) -> None:
 
 
 def test_stack_without_admin_password_fails(tmp_path: Path) -> None:
-    result = _config(tmp_path, BASE_ENV, profile=True)
+    result = _config(tmp_path, BASE_ENV | {"GRAFANA_DB_PASSWORD": "ro-throwaway"}, profile=True)
     assert result.returncode != 0
     assert "GRAFANA_ADMIN_PASSWORD" in result.stderr
 

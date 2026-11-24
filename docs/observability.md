@@ -69,6 +69,11 @@ Grafana then has a second datasource "Hub data" (uid `hub-postgres`, provisioned
 stack passes `GRAFANA_DB_PASSWORD` and `POSTGRES_DB` to Grafana and refuses to start when `GRAFANA_DB_PASSWORD`
 is not set in `.env`. The Loki datasource stays the default.
 
+The provisioned dashboard "Hub data" (`grafana/dashboards/hub-data.json`, uid `hub-data`) uses only that datasource
+and only `grafana_records` and `source_status`: temperature over time, the number of active Todoist tasks per
+snapshot, the electricity spot price (empty until that source has data; the panel does not error) and a table of
+the last success, attempt and error per source. Time-series panels follow the dashboard time range.
+
 ## Retention
 
 Loki keeps 14 days (`retention_period: 336h` in `grafana/loki.yaml`), which matches the `find -mtime +14`
