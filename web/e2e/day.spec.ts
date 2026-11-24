@@ -143,3 +143,27 @@ for (const shape of SHAPES) {
     });
   });
 }
+
+test("reloads itself when the hub serves a new build", async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  await page.route("**/today*", (route) => route.fulfill({ json: NORMAL }));
+  let pageLoads = 0;
+  await page.route("**/", async (route) => {
+    const request = route.request();
+    if (request.resourceType() === "document") pageLoads += 1;
+    const response = await route.fetch();
+    const html = await response.text();
+    // The background check (a fetch) sees a new build; the document load itself is unchanged.
+    const body =
+      request.resourceType() === "fetch"
+        ? html.replace(/index-[\w-]+\.js/, "index-NEWBUILD.js")
+        : html;
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/");
+  await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+  expect(pageLoads).toBe(1);
+  await page.clock.runFor("06:00"); // past the 5 minute check
+  await page.clock.runFor("01:00"); // and the quiet period
+  await expect.poll(() => pageLoads).toBe(2);
+});

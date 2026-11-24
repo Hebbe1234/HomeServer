@@ -5,12 +5,14 @@ import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { formatDate, isoDate } from "./format";
+import { useAutoReload } from "./hooks/useAutoReload";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 
 export default function App() {
   const { data, error, lastGoodAt } = useToday();
   const now = useNow();
+  useAutoReload();
   // Until the hub has answered, show the viewer's own date rather than an empty column.
   const date = formatDate(data?.date ?? isoDate(now));
   const isToday = data?.date === isoDate(now);
