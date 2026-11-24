@@ -1,15 +1,15 @@
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_tasks
+from homeserver.queries import get_completion_history, get_tasks
 from homeserver.sources.base import Record
 from homeserver.sources.todoist.client import (
     TIMEOUT_SECONDS,
@@ -52,6 +52,24 @@ def list_tasks(request: Request, repo: Annotated[Repository, Depends(get_repo)])
         as_of=result.as_of,
         stale=result.stale,
     )
+
+
+class DayHistory(BaseModel):
+    day: date
+    count: int
+    by_project: dict[str, int]
+
+
+@router.get("/tasks/history")
+def task_history(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> list[DayHistory]:
+    """Completed tasks per local day, newest first; counts and project ids only."""
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    return [DayHistory(**vars(d)) for d in get_completion_history(repo, settings, clock, days)]
 
 
 class Completed(BaseModel):

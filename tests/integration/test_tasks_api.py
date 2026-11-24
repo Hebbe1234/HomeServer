@@ -303,3 +303,37 @@ async def test_complete_records_only_the_id_when_task_missing_from_snapshot(
     assert response.status_code == 200
     [record] = _completion_records(session)
     assert record.payload == {"id": "1"}
+
+
+async def _get_history(app: FastAPI, query: str = "") -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get(f"/tasks/history{query}")
+
+
+async def test_history_counts_per_day_without_task_content(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    repo = Repository(session)
+    at = clock.now() - timedelta(hours=1)
+    payload = {"id": "1", "content": "secret", "project_id": "p", "labels": ["gemt"]}
+    repo.upsert_record(Record("todoist", "task_completed", f"1@{at.isoformat()}", payload, at))
+    session.flush()
+
+    response = await _get_history(app, "?days=2")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {"day": "2026-11-22", "count": 1, "by_project": {"p": 1}},
+        {"day": "2026-11-21", "count": 0, "by_project": {}},
+    ]
+    assert "secret" not in response.text
+
+
+async def test_history_defaults_to_30_days(app: FastAPI) -> None:
+    assert len((await _get_history(app)).json()) == 30
+
+
+@pytest.mark.parametrize("days", ["0", "366", "x"])
+async def test_history_rejects_bad_days(app: FastAPI, days: str) -> None:
+    assert (await _get_history(app, f"?days={days}")).status_code == 422
