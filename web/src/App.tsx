@@ -110,11 +110,8 @@ export default function App() {
           <div className="when">
             <Clock now={now} />
             <div className="date">
-              <div className="date-day">
-                <span className="date-weekday">{date.weekdayShort}</span>{" "}
-                <span>{date.day}</span>
-              </div>
-              <div className="date-month">{date.month}</div>
+              <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>{" "}
+              <span className="date-month">{date.month}</span>
             </div>
           </div>
           <div className="slot" data-slot="weather">
