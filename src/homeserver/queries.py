@@ -124,6 +124,75 @@ def list_events(repo: Repository, settings: Settings, clock: Clock) -> EventList
 
 
 @dataclass(frozen=True)
+class LoanResult:
+    id: str
+    title: str
+    due: date
+    overdue: bool  # due before today at home; due today is not overdue
+
+
+@dataclass(frozen=True)
+class ReservationResult:
+    id: str
+    title: str
+    state: str  # "ready", "waiting", ...
+    pickup_by: date | None
+
+
+@dataclass(frozen=True)
+class LibraryResult:
+    loans: list[LoanResult]  # soonest due first
+    reservations: list[ReservationResult]
+    next_due: date | None
+    overdue_count: int
+    ready_count: int  # reservations ready for pickup
+    reservations_total: int
+    as_of: datetime  # time of the snapshot, timezone-aware UTC
+    stale: bool
+
+
+def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryResult | None:
+    """Loans and reservations from the latest library snapshot, or None if there is none yet."""
+    record = repo.latest_record("library", "library_snapshot")
+    if record is None:
+        return None
+    observed_at = record.observed_at.astimezone(UTC)
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    loans = sorted(
+        (
+            LoanResult(
+                id=x["id"],
+                title=x["title"],
+                due=date.fromisoformat(x["due"]),
+                overdue=date.fromisoformat(x["due"]) < today,
+            )
+            for x in record.payload["loans"]
+        ),
+        key=lambda x: (x.due, x.title, x.id),
+    )
+    reservations = [
+        ReservationResult(
+            id=r["id"],
+            title=r["title"],
+            state=r["state"],
+            pickup_by=date.fromisoformat(r["pickup_by"]) if r.get("pickup_by") else None,
+        )
+        for r in record.payload["reservations"]
+    ]
+    max_age = timedelta(minutes=settings.library_max_age_minutes)
+    return LibraryResult(
+        loans=loans,
+        reservations=reservations,
+        next_due=loans[0].due if loans else None,
+        overdue_count=sum(1 for x in loans if x.overdue),
+        ready_count=sum(1 for r in reservations if r.state == "ready"),
+        reservations_total=len(reservations),
+        as_of=observed_at,
+        stale=clock.now() - observed_at > max_age,
+    )
+
+
+@dataclass(frozen=True)
 class SourceStatusResult:
     """Fetch health of one source. Datetimes are timezone-aware UTC."""
 
