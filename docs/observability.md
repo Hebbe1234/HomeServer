@@ -17,7 +17,7 @@ The stack lives in a separate compose file, enabled in the server `.env` with
 the Grafana password for every deployment). On the server:
 
 ```bash
-sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD
+sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD GRAFANA_DB_PASSWORD
 sudo bash /opt/homeserver/deploy/set-secret.sh --apply COMPOSE_FILE   # enter compose.yaml:compose.observability.yaml
 ```
 
@@ -63,6 +63,11 @@ bash /opt/homeserver/deploy/grafana-db-reader.sh
 The script fails with a clear message when `GRAFANA_DB_PASSWORD` is empty. The password goes to Postgres through
 stdin only, never as a command-line argument. Store the same value for Grafana with
 `sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_DB_PASSWORD`.
+
+Grafana then has a second datasource "Hub data" (uid `hub-postgres`, provisioned from
+`grafana/provisioning/datasources/hub-postgres.yaml`) that connects to `db:5432` as `grafana_ro`. The compose
+stack passes `GRAFANA_DB_PASSWORD` and `POSTGRES_DB` to Grafana and refuses to start when `GRAFANA_DB_PASSWORD`
+is not set in `.env`. The Loki datasource stays the default.
 
 ## Retention
 

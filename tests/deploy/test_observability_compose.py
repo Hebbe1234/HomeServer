@@ -27,7 +27,11 @@ BASE_ENV = {
     "HOMESERVER_HOME_LAT": "1",
     "HOMESERVER_HOME_LON": "2",
 }
-GRAFANA_ENV = {"GRAFANA_ADMIN_USER": "admin", "GRAFANA_ADMIN_PASSWORD": "throwaway"}
+GRAFANA_ENV = {
+    "GRAFANA_ADMIN_USER": "admin",
+    "GRAFANA_ADMIN_PASSWORD": "throwaway",
+    "GRAFANA_DB_PASSWORD": "ro-throwaway",
+}
 
 
 def _config(tmp_path: Path, env: dict[str, str], profile: bool) -> subprocess.CompletedProcess[str]:
@@ -61,6 +65,21 @@ def test_stack_without_admin_password_fails(tmp_path: Path) -> None:
     result = _config(tmp_path, BASE_ENV, profile=True)
     assert result.returncode != 0
     assert "GRAFANA_ADMIN_PASSWORD" in result.stderr
+
+
+def test_stack_without_db_password_fails(tmp_path: Path) -> None:
+    env = BASE_ENV | {"GRAFANA_ADMIN_PASSWORD": "throwaway"}
+    result = _config(tmp_path, env, profile=True)
+    assert result.returncode != 0
+    assert "GRAFANA_DB_PASSWORD" in result.stderr
+
+
+def test_grafana_gets_the_read_only_db_credentials(tmp_path: Path) -> None:
+    env = _services(tmp_path, BASE_ENV | GRAFANA_ENV, profile=True)["grafana"]["environment"]
+    assert env["GRAFANA_DB_PASSWORD"] == "ro-throwaway"  # noqa: S105
+    assert env["POSTGRES_DB"] == "d"
+    # the application's own database password is never handed to Grafana
+    assert "POSTGRES_PASSWORD" not in env and "POSTGRES_USER" not in env
 
 
 def test_grafana_has_no_anonymous_access_or_signup(tmp_path: Path) -> None:
