@@ -657,6 +657,48 @@ body {
   }
 }
 
+.birthdays {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.birthdays-heading {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.birthdays-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.birthday {
+  margin: 0.25em 0;
+}
+
+.birthday-when {
+  display: inline-block;
+  min-width: 5.6em;
+  color: var(--muted);
+}
+
+.birthday-age,
+.birthday-gift {
+  color: var(--muted);
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .side [data-slot="birthdays"] {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 /* Server health: shown only when something is wrong; critical is bold with a symbol, not just red */
 .health {
   padding: 0.5em max(4vw, 18px);

@@ -102,6 +102,33 @@ describe("App clock", () => {
   });
 });
 
+describe("Birthday note", () => {
+  const row = { name: "Mette", date: "2026-12-01", days_until: 7, turning: 36, notes: null, gift_ideas: [] };
+
+  it("shows upcoming birthdays in the sidebar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        new Response(JSON.stringify(url.startsWith("/birthdays") ? [row] : DAY)),
+      ),
+    );
+    render(<App />);
+    expect(await screen.findByRole("region", { name: "Birthdays" })).toHaveTextContent("Mette");
+  });
+
+  it("stays hidden when the list is empty or the request fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/birthdays") ? new Response("[]") : new Response(JSON.stringify(DAY)),
+      ),
+    );
+    render(<App />);
+    await screen.findByRole("main", { name: "Timeline" });
+    expect(screen.queryByRole("region", { name: "Birthdays" })).toBeNull();
+  });
+});
+
 describe("Library card", () => {
   it("shows the library under the weather once it has loaded", async () => {
     const library = {
