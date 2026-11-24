@@ -24,6 +24,16 @@ function library(extra: Partial<Library> = {}): Library {
 }
 
 describe("LibraryNote", () => {
+  it("shows how many books are currently lent in the title", () => {
+    render(<LibraryNote library={library()} now={NOW} />);
+    expect(screen.getByRole("heading", { name: /Library/ })).toHaveTextContent("Library 2");
+  });
+
+  it("counts loans only, not reservations, and shows 0 when nothing is lent", () => {
+    render(<LibraryNote library={library({ loans: [] })} now={NOW} />);
+    expect(screen.getByRole("heading", { name: /Library/ })).toHaveTextContent("Library 0");
+  });
+
   it("lists loans soonest first with their due dates", () => {
     render(<LibraryNote library={library()} now={NOW} />);
     const items = screen.getAllByRole("listitem");
