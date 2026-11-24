@@ -9,11 +9,6 @@ interface Props {
   now: Date;
 }
 
-/** HH:MM as written in the hub's timestamp (home zone), independent of the viewer's zone. */
-function clock(iso: string): string {
-  return iso.slice(11, 16);
-}
-
 export function PriceNote({ prices, isToday, now }: Props) {
   if (!isToday || prices === null) return null;
   const { current, cheapest_window: window } = prices;
@@ -32,11 +27,6 @@ export function PriceNote({ prices, isToday, now }: Props) {
         window={window}
         windowHours={prices.window_hours}
       />
-      {window && (
-        <div className="prices-cheap">
-          Cheapest {prices.window_hours} h: {clock(window.start)}-{clock(window.end)}
-        </div>
-      )}
       {prices.stale && (
         <div className="note note-stale">Prices: {formatAge(prices.as_of, now)} old</div>
       )}
