@@ -1,5 +1,11 @@
 import type { DayItem, ItemState } from "../api/today";
-import { clockTime, formatClock, formatDate, formatDayMonth, isoDate } from "../format";
+import {
+  clockTime,
+  formatClock,
+  formatDate,
+  formatDayMonth,
+  isoDate,
+} from "../format";
 
 interface Props {
   /** In the order the hub gives them; this component never re-sorts. */
@@ -7,6 +13,12 @@ interface Props {
   now: Date;
   /** The now marker belongs on today only. */
   showNow: boolean;
+  /** Tap on a row: show its details. */
+  onOpen?: (item: DayItem) => void;
+  /** Tap on a task's circle: complete it. Events have no such button. */
+  onComplete?: (item: DayItem) => void;
+  /** Keys (`kind-id`) of tasks being completed right now: they fade out at once. */
+  leaving?: ReadonlySet<string>;
 }
 
 type Node =
@@ -27,7 +39,8 @@ function stateOf(item: DayItem, now: Date): ItemState | null {
   if (start === null) return item.state;
   const end = item.end ? Date.parse(item.end) : Number.NaN;
   const t = now.getTime();
-  if (item.kind === "event" && end > start) return t >= end ? "ended" : t >= start ? "current" : "upcoming";
+  if (item.kind === "event" && end > start)
+    return t >= end ? "ended" : t >= start ? "current" : "upcoming";
   return t >= start ? "ended" : "upcoming";
 }
 
@@ -51,7 +64,10 @@ function build(items: DayItem[], now: Date, showNow: boolean): Node[] {
   if (showNow) {
     const timed = nodes
       .map((node, index) => ({ node, index }))
-      .filter((entry) => entry.node.type === "item" && entry.node.item.group === "timed");
+      .filter(
+        (entry) =>
+          entry.node.type === "item" && entry.node.item.group === "timed",
+      );
     let insertAt: number;
     if (timed.length > 0) {
       const t = now.getTime();
@@ -87,16 +103,35 @@ function whenText(item: DayItem): string {
   if (item.group !== "timed") return "";
   const start = clockTime(item.start);
   const end = clockTime(item.end);
-  return item.kind === "event" && end && end !== start ? `${start}–${end}` : start;
+  return item.kind === "event" && end && end !== start
+    ? `${start}–${end}`
+    : start;
 }
 
 function Priority({ priority }: { priority: number | null }) {
-  if (priority === 4) return <span className="tl-prio tl-prio-4" aria-label="Urgent">!!</span>;
-  if (priority === 3) return <span className="tl-prio tl-prio-3" aria-label="High priority">!</span>;
+  if (priority === 4)
+    return (
+      <span className="tl-prio tl-prio-4" aria-label="Urgent">
+        !!
+      </span>
+    );
+  if (priority === 3)
+    return (
+      <span className="tl-prio tl-prio-3" aria-label="High priority">
+        !
+      </span>
+    );
   return null;
 }
 
-export function Timeline({ items, now, showNow }: Props) {
+export function Timeline({
+  items,
+  now,
+  showNow,
+  onOpen,
+  onComplete,
+  leaving,
+}: Props) {
   return (
     <ol className="tl">
       {build(items, now, showNow).map((node) => {
@@ -124,10 +159,34 @@ export function Timeline({ items, now, showNow }: Props) {
             data-group={item.group}
             data-title={item.title}
             {...(state ? { "data-state": state } : {})}
+            {...(leaving?.has(node.key) ? { "data-leaving": "true" } : {})}
           >
-            <span className="tl-when">{whenText(item)}</span>
-            <span className="tl-title">{item.title}</span>
-            {item.kind === "task" && <Priority priority={item.priority} />}
+            {item.kind === "task" && onComplete && (
+              <button
+                type="button"
+                className="tl-check"
+                aria-label={`Complete ${item.title}`}
+                onClick={() => onComplete(item)}
+              />
+            )}
+            {onOpen ? (
+              <button
+                type="button"
+                className="tl-open"
+                aria-label={`Details: ${item.title}`}
+                onClick={() => onOpen(item)}
+              >
+                <span className="tl-when">{whenText(item)}</span>
+                <span className="tl-title">{item.title}</span>
+                {item.kind === "task" && <Priority priority={item.priority} />}
+              </button>
+            ) : (
+              <div className="tl-open">
+                <span className="tl-when">{whenText(item)}</span>
+                <span className="tl-title">{item.title}</span>
+                {item.kind === "task" && <Priority priority={item.priority} />}
+              </div>
+            )}
           </li>
         );
       })}

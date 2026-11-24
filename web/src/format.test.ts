@@ -25,3 +25,13 @@ describe("formatDate", () => {
     expect(formatDate("nope")).toEqual({ weekday: "", weekdayShort: "", day: "", month: "" });
   });
 });
+
+describe("addDays", () => {
+  it("moves a plain date across month and year ends", async () => {
+    const { addDays } = await import("./format");
+    expect(addDays("2026-11-23", 1)).toBe("2026-11-24");
+    expect(addDays("2026-11-30", 1)).toBe("2026-12-01");
+    expect(addDays("2026-12-31", 13)).toBe("2027-01-13");
+    expect(addDays("2026-03-28", 2)).toBe("2026-03-30"); // across the DST change
+  });
+});

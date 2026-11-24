@@ -55,3 +55,11 @@ export function clockTime(iso: string | null): string {
 export function formatClock(moment: Date): string {
   return `${String(moment.getHours()).padStart(2, "0")}:${String(moment.getMinutes()).padStart(2, "0")}`;
 }
+
+/** The plain date `days` after `iso` (YYYY-MM-DD), never shifted by a time zone. */
+export function addDays(iso: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  const moved = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  return moved.toISOString().slice(0, 10);
+}
