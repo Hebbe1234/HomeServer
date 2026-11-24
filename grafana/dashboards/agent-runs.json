@@ -156,7 +156,7 @@
           "queryType": "range"
         }
       ],
-      "interval": "1h"
+      "interval": "15m"
     },
     {
       "id": 2,
