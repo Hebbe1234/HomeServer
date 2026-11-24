@@ -72,10 +72,12 @@
         "defaults": {
           "custom": {
             "drawStyle": "bars",
-            "fillOpacity": 80,
+            "fillOpacity": 100,
             "stacking": {
               "mode": "normal"
-            }
+            },
+            "barWidthFactor": 0.9,
+            "lineWidth": 0
           },
           "decimals": 0
         },
@@ -153,7 +155,8 @@
           "legendFormat": "{{job}} exit {{exit_code}}",
           "queryType": "range"
         }
-      ]
+      ],
+      "interval": "1h"
     },
     {
       "id": 2,

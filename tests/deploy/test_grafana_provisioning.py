@@ -253,3 +253,13 @@ def test_timeline_colour_depends_on_the_agent() -> None:
             hits = [c for pattern, c in rules if re.fullmatch(pattern, f"{job} exit {code}")]
             assert hits == [colour], f"{job} exit {code}"
     assert len(set(AGENT_COLOURS.values())) == len(AGENT_COLOURS)  # distinct per agent
+
+
+def test_timeline_bars_are_wide_enough_to_see_the_colour() -> None:
+    # At the default step a 7 day range drew 1 pixel bars; one bar per hour matches the hourly cadence.
+    timeline = next(p for p in _panels() if p["type"] == "timeseries")
+    assert timeline["interval"] == "1h"
+    custom = timeline["fieldConfig"]["defaults"]["custom"]
+    assert custom["drawStyle"] == "bars"
+    assert custom["barWidthFactor"] >= 0.8
+    assert custom["fillOpacity"] == 100
