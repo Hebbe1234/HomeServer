@@ -133,3 +133,19 @@ def test_list_records_filters_and_orders(session: Session) -> None:
     since = repo.list_records("todoist", "task_snapshot", since=T0 + timedelta(hours=1))
     assert [r.external_id for r in since] == ["s1", "s2"]
     assert repo.list_records("todoist", "missing") == []
+
+
+def test_list_records_between_is_half_open_and_ordered(session: Session) -> None:
+    repo = Repository(session)
+    base = datetime(2026, 11, 22, 0, 0, tzinfo=UTC)
+    for h in (2, 0, 1, 3):
+        at = base + timedelta(hours=h)
+        repo.upsert_record(Record("electricity", "spot_price", str(h), {"v": h}, at))
+    repo.upsert_record(Record("electricity", "other", "x", {}, base + timedelta(hours=1)))
+    session.flush()
+
+    rows = repo.list_records_between(
+        "electricity", "spot_price", base + timedelta(hours=1), base + timedelta(hours=3)
+    )
+
+    assert [r.external_id for r in rows] == ["1", "2"]
