@@ -29,6 +29,33 @@ def test_datasource_is_loki_with_the_fixed_uid() -> None:
     assert ds["isDefault"] is True
 
 
+def test_hub_postgres_datasource_is_read_only_with_the_password_from_the_environment() -> None:
+    datasources = _yaml(PROV / "datasources" / "hub-postgres.yaml")["datasources"]
+    (ds,) = datasources
+    assert ds["type"] == "postgres"
+    assert ds["uid"] == "hub-postgres"
+    assert ds["url"] == "db:5432"
+    assert ds["user"] == "grafana_ro"
+    assert ds["database"] == "${POSTGRES_DB}"
+    assert ds["editable"] is False
+    assert not ds.get("isDefault")
+    assert ds["jsonData"]["sslmode"] == "disable"
+    # the password is never a literal in the repo
+    assert ds["secureJsonData"]["password"] == "${GRAFANA_DB_PASSWORD}"  # noqa: S105
+
+
+def test_loki_datasource_is_still_the_default() -> None:
+    (ds,) = _yaml(PROV / "datasources" / "loki.yaml")["datasources"]
+    assert ds["uid"] == LOKI_UID
+    assert ds["isDefault"] is True
+
+
+def test_grafana_passes_the_db_variables_from_the_environment() -> None:
+    env = _yaml(ROOT / "compose.observability.yaml")["services"]["grafana"]["environment"]
+    assert env["GRAFANA_DB_PASSWORD"] == "${GRAFANA_DB_PASSWORD:?set in .env}"  # noqa: S105
+    assert env["POSTGRES_DB"] == "${POSTGRES_DB:?set in .env}"
+
+
 def test_dashboard_provider_points_at_the_mounted_directory() -> None:
     (provider,) = _yaml(PROV / "dashboards" / "dashboards.yaml")["providers"]
     assert provider["type"] == "file"
