@@ -1,3 +1,4 @@
+import os
 from collections import namedtuple
 from datetime import UTC, datetime
 from pathlib import Path
@@ -6,7 +7,7 @@ import pytest
 
 from homeserver.core.config import Settings
 from homeserver.main import default_registry
-from homeserver.sources.server.collector import collect_metrics
+from homeserver.sources.server.collector import collect_metrics, newest_backup_age_minutes
 from homeserver.sources.server.source import ServerHealthSource
 
 Usage = namedtuple("Usage", "total used free")
@@ -39,6 +40,7 @@ def test_collects_all_metrics(tmp_path: Path) -> None:
         "memory": {"total_bytes": 16000000 * 1024, "available_bytes": 4000000 * 1024},
         "load": {"load1": 0.52, "load5": 0.40, "load15": 0.31},
         "database_size_bytes": 12345,
+        "backup_age_minutes": None,
     }
 
 
@@ -73,7 +75,13 @@ async def test_source_stores_one_metrics_record() -> None:
     assert record.external_id == NOW.isoformat()
     assert record.observed_at == NOW
     assert record.payload["database_size_bytes"] == 7
-    assert set(record.payload) == {"disks", "memory", "load", "database_size_bytes"}
+    assert set(record.payload) == {
+        "disks",
+        "memory",
+        "load",
+        "database_size_bytes",
+        "backup_age_minutes",
+    }
 
 
 def test_default_registry_always_has_server(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -84,3 +92,50 @@ def test_default_registry_always_has_server(monkeypatch: pytest.MonkeyPatch) -> 
     registry = default_registry(Settings(_env_file=None))  # type: ignore[call-arg]
     [source] = [s for s in registry.all() if s.name == "server"]
     assert (source.interval_minutes, source.max_age_minutes) == (7, 15)
+
+
+def _touch(path: Path, age_minutes: float) -> None:
+    path.write_text("x")
+    ts = NOW.timestamp() - age_minutes * 60
+    os.utime(path, (ts, ts))
+
+
+def test_backup_age_uses_newest_matching_file(tmp_path: Path) -> None:
+    _touch(tmp_path / "homeserver-20261120-030000.sql.gz", 5000)
+    _touch(tmp_path / "homeserver-20261124-030000.sql.gz", 90)
+    _touch(tmp_path / "homeserver-20261123-030000.sql", 300)
+    _touch(tmp_path / "other.txt", 1)  # not a backup
+    _touch(tmp_path / ".homeserver-tmp.abc", 1)  # in-progress temp file
+    assert newest_backup_age_minutes(str(tmp_path), now=NOW) == 90
+
+
+def test_backup_age_old_backup(tmp_path: Path) -> None:
+    _touch(tmp_path / "homeserver-20261101-030000.sql.gz", 60 * 24 * 23)
+    assert newest_backup_age_minutes(str(tmp_path), now=NOW) == 60 * 24 * 23
+
+
+def test_backup_age_empty_or_missing_is_none(tmp_path: Path) -> None:
+    assert newest_backup_age_minutes(str(tmp_path), now=NOW) is None
+    assert newest_backup_age_minutes(str(tmp_path / "nope"), now=NOW) is None
+
+
+def test_backup_age_never_negative(tmp_path: Path) -> None:
+    _touch(tmp_path / "homeserver-20261124-030000.sql.gz", -10)
+    assert newest_backup_age_minutes(str(tmp_path), now=NOW) == 0
+
+
+def test_collect_metrics_includes_backup_age(tmp_path: Path) -> None:
+    backups = tmp_path / "b"
+    backups.mkdir()
+    _touch(backups / "homeserver-20261124-030000.sql.gz", 30)
+    m = collect_metrics(
+        [], lambda: 1, proc_dir=tmp_path, disk_usage=_usage, backup_dir=str(backups), now=NOW
+    )
+    assert m["backup_age_minutes"] == 30
+
+
+async def test_source_passes_backup_dir(tmp_path: Path) -> None:
+    _touch(tmp_path / "homeserver-20261124-030000.sql.gz", 15)
+    source = ServerHealthSource(["/"], lambda: 7, 5, 15, backup_dir=str(tmp_path), now=lambda: NOW)
+    [record] = await source.fetch()
+    assert record.payload["backup_age_minutes"] == 15

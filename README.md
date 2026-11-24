@@ -200,6 +200,15 @@ newer database schema and keeps crashing; `deploy.sh` then prints `ROLLBACK FAIL
 happens when an older sha is deployed after a newer one (issue #59). In that case fix forward
 (deploy a corrected commit), or restore the latest backup (next section).
 
+### Backup freshness check
+
+The `app` container mounts the host backup directory read-only at `/backups`
+(`${HOMESERVER_BACKUP_DIR:-/opt/homeserver-backups}:/backups:ro`). The server health source reports
+`backup_age_minutes` in its stored metrics: the age of the newest `homeserver-*.sql*` file, or `null`
+when the directory is missing or empty (compose creates a missing host directory empty, so the app
+still starts). Set `HOMESERVER_BACKUP_DIR` in `.env` if the backups live elsewhere on the host. Inside the
+container the app reads `/backups` (setting `backup_dir`, default `/backups`; unset skips the check).
+
 ### Restore a backup
 
 Backups are `/opt/homeserver-backups/homeserver-<timestamp>.sql.gz` (last 14 kept). They live on the same disk as the

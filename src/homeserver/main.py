@@ -111,6 +111,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             _database_size_reader(open_repo),
             settings.server_health_interval_minutes,
             settings.server_health_max_age_minutes,
+            settings.backup_dir,
         )
     )
     return registry
