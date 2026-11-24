@@ -117,3 +117,19 @@ def test_oauth_token_repr_hides_secret(session: Session) -> None:
     token = repo.get_oauth_token("google")
     assert token is not None
     assert "super-secret-value" not in repr(token)
+
+
+def test_list_records_filters_and_orders(session: Session) -> None:
+    repo = Repository(session)
+    for i in range(3):
+        repo.upsert_record(
+            Record("todoist", "task_snapshot", f"s{i}", {"i": i}, T0 + timedelta(hours=i))
+        )
+    repo.upsert_record(Record("todoist", "other", "o", {}, T0 + timedelta(hours=1)))
+    repo.upsert_record(Record("weather", "task_snapshot", "w", {}, T0 + timedelta(hours=1)))
+
+    everything = repo.list_records("todoist", "task_snapshot")
+    assert [r.external_id for r in everything] == ["s0", "s1", "s2"]
+    since = repo.list_records("todoist", "task_snapshot", since=T0 + timedelta(hours=1))
+    assert [r.external_id for r in since] == ["s1", "s2"]
+    assert repo.list_records("todoist", "missing") == []

@@ -54,6 +54,14 @@ class Repository:
             return None
         return Record(row.source, row.kind, row.external_id, row.payload, row.observed_at)
 
+    def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
+        """Records of a source and kind, oldest first; `since` is an inclusive lower bound."""
+        stmt = select(RecordRow).where(RecordRow.source == source, RecordRow.kind == kind)
+        if since is not None:
+            stmt = stmt.where(RecordRow.observed_at >= since)
+        rows = self._session.scalars(stmt.order_by(RecordRow.observed_at, RecordRow.id))
+        return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
+
     def mark_success(self, source: str, at: datetime) -> None:
         stmt = insert(SourceStatusRow).values(
             source=source, last_success=at, last_error=None, last_attempt=at
