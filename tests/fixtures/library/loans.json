@@ -1,0 +1,4 @@
+[
+  {"isRenewable": true, "renewalStatusList": [], "loanDetails": {"loanId": 1001, "recordId": "900000001", "loanDate": "2026-11-01", "dueDate": "2026-11-29", "expectedOverdueFee": 0}},
+  {"isRenewable": false, "renewalStatusList": ["deniedReserved"], "loanDetails": {"loanId": 1002, "recordId": "900000002", "loanDate": "2026-10-20", "dueDate": "2026-11-20", "expectedOverdueFee": 0}}
+]

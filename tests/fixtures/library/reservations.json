@@ -1,0 +1,4 @@
+[
+  {"reservationId": 2001, "recordId": "900000003", "state": "readyForPickup", "pickupDeadline": "2026-12-01", "expiryDate": "2027-01-01", "dateOfReservation": "2026-11-10", "numberInQueue": 0, "pickupBranch": "FAKE"},
+  {"reservationId": 2002, "recordId": "900000004", "state": "reserved", "pickupDeadline": null, "expiryDate": "2027-01-01", "dateOfReservation": "2026-11-12", "numberInQueue": 3, "pickupBranch": "FAKE"}
+]

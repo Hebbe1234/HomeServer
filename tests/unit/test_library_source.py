@@ -85,7 +85,7 @@ def test_source_attributes() -> None:
     assert (source.name, source.interval_minutes, source.max_age_minutes) == ("library", 10, 30)
 
 
-def test_registry_skips_library_without_client() -> None:
+def test_registry_registers_library_with_credentials() -> None:
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
         database_url="postgresql://u@h/db",
@@ -93,5 +93,15 @@ def test_registry_skips_library_without_client() -> None:
         home_lon=12.57,
         library_card=SecretStr("0000000000"),
         library_pin=SecretStr("0000"),
+    )
+    assert "library" in [s.name for s in default_registry(settings).all()]
+
+
+def test_registry_skips_library_without_credentials() -> None:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        database_url="postgresql://u@h/db",
+        home_lat=55.68,
+        home_lon=12.57,
     )
     assert "library" not in [s.name for s in default_registry(settings).all()]
