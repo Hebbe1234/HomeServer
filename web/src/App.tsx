@@ -118,10 +118,10 @@ export default function App() {
             </div>
           </div>
           <div className="slot" data-slot="weather">
-            {/* The sidebar always shows now: on another day the list changes, the sidebar does not. */}
-            {data && (isToday || liveWeather) && (
+            {/* The sidebar always shows now: the list changes day (and is empty while a day loads), the sidebar does not. */}
+            {(liveWeather || (data && isToday)) && (
               <WeatherNote
-                weather={liveWeather ?? (isToday ? data.weather : null)}
+                weather={liveWeather ?? data?.weather ?? null}
                 isToday
                 now={now}
               />

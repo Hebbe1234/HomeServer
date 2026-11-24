@@ -41,6 +41,7 @@ let requested: string[];
 let posts: string[];
 let completeStatus: number;
 let todayItems: DayItem[];
+let holdDates = false;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -48,6 +49,7 @@ beforeEach(() => {
   requested = [];
   posts = [];
   completeStatus = 200;
+  holdDates = false;
   todayItems = [task("t1", "Call mum"), task("t2", "Pay bill")];
   vi.stubGlobal(
     "fetch",
@@ -75,6 +77,7 @@ beforeEach(() => {
           }),
         );
       const date = new URL(url, "http://x").searchParams.get("date");
+      if (date && holdDates) return new Promise<Response>(() => {}); // the new day is still loading
       if (!date)
         return new Response(JSON.stringify(day("2026-11-23", todayItems)));
       return new Response(
@@ -163,6 +166,22 @@ describe("day navigation", () => {
     await screen.findByText("Item on 2026-11-24");
     expect(within(side).getByText("7°")).toBeInTheDocument();
     expect(within(side).getByText("123")).toBeInTheDocument();
+  });
+
+  it("does not blink the sidebar while the next day is loading", async () => {
+    await loaded();
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    await within(side).findByText("7°");
+    await within(side).findByText("123");
+    holdDates = true;
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    // Straight away, with the new day still pending: nothing in the sidebar may disappear.
+    expect(within(side).getByText("7°")).toBeInTheDocument();
+    expect(within(side).getByText("123")).toBeInTheDocument();
+    expect(within(side).getByText("23")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(within(side).getByText("7°")).toBeInTheDocument();
+    expect(within(side).getByText("23")).toBeInTheDocument();
   });
 
   it("keeps today's date next to the clock while the list shows another day", async () => {
