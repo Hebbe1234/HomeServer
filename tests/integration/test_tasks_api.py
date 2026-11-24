@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -248,3 +249,57 @@ async def test_tasks_still_lists_hidden_tasks_with_their_labels(
     body = (await get_tasks(app)).json()
 
     assert [(t["id"], t["labels"]) for t in body["tasks"]] == [("1", ["gemt", "home"])]
+
+
+def _completion_records(session: Session) -> list[Record]:
+    return Repository(session).list_records("todoist", "task_completed")
+
+
+async def test_complete_records_one_task_completed_event(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    task = _open_task("1") | {"labels": ["home"]}
+    _store(session, T0, [task, _open_task("2")])
+
+    with respx.mock:
+        respx.post(CLOSE.format("1")).respond(204)
+        response = await complete(app, "1")
+
+    assert response.status_code == 200
+    now = clock.now()
+    [record] = _completion_records(session)
+    assert record.external_id == f"1@{now.isoformat()}"
+    assert record.observed_at == now
+    assert record.payload == {
+        "id": "1",
+        "content": "Buy milk",
+        "project_id": "p",
+        "labels": ["home"],
+    }
+
+
+async def test_complete_records_nothing_when_todoist_fails(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(CLOSE.format("1")).respond(500)
+        response = await complete(app, "1")
+
+    assert response.status_code == 502
+    assert _completion_records(session) == []
+
+
+async def test_complete_records_only_the_id_when_task_missing_from_snapshot(
+    app: FastAPI, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The hub's task view says the task exists, but the stored snapshot has no copy of it.
+    view = SimpleNamespace(tasks=[SimpleNamespace(id="1")])
+    monkeypatch.setattr("homeserver.api.tasks.get_tasks", lambda *_: view)
+
+    with respx.mock:
+        respx.post(CLOSE.format("1")).respond(204)
+        response = await complete(app, "1")
+
+    assert response.status_code == 200
+    [record] = _completion_records(session)
+    assert record.payload == {"id": "1"}
