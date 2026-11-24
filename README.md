@@ -281,13 +281,21 @@ to the hook script (the installed copy is not updated by deploys).
   so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
 
+## Commute
+
+With a TomTom key and home/work coordinates set, the hub samples the drive time in the commute
+windows (see `.env.example`). `GET /commute?days=14` (1-90 days; 404 until the first sample) and the
+MCP tool `get_commute(days=14)` return, per direction (`home_to_work`, `work_to_home`), the latest
+sample, the typical (median) travel seconds per weekday (0 = Monday) and hour of day in the home
+time zone, and the slowest sample, plus `as_of` and a `stale` flag.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
 
 ## MCP
 
-Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today` and `get_library`. Connect
+Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library` and `get_commute`. Connect
 Claude Code on the LAN, using the host and port from `.env`:
 
 ```sh

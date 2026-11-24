@@ -9,6 +9,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.brief import router as brief_router
+from homeserver.api.commute import router as commute_router
 from homeserver.api.events import router as events_router
 from homeserver.api.fuel import router as fuel_router
 from homeserver.api.library import router as library_router
@@ -202,6 +203,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(weather_router)
     app.include_router(prices_router)
+    app.include_router(commute_router)
     app.include_router(fuel_router)
     app.include_router(tasks_router)
     app.include_router(library_router)

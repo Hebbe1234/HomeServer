@@ -1,6 +1,7 @@
 import calendar
 import itertools
 import logging
+import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -301,6 +302,84 @@ def get_prices(
         as_of=as_of,
         stale=now - as_of > max_age,
     )
+
+
+@dataclass(frozen=True)
+class CommuteSample:
+    observed_at: datetime  # timezone-aware UTC
+    travel_seconds: int
+    delay_seconds: int
+
+
+@dataclass(frozen=True)
+class CommuteBucket:
+    weekday: int  # 0 = Monday, home zone
+    hour: int  # hour of day, home zone
+    median_travel_seconds: float
+    samples: int
+
+
+@dataclass(frozen=True)
+class CommuteDirection:
+    direction: str
+    latest: CommuteSample
+    typical: list[CommuteBucket]
+    worst: CommuteSample
+
+
+@dataclass(frozen=True)
+class CommuteResult:
+    directions: list[CommuteDirection]  # sorted by direction name; only those with data
+    as_of: datetime
+    stale: bool
+
+
+def get_commute(
+    repo: Repository, settings: Settings, clock: Clock, days: int = 14
+) -> CommuteResult | None:
+    """Drive times of the last `days` days per direction, or None if none was ever stored.
+
+    Per direction: the latest sample, the median travel time per weekday and hour of day (home
+    zone) and the slowest sample.
+    """
+    latest = repo.latest_record("commute", "drive_time")
+    if latest is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    samples: dict[str, list[tuple[datetime, CommuteSample]]] = {}
+    for r in repo.list_records("commute", "drive_time", since=now - timedelta(days=days)):
+        at = r.observed_at.astimezone(UTC)
+        sample = CommuteSample(
+            at, int(r.payload["travel_seconds"]), int(r.payload.get("delay_seconds", 0))
+        )
+        samples.setdefault(str(r.payload["direction"]), []).append((at.astimezone(tz), sample))
+    directions = []
+    for direction, items in sorted(samples.items()):
+        buckets: dict[tuple[int, int], list[int]] = {}
+        for local, s in items:
+            buckets.setdefault((local.weekday(), local.hour), []).append(s.travel_seconds)
+        directions.append(
+            CommuteDirection(
+                direction=direction,
+                latest=max((s for _, s in items), key=lambda s: s.observed_at),
+                typical=[
+                    CommuteBucket(wd, h, float(statistics.median(v)), len(v))
+                    for (wd, h), v in sorted(buckets.items())
+                ],
+                worst=max(
+                    (s for _, s in items),
+                    key=lambda s: (s.travel_seconds, -s.observed_at.timestamp()),
+                ),
+            )
+        )
+    status = repo.get_status("commute")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or latest.observed_at
+    as_of = as_of.astimezone(UTC)
+    max_age = timedelta(minutes=settings.commute_max_age_minutes)
+    return CommuteResult(directions=directions, as_of=as_of, stale=now - as_of > max_age)
 
 
 @dataclass(frozen=True)
