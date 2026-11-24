@@ -34,6 +34,12 @@ describe("PriceCard", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
+  it("shows petrol first and electricity second", () => {
+    render(<PriceCard prices={PRICES} fuel={FUEL} now={NOW} />);
+    expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(["Petrol", "Electricity"]);
+    expect(screen.getByRole("tab", { name: "Petrol" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("scrolls to a slide when its dot is pressed", () => {
     render(<PriceCard prices={PRICES} fuel={FUEL} now={NOW} />);
     const track = screen.getByTestId("price-track");
@@ -41,7 +47,7 @@ describe("PriceCard", () => {
     track.scrollTo = scrollTo;
     Object.defineProperty(track, "clientWidth", { value: 300, configurable: true });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Petrol" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Electricity" }));
 
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 300 }));
   });
@@ -50,13 +56,13 @@ describe("PriceCard", () => {
     render(<PriceCard prices={PRICES} fuel={FUEL} now={NOW} />);
     const track = screen.getByTestId("price-track");
     Object.defineProperty(track, "clientWidth", { value: 300, configurable: true });
-    expect(screen.getByRole("tab", { name: "Electricity" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Petrol" })).toHaveAttribute("aria-selected", "true");
 
     track.scrollLeft = 300;
     fireEvent.scroll(track);
 
-    expect(screen.getByRole("tab", { name: "Petrol" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Electricity" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "Electricity" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Petrol" })).toHaveAttribute("aria-selected", "false");
   });
 
   it("shows no dots when only one of the two has data", () => {
