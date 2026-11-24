@@ -256,9 +256,9 @@ def test_timeline_colour_depends_on_the_agent() -> None:
 
 
 def test_timeline_bars_are_wide_enough_to_see_the_colour() -> None:
-    # The default step drew 1 pixel bars over 7 days; one bar per hour matches the hourly cadence.
+    # The owner wants one bar per 15 minutes; a fixed interval keeps the bars aligned and equal.
     timeline = next(p for p in _panels() if p["type"] == "timeseries")
-    assert timeline["interval"] == "1h"
+    assert timeline["interval"] == "15m"
     custom = timeline["fieldConfig"]["defaults"]["custom"]
     assert custom["drawStyle"] == "bars"
     assert custom["barWidthFactor"] >= 0.8
