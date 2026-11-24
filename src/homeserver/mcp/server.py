@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.prices import Prices
+from homeserver.api.server_health import ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
 from homeserver.api.today import Today
@@ -25,6 +26,7 @@ from homeserver.queries import (
     get_day,
     get_library,
     get_prices,
+    get_server_health,
     get_source_statuses,
     get_tasks,
     list_events,
@@ -178,6 +180,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if last_error:
             data["last_error"] = last_error
         return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_server_health_status() -> dict[str, Any]:
+        """Health of the home server and the hub: overall status (ok, warn, critical), a list of
+        problems (disk nearly full, old backup, low memory, stale metrics or sources), the latest
+        host metrics, and as_of with a stale flag. Never unavailable: no data yet is a warn."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_server_health(repo, deps.settings, deps.clock, deps.sources())
+
+        result = await asyncio.to_thread(load)
+        return ServerHealth.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_today(date: str | None = None) -> dict[str, Any]:

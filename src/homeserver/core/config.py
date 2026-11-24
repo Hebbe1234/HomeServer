@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     server_health_disk_paths: str = "/,/data"
     # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
     backup_dir: str | None = "/backups"
+    # Thresholds for the server health verdict (percent of disk used / memory available, hours).
+    health_disk_warn_percent: float = Field(default=85, gt=0, le=100)
+    health_disk_critical_percent: float = Field(default=95, gt=0, le=100)
+    health_backup_warn_hours: float = Field(default=36, gt=0)
+    health_backup_critical_hours: float = Field(default=72, gt=0)
+    health_memory_warn_percent: float = Field(default=10, gt=0, le=100)
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
