@@ -106,6 +106,7 @@ export default function App() {
       <div className="screen">
         <aside className="side" aria-label="Date and weather">
           <div className="when">
+            <Clock now={now} />
             <div className="date">
               <div className="date-day">
                 <span className="date-weekday">{date.weekdayShort}</span>{" "}
@@ -113,7 +114,6 @@ export default function App() {
               </div>
               <div className="date-month">{date.month}</div>
             </div>
-            <Clock now={now} />
           </div>
           <div className="slot" data-slot="weather">
             {data && (
