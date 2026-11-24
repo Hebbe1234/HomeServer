@@ -90,7 +90,18 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_server_health_status",
         "get_daily_brief",
     } <= names
-    assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
+    writes = {"add_birthday", "add_gift_idea"}
+    assert writes <= names
+    assert "upcoming_birthdays" in names
+    assert all(
+        t.annotations and t.annotations.read_only_hint for t in tools.tools if t.name not in writes
+    )
+    for t in tools.tools:
+        if t.name in writes:
+            assert t.annotations is not None
+            assert t.annotations.read_only_hint is False
+            assert t.annotations.destructive_hint is False
+            assert "write" in (t.description or "").lower()
 
 
 async def test_get_weather_returns_stored_observation(
@@ -558,3 +569,51 @@ async def test_get_daily_brief_with_no_data_is_not_an_error(app: FastAPI) -> Non
     assert body["date"] == "2026-11-22"
     assert body["text"].startswith("Today: nothing planned.")
     assert body["as_of"] == "2026-11-22T10:05:00Z"
+
+
+async def test_birthdays_add_list_and_gift_idea(app: FastAPI) -> None:
+    async with connect(app) as client:
+        empty = await client.call_tool("upcoming_birthdays", {})
+        added = await client.call_tool(
+            "add_birthday", {"name": "Mette", "month": 12, "day": 1, "year": 1990}
+        )
+        gift = await client.call_tool("add_gift_idea", {"person": "mette", "text": "blue scarf"})
+        upcoming = await client.call_tool("upcoming_birthdays", {"within_days": 14})
+        later = await client.call_tool("upcoming_birthdays", {"within_days": 3})
+
+    assert empty.is_error is False
+    assert empty.structured_content == {"result": []}
+    assert added.is_error is False
+    assert gift.is_error is False
+    assert upcoming.structured_content is not None
+    [mette] = upcoming.structured_content["result"]
+    assert mette["name"] == "Mette"
+    assert mette["days_until"] == 9
+    assert mette["turning"] == 36
+    assert mette["gift_ideas"] == ["blue scarf"]
+    assert later.structured_content == {"result": []}
+
+
+async def test_add_gift_idea_unknown_and_ambiguous_names_error(app: FastAPI) -> None:
+    async with connect(app) as client:
+        await client.call_tool("add_birthday", {"name": "Mette Hansen", "month": 3, "day": 4})
+        await client.call_tool("add_birthday", {"name": "Mette Olsen", "month": 5, "day": 6})
+        unknown = await client.call_tool("add_gift_idea", {"person": "Lars", "text": "x"})
+        ambiguous = await client.call_tool("add_gift_idea", {"person": "mette", "text": "x"})
+        exact = await client.call_tool("add_gift_idea", {"person": "mette hansen", "text": "x"})
+
+    assert unknown.is_error is True
+    assert "Mette Hansen" in str(unknown.content)  # lists the known names
+    assert ambiguous.is_error is True
+    assert "Mette Hansen" in str(ambiguous.content)
+    assert "Mette Olsen" in str(ambiguous.content)
+    assert exact.is_error is False
+
+
+async def test_add_birthday_rejects_invalid_input(app: FastAPI) -> None:
+    async with connect(app) as client:
+        bad = await client.call_tool("add_birthday", {"name": "X", "month": 2, "day": 30})
+        empty = await client.call_tool("add_birthday", {"name": " ", "month": 1, "day": 1})
+
+    assert bad.is_error is True
+    assert empty.is_error is True
