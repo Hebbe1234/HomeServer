@@ -97,3 +97,27 @@ def test_multiline_keeps_the_summary_in_one_entry() -> None:
     first = re.compile(multi["firstline"])
     assert first.match("== 2026-11-23T14:30:01+00:00 start")
     assert not first.match("- #146: merged.")
+
+
+@pytest.mark.parametrize("job", ["implementer", "breakdown"])
+def test_entry_time_is_the_run_start_from_the_log_not_the_collection_time(job: str) -> None:
+    # Without a timestamp stage Loki stamps entries with the moment Promtail read the file, so old
+    # runs all bunch together at the last restart and "latest run" is arbitrary (issue #320).
+    stages = _scrape(job)["pipeline_stages"]
+    kinds = [next(iter(s)) for s in stages]
+    stage = _stage(job, "timestamp")
+    assert stage["format"] == "RFC3339"
+    start_regex = next(
+        s["regex"]
+        for s in stages
+        if "regex" in s
+        and stage["source"] in s["regex"]["expression"]
+        and "start" in s["regex"]["expression"]
+    )
+    for path in sorted(FIXTURES.glob("run-*.log" if job == "implementer" else "breakdown-*.log")):
+        match = re.search(start_regex["expression"], path.read_text())
+        assert match, path.name
+        assert match[stage["source"]].startswith("2026-11-23T")
+    # the timestamp is read from the joined entry, so it must come after the multiline stage
+    assert kinds.index("multiline") < kinds.index("timestamp")
+    assert kinds.index("regex", kinds.index("multiline")) < kinds.index("timestamp")

@@ -1,6 +1,8 @@
 # Ships the cron agent logs to Loki. The log directory is mounted read-only at /var/log/agents.
 #   run-<YYYYMMDD-HHMMSS>.log        -> job=implementer
 #   breakdown-<YYYYMMDD-HHMMSS>.log  -> job=breakdown
+# The entry's time is the run start from the `== <iso ts> start` line (not the moment Promtail read the
+# file), so the order and age of runs are right even after a restart or a re-read.
 # One stream per file: the `run` label is the timestamp from the file name. To ship another job,
 # copy a scrape config below and change job_name, job label, glob prefix and regex prefix.
 # Each file starts with `== <iso ts> start` and ends with `== <iso ts> exit <code>`; the exit code
@@ -32,6 +34,11 @@ scrape_configs:
           firstline: '^== \S+ start$'
           max_wait_time: 10s
       - regex:
+          expression: '(?m)^== (?P<ts>\S+) start$'
+      - timestamp:
+          source: ts
+          format: RFC3339
+      - regex:
           expression: '(?m)^== \S+ exit (?P<exit_code>\d+)$'
       - structured_metadata:
           exit_code:
@@ -51,6 +58,11 @@ scrape_configs:
       - multiline:
           firstline: '^== \S+ start$'
           max_wait_time: 10s
+      - regex:
+          expression: '(?m)^== (?P<ts>\S+) start$'
+      - timestamp:
+          source: ts
+          format: RFC3339
       - regex:
           expression: '(?m)^== \S+ exit (?P<exit_code>\d+)$'
       - structured_metadata:
