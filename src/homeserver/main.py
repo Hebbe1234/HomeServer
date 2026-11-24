@@ -11,6 +11,7 @@ from homeserver.api.events import router as events_router
 from homeserver.api.library import router as library_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
+from homeserver.api.prices import router as prices_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.today import router as today_router
@@ -151,6 +152,7 @@ def create_app(
     app.state.mcp = mcp
     app.include_router(health_router)
     app.include_router(weather_router)
+    app.include_router(prices_router)
     app.include_router(tasks_router)
     app.include_router(library_router)
     app.include_router(events_router)

@@ -1,3 +1,4 @@
+import itertools
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -189,6 +190,102 @@ def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryRe
         reservations_total=len(reservations),
         as_of=observed_at,
         stale=clock.now() - observed_at > max_age,
+    )
+
+
+@dataclass(frozen=True)
+class PriceHour:
+    start: datetime  # start of the hour, timezone-aware
+    dkk_per_kwh: float
+
+
+@dataclass(frozen=True)
+class PriceWindow:
+    start: datetime
+    end: datetime  # exclusive
+    average_dkk_per_kwh: float
+
+
+@dataclass(frozen=True)
+class PricesResult:
+    day: date
+    hours: list[PriceHour]  # sorted by time, in the home zone
+    current: PriceHour | None  # the hour containing now, if it is in `hours`
+    cheapest: PriceHour | None
+    most_expensive: PriceHour | None
+    window_hours: int
+    cheapest_window: PriceWindow | None
+    as_of: datetime  # last successful fetch, timezone-aware UTC
+    stale: bool
+
+
+def cheapest_window(hours: Sequence[PriceHour], n: int) -> PriceWindow | None:
+    """The `n` consecutive hours with the lowest average price; the earliest wins ties.
+
+    None when there is no run of `n` back-to-back hours (too little data, or gaps).
+    """
+    hour = timedelta(hours=1)
+    # Compare in UTC: subtracting aware datetimes that share a ZoneInfo uses wall-clock time,
+    # which is wrong across a DST change.
+    utc = [h.start.astimezone(UTC) for h in hours]
+    best: tuple[float, int] | None = None
+    for i in range(len(hours) - n + 1):
+        if any(b - a != hour for a, b in itertools.pairwise(utc[i : i + n])):
+            continue
+        average = sum(h.dkk_per_kwh for h in hours[i : i + n]) / n
+        if best is None or average < best[0]:
+            best = (average, i)
+    if best is None:
+        return None
+    average, i = best
+    end = (utc[i + n - 1] + hour).astimezone(hours[i].start.tzinfo)
+    return PriceWindow(hours[i].start, end, average)
+
+
+def get_prices(
+    repo: Repository, settings: Settings, clock: Clock, day: date | None, window_hours: int
+) -> PricesResult | None:
+    """Hourly spot prices for a home-zone day, or None if no price was ever stored.
+
+    The source may deliver finer periods (15 minutes); those are averaged per hour.
+    """
+    latest = repo.latest_record("electricity", "spot_price")
+    if latest is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    day = day if day is not None else now.astimezone(tz).date()
+    start, end = _day_bounds(day, tz)
+    buckets: dict[datetime, list[float]] = {}
+    for r in repo.list_records_between(
+        "electricity", "spot_price", start.astimezone(UTC), end.astimezone(UTC)
+    ):
+        hour_start = r.observed_at.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        buckets.setdefault(hour_start, []).append(float(r.payload["dkk_per_kwh"]))
+    hours = [PriceHour(k.astimezone(tz), sum(v) / len(v)) for k, v in sorted(buckets.items())]
+    status = repo.get_status("electricity")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or latest.observed_at
+    as_of = as_of.astimezone(UTC)
+    max_age = timedelta(minutes=settings.electricity_max_age_minutes)
+    return PricesResult(
+        day=day,
+        hours=hours,
+        current=next(
+            (
+                h
+                for h in hours
+                if h.start.astimezone(UTC) <= now < h.start.astimezone(UTC) + timedelta(hours=1)
+            ),
+            None,
+        ),
+        cheapest=min(hours, key=lambda h: (h.dkk_per_kwh, h.start), default=None),
+        most_expensive=min(hours, key=lambda h: (-h.dkk_per_kwh, h.start), default=None),
+        window_hours=window_hours,
+        cheapest_window=cheapest_window(hours, window_hours),
+        as_of=as_of,
+        stale=now - as_of > max_age,
     )
 
 

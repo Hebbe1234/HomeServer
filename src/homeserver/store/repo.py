@@ -62,6 +62,22 @@ class Repository:
         rows = self._session.scalars(stmt.order_by(RecordRow.observed_at, RecordRow.id))
         return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
 
+    def list_records_between(
+        self, source: str, kind: str, start: datetime, end: datetime
+    ) -> list[Record]:
+        """Records of a source and kind observed in [start, end), oldest first."""
+        rows = self._session.scalars(
+            select(RecordRow)
+            .where(
+                RecordRow.source == source,
+                RecordRow.kind == kind,
+                RecordRow.observed_at >= start,
+                RecordRow.observed_at < end,
+            )
+            .order_by(RecordRow.observed_at, RecordRow.id)
+        )
+        return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
+
     def mark_success(self, source: str, at: datetime) -> None:
         stmt = insert(SourceStatusRow).values(
             source=source, last_success=at, last_error=None, last_attempt=at
