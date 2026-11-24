@@ -46,8 +46,15 @@ body {
 .side {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 2rem;
+  /* Its own height, not the list's: otherwise the gaps stretch and shrink as the list changes
+     (every swipe) and the notes jump. It stays in view while a long list scrolls. */
+  align-self: start;
+  position: sticky;
+  top: 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .when {
@@ -242,6 +249,9 @@ body {
   }
 
   .side {
+    position: static; /* one column: the sidebar is simply the top of the page */
+    max-height: none;
+    overflow-y: visible;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;
