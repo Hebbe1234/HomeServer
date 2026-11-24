@@ -54,6 +54,7 @@ Endpoints (replace `<host>:<port>` with `HOMESERVER_HOST:HOMESERVER_PORT`):
 - `GET http://<host>:<port>/health`: liveness and database status.
 - `GET http://<host>:<port>/weather/current`: latest stored weather (404 until the first fetch succeeds).
 - `GET http://<host>:<port>/tasks`, `/events`, `/today`: stored Todoist tasks, calendar events and the merged day.
+- `GET http://<host>:<port>/library`: stored library loans and reservations (404 until the first fetch succeeds, see [Library](#library)).
 - `POST http://<host>:<port>/tasks/<id>/complete`: completes a Todoist task (the hub's only write, see below).
 - `http://<host>:<port>/mcp`: MCP server (streamable HTTP).
 
@@ -63,6 +64,37 @@ hub already holds (404 otherwise, which is also the answer to a second tap), nee
 (503 without it) and answers 502 if Todoist fails; the token never leaves the server. There is no login:
 anyone who can reach the app on your network can complete tasks, so keep it LAN-only and set
 `HOMESERVER_HOST` and `HOMESERVER_ALLOWED_HOSTS` to the addresses you really use.
+
+## Library
+
+Shows your loans and reservations at Aalborg Bibliotekerne: what is due and when, what is overdue and
+which reservations are ready for pickup. The hub logs in to the library website with your library card
+and PIN about every six hours and stores a snapshot (the website client reads the same pages as your browser).
+
+Set these in `.env` only (never in code, logs or the database; the source stays off while either is empty):
+
+- `HOMESERVER_LIBRARY_CARD`: the library card number (a CPR number also works).
+- `HOMESERVER_LIBRARY_PIN`: the PIN.
+- `HOMESERVER_LIBRARY_INTERVAL_MINUTES` (default `360`) and `HOMESERVER_LIBRARY_MAX_AGE_MINUTES`
+  (default `1440`, after which the data is flagged `stale`).
+
+If the library rejects the login the source stops trying until you fix the credentials, so the card
+is not locked by repeated attempts.
+
+`GET /library` (and the MCP tool `get_library`, same content) answers 404 `no library data yet` before
+the first fetch, otherwise:
+
+```json
+{
+  "loans": [{"id": "l1", "title": "...", "due": "2026-11-30", "overdue": false}],
+  "reservations": [{"id": "r1", "title": "...", "state": "ready", "pickup_by": "2026-11-28"}],
+  "next_due": "2026-11-30", "overdue_count": 0, "ready_count": 1, "reservations_total": 1,
+  "as_of": "2026-11-22T10:00:00Z", "stale": false
+}
+```
+
+Loans are sorted soonest due first; a loan is overdue when it was due before today (in
+`HOMESERVER_TIMEZONE`). `state` is `ready` when a reservation can be picked up, otherwise `waiting`.
 
 ## Deploy to the home server
 
@@ -244,7 +276,7 @@ An optional Grafana + Loki stack shows the cron agent logs; see [docs/observabil
 
 ## MCP
 
-Read-only MCP server with tools `get_weather` and `source_status`. Connect
+Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today` and `get_library`. Connect
 Claude Code on the LAN, using the host and port from `.env`:
 
 ```sh

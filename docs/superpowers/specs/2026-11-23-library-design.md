@@ -1,6 +1,6 @@
 # Library loans and reservations: design
 
-Status: approved; spike done 2026-11-23 (the website route is feasible, see "Spike result"). Date: 2026-11-23. Issue: #125.
+Status: approved; spike done 2026-11-23 (the website route is feasible, see "Spike result"); source, website client, query, `GET /library` and MCP `get_library` implemented 2026-11-24 (titles still `recordId`). Date: 2026-11-23. Issue: #125.
 
 ## Intent and why
 
