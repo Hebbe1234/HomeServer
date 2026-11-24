@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -26,6 +26,7 @@ from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
+from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
@@ -103,7 +104,25 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.gcal_max_age_minutes,
             )
         )
+    registry.register(
+        ServerHealthSource(
+            settings.server_health_disk_path_list,
+            _database_size_reader(open_repo),
+            settings.server_health_interval_minutes,
+            settings.server_health_max_age_minutes,
+        )
+    )
     return registry
+
+
+def _database_size_reader(open_repo: OpenRepo | None) -> Callable[[], int | None]:
+    def read() -> int | None:
+        if open_repo is None:
+            return None
+        with open_repo() as repo:
+            return repo.database_size()
+
+    return read
 
 
 def create_app(
