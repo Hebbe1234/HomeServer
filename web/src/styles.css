@@ -681,3 +681,40 @@ body {
   color: #fff;
   font-weight: 600;
 }
+
+/* Daily brief: the collapsed header has a fixed height, and its slot reserves it, so loading shifts nothing */
+.brief-slot {
+  min-height: var(--touch);
+}
+
+.brief {
+  border-bottom: 1px solid var(--rule);
+}
+
+.brief-toggle {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  width: 100%;
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  cursor: pointer;
+}
+
+.brief-body {
+  font-family: var(--serif);
+  padding-bottom: 0.75rem;
+}
+
+.brief-body[hidden] {
+  display: none;
+}
+
+.brief-body p {
+  margin: 0.25rem 0;
+}

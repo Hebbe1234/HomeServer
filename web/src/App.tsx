@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
+import { BriefCard } from "./components/BriefCard";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HealthNote } from "./components/HealthNote";
@@ -15,6 +16,7 @@ import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import { useBrief } from "./hooks/useBrief";
 import { useFuel } from "./hooks/useFuel";
 import { useLibrary } from "./hooks/useLibrary";
 import { useServerHealth } from "./hooks/useServerHealth";
@@ -40,6 +42,7 @@ export default function App() {
   const serverHealth = useServerHealth();
   const prices = usePrices();
   const fuel = useFuel();
+  const brief = useBrief();
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
@@ -155,6 +158,9 @@ export default function App() {
             swipe.current = null;
           }}
         >
+          <div className="slot brief-slot" data-slot="brief">
+            {offset === 0 && <BriefCard brief={brief} />}
+          </div>
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
           {failure && (
             <p className="failure" role="alert">
