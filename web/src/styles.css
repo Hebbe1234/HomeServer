@@ -602,6 +602,14 @@ body {
   font-style: italic;
 }
 
+.library-count {
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
 .library-loans {
   margin: 0;
   padding: 0;
