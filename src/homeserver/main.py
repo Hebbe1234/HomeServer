@@ -32,6 +32,7 @@ from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.gcal.source import GcalSource
+from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.server.source import ServerHealthSource
@@ -98,6 +99,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 ZoneInfo(settings.timezone),
                 settings.commute_interval_minutes,
                 settings.commute_max_age_minutes,
+            )
+        )
+    if settings.letterboxd_user is not None:
+        registry.register(
+            LetterboxdSource(
+                settings.letterboxd_user,
+                ZoneInfo(settings.timezone),
+                settings.letterboxd_interval_minutes,
+                settings.letterboxd_max_age_minutes,
             )
         )
     library_client = build_library_client(settings)
