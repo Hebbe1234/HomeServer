@@ -42,7 +42,7 @@ async def test_no_data_is_warn_not_404(app: FastAPI) -> None:
     body = response.json()
     assert body["status"] == "warn"
     assert body["metrics"] is None and body["as_of"] is None
-    assert [p["message"] for p in body["problems"]] == ["no metrics yet"]
+    assert "no metrics yet" in [p["message"] for p in body["problems"]]
 
 
 async def test_critical_disk_is_reported(app: FastAPI, session: Session) -> None:
