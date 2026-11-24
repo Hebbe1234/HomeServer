@@ -85,6 +85,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "list_events",
         "get_today",
         "get_library",
+        "get_task_history",
     } <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
@@ -450,3 +451,33 @@ async def test_get_library_unavailable(app: FastAPI) -> None:
         result = await client.call_tool("get_library", {})
 
     assert result.structured_content == {"available": False, "reason": "no library data yet"}
+
+
+async def test_get_task_history_returns_per_day_counts(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    repo = Repository(session)
+    repo.upsert_record(Record("todoist", "task_snapshot", "snapshot", {"tasks": []}, T0))
+    at = clock.now() - timedelta(hours=1)
+    payload = {"id": "1", "content": "secret", "project_id": "p"}
+    repo.upsert_record(Record("todoist", "task_completed", f"1@{at.isoformat()}", payload, at))
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_task_history", {"days": 2})
+
+    assert result.is_error is False
+    assert result.structured_content == {
+        "days": [
+            {"day": "2026-11-22", "count": 1, "by_project": {"p": 1}},
+            {"day": "2026-11-21", "count": 0, "by_project": {}},
+        ]
+    }
+    assert "secret" not in str(result.structured_content)
+
+
+async def test_get_task_history_unavailable_without_snapshots(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_task_history", {})
+
+    assert result.structured_content == {"available": False, "reason": "no task data yet"}

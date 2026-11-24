@@ -13,12 +13,13 @@ from starlette.applications import Starlette
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.sources import SourceStatusOut
-from homeserver.api.tasks import TaskList, TaskOut
+from homeserver.api.tasks import DayHistory, TaskList, TaskOut
 from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import (
+    get_completion_history,
     get_current_weather,
     get_day,
     get_library,
@@ -100,6 +101,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             stale=result.stale,
         )
         return body.model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_task_history(days: int = 30) -> dict[str, Any]:
+        """Completed Todoist tasks per local day (newest first, today included) for the last
+        `days` days (1-365, default 30): counts and per-project counts only, no task content."""
+        if not 1 <= days <= 365:
+            raise ValueError("days must be between 1 and 365")
+
+        def load() -> list[Any] | None:
+            with deps.open_repo() as repo:
+                if repo.latest_record("todoist", "task_snapshot") is None:
+                    return None
+                return get_completion_history(repo, deps.settings, deps.clock, days)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no task data yet"}
+        return {"days": [DayHistory(**vars(d)).model_dump(mode="json") for d in result]}
 
     @mcp.tool(annotations=READ_ONLY, name="get_library")
     async def library_status() -> dict[str, Any]:
