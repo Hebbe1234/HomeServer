@@ -56,6 +56,8 @@ print(int(float(r[0]["value"][1])) if r else 0)'
 }
 fixtures_shipped() {
   [ "$(count implementer 0)" = 1 ] && [ "$(count implementer 1)" = 1 ] && [ "$(count implementer 124)" = 1 ] &&
-    [ "$(count breakdown 0)" = 1 ] && [ "$(count breakdown 1)" = 1 ] && [ "$(count breakdown 124)" = 1 ]
+    [ "$(count breakdown 0)" = 1 ] && [ "$(count breakdown 1)" = 1 ] && [ "$(count breakdown 124)" = 1 ] &&
+    [ "$(count janitor 0)" = 1 ] && [ "$(count janitor 1)" = 1 ] && [ "$(count janitor 124)" = 1 ] &&
+    [ "$(count merger 0)" = 1 ] && [ "$(count merger 1)" = 1 ] && [ "$(count merger 124)" = 1 ]
 }
 wait_for "fixture runs are queryable with job and exit code (0, 1, 124)" fixtures_shipped

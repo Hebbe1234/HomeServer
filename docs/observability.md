@@ -1,6 +1,6 @@
 # Observability: agent logs in Grafana
 
-An optional stack shows the logs of the cron agents (the implementer and the breakdown job) in Grafana.
+An optional stack shows the logs of the cron agents (the implementer, the breakdown job, the issue janitor and the PR merger) in Grafana.
 Promtail reads the log files, Loki stores them, Grafana shows them. It is not part of the default stack.
 
 ## Log in
@@ -34,6 +34,8 @@ The file name prefix decides the `job` label and the timestamp in the name becom
 | --------------------------------- | ------------- |
 | `run-<YYYYMMDD-HHMMSS>.log`       | `implementer` |
 | `breakdown-<YYYYMMDD-HHMMSS>.log` | `breakdown`   |
+| `janitor-<YYYYMMDD-HHMMSS>.log`   | `janitor`     |
+| `merger-<YYYYMMDD-HHMMSS>.log`    | `merger`      |
 
 Each file starts with `== <iso ts> start` and ends with `== <iso ts> exit <code>`; the exit code is stored as
 structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124"` finds timeouts.

@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "agent-logs"
 CONFIG = yaml.safe_load((ROOT / "grafana" / "promtail.yaml").read_text())
 LOG_DIR = "/var/log/agents"
+PREFIX = {"implementer": "run", "breakdown": "breakdown", "janitor": "janitor", "merger": "merger"}
+JOBS = list(PREFIX)
 
 
 def _scrape(job: str) -> dict:
@@ -29,7 +31,7 @@ def test_loki_is_the_only_destination() -> None:
     assert [c["url"] for c in CONFIG["clients"]] == ["http://loki:3100/loki/api/v1/push"]
 
 
-@pytest.mark.parametrize(("job", "prefix"), [("implementer", "run"), ("breakdown", "breakdown")])
+@pytest.mark.parametrize(("job", "prefix"), list(PREFIX.items()))
 def test_job_label_and_glob_per_file_prefix(job: str, prefix: str) -> None:
     labels = _labels(job)
     assert labels["job"] == job
@@ -42,20 +44,19 @@ def test_globs_cover_each_fixture_exactly_once() -> None:
     for path in sorted(FIXTURES.glob("*.log")):
         hits = [
             j
-            for j in ("implementer", "breakdown")
+            for j in JOBS
             if fnmatch.fnmatch(str(Path(LOG_DIR) / path.name), _labels(j)["__path__"])
         ]
-        expected = "implementer" if path.name.startswith("run-") else "breakdown"
+        expected = next(j for j, prefix in PREFIX.items() if path.name.startswith(prefix + "-"))
         assert hits == [expected], path.name
 
 
-@pytest.mark.parametrize("job", ["implementer", "breakdown"])
+@pytest.mark.parametrize("job", JOBS)
 def test_run_label_comes_from_the_timestamp_in_the_file_name(job: str) -> None:
     regex = _stage(job, "regex")
     assert regex["source"] == "filename"
     pattern = re.compile(regex["expression"])
-    prefix = "run" if job == "implementer" else "breakdown"
-    path = next(FIXTURES.glob(f"{prefix}-*.log"))
+    path = next(FIXTURES.glob(f"{PREFIX[job]}-*.log"))
     match = pattern.search(f"{LOG_DIR}/{path.name}")
     assert match
     assert match["run"] == re.search(r"\d{8}-\d{6}", path.name)[0]
@@ -71,10 +72,16 @@ def test_run_label_comes_from_the_timestamp_in_the_file_name(job: str) -> None:
         ("breakdown-20261123-083001.log", "0"),
         ("breakdown-20261123-093001.log", "1"),
         ("breakdown-20261123-103001.log", "124"),
+        ("janitor-20261123-083001.log", "0"),
+        ("janitor-20261123-093001.log", "1"),
+        ("janitor-20261123-103001.log", "124"),
+        ("merger-20261123-083001.log", "0"),
+        ("merger-20261123-093001.log", "1"),
+        ("merger-20261123-103001.log", "124"),
     ],
 )
 def test_exit_marker_parsed_from_the_last_line(name: str, code: str) -> None:
-    job = "implementer" if name.startswith("run-") else "breakdown"
+    job = next(j for j, prefix in PREFIX.items() if name.startswith(prefix + "-"))
     exit_stage = next(
         s["regex"]
         for s in _scrape(job)["pipeline_stages"]
@@ -99,7 +106,7 @@ def test_multiline_keeps_the_summary_in_one_entry() -> None:
     assert not first.match("- #146: merged.")
 
 
-@pytest.mark.parametrize("job", ["implementer", "breakdown"])
+@pytest.mark.parametrize("job", JOBS)
 def test_entry_time_is_the_run_start_from_the_log_not_the_collection_time(job: str) -> None:
     # Without a timestamp stage Loki stamps entries with the moment Promtail read the file, so old
     # runs all bunch together at the last restart and "latest run" is arbitrary (issue #320).
@@ -114,7 +121,7 @@ def test_entry_time_is_the_run_start_from_the_log_not_the_collection_time(job: s
         and stage["source"] in s["regex"]["expression"]
         and "start" in s["regex"]["expression"]
     )
-    for path in sorted(FIXTURES.glob("run-*.log" if job == "implementer" else "breakdown-*.log")):
+    for path in sorted(FIXTURES.glob(f"{PREFIX[job]}-*.log")):
         match = re.search(start_regex["expression"], path.read_text())
         assert match, path.name
         assert match[stage["source"]].startswith("2026-11-23T")
