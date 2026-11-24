@@ -755,3 +755,49 @@ def get_server_health(
     elif problems:
         status = "warn"
     return ServerHealthResult(status, problems, metrics, as_of, stale)
+
+
+@dataclass(frozen=True)
+class FuelDay:
+    day: date  # home-zone date
+    dkk_per_liter: float
+
+
+@dataclass(frozen=True)
+class FuelResult:
+    days: list[FuelDay]  # the last days that have a price, oldest first
+    current: FuelDay  # the latest price known (not necessarily today's)
+    label: str  # the station the prices come from
+    as_of: datetime  # last successful fetch, timezone-aware UTC
+    stale: bool
+
+
+def get_fuel(repo: Repository, settings: Settings, clock: Clock, days: int) -> FuelResult | None:
+    """Daily Blyfri 95 prices for the last `days` home-zone days, or None if never stored.
+
+    The feed has no history of its own, so a day only appears once the hub has fetched it.
+    """
+    latest = repo.latest_record("fuel", "petrol_price")
+    if latest is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    first = now.astimezone(tz).date() - timedelta(days=days - 1)
+    since = datetime.combine(first, time.min, tzinfo=tz).astimezone(UTC)
+    by_day: dict[date, float] = {}
+    for r in repo.list_records("fuel", "petrol_price", since):  # oldest first: the last one wins
+        by_day[r.observed_at.astimezone(tz).date()] = float(r.payload["dkk_per_liter"])
+    status = repo.get_status("fuel")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or latest.observed_at
+    as_of = as_of.astimezone(UTC)
+    return FuelResult(
+        days=[FuelDay(d, p) for d, p in sorted(by_day.items())],
+        current=FuelDay(
+            latest.observed_at.astimezone(tz).date(), float(latest.payload["dkk_per_liter"])
+        ),
+        label=str(latest.payload.get("label", "")),
+        as_of=as_of,
+        stale=now - as_of > timedelta(minutes=settings.fuel_max_age_minutes),
+    )

@@ -22,7 +22,7 @@ async def test_health_reports_db_up(database_url: str) -> None:
     # Fresh schema, no fetch has happened yet: no source has ever succeeded.
     assert body["status"] == "degraded"
     assert body["db"] == "up"
-    assert body["sources"] == {"degraded": ["weather", "electricity", "server"]}
+    assert body["sources"] == {"degraded": ["weather", "electricity", "fuel", "server"]}
 
 
 async def test_health_reports_db_down(database_url: str) -> None:

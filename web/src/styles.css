@@ -159,6 +159,64 @@ body {
   right: 0; /* a label near the right edge hangs inward instead of past the card */
 }
 
+.fc-empty {
+  opacity: 0.2;
+}
+
+/* Price card: electricity and petrol as swipeable slides (scroll-snap works for touch and trackpad) */
+.pcard {
+  min-width: 0;
+}
+
+.pcard-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain; /* a swipe here must not also move the browser's history */
+}
+
+.pcard-track::-webkit-scrollbar {
+  display: none;
+}
+
+.pcard-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.pcard-dots {
+  display: flex;
+  justify-content: center;
+}
+
+.pcard-dot {
+  appearance: none;
+  background: none;
+  border: 0;
+  width: var(--touch);
+  height: 28px; /* the dot itself is small; the button around it is the touch target */
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.pcard-dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.4;
+}
+
+.pcard-dot[aria-selected="true"]::before {
+  background: var(--ink);
+  opacity: 1;
+}
+
 .prices-unit,
 .prices-cheap {
   color: var(--muted);
