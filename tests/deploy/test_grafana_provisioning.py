@@ -215,3 +215,11 @@ def test_hub_dashboard_is_picked_up_by_the_dashboards_provider() -> None:
     (provider,) = _yaml(PROV / "dashboards" / "dashboards.yaml")["providers"]
     assert HUB_DASHBOARD.parent == ROOT / "grafana" / "dashboards"
     assert provider["options"]["path"] == "/var/lib/grafana/dashboards"
+
+
+def test_summary_tables_ignore_the_dashboard_time_range() -> None:
+    # The summary tables must not shrink or vanish with the time picker (issue #323).
+    for panel in (p for p in _panels() if p["type"] == "table"):
+        assert panel["timeFrom"] == "14d"  # the log retention, so every kept run counts
+        assert panel["hideTimeOverride"] is True
+        assert panel["targets"][0]["maxLines"] >= 1000
