@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     library_pin: SecretStr | None = None
     library_interval_minutes: int = Field(default=360, gt=0)
     library_max_age_minutes: int = Field(default=1440, gt=0)
+    # Petrol (Blyfri 95) from OK's open feed. The station is an OK station in Aalborg
+    # (Ny Kærvej); OK charges one price nationwide, so any station gives the same number.
+    fuel_station_id: int = 394
+    fuel_interval_minutes: int = Field(default=360, gt=0)
+    fuel_max_age_minutes: int = Field(default=1440, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)

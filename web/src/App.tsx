@@ -6,7 +6,7 @@ import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
-import { PriceNote } from "./components/PriceNote";
+import { PriceCard } from "./components/PriceCard";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -15,6 +15,7 @@ import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import { useFuel } from "./hooks/useFuel";
 import { useLibrary } from "./hooks/useLibrary";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
@@ -37,6 +38,7 @@ export default function App() {
   const library = useLibrary();
   const serverHealth = useServerHealth();
   const prices = usePrices();
+  const fuel = useFuel();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees
@@ -120,9 +122,9 @@ export default function App() {
               <WeatherNote weather={data.weather} isToday={isToday} now={now} />
             )}
           </div>
-          {prices && isToday && (
+          {(prices || fuel) && isToday && (
             <div className="slot" data-slot="prices">
-              <PriceNote prices={prices} isToday={isToday} now={now} />
+              <PriceCard prices={prices} fuel={fuel} now={now} />
             </div>
           )}
           <div className="slot" data-slot="library">
