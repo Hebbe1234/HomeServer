@@ -1,0 +1,118 @@
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.orm import Session
+
+from homeserver.api.weather import get_repo
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+from homeserver.sources.base import Record
+from homeserver.store.repo import Repository
+from tests.helpers import FixedClock
+
+T0 = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock() -> FixedClock:
+    return FixedClock(T0 + timedelta(minutes=5))
+
+
+@pytest.fixture
+def app(database_url: str, session: Session, clock: FixedClock) -> Iterator[FastAPI]:
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    app = create_app(settings, clock=clock)
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    yield app
+    app.state.engine.dispose()
+
+
+def _store(
+    session: Session,
+    observed_at: datetime,
+    loans: list[dict[str, object]],
+    reservations: list[dict[str, object]],
+) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "library",
+            "library_snapshot",
+            "snapshot",
+            {"loans": loans, "reservations": reservations},
+            observed_at,
+        )
+    )
+    session.flush()
+
+
+async def get_library(app: FastAPI) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get("/library")
+
+
+async def test_404_before_first_fetch(app: FastAPI) -> None:
+    response = await get_library(app)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "no library data yet"}
+
+
+async def test_returns_snapshot_with_counts_and_flags(app: FastAPI, session: Session) -> None:
+    _store(
+        session,
+        T0,
+        [
+            {"id": "l2", "title": "rec-2", "due": "2026-11-30"},
+            {"id": "l1", "title": "rec-1", "due": "2026-11-20"},
+        ],
+        [
+            {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"},
+            {"id": "r2", "title": "rec-4", "state": "waiting", "pickup_by": None},
+        ],
+    )
+
+    response = await get_library(app)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "loans": [
+            {"id": "l1", "title": "rec-1", "due": "2026-11-20", "overdue": True},
+            {"id": "l2", "title": "rec-2", "due": "2026-11-30", "overdue": False},
+        ],
+        "reservations": [
+            {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"},
+            {"id": "r2", "title": "rec-4", "state": "waiting", "pickup_by": None},
+        ],
+        "next_due": "2026-11-20",
+        "overdue_count": 1,
+        "ready_count": 1,
+        "reservations_total": 2,
+        "as_of": "2026-11-22T10:00:00Z",
+        "stale": False,
+    }
+
+
+async def test_empty_snapshot_is_200_with_zeros(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [], [])
+
+    response = await get_library(app)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["loans"] == []
+    assert body["reservations"] == []
+    assert body["next_due"] is None
+    assert (body["overdue_count"], body["ready_count"], body["reservations_total"]) == (0, 0, 0)
+
+
+async def test_stale_flag_after_max_age(app: FastAPI, session: Session, clock: FixedClock) -> None:
+    _store(session, T0, [], [])
+    clock.advance(timedelta(minutes=1440))
+
+    response = await get_library(app)
+
+    assert response.json()["stale"] is True

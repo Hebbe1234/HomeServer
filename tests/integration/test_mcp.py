@@ -78,7 +78,14 @@ async def test_lists_tools(app: FastAPI) -> None:
         tools = await client.list_tools()
 
     names = {t.name for t in tools.tools}
-    assert {"get_weather", "source_status", "list_tasks", "list_events", "get_today"} <= names
+    assert {
+        "get_weather",
+        "source_status",
+        "list_tasks",
+        "list_events",
+        "get_today",
+        "get_library",
+    } <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
 
@@ -401,3 +408,45 @@ async def test_get_today_leaves_out_tasks_labelled_gemt(app: FastAPI, session: S
 
     assert result.structured_content is not None
     assert [i["id"] for i in result.structured_content["items"]] == ["shown"]
+
+
+async def test_get_library_returns_status(app: FastAPI, session: Session) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "library",
+            "library_snapshot",
+            "snapshot",
+            {
+                "loans": [{"id": "l1", "title": "rec-1", "due": "2026-11-20"}],
+                "reservations": [
+                    {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"}
+                ],
+            },
+            T0,
+        )
+    )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_library", {})
+
+    assert result.is_error is False
+    assert result.structured_content == {
+        "loans": [{"id": "l1", "title": "rec-1", "due": "2026-11-20", "overdue": True}],
+        "reservations": [
+            {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"}
+        ],
+        "next_due": "2026-11-20",
+        "overdue_count": 1,
+        "ready_count": 1,
+        "reservations_total": 1,
+        "as_of": "2026-11-22T10:00:00Z",
+        "stale": False,
+    }
+
+
+async def test_get_library_unavailable(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_library", {})
+
+    assert result.structured_content == {"available": False, "reason": "no library data yet"}

@@ -11,6 +11,7 @@ from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
 from homeserver.api.events import EventList, EventOut
+from homeserver.api.library import LibraryStatus
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import TaskList, TaskOut
 from homeserver.api.today import Today
@@ -20,6 +21,7 @@ from homeserver.core.config import Settings
 from homeserver.queries import (
     get_current_weather,
     get_day,
+    get_library,
     get_source_statuses,
     get_tasks,
     list_events,
@@ -98,6 +100,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             stale=result.stale,
         )
         return body.model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_library")
+    async def library_status() -> dict[str, Any]:
+        """Library loans (soonest due first) and reservations, with counts, as_of and stale."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_library(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no library data yet"}
+        return LibraryStatus.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="list_events")
     async def list_calendar_events() -> dict[str, Any]:
