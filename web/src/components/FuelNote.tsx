@@ -26,6 +26,11 @@ export function FuelNote({ fuel, now }: Props) {
       <div className="prices-now">
         <span className="prices-value">{fuel.current.dkk_per_liter.toFixed(2)}</span>{" "}
         <span className="prices-unit">kr/l</span>
+        {values.length > 0 && (
+          <span className="prices-range">
+            {lo.toFixed(2)}-{hi.toFixed(2)} kr/l
+          </span>
+        )}
       </div>
       <div className="pc" role="img" aria-label={`Blyfri 95, last ${FUEL_DAYS} days`}>
         <div className="pc-bars">
@@ -43,11 +48,6 @@ export function FuelNote({ fuel, now }: Props) {
           })}
         </div>
       </div>
-      {values.length > 0 && (
-        <div className="prices-cheap">
-          {lo.toFixed(2)}-{hi.toFixed(2)} kr/l
-        </div>
-      )}
       <div className="prices-cheap">Blyfri 95 · {fuel.label}</div>
       {fuel.stale && <div className="note note-stale">Petrol: {formatAge(fuel.as_of, now)} old</div>}
     </section>
