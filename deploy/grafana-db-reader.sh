@@ -35,7 +35,7 @@ ALTER ROLE grafana_ro WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATI
 CREATE OR REPLACE VIEW grafana_records AS
   SELECT id, source, kind, external_id, payload, observed_at
   FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library');
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;

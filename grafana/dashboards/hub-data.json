@@ -6,7 +6,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "refresh": "5m",
   "time": {
@@ -185,6 +185,298 @@
           "rawSql": "SELECT source, last_success, last_attempt, last_error\nFROM source_status\nORDER BY source"
         }
       ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Cheapest hours (electricity)",
+      "description": "The six cheapest hours still ahead (average of the spot-price slots in each hour). Independent of the dashboard time range.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('hour', observed_at) AS \"Hour\", round(avg((payload->>'dkk_per_kwh')::numeric), 2) AS \"DKK/kWh\"\nFROM grafana_records\nWHERE source = 'electricity' AND observed_at >= date_trunc('hour', now())\nGROUP BY 1\nORDER BY 2 ASC, 1 ASC\nLIMIT 6"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Fuel price (petrol)",
+      "description": "Petrol price in DKK per litre, one line per station. Fills up as the fuel source collects.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, payload->>'label' AS metric, (payload->>'dkk_per_liter')::float AS \"DKK/L\"\nFROM grafana_records\nWHERE source = 'fuel' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Server load",
+      "description": "Load average of the home server.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, (payload->'load'->>'load1')::float AS \"1 min\", (payload->'load'->>'load5')::float AS \"5 min\", (payload->'load'->>'load15')::float AS \"15 min\"\nFROM grafana_records\nWHERE source = 'server' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Server memory and disk used (%)",
+      "description": "Share of memory and of the root disk in use.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": true
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n  100 * (1 - (payload->'memory'->>'available_bytes')::float / (payload->'memory'->>'total_bytes')::float) AS \"Memory used %\",\n  100 * (jsonb_path_query_first(payload, '$.disks[*] ? (@.path == \"/\")')->>'used_bytes')::float / (jsonb_path_query_first(payload, '$.disks[*] ? (@.path == \"/\")')->>'total_bytes')::float AS \"Disk / used %\"\nFROM grafana_records\nWHERE source = 'server' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Backup age (minutes)",
+      "description": "Minutes since the last database backup. A steadily growing line means backups have stopped.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, (payload->>'backup_age_minutes')::float AS \"Backup age (min)\"\nFROM grafana_records\nWHERE source = 'server' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Library loans (due soonest first)",
+      "description": "Books currently on loan from the latest library snapshot. Some titles show as a catalogue number when the library gives no title.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT l->>'title' AS \"Title\", (l->>'due')::date AS \"Due\", (l->>'due')::date - current_date AS \"Days left\"\nFROM grafana_records r, jsonb_array_elements(r.payload->'loans') l\nWHERE r.id = (SELECT id FROM grafana_records WHERE source = 'library' ORDER BY observed_at DESC LIMIT 1)\nORDER BY 2 ASC, 1 ASC"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Library: books on loan and reserved",
+      "description": "Number of loans and reservations over time.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, jsonb_array_length(payload->'loans') AS \"On loan\", jsonb_array_length(payload->'reservations') AS \"Reserved\"\nFROM grafana_records\nWHERE source = 'library' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     }
   ]
 }

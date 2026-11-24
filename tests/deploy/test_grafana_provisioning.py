@@ -136,6 +136,13 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Active Todoist tasks",
         "Electricity price",
         "Source freshness",
+        "Cheapest hours (electricity)",
+        "Fuel price (petrol)",
+        "Server load",
+        "Server memory and disk used (%)",
+        "Backup age (minutes)",
+        "Library loans (due soonest first)",
+        "Library: books on loan and reserved",
     }
 
 
@@ -173,6 +180,22 @@ def test_hub_dashboard_has_the_todoist_count_and_electricity_queries() -> None:
     assert "source = 'weather'" in by_title["Temperature (weather)"]
     assert "last_success" in by_title["Source freshness"]
     assert "last_error" in by_title["Source freshness"]
+
+
+def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
+    by_title = {p["title"]: p["targets"][0]["rawSql"] for p in _hub_panels()}
+    assert "source = 'fuel'" in by_title["Fuel price (petrol)"]
+    assert "dkk_per_liter" in by_title["Fuel price (petrol)"]
+    assert "source = 'server'" in by_title["Server load"]
+    assert "load15" in by_title["Server load"]
+    assert "available_bytes" in by_title["Server memory and disk used (%)"]
+    assert "backup_age_minutes" in by_title["Backup age (minutes)"]
+    assert "source = 'library'" in by_title["Library loans (due soonest first)"]
+    assert "jsonb_array_length(payload->'loans')" in by_title["Library: books on loan and reserved"]
+    cheapest = by_title["Cheapest hours (electricity)"]
+    assert "source = 'electricity'" in cheapest
+    assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead
+    assert "LIMIT" in cheapest.upper()
 
 
 def test_hub_dashboard_is_picked_up_by_the_dashboards_provider() -> None:
