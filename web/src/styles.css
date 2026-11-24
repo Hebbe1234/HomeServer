@@ -509,3 +509,28 @@ body {
     flex-basis: 100%;
   }
 }
+
+/* Server health: shown only when something is wrong; critical is bold with a symbol, not just red */
+.health {
+  padding: 0.5em max(4vw, 18px);
+  border-bottom: 1px solid var(--accent);
+  font-size: 0.95em;
+}
+
+.health ul {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health li {
+  display: inline;
+  margin-left: 0.8em;
+}
+
+.health-critical {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}

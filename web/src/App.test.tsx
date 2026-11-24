@@ -117,4 +117,19 @@ describe("Library card", () => {
     await screen.findByRole("main", { name: "Timeline" });
     expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
   });
+
+  it("shows server problems from the hub, and nothing when the request fails", async () => {
+    const health = {
+      status: "warn",
+      problems: [{ check: "disk:/", level: "warn", message: "Disk / 91% full" }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/server/health" ? new Response(JSON.stringify(health)) : new Response(JSON.stringify(DAY)),
+      ),
+    );
+    render(<App />);
+    expect(await screen.findByText("Server: Disk / 91% full")).toBeInTheDocument();
+  });
 });

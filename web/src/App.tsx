@@ -4,6 +4,7 @@ import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
+import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { PriceNote } from "./components/PriceNote";
 import { LibraryNote } from "./components/LibraryNote";
@@ -15,6 +16,7 @@ import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import { useLibrary } from "./hooks/useLibrary";
+import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
@@ -33,6 +35,7 @@ export default function App() {
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
   const library = useLibrary();
+  const serverHealth = useServerHealth();
   const prices = usePrices();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
@@ -99,6 +102,7 @@ export default function App() {
   return (
     <>
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
+      <HealthNote health={serverHealth} />
       <div className="screen">
         <aside className="side" aria-label="Date and weather">
           <div className="when">
