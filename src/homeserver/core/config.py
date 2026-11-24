@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     commute_work: str | None = None
     commute_interval_minutes: int = Field(default=10, gt=0)
     commute_max_age_minutes: int = Field(default=1440, gt=0)
+    # Letterboxd film diary via the user's public RSS feed (a public handle, no login). Blank: off.
+    letterboxd_user: str | None = None
+    letterboxd_interval_minutes: int = Field(default=360, gt=0)
+    letterboxd_max_age_minutes: int = Field(default=1440, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -73,6 +77,7 @@ class Settings(BaseSettings):
         "tomtom_api_key",
         "commute_home",
         "commute_work",
+        "letterboxd_user",
         "library_card",
         "library_pin",
         "google_client_id",
