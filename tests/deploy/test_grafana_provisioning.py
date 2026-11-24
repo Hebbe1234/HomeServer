@@ -263,3 +263,11 @@ def test_timeline_bars_are_wide_enough_to_see_the_colour() -> None:
     assert custom["drawStyle"] == "bars"
     assert custom["barWidthFactor"] >= 0.8
     assert custom["fillOpacity"] == 100
+
+
+def test_a_bar_is_labelled_with_the_start_of_its_window() -> None:
+    # count_over_time is stamped at the END of its window, so an hourly run at 21:00 showed as 21:15.
+    # The negative offset moves the stamp to the start, so the bar and tooltip say 21:00.
+    timeline = next(p for p in _panels() if p["type"] == "timeseries")
+    expr = timeline["targets"][0]["expr"]
+    assert "[$__interval] offset -$__interval" in expr

@@ -42,7 +42,7 @@ structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124
 
 ### Colours
 
-The run timeline has one bar per 15 minutes and colours each agent with its own fixed colour (the exit code stays in the legend, for example
+The run timeline has one bar per 15 minutes, labelled with the start of its window (a run at 21:00 counts in the 21:00 bar and its tooltip says 21:00; a negative `offset` does this), and colours each agent with its own fixed colour (the exit code stays in the legend, for example
 "janitor exit 124"): neon colours: implementer cyan (`#00F0FF`), breakdown magenta (`#FF2BD6`), janitor lime (`#B6FF00`), merger orange (`#FF9100`). When you add a job,
 give it a colour in the timeline overrides of `grafana/dashboards/agent-runs.json` (and in the agent colour map of
 `tests/deploy/test_grafana_provisioning.py`). The coloured bar at the left of each log line is chosen by Grafana
