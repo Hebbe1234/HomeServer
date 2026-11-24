@@ -83,6 +83,15 @@ describe("App clock", () => {
     expect(await screen.findByText("Mon 23 Nov · 19:42")).toBeInTheDocument();
     vi.useRealTimers();
   });
+
+  it("puts the time above the date", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<App />);
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    const time = side.querySelector("time.clock")!;
+    const date = side.querySelector(".date")!;
+    expect(time.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe("Library card", () => {
