@@ -1,13 +1,21 @@
+import calendar
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from homeserver.sources.base import Record, SourceStatus
-from homeserver.store.models import OAuthTokenRow, RecordRow, SourceStatusRow
+from homeserver.store.models import (
+    GiftIdeaRow,
+    OAuthTokenRow,
+    PersonRow,
+    RecordRow,
+    SourceStatusRow,
+)
 
 
 @dataclass(frozen=True)
@@ -18,6 +26,48 @@ class OAuthToken:
     refresh_token: str = field(repr=False)
     scope: str
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class Person:
+    id: int
+    name: str
+    birth_month: int
+    birth_day: int
+    birth_year: int | None
+    notes: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class GiftIdea:
+    id: int
+    person_id: int
+    text: str
+    created_at: datetime
+    done: bool
+
+
+_UNSET: Any = object()
+_LEAP_YEAR = 2000  # a leap year, so 29 Feb is valid when no birth year is known
+
+
+def _validate_birthday(month: int, day: int, year: int | None) -> None:
+    if not 1 <= month <= 12:
+        raise ValueError(f"birth month must be 1-12, got {month}")
+    check_year = _LEAP_YEAR if year is None else year
+    if not 1 <= day <= calendar.monthrange(check_year, month)[1]:
+        raise ValueError(f"invalid birth date: month {month}, day {day}, year {year}")
+
+
+def _person(row: PersonRow) -> Person:
+    return Person(
+        row.id, row.name, row.birth_month, row.birth_day, row.birth_year, row.notes, row.created_at
+    )
+
+
+def _gift(row: GiftIdeaRow) -> GiftIdea:
+    return GiftIdea(row.id, row.person_id, row.text, row.created_at, row.done)
 
 
 class Repository:
@@ -117,6 +167,90 @@ class Repository:
             set_={"refresh_token": refresh_token, "scope": scope, "updated_at": at},
         )
         self._session.execute(stmt)
+
+    def add_person(
+        self,
+        name: str,
+        birth_month: int,
+        birth_day: int,
+        birth_year: int | None,
+        notes: str | None,
+        at: datetime,
+    ) -> Person:
+        name = name.strip()
+        if not name:
+            raise ValueError("name must not be empty")
+        _validate_birthday(birth_month, birth_day, birth_year)
+        row = PersonRow(
+            name=name,
+            birth_month=birth_month,
+            birth_day=birth_day,
+            birth_year=birth_year,
+            notes=notes,
+            created_at=at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _person(row)
+
+    def list_people(self) -> list[Person]:
+        rows = self._session.scalars(select(PersonRow).order_by(PersonRow.id))
+        return [_person(r) for r in rows]
+
+    def update_person(
+        self,
+        person_id: int,
+        *,
+        name: str = _UNSET,
+        birth_month: int = _UNSET,
+        birth_day: int = _UNSET,
+        birth_year: int | None = _UNSET,
+        notes: str | None = _UNSET,
+    ) -> Person | None:
+        """Change the given fields only (pass None to clear birth_year or notes)."""
+        row = self._session.get(PersonRow, person_id)
+        if row is None:
+            return None
+        new_name = row.name if name is _UNSET else name.strip()
+        if not new_name:
+            raise ValueError("name must not be empty")
+        month = row.birth_month if birth_month is _UNSET else birth_month
+        day = row.birth_day if birth_day is _UNSET else birth_day
+        year = row.birth_year if birth_year is _UNSET else birth_year
+        _validate_birthday(month, day, year)
+        row.name, row.birth_month, row.birth_day, row.birth_year = new_name, month, day, year
+        if notes is not _UNSET:
+            row.notes = notes
+        self._session.flush()
+        return _person(row)
+
+    def delete_person(self, person_id: int) -> bool:
+        """Delete a person and, via the foreign key, their gift ideas."""
+        result = self._session.execute(delete(PersonRow).where(PersonRow.id == person_id))
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_gift_idea(self, person_id: int, text: str, at: datetime) -> GiftIdea:
+        text = text.strip()
+        if not text:
+            raise ValueError("gift idea text must not be empty")
+        if self._session.get(PersonRow, person_id) is None:
+            raise ValueError(f"no person with id {person_id}")
+        row = GiftIdeaRow(person_id=person_id, text=text, created_at=at, done=False)
+        self._session.add(row)
+        self._session.flush()
+        return _gift(row)
+
+    def list_gift_ideas(self, person_id: int) -> list[GiftIdea]:
+        rows = self._session.scalars(
+            select(GiftIdeaRow).where(GiftIdeaRow.person_id == person_id).order_by(GiftIdeaRow.id)
+        )
+        return [_gift(r) for r in rows]
+
+    def mark_gift_idea_done(self, gift_idea_id: int) -> bool:
+        result = self._session.execute(
+            update(GiftIdeaRow).where(GiftIdeaRow.id == gift_idea_id).values(done=True)
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
 
     def ping(self) -> bool:
         try:
