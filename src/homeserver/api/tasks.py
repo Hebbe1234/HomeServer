@@ -1,6 +1,6 @@
 import asyncio
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -19,6 +19,8 @@ from homeserver.sources.todoist.client import (
 )
 from homeserver.sources.todoist.source import SNAPSHOT_KIND
 from homeserver.store.repo import Repository
+
+COMPLETED_KIND = "task_completed"
 
 router = APIRouter()
 
@@ -69,6 +71,30 @@ def _drop_from_snapshot(repo: Repository, task_id: str) -> None:
     repo.session.commit()
 
 
+def _record_and_drop(repo: Repository, task_id: str, now: datetime) -> None:
+    """Record the completion before the task leaves the snapshot; both commit together."""
+    _record_completion(repo, task_id, now)
+    _drop_from_snapshot(repo, task_id)
+    repo.session.commit()
+
+
+def _record_completion(repo: Repository, task_id: str, now: datetime) -> None:
+    """Store a task_completed event; fields come from the latest snapshot when it holds the task."""
+    payload: dict[str, Any] = {"id": task_id}
+    latest = repo.latest_record("todoist", SNAPSHOT_KIND)
+    tasks = latest.payload["tasks"] if latest else []
+    task = next((t for t in tasks if t["id"] == task_id), None)
+    if task is not None:
+        payload |= {
+            "content": task.get("content"),
+            "project_id": task.get("project_id"),
+            "labels": task.get("labels", []),
+        }
+    repo.upsert_record(
+        Record("todoist", COMPLETED_KIND, f"{task_id}@{now.isoformat()}", payload, now)
+    )
+
+
 @router.post("/tasks/{task_id}/complete")
 async def complete_task(
     task_id: str, request: Request, repo: Annotated[Repository, Depends(get_repo)]
@@ -92,5 +118,5 @@ async def complete_task(
         pass  # completed elsewhere in the meantime: the goal is reached, tidy up our copy
     except TodoistWriteError:
         raise HTTPException(status_code=502, detail="todoist request failed") from None
-    await asyncio.to_thread(_drop_from_snapshot, repo, task_id)
+    await asyncio.to_thread(_record_and_drop, repo, task_id, clock.now())
     return Completed(id=task_id, completed=True)
