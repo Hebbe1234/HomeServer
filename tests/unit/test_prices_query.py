@@ -136,3 +136,22 @@ def test_window_across_local_dst_change_uses_absolute_time() -> None:
 
     assert window is not None
     assert window.end.astimezone(UTC) == start + timedelta(hours=4)
+
+
+def test_back_hours_returns_the_trailing_hours_and_all_known_future_hours() -> None:
+    now = datetime(2026, 11, 22, 12, 20, tzinfo=UTC)
+    first = datetime(2026, 11, 20, 0, 0, tzinfo=UTC)
+    records = [record(first + timedelta(hours=h), 1.0 + h) for h in range(0, 100)]
+    repo = PriceRepo(records, SourceStatus("electricity", now, None, now))
+
+    result = get_prices(repo, settings(), FixedClock(now), None, 3, back_hours=48)  # type: ignore[arg-type]
+
+    assert result is not None
+    # 12:00Z minus 48 h is 2026-11-20 12:00Z; the data runs on to the end of the next home day.
+    assert result.hours[0].start.astimezone(UTC) == datetime(2026, 11, 20, 12, tzinfo=UTC)
+    assert result.hours[-1].start.astimezone(UTC) == datetime(2026, 11, 23, 22, tzinfo=UTC)
+    assert result.current is not None
+    assert result.current.start.astimezone(UTC) == datetime(2026, 11, 22, 12, tzinfo=UTC)
+    # Prices rise with time, so the cheapest 3 h of the whole range are its first three.
+    assert result.cheapest_window is not None
+    assert result.cheapest_window.start.astimezone(UTC) == datetime(2026, 11, 20, 12, tzinfo=UTC)

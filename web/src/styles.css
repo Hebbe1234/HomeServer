@@ -112,6 +112,53 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Price chart: one column per hour; ink = the current hour, accent = the cheapest window */
+.pc {
+  margin: 0.7em 0 1.3em; /* room below for the weekday labels */
+}
+
+.pc-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 4.5rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pc-bar {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 24px;
+  background: var(--muted);
+  opacity: 0.45;
+  border-radius: 2px 2px 0 0;
+}
+
+.pc-bar.pc-cheap {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.pc-bar.pc-now {
+  background: var(--ink);
+  opacity: 1;
+}
+
+.pc-day {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  font-size: 0.7em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pc-day-end {
+  left: auto;
+  right: 0; /* a label near the right edge hangs inward instead of past the card */
+}
+
 .prices-unit,
 .prices-cheap {
   color: var(--muted);

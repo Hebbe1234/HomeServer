@@ -110,3 +110,14 @@ async def test_stale_after_max_age(app: FastAPI, session: Session, clock: FixedC
     clock.advance(timedelta(hours=4))  # last success 09:00Z, now 14:30Z... > 180 min
 
     assert (await get(app, "/prices")).json()["stale"] is True
+
+
+async def test_back_hours_widens_the_range(app: FastAPI, session: Session) -> None:
+    seed(session, [1.0] * 24, DAY_START - timedelta(days=1))
+    seed(session, [2.0] * 24)
+
+    today_only = (await get(app, "/prices")).json()
+    wide = (await get(app, "/prices?back_hours=48")).json()
+
+    assert len(wide["hours"]) > len(today_only["hours"])
+    assert (await get(app, "/prices?back_hours=0")).status_code == 422

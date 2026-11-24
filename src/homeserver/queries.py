@@ -244,9 +244,17 @@ def cheapest_window(hours: Sequence[PriceHour], n: int) -> PriceWindow | None:
 
 
 def get_prices(
-    repo: Repository, settings: Settings, clock: Clock, day: date | None, window_hours: int
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    day: date | None,
+    window_hours: int,
+    back_hours: int | None = None,
 ) -> PricesResult | None:
     """Hourly spot prices for a home-zone day, or None if no price was ever stored.
+
+    With `back_hours` the range is instead the last `back_hours` hours up to the current hour,
+    plus every later hour through the end of tomorrow (home zone); `day` is then today.
 
     The source may deliver finer periods (15 minutes); those are averaged per hour.
     """
@@ -257,6 +265,10 @@ def get_prices(
     now = clock.now()
     day = day if day is not None else now.astimezone(tz).date()
     start, end = _day_bounds(day, tz)
+    if back_hours is not None:
+        this_hour = now.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        start = this_hour - timedelta(hours=back_hours)
+        end = _day_bounds(day + timedelta(days=1), tz)[1]
     buckets: dict[datetime, list[float]] = {}
     for r in repo.list_records_between(
         "electricity", "spot_price", start.astimezone(UTC), end.astimezone(UTC)
