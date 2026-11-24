@@ -19,10 +19,10 @@ async def _get_health(database_url: str) -> tuple[int, dict[str, Any]]:
 async def test_health_reports_db_up(database_url: str) -> None:
     status, body = await _get_health(database_url)
     assert status == 200
-    # Fresh schema, no fetch has happened yet: the weather source has never succeeded.
+    # Fresh schema, no fetch has happened yet: no source has ever succeeded.
     assert body["status"] == "degraded"
     assert body["db"] == "up"
-    assert body["sources"] == {"degraded": ["weather"]}
+    assert body["sources"] == {"degraded": ["weather", "electricity"]}
 
 
 async def test_health_reports_db_down(database_url: str) -> None:

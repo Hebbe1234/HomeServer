@@ -127,3 +127,35 @@ def test_library_secrets_not_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.library_card.get_secret_value() == "0000000000"
     assert "0000000000" not in repr(settings)
     assert "0000'" not in repr(settings)
+
+
+def test_electricity_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.electricity_area == "DK1"
+    assert settings.electricity_interval_minutes == 60
+    assert settings.electricity_max_age_minutes == 180
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["HOMESERVER_ELECTRICITY_INTERVAL_MINUTES", "HOMESERVER_ELECTRICITY_MAX_AGE_MINUTES"],
+)
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_electricity_intervals_must_be_positive(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_default_registry_contains_electricity(monkeypatch: pytest.MonkeyPatch) -> None:
+    from homeserver.main import default_registry
+
+    _base_env(monkeypatch)
+    monkeypatch.setenv("HOMESERVER_ELECTRICITY_AREA", "DK2")
+    registry = default_registry(Settings(_env_file=None))  # type: ignore[call-arg]
+    [source] = [s for s in registry.all() if s.name == "electricity"]
+    assert (source.interval_minutes, source.max_age_minutes) == (60, 180)

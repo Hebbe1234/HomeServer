@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     home_lon: float = Field(ge=-180, le=180)
     weather_interval_minutes: int = Field(default=15, gt=0)
     weather_max_age_minutes: int = Field(default=45, gt=0)
+    # Danish day-ahead spot prices (Energi Data Service, no key). Area DK1 = west, DK2 = east.
+    electricity_area: str = "DK1"
+    electricity_interval_minutes: int = Field(default=60, gt=0)
+    electricity_max_age_minutes: int = Field(default=180, gt=0)
     # Todoist is only enabled when a token is set (see docs/ for how to create one).
     todoist_token: SecretStr | None = None
     todoist_interval_minutes: int = Field(default=15, gt=0)
