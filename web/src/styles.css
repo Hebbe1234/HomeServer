@@ -99,6 +99,29 @@ body {
   color: var(--muted);
 }
 
+.prices {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  min-width: 0;
+}
+
+.prices-value {
+  font-size: 2em;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.prices-unit,
+.prices-cheap {
+  color: var(--muted);
+}
+
+.prices-cheap {
+  margin-top: 0.35em;
+  font-variant-numeric: tabular-nums;
+}
+
 .note {
   margin-top: 0.8em;
   font-size: 0.85em;

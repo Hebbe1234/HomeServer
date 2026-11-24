@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import PriceHour, get_prices
+from homeserver.queries import PriceHour, PricesResult, get_prices
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -35,6 +35,25 @@ class Prices(BaseModel):
     as_of: datetime
     stale: bool
 
+    @classmethod
+    def from_result(cls, result: PricesResult) -> "Prices":
+        w = result.cheapest_window
+        return cls(
+            day=result.day,
+            hours=[Hour(start=h.start, dkk_per_kwh=h.dkk_per_kwh) for h in result.hours],
+            current=_hour(result.current),
+            cheapest=_hour(result.cheapest),
+            most_expensive=_hour(result.most_expensive),
+            window_hours=result.window_hours,
+            cheapest_window=Window(
+                start=w.start, end=w.end, average_dkk_per_kwh=w.average_dkk_per_kwh
+            )
+            if w
+            else None,
+            as_of=result.as_of,
+            stale=result.stale,
+        )
+
 
 def get_repo(request: Request) -> Iterator[Repository]:
     with request.app.state.open_repo() as repo:
@@ -57,17 +76,4 @@ def prices(
     result = get_prices(repo, settings, clock, day, window)
     if result is None:
         raise HTTPException(status_code=404, detail="no price data yet")
-    w = result.cheapest_window
-    return Prices(
-        day=result.day,
-        hours=[Hour(start=h.start, dkk_per_kwh=h.dkk_per_kwh) for h in result.hours],
-        current=_hour(result.current),
-        cheapest=_hour(result.cheapest),
-        most_expensive=_hour(result.most_expensive),
-        window_hours=result.window_hours,
-        cheapest_window=Window(start=w.start, end=w.end, average_dkk_per_kwh=w.average_dkk_per_kwh)
-        if w
-        else None,
-        as_of=result.as_of,
-        stale=result.stale,
-    )
+    return Prices.from_result(result)

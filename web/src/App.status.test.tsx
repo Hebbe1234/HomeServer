@@ -32,6 +32,7 @@ beforeEach(() => {
     "fetch",
     vi.fn((url: string) => {
       if (url === "/library") return Promise.reject(new TypeError("no library in this test"));
+      if (url === "/prices") return Promise.reject(new TypeError("no prices in this test"));
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(new Response(JSON.stringify(next)));
     }),

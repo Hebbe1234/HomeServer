@@ -12,6 +12,7 @@ from starlette.applications import Starlette
 
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.library import LibraryStatus
+from homeserver.api.prices import Prices
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
 from homeserver.api.today import Today
@@ -23,6 +24,7 @@ from homeserver.queries import (
     get_current_weather,
     get_day,
     get_library,
+    get_prices,
     get_source_statuses,
     get_tasks,
     list_events,
@@ -150,6 +152,32 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             stale=result.stale,
         )
         return body.model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_electricity_prices(date: str | None = None, window: int = 3) -> dict[str, Any]:
+        """Hourly Danish spot prices (DKK per kWh) for one day (ISO date, default today at home):
+        the current hour, cheapest and most expensive hour, and the cheapest `window` consecutive
+        hours (1-6, default 3), with as_of and a stale flag."""
+        if not 1 <= window <= 6:
+            raise ValueError("window must be between 1 and 6")
+        day = datetime.date.fromisoformat(date) if date else None
+
+        def load() -> tuple[Any, str | None]:
+            with deps.open_repo() as repo:
+                status = repo.get_status("electricity")
+                error = status.last_error if status else None
+                return get_prices(repo, deps.settings, deps.clock, day, window), error
+
+        result, last_error = await asyncio.to_thread(load)
+        if result is None:
+            unavailable: dict[str, Any] = {"available": False, "reason": "no price data yet"}
+            if last_error:
+                unavailable["last_error"] = last_error
+            return unavailable
+        data = Prices.from_result(result).model_dump(mode="json")
+        if last_error:
+            data["last_error"] = last_error
+        return data
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_today(date: str | None = None) -> dict[str, Any]:
