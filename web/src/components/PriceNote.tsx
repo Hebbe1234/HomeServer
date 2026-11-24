@@ -1,5 +1,6 @@
 import type { Prices } from "../api/prices";
 import { formatAge } from "../age";
+import { PriceChart } from "./PriceChart";
 
 interface Props {
   prices: Prices | null;
@@ -25,6 +26,12 @@ export function PriceNote({ prices, isToday, now }: Props) {
           <span className="prices-unit">øre/kWh</span>
         </div>
       )}
+      <PriceChart
+        hours={prices.hours}
+        current={current}
+        window={window}
+        windowHours={prices.window_hours}
+      />
       {window && (
         <div className="prices-cheap">
           Cheapest {prices.window_hours} h: {clock(window.start)}-{clock(window.end)}
