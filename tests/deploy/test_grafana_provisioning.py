@@ -228,3 +228,28 @@ def test_only_the_latest_summary_table_ignores_the_dashboard_time_range() -> Non
     runs = by_title["Runs and last-run age per job"]
     assert "timeFrom" not in runs
     assert "hideTimeOverride" not in runs
+
+
+AGENT_COLOURS = {
+    "implementer": "blue",
+    "breakdown": "purple",
+    "janitor": "orange",
+    "merger": "dark-green",
+}
+
+
+def test_timeline_colour_depends_on_the_agent() -> None:
+    import re
+
+    timeline = next(p for p in _panels() if p["type"] == "timeseries")
+    rules = []
+    for override in timeline["fieldConfig"]["overrides"]:
+        assert override["matcher"]["id"] == "byRegexp"
+        colour = next(p["value"] for p in override["properties"] if p["id"] == "color")
+        assert colour["mode"] == "fixed"
+        rules.append((override["matcher"]["options"], colour["fixedColor"]))
+    for job, colour in AGENT_COLOURS.items():
+        for code in ("0", "1", "124"):  # every exit code of one agent shares the agent's colour
+            hits = [c for pattern, c in rules if re.fullmatch(pattern, f"{job} exit {code}")]
+            assert hits == [colour], f"{job} exit {code}"
+    assert len(set(AGENT_COLOURS.values())) == len(AGENT_COLOURS)  # distinct per agent
