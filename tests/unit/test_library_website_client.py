@@ -27,6 +27,7 @@ class Site:
         login_ok: bool = True,
         tokens: str = "user_tokens.js",
         reservations: str | None = None,
+        loans: str | None = None,
         titles: dict[str, str] | None = None,
         title_status: int = 200,
     ) -> None:
@@ -34,6 +35,7 @@ class Site:
         self.login_ok = login_ok
         self.tokens = tokens
         self.reservations = reservations
+        self.loans = loans
         self.titles = titles or {}
         self.title_status = title_status
         self.requests: list[httpx.Request] = []
@@ -62,7 +64,7 @@ class Site:
             return httpx.Response(200, text=_fx("loans_page.html"))
         if host == "fbs.example.test" and path.endswith("/loans/v2"):
             assert request.headers["authorization"] == "Bearer fake-user-token"
-            return httpx.Response(200, text=_fx("loans.json"))
+            return httpx.Response(200, text=self.loans or _fx("loans.json"))
         if host == "fbs.example.test" and path.endswith("/reservations/v2"):
             return httpx.Response(200, text=self.reservations or _fx("reservations.json"))
         if host == "fbi-api.dbc.dk" and path.endswith("/graphql"):
@@ -207,3 +209,51 @@ async def test_lookup_without_library_token_uses_record_ids() -> None:
     snap = await site.client().fetch()
     assert not _lookups(site)
     assert snap.loans[0].title == "900000001"
+
+
+INTERLIBRARY_LOAN = json.dumps(
+    [
+        {
+            "loanDetails": {
+                "loanId": 1003,
+                "recordId": "990007594330305765",
+                "dueDate": "2026-12-21",
+                "loanType": "interLibraryLoan",
+                "ilBibliographicRecord": {"title": "Man's search for meaning"},
+            }
+        },
+        {
+            "loanDetails": {
+                "loanId": 1004,
+                "recordId": "900000001",
+                "dueDate": "2026-11-29",
+                "loanType": "loan",
+            }
+        },
+    ]
+)
+
+
+async def test_interlibrary_loan_uses_title_from_the_loan_itself() -> None:
+    site = Site(titles=TITLES, loans=INTERLIBRARY_LOAN)
+    snap = await site.client().fetch()
+    assert [loan.title for loan in snap.loans] == ["Man's search for meaning", "Book One"]
+    looked_up = [json.loads(r.content)["variables"]["faust"] for r in _lookups(site)]
+    assert "990007594330305765" not in looked_up  # no pointless catalogue lookup for it
+
+
+async def test_interlibrary_loan_without_title_falls_back_to_record_id() -> None:
+    loans = json.dumps(
+        [
+            {
+                "loanDetails": {
+                    "loanId": 1005,
+                    "recordId": "990000000000305765",
+                    "dueDate": "2026-12-21",
+                    "ilBibliographicRecord": {"title": "  "},
+                }
+            }
+        ]
+    )
+    snap = await Site(loans=loans).client().fetch()
+    assert [loan.title for loan in snap.loans] == ["990000000000305765"]
