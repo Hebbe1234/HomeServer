@@ -86,6 +86,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_today",
         "get_library",
         "get_task_history",
+        "get_electricity_prices",
     } <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
@@ -481,3 +482,56 @@ async def test_get_task_history_unavailable_without_snapshots(app: FastAPI) -> N
         result = await client.call_tool("get_task_history", {})
 
     assert result.structured_content == {"available": False, "reason": "no task data yet"}
+
+
+async def test_get_electricity_prices_returns_rest_shape(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    first = datetime(2026, 11, 21, 23, 0, tzinfo=UTC)  # 2026-11-22 00:00 Copenhagen
+    for i in range(24):
+        at = first + timedelta(hours=i)
+        repo.upsert_record(
+            Record(
+                "electricity",
+                "spot_price",
+                at.isoformat(),
+                {"area": "DK1", "dkk_per_kwh": 1.0 + (i % 5)},
+                at,
+            )
+        )
+    repo.mark_success("electricity", T0)
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_electricity_prices", {"window": 2})
+
+    body = result.structured_content
+    assert body is not None
+    assert body["day"] == "2026-11-22"
+    assert len(body["hours"]) == 24
+    assert body["window_hours"] == 2
+    assert body["cheapest_window"]["average_dkk_per_kwh"] == 1.5
+    assert body["current"]["dkk_per_kwh"] == 1.0 + (11 % 5)  # 11:05 Copenhagen
+    assert body["stale"] is False
+
+
+async def test_get_electricity_prices_unavailable_includes_last_error(
+    app: FastAPI, session: Session
+) -> None:
+    Repository(session).mark_error("electricity", T0, "boom")
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_electricity_prices", {})
+
+    assert result.structured_content == {
+        "available": False,
+        "reason": "no price data yet",
+        "last_error": "boom",
+    }
+
+
+async def test_get_electricity_prices_rejects_bad_window(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_electricity_prices", {"window": 9})
+
+    assert result.is_error

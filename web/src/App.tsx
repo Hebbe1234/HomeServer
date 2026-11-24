@@ -5,6 +5,7 @@ import type { DayItem } from "./api/today";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HubBanner } from "./components/HubBanner";
+import { PriceNote } from "./components/PriceNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -14,6 +15,7 @@ import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import { useLibrary } from "./hooks/useLibrary";
+import { usePrices } from "./hooks/usePrices";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 
@@ -31,6 +33,7 @@ export default function App() {
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
   const library = useLibrary();
+  const prices = usePrices();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees
@@ -113,6 +116,11 @@ export default function App() {
               <WeatherNote weather={data.weather} isToday={isToday} now={now} />
             )}
           </div>
+          {prices && isToday && (
+            <div className="slot" data-slot="prices">
+              <PriceNote prices={prices} isToday={isToday} now={now} />
+            </div>
+          )}
           <div className="slot" data-slot="library">
             {library && <LibraryNote library={library} now={now} />}
           </div>
