@@ -88,6 +88,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_task_history",
         "get_electricity_prices",
         "get_server_health_status",
+        "get_daily_brief",
     } <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
 
@@ -545,3 +546,15 @@ async def test_get_server_health_status_without_data_is_warn(app: FastAPI) -> No
     assert result.structured_content is not None
     assert result.structured_content["status"] == "warn"
     assert result.structured_content["problems"][0]["message"] == "no metrics yet"
+
+
+async def test_get_daily_brief_with_no_data_is_not_an_error(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_daily_brief", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["date"] == "2026-11-22"
+    assert body["text"].startswith("Today: nothing planned.")
+    assert body["as_of"] == "2026-11-22T10:05:00Z"
