@@ -27,6 +27,7 @@ from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
+from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.gcal.source import GcalSource
@@ -81,6 +82,21 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.todoist_token.get_secret_value(),
                 settings.todoist_interval_minutes,
                 settings.todoist_max_age_minutes,
+            )
+        )
+    if (
+        settings.tomtom_api_key is not None
+        and settings.commute_home is not None
+        and settings.commute_work is not None
+    ):
+        registry.register(
+            CommuteSource(
+                settings.tomtom_api_key.get_secret_value(),
+                settings.commute_home,
+                settings.commute_work,
+                ZoneInfo(settings.timezone),
+                settings.commute_interval_minutes,
+                settings.commute_max_age_minutes,
             )
         )
     library_client = build_library_client(settings)
