@@ -273,10 +273,10 @@ install_runner() {
 }
 
 install_backup() {
-  act "create $BACKUP_DIR (0700, $RUNNER_USER)" mkdir -p "$BACKUP_DIR"
+  act "create $BACKUP_DIR (0755, dumps inside are 0600; $RUNNER_USER)" mkdir -p "$BACKUP_DIR"
   if [ -z "$DRY_RUN" ]; then
     chown "$RUNNER_USER:$RUNNER_USER" "$BACKUP_DIR"
-    chmod 0700 "$BACKUP_DIR"
+    chmod 0755 "$BACKUP_DIR" # listable for the app's backup check; the dumps are 0600
   fi
   act "install backup units into $SYSTEMD_DIR" cp "$DEPLOY_DIR/deploy/homeserver-backup.service" "$DEPLOY_DIR/deploy/homeserver-backup-failed.service" "$DEPLOY_DIR/deploy/homeserver-backup.timer" "$SYSTEMD_DIR/"
   act "systemctl daemon-reload" systemctl daemon-reload

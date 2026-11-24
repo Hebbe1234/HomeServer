@@ -4,8 +4,9 @@ import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
+import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
-import { PriceNote } from "./components/PriceNote";
+import { PriceCard } from "./components/PriceCard";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -14,10 +15,13 @@ import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import { useFuel } from "./hooks/useFuel";
 import { useLibrary } from "./hooks/useLibrary";
+import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
+import { useWeather } from "./hooks/useWeather";
 
 function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
   const next = new Set(set);
@@ -33,7 +37,10 @@ export default function App() {
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
   const library = useLibrary();
+  const serverHealth = useServerHealth();
   const prices = usePrices();
+  const fuel = useFuel();
+  const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees
@@ -87,7 +94,8 @@ export default function App() {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   useAutoReload();
   // Until the hub has answered, show the viewer's own date rather than an empty column.
-  const date = formatDate(data?.date ?? isoDate(now));
+  // The sidebar is about now: only the list changes day, so another day keeps today's date.
+  const date = formatDate(offset === 0 ? (data?.date ?? isoDate(now)) : isoDate(now));
   const isToday = data?.date === isoDate(now);
   const items = data
     ? data.items.filter((item) => !gone.has(`${item.kind}-${item.id}`))
@@ -99,26 +107,29 @@ export default function App() {
   return (
     <>
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
+      <HealthNote health={serverHealth} />
       <div className="screen">
         <aside className="side" aria-label="Date and weather">
           <div className="when">
-            <div className="date">
-              <div className="date-day">
-                <span className="date-weekday">{date.weekdayShort}</span>{" "}
-                <span>{date.day}</span>
-              </div>
-              <div className="date-month">{date.month}</div>
-            </div>
             <Clock now={now} />
+            <div className="date">
+              <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>{" "}
+              <span className="date-month">{date.month}</span>
+            </div>
           </div>
           <div className="slot" data-slot="weather">
-            {data && (
-              <WeatherNote weather={data.weather} isToday={isToday} now={now} />
+            {/* The sidebar always shows now: the list changes day (and is empty while a day loads), the sidebar does not. */}
+            {(liveWeather || (data && isToday)) && (
+              <WeatherNote
+                weather={liveWeather ?? data?.weather ?? null}
+                isToday
+                now={now}
+              />
             )}
           </div>
-          {prices && isToday && (
+          {(prices || fuel) && (
             <div className="slot" data-slot="prices">
-              <PriceNote prices={prices} isToday={isToday} now={now} />
+              <PriceCard prices={prices} fuel={fuel} now={now} />
             </div>
           )}
           <div className="slot" data-slot="library">

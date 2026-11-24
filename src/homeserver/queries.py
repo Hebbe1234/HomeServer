@@ -3,7 +3,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
@@ -244,9 +244,17 @@ def cheapest_window(hours: Sequence[PriceHour], n: int) -> PriceWindow | None:
 
 
 def get_prices(
-    repo: Repository, settings: Settings, clock: Clock, day: date | None, window_hours: int
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    day: date | None,
+    window_hours: int,
+    back_hours: int | None = None,
 ) -> PricesResult | None:
     """Hourly spot prices for a home-zone day, or None if no price was ever stored.
+
+    With `back_hours` the range is instead the last `back_hours` hours up to the current hour,
+    plus every later hour through the end of tomorrow (home zone); `day` is then today.
 
     The source may deliver finer periods (15 minutes); those are averaged per hour.
     """
@@ -257,6 +265,10 @@ def get_prices(
     now = clock.now()
     day = day if day is not None else now.astimezone(tz).date()
     start, end = _day_bounds(day, tz)
+    if back_hours is not None:
+        this_hour = now.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        start = this_hour - timedelta(hours=back_hours)
+        end = _day_bounds(day + timedelta(days=1), tz)[1]
     buckets: dict[datetime, list[float]] = {}
     for r in repo.list_records_between(
         "electricity", "spot_price", start.astimezone(UTC), end.astimezone(UTC)
@@ -650,4 +662,142 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
             if (x.due - today).days <= LIBRARY_DUE_SOON_DAYS
         ],
         sections_missing=missing,
+    )
+
+
+HealthLevel = Literal["warn", "critical"]
+
+
+@dataclass(frozen=True)
+class HealthProblem:
+    check: str
+    level: HealthLevel
+    message: str
+
+
+@dataclass(frozen=True)
+class ServerHealthResult:
+    status: Literal["ok", "warn", "critical"]
+    problems: list[HealthProblem]
+    metrics: dict[str, Any] | None
+    as_of: datetime | None
+    stale: bool
+
+
+def _metric_problems(metrics: dict[str, Any], settings: Settings) -> list[HealthProblem]:
+    problems: list[HealthProblem] = []
+    for disk in metrics.get("disks") or []:
+        total, used = disk.get("total_bytes"), disk.get("used_bytes")
+        if not total or used is None:
+            continue
+        percent = used / total * 100
+        level: HealthLevel | None = None
+        if percent >= settings.health_disk_critical_percent:
+            level = "critical"
+        elif percent >= settings.health_disk_warn_percent:
+            level = "warn"
+        if level:
+            problems.append(
+                HealthProblem(
+                    f"disk:{disk['path']}", level, f"Disk {disk['path']} {percent:.0f}% full"
+                )
+            )
+    if settings.backup_dir:
+        age = metrics.get("backup_age_minutes")
+        if age is None:
+            problems.append(HealthProblem("backup", "warn", "No backup found"))
+        elif age > settings.health_backup_critical_hours * 60:
+            problems.append(HealthProblem("backup", "critical", f"Backup {age / 60:.0f} h old"))
+        elif age > settings.health_backup_warn_hours * 60:
+            problems.append(HealthProblem("backup", "warn", f"Backup {age / 60:.0f} h old"))
+    memory = metrics.get("memory") or {}
+    total, available = memory.get("total_bytes"), memory.get("available_bytes")
+    if total and available is not None:
+        percent = available / total * 100
+        if percent < settings.health_memory_warn_percent:
+            problems.append(
+                HealthProblem("memory", "warn", f"Only {percent:.0f}% memory available")
+            )
+    return problems
+
+
+def get_server_health(
+    repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]
+) -> ServerHealthResult:
+    """Verdict on the latest host metrics plus source freshness; never None.
+
+    Overall status is the worst problem level. The `server` source itself is judged by the age of
+    its metrics, so it is not repeated in the source check.
+    """
+    now = clock.now()
+    latest = repo.latest_record("server", "metrics")
+    problems: list[HealthProblem] = []
+    metrics: dict[str, Any] | None = None
+    as_of: datetime | None = None
+    stale = True
+    if latest is None:
+        problems.append(HealthProblem("metrics", "warn", "no metrics yet"))
+    else:
+        metrics = latest.payload
+        as_of = latest.observed_at.astimezone(UTC)
+        stale = now - as_of > timedelta(minutes=settings.server_health_max_age_minutes)
+        if stale:
+            problems.append(HealthProblem("metrics", "warn", "Server metrics are stale"))
+        problems.extend(_metric_problems(metrics, settings))
+    for s in get_source_statuses(repo, clock, [x for x in sources if x.name != "server"]):
+        if s.stale:
+            problems.append(
+                HealthProblem(f"source:{s.source}", "warn", f"Source {s.source} is stale")
+            )
+    status: Literal["ok", "warn", "critical"] = "ok"
+    if any(p.level == "critical" for p in problems):
+        status = "critical"
+    elif problems:
+        status = "warn"
+    return ServerHealthResult(status, problems, metrics, as_of, stale)
+
+
+@dataclass(frozen=True)
+class FuelDay:
+    day: date  # home-zone date
+    dkk_per_liter: float
+
+
+@dataclass(frozen=True)
+class FuelResult:
+    days: list[FuelDay]  # the last days that have a price, oldest first
+    current: FuelDay  # the latest price known (not necessarily today's)
+    label: str  # the station the prices come from
+    as_of: datetime  # last successful fetch, timezone-aware UTC
+    stale: bool
+
+
+def get_fuel(repo: Repository, settings: Settings, clock: Clock, days: int) -> FuelResult | None:
+    """Daily Blyfri 95 prices for the last `days` home-zone days, or None if never stored.
+
+    The feed has no history of its own, so a day only appears once the hub has fetched it.
+    """
+    latest = repo.latest_record("fuel", "petrol_price")
+    if latest is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    first = now.astimezone(tz).date() - timedelta(days=days - 1)
+    since = datetime.combine(first, time.min, tzinfo=tz).astimezone(UTC)
+    by_day: dict[date, float] = {}
+    for r in repo.list_records("fuel", "petrol_price", since):  # oldest first: the last one wins
+        by_day[r.observed_at.astimezone(tz).date()] = float(r.payload["dkk_per_liter"])
+    status = repo.get_status("fuel")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or latest.observed_at
+    as_of = as_of.astimezone(UTC)
+    return FuelResult(
+        days=[FuelDay(d, p) for d, p in sorted(by_day.items())],
+        current=FuelDay(
+            latest.observed_at.astimezone(tz).date(), float(latest.payload["dkk_per_liter"])
+        ),
+        label=str(latest.payload.get("label", "")),
+        as_of=as_of,
+        stale=now - as_of > timedelta(minutes=settings.fuel_max_age_minutes),
     )

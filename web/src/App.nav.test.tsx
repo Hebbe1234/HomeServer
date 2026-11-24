@@ -41,6 +41,7 @@ let requested: string[];
 let posts: string[];
 let completeStatus: number;
 let todayItems: DayItem[];
+let holdDates = false;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -48,6 +49,7 @@ beforeEach(() => {
   requested = [];
   posts = [];
   completeStatus = 200;
+  holdDates = false;
   todayItems = [task("t1", "Call mum"), task("t2", "Pay bill")];
   vi.stubGlobal(
     "fetch",
@@ -59,7 +61,23 @@ beforeEach(() => {
         return new Response("{}", { status: completeStatus });
       }
       requested.push(url);
+      if (url.startsWith("/weather/current"))
+        return new Response(
+          JSON.stringify({ temperature_c: 7.2, wind_kmh: 14, weather_code: 3, as_of: "2026-11-23T11:55:00Z", stale: false }),
+        );
+      if (url.startsWith("/prices"))
+        return new Response(
+          JSON.stringify({
+            hours: [{ start: "2026-11-23T12:00:00+01:00", dkk_per_kwh: 1.234 }],
+            current: { start: "2026-11-23T12:00:00+01:00", dkk_per_kwh: 1.234 },
+            window_hours: 3,
+            cheapest_window: null,
+            as_of: "2026-11-23T11:55:00Z",
+            stale: false,
+          }),
+        );
       const date = new URL(url, "http://x").searchParams.get("date");
+      if (date && holdDates) return new Promise<Response>(() => {}); // the new day is still loading
       if (!date)
         return new Response(JSON.stringify(day("2026-11-23", todayItems)));
       return new Response(
@@ -139,14 +157,43 @@ describe("day navigation", () => {
     expect(await screen.findByText("Call mum")).toBeInTheDocument();
   });
 
-  it("shows the date of the selected day", async () => {
+  it("keeps today's weather and prices in the sidebar on every day", async () => {
+    await loaded();
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    expect(await within(side).findByText("7°")).toBeInTheDocument();
+    expect(await within(side).findByText("123")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    await screen.findByText("Item on 2026-11-24");
+    expect(within(side).getByText("7°")).toBeInTheDocument();
+    expect(within(side).getByText("123")).toBeInTheDocument();
+  });
+
+  it("does not blink the sidebar while the next day is loading", async () => {
+    await loaded();
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    await within(side).findByText("7°");
+    await within(side).findByText("123");
+    holdDates = true;
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    // Straight away, with the new day still pending: nothing in the sidebar may disappear.
+    expect(within(side).getByText("7°")).toBeInTheDocument();
+    expect(within(side).getByText("123")).toBeInTheDocument();
+    expect(within(side).getByText("23")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(within(side).getByText("7°")).toBeInTheDocument();
+    expect(within(side).getByText("23")).toBeInTheDocument();
+  });
+
+  it("keeps today's date next to the clock while the list shows another day", async () => {
     await loaded();
     fireEvent.keyDown(document, { key: "ArrowRight" });
     await screen.findByText("Item on 2026-11-24");
     const side = screen.getByRole("complementary", {
       name: "Date and weather",
     });
-    expect(within(side).getByText("24")).toBeInTheDocument();
+    expect(within(side).getByText("23")).toBeInTheDocument();
+    expect(within(side).queryByText("24")).toBeNull();
+    expect(screen.getByText("Tomorrow")).toBeInTheDocument(); // the list's own header
   });
 });
 

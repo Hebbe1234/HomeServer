@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -9,10 +10,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.brief import router as brief_router
 from homeserver.api.events import router as events_router
+from homeserver.api.fuel import router as fuel_router
 from homeserver.api.library import router as library_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.prices import router as prices_router
+from homeserver.api.server_health import router as server_health_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.today import router as today_router
@@ -25,6 +28,7 @@ from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.electricity.source import ElectricitySource
+from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
@@ -61,6 +65,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.electricity_area,
             settings.electricity_interval_minutes,
             settings.electricity_max_age_minutes,
+        )
+    )
+    registry.register(
+        FuelSource(
+            settings.fuel_station_id,
+            ZoneInfo(settings.timezone),
+            settings.fuel_interval_minutes,
+            settings.fuel_max_age_minutes,
         )
     )
     if settings.todoist_token is not None:
@@ -174,12 +186,14 @@ def create_app(
     app.include_router(health_router)
     app.include_router(weather_router)
     app.include_router(prices_router)
+    app.include_router(fuel_router)
     app.include_router(tasks_router)
     app.include_router(library_router)
     app.include_router(events_router)
     app.include_router(today_router)
     app.include_router(brief_router)
     app.include_router(sources_router)
+    app.include_router(server_health_router)
     app.include_router(oauth_google_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are

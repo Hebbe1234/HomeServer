@@ -1,0 +1,19 @@
+# Provisioned as code: the hub's own Postgres, read-only. The role grafana_ro can only read the view
+# grafana_records and the table source_status (see deploy/grafana-db-reader.sh). Grafana substitutes the
+# ${...} values from its environment, so the password is not stored in the repo.
+apiVersion: 1
+datasources:
+  - name: Hub data
+    uid: hub-postgres
+    type: postgres
+    access: proxy
+    url: db:5432
+    user: grafana_ro
+    database: ${POSTGRES_DB}
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}
+    editable: false

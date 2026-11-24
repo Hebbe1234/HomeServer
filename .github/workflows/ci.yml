@@ -1,9 +1,9 @@
 name: CI
 
+# Manual only: run it from the Actions tab when wanted. Day to day the relevant checks are run
+# locally and selectively (see README "Workflow").
 on:
-  pull_request:
-  push:
-    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -189,6 +189,7 @@ jobs:
       # Throwaway credentials, only ever used inside this job.
       GRAFANA_ADMIN_USER: admin
       GRAFANA_ADMIN_PASSWORD: ci-throwaway-grafana-password
+      GRAFANA_DB_PASSWORD: ci-throwaway-grafana-db-password
       AGENT_LOG_DIR: ${{ github.workspace }}/tests/fixtures/agent-logs
     steps:
       - uses: actions/checkout@v7
@@ -219,6 +220,8 @@ jobs:
         run: bash tests/deploy/test_deploy.sh
       - name: Backup script tests
         run: bash tests/deploy/test_backup.sh
+      - name: Grafana DB reader script tests
+        run: bash tests/deploy/test_grafana_db_reader.sh
       - name: Set-secret tool tests
         run: bash tests/deploy/test_set_secret.sh
       - name: Bootstrap script tests

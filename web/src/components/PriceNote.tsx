@@ -1,16 +1,12 @@
 import type { Prices } from "../api/prices";
 import { formatAge } from "../age";
+import { PriceChart } from "./PriceChart";
 
 interface Props {
   prices: Prices | null;
   /** The prices are today's; on another day the note is absent. */
   isToday: boolean;
   now: Date;
-}
-
-/** HH:MM as written in the hub's timestamp (home zone), independent of the viewer's zone. */
-function clock(iso: string): string {
-  return iso.slice(11, 16);
 }
 
 export function PriceNote({ prices, isToday, now }: Props) {
@@ -25,11 +21,12 @@ export function PriceNote({ prices, isToday, now }: Props) {
           <span className="prices-unit">øre/kWh</span>
         </div>
       )}
-      {window && (
-        <div className="prices-cheap">
-          Cheapest {prices.window_hours} h: {clock(window.start)}-{clock(window.end)}
-        </div>
-      )}
+      <PriceChart
+        hours={prices.hours}
+        current={current}
+        window={window}
+        windowHours={prices.window_hours}
+      />
       {prices.stale && (
         <div className="note note-stale">Prices: {formatAge(prices.as_of, now)} old</div>
       )}

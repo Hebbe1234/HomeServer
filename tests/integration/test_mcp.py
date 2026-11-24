@@ -87,6 +87,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_library",
         "get_task_history",
         "get_electricity_prices",
+        "get_server_health_status",
         "get_daily_brief",
     } <= names
     assert all(t.annotations and t.annotations.read_only_hint for t in tools.tools)
@@ -536,6 +537,15 @@ async def test_get_electricity_prices_rejects_bad_window(app: FastAPI) -> None:
         result = await client.call_tool("get_electricity_prices", {"window": 9})
 
     assert result.is_error
+
+
+async def test_get_server_health_status_without_data_is_warn(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_server_health_status", {})
+
+    assert result.structured_content is not None
+    assert result.structured_content["status"] == "warn"
+    assert result.structured_content["problems"][0]["message"] == "no metrics yet"
 
 
 async def test_get_daily_brief_with_no_data_is_not_an_error(app: FastAPI) -> None:

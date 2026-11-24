@@ -46,19 +46,26 @@ body {
 .side {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 2rem;
+  gap: 1.1rem;
+  /* Its own height, not the list's: otherwise the gaps stretch and shrink as the list changes
+     (every swipe) and the notes jump. It stays in view while a long list scrolls. */
+  align-self: start;
+  position: sticky;
+  top: 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .when {
   display: flex;
   flex-direction: column;
-  gap: 1.2rem;
+  gap: 0.15rem;
 }
 
 .clock {
   display: block;
-  font-size: 4.2em;
+  font-size: 3.8em;
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -67,26 +74,28 @@ body {
 
 .date {
   font-family: var(--serif);
-}
-
-.date-day {
-  font-size: 3.2em;
-  line-height: 1;
+  font-size: 1.6em;
+  line-height: 1.2;
+  white-space: nowrap; /* weekday, day and month stay on one line just below the time */
 }
 
 .date-month {
-  margin-top: 0.3em;
-  font-size: 1.3em;
   font-style: italic;
   color: var(--muted);
 }
 
+/* Temperature on the left, condition above wind on the right: one block instead of three lines. */
 .weather {
   border-top: 2px solid var(--ink);
-  padding-top: 0.7em;
+  padding-top: 0.5em;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.8em;
+  align-items: center;
 }
 
 .weather-temp {
+  grid-row: 1 / span 2;
   font-size: 2.6em;
   font-weight: 600;
   line-height: 1;
@@ -95,14 +104,40 @@ body {
 .weather-condition,
 .weather-wind,
 .weather-missing {
-  margin: 0.35em 0 0;
+  margin: 0;
   color: var(--muted);
+}
+
+.weather-condition {
+  align-self: end;
+}
+
+.weather-wind {
+  align-self: start;
+}
+
+.weather-missing,
+.weather .note {
+  grid-column: 1 / -1;
 }
 
 .prices {
   border-top: 2px solid var(--ink);
-  padding-top: 0.7em;
+  padding-top: 0.5em;
   min-width: 0;
+}
+
+.prices-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.prices-range {
+  margin-left: auto; /* the petrol range sits on the price row, so both slides are equally tall */
+  color: var(--muted);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
 }
 
 .prices-value {
@@ -112,13 +147,118 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Price chart: one column per hour; ink = the current hour, accent = the cheapest window */
+.pc {
+  margin: 0.45em 0 1.15em; /* room below for the weekday labels */
+}
+
+.pc-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 3.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pc-bar {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 24px;
+  background: var(--muted);
+  opacity: 0.45;
+  border-radius: 2px 2px 0 0;
+}
+
+.pc-bar.pc-cheap {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.pc-bar.pc-now {
+  background: var(--ink);
+  opacity: 1;
+}
+
+.pc-day {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  font-size: 0.7em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pc-day-end {
+  left: auto;
+  right: 0; /* a label near the right edge hangs inward instead of past the card */
+}
+
+.fc-empty {
+  opacity: 0.2;
+}
+
+/* Price card: electricity and petrol as swipeable slides (scroll-snap works for touch and trackpad) */
+.pcard {
+  min-width: 0;
+}
+
+.pcard-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain; /* a swipe here must not also move the browser's history */
+}
+
+.pcard-track::-webkit-scrollbar {
+  display: none;
+}
+
+.pcard-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.pcard-dots {
+  display: flex;
+  justify-content: center;
+}
+
+.pcard-dot {
+  appearance: none;
+  background: none;
+  border: 0;
+  width: var(--touch);
+  height: 24px; /* the dot itself is small; the button around it is the touch target */
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.pcard-dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.4;
+}
+
+.pcard-dot[aria-selected="true"]::before {
+  background: var(--ink);
+  opacity: 1;
+}
+
 .prices-unit,
 .prices-cheap {
   color: var(--muted);
 }
 
 .prices-cheap {
-  margin-top: 0.35em;
+  margin-top: 0.1em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -141,14 +281,13 @@ body {
   }
 
   .side {
+    position: static; /* one column: the sidebar is simply the top of the page */
+    max-height: none;
+    overflow-y: visible;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-  }
-
-  .date-day {
-    font-size: 2.4em;
   }
 
   .clock {
@@ -463,6 +602,14 @@ body {
   font-style: italic;
 }
 
+.library-count {
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
 .library-loans {
   margin: 0;
   padding: 0;
@@ -508,4 +655,29 @@ body {
     order: 1;
     flex-basis: 100%;
   }
+}
+
+/* Server health: shown only when something is wrong; critical is bold with a symbol, not just red */
+.health {
+  padding: 0.5em max(4vw, 18px);
+  border-bottom: 1px solid var(--accent);
+  font-size: 0.95em;
+}
+
+.health ul {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health li {
+  display: inline;
+  margin-left: 0.8em;
+}
+
+.health-critical {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
 }

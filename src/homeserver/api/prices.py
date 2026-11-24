@@ -70,10 +70,11 @@ def prices(
     repo: Annotated[Repository, Depends(get_repo)],
     day: date | None = None,
     window: Annotated[int, Query(ge=1, le=6)] = 3,
+    back_hours: Annotated[int | None, Query(ge=1, le=96)] = None,
 ) -> Prices:
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
-    result = get_prices(repo, settings, clock, day, window)
+    result = get_prices(repo, settings, clock, day, window, back_hours)
     if result is None:
         raise HTTPException(status_code=404, detail="no price data yet")
     return Prices.from_result(result)

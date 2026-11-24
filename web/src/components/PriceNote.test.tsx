@@ -8,6 +8,7 @@ const NOW = new Date("2026-11-23T18:00:00Z");
 
 function prices(extra: Partial<Prices> = {}): Prices {
   return {
+    hours: [{ start: "2026-11-23T19:00:00+01:00", dkk_per_kwh: 1.2349 }],
     current: { start: "2026-11-23T19:00:00+01:00", dkk_per_kwh: 1.2349 },
     window_hours: 3,
     cheapest_window: {
@@ -22,12 +23,17 @@ function prices(extra: Partial<Prices> = {}): Prices {
 }
 
 describe("PriceNote", () => {
-  it("shows the current price in øre and the cheapest window", () => {
+  it("shows the current price in øre, with no cheapest-window text", () => {
     render(<PriceNote prices={prices()} isToday now={NOW} />);
     expect(screen.getByText("123")).toBeInTheDocument();
     expect(screen.getByText("øre/kWh")).toBeInTheDocument();
-    expect(screen.getByText("Cheapest 3 h: 02:00-05:00")).toBeInTheDocument();
+    expect(screen.queryByText(/Cheapest/)).toBeNull(); // the window is only marked in the chart
     expect(screen.queryByText(/old/)).toBeNull();
+  });
+
+  it("draws the chart of the last 48 hours under the current price", () => {
+    const { container } = render(<PriceNote prices={prices()} isToday now={NOW} />);
+    expect(container.querySelectorAll(".pc-bar")).toHaveLength(1);
   });
 
   it("marks stale data with its age and keeps showing it", () => {
@@ -38,9 +44,9 @@ describe("PriceNote", () => {
     expect(screen.getByText("123")).toBeInTheDocument();
   });
 
-  it("still shows the window when no hour is current", () => {
+  it("shows no price but the chart when no hour is current", () => {
     render(<PriceNote prices={prices({ current: null })} isToday now={NOW} />);
-    expect(screen.getByText("Cheapest 3 h: 02:00-05:00")).toBeInTheDocument();
+    expect(screen.queryByText(/Cheapest/)).toBeNull();
     expect(screen.queryByText("øre/kWh")).toBeNull();
   });
 

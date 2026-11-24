@@ -51,11 +51,13 @@ STUB
   [ -z "$(find "$BACKUP_DIR" -type f)" ] || fail "no files may be left behind" || return 1
 }
 
-test_backup_dir_created_with_0700() {
+# The app container (another user) lists this directory for the backup freshness check, so it must
+# be readable; the dumps themselves stay private.
+test_backup_dir_listable_but_dumps_private() {
   export BACKUP_DIR="$TMP/new/backups"
   run_backup
   [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
-  [ "$(stat -c %a "$BACKUP_DIR")" = "700" ] || fail "dir mode is $(stat -c %a "$BACKUP_DIR")" || return 1
+  [ "$(stat -c %a "$BACKUP_DIR")" = "755" ] || fail "dir mode is $(stat -c %a "$BACKUP_DIR")" || return 1
   local f
   f=$(find "$BACKUP_DIR" -name 'homeserver-*.sql.gz')
   [ "$(stat -c %a "$f")" = "600" ] || fail "file mode is $(stat -c %a "$f")" || return 1

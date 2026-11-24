@@ -29,6 +29,33 @@ def test_datasource_is_loki_with_the_fixed_uid() -> None:
     assert ds["isDefault"] is True
 
 
+def test_hub_postgres_datasource_is_read_only_with_the_password_from_the_environment() -> None:
+    datasources = _yaml(PROV / "datasources" / "hub-postgres.yaml")["datasources"]
+    (ds,) = datasources
+    assert ds["type"] == "postgres"
+    assert ds["uid"] == "hub-postgres"
+    assert ds["url"] == "db:5432"
+    assert ds["user"] == "grafana_ro"
+    assert ds["database"] == "${POSTGRES_DB}"
+    assert ds["editable"] is False
+    assert not ds.get("isDefault")
+    assert ds["jsonData"]["sslmode"] == "disable"
+    # the password is never a literal in the repo
+    assert ds["secureJsonData"]["password"] == "${GRAFANA_DB_PASSWORD}"  # noqa: S105
+
+
+def test_loki_datasource_is_still_the_default() -> None:
+    (ds,) = _yaml(PROV / "datasources" / "loki.yaml")["datasources"]
+    assert ds["uid"] == LOKI_UID
+    assert ds["isDefault"] is True
+
+
+def test_grafana_passes_the_db_variables_from_the_environment() -> None:
+    env = _yaml(ROOT / "compose.observability.yaml")["services"]["grafana"]["environment"]
+    assert env["GRAFANA_DB_PASSWORD"] == "${GRAFANA_DB_PASSWORD:?set in .env}"  # noqa: S105
+    assert env["POSTGRES_DB"] == "${POSTGRES_DB:?set in .env}"
+
+
 def test_dashboard_provider_points_at_the_mounted_directory() -> None:
     (provider,) = _yaml(PROV / "dashboards" / "dashboards.yaml")["providers"]
     assert provider["type"] == "file"
@@ -83,3 +110,72 @@ def test_grafana_mounts_provisioning_and_dashboards_read_only_and_sets_home() ->
 @pytest.mark.parametrize("job", ["implementer", "breakdown"])
 def test_known_jobs_are_shipped(job: str) -> None:
     assert f"job: {job}" in (ROOT / "grafana" / "promtail.yaml").read_text()
+
+
+HUB_DASHBOARD = ROOT / "grafana" / "dashboards" / "hub-data.json"
+HUB_UID = "hub-postgres"
+
+
+def _hub_panels() -> list[dict]:
+    return json.loads(HUB_DASHBOARD.read_text())["panels"]
+
+
+def test_hub_dashboard_is_valid_json_with_a_unique_stable_uid() -> None:
+    data = json.loads(HUB_DASHBOARD.read_text())
+    assert data["uid"] == "hub-data"
+    assert data["title"]
+    other = json.loads(DASHBOARD.read_text())
+    assert data["uid"] != other["uid"]
+    assert data["title"] != other["title"]
+
+
+def test_hub_dashboard_has_the_expected_panels() -> None:
+    titles = {p["title"] for p in _hub_panels()}
+    assert titles == {
+        "Temperature (weather)",
+        "Active Todoist tasks",
+        "Electricity price",
+        "Source freshness",
+    }
+
+
+def test_every_hub_panel_and_target_uses_the_hub_datasource() -> None:
+    for panel in _hub_panels():
+        assert panel["datasource"]["uid"] == HUB_UID
+        assert panel["targets"]
+        for target in panel["targets"]:
+            assert target["datasource"]["uid"] == HUB_UID
+            assert target["format"] in {"time_series", "table"}
+
+
+def test_hub_queries_only_touch_the_two_readable_relations() -> None:
+    sqls = [t["rawSql"] for p in _hub_panels() for t in p["targets"]]
+    assert sqls
+    for sql in sqls:
+        relations = re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z_\.\"]+)", sql, flags=re.IGNORECASE)
+        assert relations, sql
+        assert set(relations) <= {"grafana_records", "source_status"}, sql
+
+
+def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
+    for panel in _hub_panels():
+        for target in panel["targets"]:
+            if target["format"] == "time_series":
+                assert "$__timeFilter(observed_at)" in target["rawSql"]
+                assert "ORDER BY" in target["rawSql"].upper()
+
+
+def test_hub_dashboard_has_the_todoist_count_and_electricity_queries() -> None:
+    by_title = {p["title"]: p["targets"][0]["rawSql"] for p in _hub_panels()}
+    assert "jsonb_array_length(payload->'tasks')" in by_title["Active Todoist tasks"]
+    assert "kind = 'task_snapshot'" in by_title["Active Todoist tasks"]
+    assert "source = 'electricity'" in by_title["Electricity price"]
+    assert "source = 'weather'" in by_title["Temperature (weather)"]
+    assert "last_success" in by_title["Source freshness"]
+    assert "last_error" in by_title["Source freshness"]
+
+
+def test_hub_dashboard_is_picked_up_by_the_dashboards_provider() -> None:
+    (provider,) = _yaml(PROV / "dashboards" / "dashboards.yaml")["providers"]
+    assert HUB_DASHBOARD.parent == ROOT / "grafana" / "dashboards"
+    assert provider["options"]["path"] == "/var/lib/grafana/dashboards"

@@ -31,6 +31,14 @@ describe("App shell", () => {
     expect(within(side).getByText("November")).toBeInTheDocument();
   });
 
+  it("writes the date on a single line: weekday, day and month", async () => {
+    render(<App />);
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    await within(side).findByText("23");
+    expect(side.querySelectorAll(".date")).toHaveLength(1);
+    expect(side.querySelector(".date")?.textContent).toBe("Mon 23 November");
+  });
+
   it("has a slot for the weather note and a main area for the timeline", async () => {
     render(<App />);
     expect(await screen.findByRole("main", { name: "Timeline" })).toBeInTheDocument();
@@ -83,6 +91,15 @@ describe("App clock", () => {
     expect(await screen.findByText("Mon 23 Nov · 19:42")).toBeInTheDocument();
     vi.useRealTimers();
   });
+
+  it("puts the time above the date", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<App />);
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    const time = side.querySelector("time.clock")!;
+    const date = side.querySelector(".date")!;
+    expect(time.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe("Library card", () => {
@@ -116,5 +133,20 @@ describe("Library card", () => {
     render(<App />);
     await screen.findByRole("main", { name: "Timeline" });
     expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
+  });
+
+  it("shows server problems from the hub, and nothing when the request fails", async () => {
+    const health = {
+      status: "warn",
+      problems: [{ check: "disk:/", level: "warn", message: "Disk / 91% full" }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/server/health" ? new Response(JSON.stringify(health)) : new Response(JSON.stringify(DAY)),
+      ),
+    );
+    render(<App />);
+    expect(await screen.findByText("Server: Disk / 91% full")).toBeInTheDocument();
   });
 });

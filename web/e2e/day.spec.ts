@@ -68,10 +68,14 @@ test.describe("phone with a short day", () => {
 
   test("content starts at the top with comfortable side margins", async ({ page, browserName }) => {
     await open(page, { ...NORMAL, items: [NORMAL.items[0]!], tomorrow_preview: [NORMAL.tomorrow_preview[0]!] });
-    const date = await page.locator(".date-weekday").boundingBox();
-    expect(date).not.toBeNull();
-    expect(date!.y).toBeLessThan(48);
-    expect(date!.x).toBeGreaterThanOrEqual(16);
+    const clock = await page.locator(".clock").boundingBox();
+    expect(clock).not.toBeNull();
+    expect(clock!.y).toBeLessThan(48);
+    expect(clock!.x).toBeGreaterThanOrEqual(16);
+    // The date sits on one line just below the time.
+    const date = await page.locator(".date").boundingBox();
+    expect(date!.y).toBeGreaterThan(clock!.y + clock!.height - 1);
+    expect(date!.height).toBeLessThan(2 * parseFloat(await page.locator(".date").evaluate((el) => getComputedStyle(el).lineHeight)));
     const dot = await page.locator(".tl-item").first().evaluate((el) => {
       const dotLeft = el.getBoundingClientRect().left - 1.62 * parseFloat(getComputedStyle(el).fontSize);
       return dotLeft;

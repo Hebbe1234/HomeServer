@@ -17,7 +17,8 @@ ExecStart=/opt/homeserver/deploy/backup.sh
 # Hardening that keeps /var/run/docker.sock reachable via the docker group.
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectHome=true
+# read-only, not true: the docker compose plugin lives in the runner's home and must stay readable.
+ProtectHome=read-only
 ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true

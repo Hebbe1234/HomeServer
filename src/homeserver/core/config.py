@@ -34,12 +34,23 @@ class Settings(BaseSettings):
     library_pin: SecretStr | None = None
     library_interval_minutes: int = Field(default=360, gt=0)
     library_max_age_minutes: int = Field(default=1440, gt=0)
+    # Petrol (Blyfri 95) from OK's open feed. The station is an OK station in Aalborg
+    # (Ny Kærvej); OK charges one price nationwide, so any station gives the same number.
+    fuel_station_id: int = 394
+    fuel_interval_minutes: int = Field(default=360, gt=0)
+    fuel_max_age_minutes: int = Field(default=1440, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
     server_health_disk_paths: str = "/,/data"
     # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
     backup_dir: str | None = "/backups"
+    # Thresholds for the server health verdict (percent of disk used / memory available, hours).
+    health_disk_warn_percent: float = Field(default=85, gt=0, le=100)
+    health_disk_critical_percent: float = Field(default=95, gt=0, le=100)
+    health_backup_warn_hours: float = Field(default=36, gt=0)
+    health_backup_critical_hours: float = Field(default=72, gt=0)
+    health_memory_warn_percent: float = Field(default=10, gt=0, le=100)
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
