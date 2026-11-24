@@ -33,6 +33,7 @@ beforeEach(() => {
     vi.fn((url: string) => {
       if (url === "/library") return Promise.reject(new TypeError("no library in this test"));
       if (url.startsWith("/prices")) return Promise.reject(new TypeError("no prices in this test"));
+      if (url.startsWith("/weather")) return Promise.reject(new TypeError("no weather in this test"));
       if (url.startsWith("/fuel")) return Promise.reject(new TypeError("no fuel in this test"));
       if (url === "/server/health") return Promise.reject(new TypeError("no health in this test"));
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;

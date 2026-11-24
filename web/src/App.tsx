@@ -21,6 +21,7 @@ import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
+import { useWeather } from "./hooks/useWeather";
 
 function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
   const next = new Set(set);
@@ -39,6 +40,7 @@ export default function App() {
   const serverHealth = useServerHealth();
   const prices = usePrices();
   const fuel = useFuel();
+  const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees
@@ -92,7 +94,8 @@ export default function App() {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   useAutoReload();
   // Until the hub has answered, show the viewer's own date rather than an empty column.
-  const date = formatDate(data?.date ?? isoDate(now));
+  // The sidebar is about now: only the list changes day, so another day keeps today's date.
+  const date = formatDate(offset === 0 ? (data?.date ?? isoDate(now)) : isoDate(now));
   const isToday = data?.date === isoDate(now);
   const items = data
     ? data.items.filter((item) => !gone.has(`${item.kind}-${item.id}`))
@@ -115,11 +118,16 @@ export default function App() {
             </div>
           </div>
           <div className="slot" data-slot="weather">
-            {data && (
-              <WeatherNote weather={data.weather} isToday={isToday} now={now} />
+            {/* The sidebar always shows now: on another day the list changes, the sidebar does not. */}
+            {data && (isToday || liveWeather) && (
+              <WeatherNote
+                weather={liveWeather ?? (isToday ? data.weather : null)}
+                isToday
+                now={now}
+              />
             )}
           </div>
-          {(prices || fuel) && isToday && (
+          {(prices || fuel) && (
             <div className="slot" data-slot="prices">
               <PriceCard prices={prices} fuel={fuel} now={now} />
             </div>
