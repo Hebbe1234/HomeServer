@@ -88,3 +88,42 @@ def test_hidden_label_defaults_to_gemt_and_can_be_blank(monkeypatch: pytest.Monk
     assert Settings(_env_file=None).todoist_hidden_label == "gemt"  # type: ignore[call-arg]
     monkeypatch.setenv("HOMESERVER_TODOIST_HIDDEN_LABEL", "")
     assert Settings(_env_file=None).todoist_hidden_label == ""  # type: ignore[call-arg]
+
+
+def test_library_secrets_blank_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv("HOMESERVER_LIBRARY_CARD", "")
+    monkeypatch.setenv("HOMESERVER_LIBRARY_PIN", "  ")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.library_card is None
+    assert settings.library_pin is None
+
+
+def test_library_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.delenv("HOMESERVER_LIBRARY_CARD", raising=False)
+    monkeypatch.delenv("HOMESERVER_LIBRARY_PIN", raising=False)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.library_card is None
+    assert settings.library_pin is None
+    assert settings.library_interval_minutes == 360
+    assert settings.library_max_age_minutes == 1440
+
+
+@pytest.mark.parametrize("name", ["INTERVAL_MINUTES", "MAX_AGE_MINUTES"])
+def test_library_minutes_must_be_positive(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv(f"HOMESERVER_LIBRARY_{name}", "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_library_secrets_not_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv("HOMESERVER_LIBRARY_CARD", "0000000000")
+    monkeypatch.setenv("HOMESERVER_LIBRARY_PIN", "0000")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.library_card is not None
+    assert settings.library_card.get_secret_value() == "0000000000"
+    assert "0000000000" not in repr(settings)
+    assert "0000'" not in repr(settings)
