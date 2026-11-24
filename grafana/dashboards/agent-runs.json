@@ -191,7 +191,7 @@
         "type": "loki",
         "uid": "loki-agent-logs"
       },
-      "description": "Run count in the selected time range and the time of the last finished run. Always covers the last 14 days (the log retention); the dashboard time range does not affect it.",
+      "description": "Run count in the selected time range and the time of the last finished run.",
       "gridPos": {
         "h": 7,
         "w": 12,
@@ -206,8 +206,7 @@
             "uid": "loki-agent-logs"
           },
           "expr": "{job=~\"$job\"} | exit_code != \"\"",
-          "queryType": "range",
-          "maxLines": 5000
+          "queryType": "range"
         }
       ],
       "transformations": [
@@ -261,9 +260,7 @@
             }
           }
         }
-      ],
-      "timeFrom": "14d",
-      "hideTimeOverride": true
+      ]
     },
     {
       "id": 4,

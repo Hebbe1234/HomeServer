@@ -217,9 +217,14 @@ def test_hub_dashboard_is_picked_up_by_the_dashboards_provider() -> None:
     assert provider["options"]["path"] == "/var/lib/grafana/dashboards"
 
 
-def test_summary_tables_ignore_the_dashboard_time_range() -> None:
-    # The summary tables must not shrink or vanish with the time picker (issue #323).
-    for panel in (p for p in _panels() if p["type"] == "table"):
-        assert panel["timeFrom"] == "14d"  # the log retention, so every kept run counts
-        assert panel["hideTimeOverride"] is True
-        assert panel["targets"][0]["maxLines"] >= 1000
+def test_only_the_latest_summary_table_ignores_the_dashboard_time_range() -> None:
+    # The latest summary must not vanish with the time picker (issue #323), but the run count is
+    # "runs in the selected period" and follows it (issue #325).
+    by_title = {p["title"]: p for p in _panels()}
+    latest = by_title["Latest summary per job"]
+    assert latest["timeFrom"] == "14d"  # the log retention, so every kept run counts
+    assert latest["hideTimeOverride"] is True
+    assert latest["targets"][0]["maxLines"] >= 1000
+    runs = by_title["Runs and last-run age per job"]
+    assert "timeFrom" not in runs
+    assert "hideTimeOverride" not in runs
