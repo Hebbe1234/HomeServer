@@ -324,7 +324,7 @@ test_backup_units_installed_and_timer_enabled() {
   cmp -s "$SYSTEMD_DIR/homeserver-backup.timer" "$REPO_ROOT/deploy/homeserver-backup.timer" || fail "timer not installed" || return 1
   assert_log_has 'systemctl daemon-reload' || return 1
   assert_log_has 'systemctl enable --now homeserver-backup\.timer' || return 1
-  [ "$(stat -c %a "$BACKUP_DIR")" = 700 ] || fail "backup dir mode" || return 1
+  [ "$(stat -c %a "$BACKUP_DIR")" = 755 ] || fail "backup dir mode" || return 1
   grep -q "chown ${RUNNER_USER}.* $BACKUP_DIR" "$LOG" || fail "backup dir not chowned" || return 1
 }
 

@@ -15,7 +15,10 @@ WAIT_INTERVAL=${WAIT_INTERVAL:-3}
 case "$KEEP" in '' | *[!0-9]*) echo "KEEP must be a positive integer" >&2; exit 2 ;; esac
 [ "$KEEP" -ge 1 ] || { echo "KEEP must be a positive integer" >&2; exit 2; }
 
-mkdir -p "$BACKUP_DIR" # umask 077 makes new directories 0700
+mkdir -p "$BACKUP_DIR"
+# The directory is listable (the app container checks the newest dump's age); the dumps themselves
+# stay 0600 (umask 077), so only their names and times are visible.
+chmod 0755 "$BACKUP_DIR"
 tmp=$(mktemp "$BACKUP_DIR/.homeserver-tmp.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 
