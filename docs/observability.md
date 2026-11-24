@@ -47,6 +47,23 @@ structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124
 
 The dashboard picks the new `job` up automatically.
 
+## Hub data: read-only database role
+
+Grafana can also chart the data the hub itself stores. It never gets the application's database login; it
+uses a separate role `grafana_ro` that can only read the view `grafana_records` (the `records` of the sources
+`weather`, `todoist`, `electricity` and `server`) and the table `source_status`. It has no access to `records`
+itself, `oauth_token` or anything else. Create or update the role on the server (safe to run again; running it
+with a new password changes the password):
+
+```bash
+read -rs GRAFANA_DB_PASSWORD && export GRAFANA_DB_PASSWORD
+bash /opt/homeserver/deploy/grafana-db-reader.sh
+```
+
+The script fails with a clear message when `GRAFANA_DB_PASSWORD` is empty. The password goes to Postgres through
+stdin only, never as a command-line argument. Store the same value for Grafana with
+`sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_DB_PASSWORD`.
+
 ## Retention
 
 Loki keeps 14 days (`retention_period: 336h` in `grafana/loki.yaml`), which matches the `find -mtime +14`
