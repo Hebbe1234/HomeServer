@@ -289,13 +289,20 @@ MCP tool `get_commute(days=14)` return, per direction (`home_to_work`, `work_to_
 sample, the typical (median) travel seconds per weekday (0 = Monday) and hour of day in the home
 time zone, and the slowest sample, plus `as_of` and a `stale` flag.
 
+## Films (Letterboxd)
+
+Set `HOMESERVER_LETTERBOXD_USER` to a public Letterboxd username and the hub reads its diary RSS
+feed. `GET /films?days=90` (1-3650 days; 404 until the first fetch) and the MCP tool
+`list_films(days=90)` return the recent entries newest first, the number of films per month of the
+current year, the average rating (unrated ignored), plus `as_of` and a `stale` flag.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
 
 ## MCP
 
-Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library` and `get_commute`. Connect
+Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library`, `get_commute` and `list_films`. Connect
 Claude Code on the LAN, using the host and port from `.env`:
 
 ```sh
