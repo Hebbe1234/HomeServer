@@ -46,7 +46,7 @@ body {
 .side {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.1rem;
   /* Its own height, not the list's: otherwise the gaps stretch and shrink as the list changes
      (every swipe) and the notes jump. It stays in view while a long list scrolls. */
   align-self: start;
@@ -60,12 +60,12 @@ body {
 .when {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.15rem;
 }
 
 .clock {
   display: block;
-  font-size: 4.2em;
+  font-size: 3.8em;
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -84,12 +84,18 @@ body {
   color: var(--muted);
 }
 
+/* Temperature on the left, condition above wind on the right: one block instead of three lines. */
 .weather {
   border-top: 2px solid var(--ink);
-  padding-top: 0.7em;
+  padding-top: 0.5em;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.8em;
+  align-items: center;
 }
 
 .weather-temp {
+  grid-row: 1 / span 2;
   font-size: 2.6em;
   font-weight: 600;
   line-height: 1;
@@ -98,14 +104,40 @@ body {
 .weather-condition,
 .weather-wind,
 .weather-missing {
-  margin: 0.35em 0 0;
+  margin: 0;
   color: var(--muted);
+}
+
+.weather-condition {
+  align-self: end;
+}
+
+.weather-wind {
+  align-self: start;
+}
+
+.weather-missing,
+.weather .note {
+  grid-column: 1 / -1;
 }
 
 .prices {
   border-top: 2px solid var(--ink);
-  padding-top: 0.7em;
+  padding-top: 0.5em;
   min-width: 0;
+}
+
+.prices-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.prices-range {
+  margin-left: auto; /* the petrol range sits on the price row, so both slides are equally tall */
+  color: var(--muted);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
 }
 
 .prices-value {
@@ -117,14 +149,14 @@ body {
 
 /* Price chart: one column per hour; ink = the current hour, accent = the cheapest window */
 .pc {
-  margin: 0.7em 0 1.3em; /* room below for the weekday labels */
+  margin: 0.45em 0 1.15em; /* room below for the weekday labels */
 }
 
 .pc-bars {
   display: flex;
   align-items: flex-end;
   gap: 1px;
-  height: 4.5rem;
+  height: 3.3rem;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -199,7 +231,7 @@ body {
   background: none;
   border: 0;
   width: var(--touch);
-  height: 28px; /* the dot itself is small; the button around it is the touch target */
+  height: 24px; /* the dot itself is small; the button around it is the touch target */
   padding: 0;
   cursor: pointer;
   display: grid;
@@ -226,7 +258,7 @@ body {
 }
 
 .prices-cheap {
-  margin-top: 0.35em;
+  margin-top: 0.1em;
   font-variant-numeric: tabular-nums;
 }
 
