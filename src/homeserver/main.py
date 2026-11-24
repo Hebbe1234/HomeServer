@@ -8,6 +8,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.brief import router as brief_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.events import router as events_router
@@ -216,6 +217,7 @@ def create_app(
     app.include_router(prices_router)
     app.include_router(commute_router)
     app.include_router(films_router)
+    app.include_router(birthdays_router)
     app.include_router(fuel_router)
     app.include_router(tasks_router)
     app.include_router(library_router)

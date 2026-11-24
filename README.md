@@ -297,6 +297,15 @@ feed. `GET /films?days=90` (1-3650 days; 404 until the first fetch) and the MCP 
 `list_films(days=90)` return the recent entries newest first, the number of films per month of the
 current year, the average rating (unrated ignored), plus `as_of` and a `stale` flag.
 
+## Birthdays
+
+Birthdays and gift ideas are stored in the hub itself (LAN-only, no authentication, like the rest of
+the API). `GET /birthdays?within=14` lists the upcoming ones (soonest first, empty list when none),
+`GET /birthdays/people` lists everyone with their gift ideas, `POST /birthdays/people` (`name`,
+`month`, `day`, optional `year`, `notes`) adds a person, `DELETE /birthdays/people/{id}` removes
+one, `POST /birthdays/people/{id}/gifts` (`text`) adds a gift idea and `DELETE /birthdays/gifts/{id}`
+removes it. Invalid dates or empty text give 422, unknown ids 404.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
