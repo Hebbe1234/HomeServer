@@ -295,3 +295,132 @@ body {
   background: var(--accent);
   color: #fff;
 }
+
+/* Day navigation, details and completion */
+.daynav {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin-bottom: 1.2em;
+  color: var(--muted);
+  font-size: 0.85em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.daynav button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.4em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.daynav button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.timeline {
+  touch-action: pan-y; /* vertical scrolling stays native, horizontal drags are swipes */
+}
+
+.tl-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2em 0.9em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tl-check {
+  position: absolute;
+  left: calc(-1.62em - 0.9em);
+  top: 0;
+  width: var(--touch);
+  height: var(--touch);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent; /* the dot drawn by ::before is the visible circle */
+  cursor: pointer;
+}
+
+.tl-item[data-leaving="true"] {
+  opacity: 0;
+  transform: translateX(1.5em);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+  pointer-events: none;
+}
+
+.failure {
+  margin: 0 0 1em;
+  padding: 0.6em 0.9em;
+  border-left: 3px solid var(--accent);
+  color: var(--accent);
+}
+
+.details-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2em;
+  background: #25221c66;
+}
+
+.details {
+  width: min(28em, 100%);
+  padding: 1.4em 1.6em;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  box-shadow: 0 0.6em 2em #25221c33;
+}
+
+.details h2 {
+  margin: 0 0 0.8em;
+  font-family: var(--serif);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3em 1em;
+  margin: 0 0 1.2em;
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 0;
+}
+
+.details button {
+  min-height: var(--touch);
+  padding: 0 1.4em;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}

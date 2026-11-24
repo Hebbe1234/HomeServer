@@ -1,23 +1,94 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { completeTask } from "./api/complete";
+import type { DayItem } from "./api/today";
 import { Clock } from "./components/Clock";
+import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HubBanner } from "./components/HubBanner";
+import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
 import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
-import { formatDate, isoDate } from "./format";
+import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 
+function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  const next = new Set(set);
+  next.delete(key);
+  return next;
+}
+
 export default function App() {
-  const { data, error, lastGoodAt } = useToday();
+  const [offset, setOffset] = useState(0);
   const now = useNow();
+  // Offset 0 is the hub's own today (no date parameter); later days are today's date plus offset.
+  const { data, error, lastGoodAt, refetch } = useToday(
+    offset === 0 ? undefined : addDays(isoDate(now), offset),
+  );
+  const [opened, setOpened] = useState<DayItem | null>(null);
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees
+  const [failure, setFailure] = useState<string | null>(null);
+  const move = useCallback((delta: number) => {
+    setOffset((old) => Math.min(MAX_DAY_OFFSET, Math.max(0, old + delta)));
+    setOpened(null);
+    setFailure(null);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowRight") move(1);
+      else if (event.key === "ArrowLeft") move(-1);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [move]);
+
+  // Forget a completed task once a refetch no longer lists it (a recurring one may come back).
+  // Adjusting state while rendering, as React recommends, instead of in an effect.
+  const [seenData, setSeenData] = useState(data);
+  if (data !== seenData) {
+    setSeenData(data);
+    if (data) {
+      const present = new Set(
+        data.items.map((item) => `${item.kind}-${item.id}`),
+      );
+      const kept = [...gone].filter((key) => present.has(key));
+      if (kept.length !== gone.size) setGone(new Set(kept));
+    }
+  }
+
+  const complete = (item: DayItem) => {
+    const key = `${item.kind}-${item.id}`;
+    setFailure(null);
+    setLeaving((old) => new Set(old).add(key));
+    completeTask(item.id).then(
+      () => {
+        setGone((old) => new Set(old).add(key));
+        setLeaving((old) => without(old, key));
+        refetch();
+      },
+      () => {
+        setLeaving((old) => without(old, key));
+        setFailure(`Could not complete “${item.title}”. Try again.`);
+      },
+    );
+  };
+
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   useAutoReload();
   // Until the hub has answered, show the viewer's own date rather than an empty column.
   const date = formatDate(data?.date ?? isoDate(now));
   const isToday = data?.date === isoDate(now);
+  const items = data
+    ? data.items.filter((item) => !gone.has(`${item.kind}-${item.id}`))
+    : [];
   // Without any calendar or task data "nothing planned" would be a claim we cannot back up.
-  const noFeed = data && !data.sources.gcal.available && !data.sources.todoist.available;
+  const noFeed =
+    data && !data.sources.gcal.available && !data.sources.todoist.available;
 
   return (
     <>
@@ -27,25 +98,59 @@ export default function App() {
           <div className="when">
             <div className="date">
               <div className="date-day">
-                <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>
+                <span className="date-weekday">{date.weekdayShort}</span>{" "}
+                <span>{date.day}</span>
               </div>
               <div className="date-month">{date.month}</div>
             </div>
             <Clock now={now} />
           </div>
           <div className="slot" data-slot="weather">
-            {data && <WeatherNote weather={data.weather} isToday={isToday} now={now} />}
+            {data && (
+              <WeatherNote weather={data.weather} isToday={isToday} now={now} />
+            )}
           </div>
         </aside>
-        <main className="timeline" aria-label="Timeline">
+        <main
+          className="timeline"
+          aria-label="Timeline"
+          onPointerDown={(event) => {
+            swipe.current = { x: event.clientX, y: event.clientY };
+          }}
+          onPointerUp={(event) => {
+            const start = swipe.current;
+            swipe.current = null;
+            if (!start) return;
+            const dx = event.clientX - start.x;
+            const dy = event.clientY - start.y;
+            if (Math.abs(dx) >= 60 && Math.abs(dx) > 1.5 * Math.abs(dy))
+              move(dx < 0 ? 1 : -1);
+          }}
+          onPointerCancel={() => {
+            swipe.current = null;
+          }}
+        >
+          <DayNav offset={offset} onChange={(next) => move(next - offset)} />
+          {failure && (
+            <p className="failure" role="alert">
+              {failure}
+            </p>
+          )}
           <div className="slot" data-slot="timeline">
-            {data && (isToday || data.items.length > 0) && (
-              <Timeline items={data.items} now={now} showNow={isToday} />
+            {data && (isToday || items.length > 0) && (
+              <Timeline
+                items={items}
+                now={now}
+                showNow={isToday}
+                onOpen={setOpened}
+                onComplete={complete}
+                leaving={leaving}
+              />
             )}
-            {data && data.items.length === 0 && !data.in_window && (
+            {data && items.length === 0 && !data.in_window && (
               <p className="empty">No data for this day</p>
             )}
-            {data && data.items.length === 0 && data.in_window && !noFeed && (
+            {data && items.length === 0 && data.in_window && !noFeed && (
               <p className="empty">Nothing planned</p>
             )}
           </div>
@@ -53,6 +158,7 @@ export default function App() {
           {data && <SourceNotes sources={data.sources} now={now} />}
         </main>
       </div>
+      {opened && <ItemDetails item={opened} onClose={() => setOpened(null)} />}
     </>
   );
 }
