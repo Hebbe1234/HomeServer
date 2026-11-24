@@ -1,3 +1,4 @@
+import calendar
 import itertools
 import logging
 from collections.abc import Sequence
@@ -801,3 +802,50 @@ def get_fuel(repo: Repository, settings: Settings, clock: Clock, days: int) -> F
         as_of=as_of,
         stale=now - as_of > timedelta(minutes=settings.fuel_max_age_minutes),
     )
+
+
+@dataclass(frozen=True)
+class UpcomingBirthday:
+    name: str
+    date: date  # the day it is observed (28 Feb for a 29 Feb birthday in a non-leap year)
+    month: int
+    day: int
+    days_until: int
+    turning: int | None  # None when the birth year is unknown
+    notes: str | None
+    gift_ideas: list[str]  # open (not done) ideas, oldest first
+
+
+def _birthday_in_year(month: int, day: int, year: int) -> date:
+    if month == 2 and day == 29 and not calendar.isleap(year):
+        return date(year, 2, 28)
+    return date(year, month, day)
+
+
+def upcoming_birthdays(
+    repo: Repository, settings: Settings, clock: Clock, within_days: int = 14
+) -> list[UpcomingBirthday]:
+    """Birthdays within `within_days` days (today is 0), soonest first."""
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    found: list[UpcomingBirthday] = []
+    for p in repo.list_people():
+        when = _birthday_in_year(p.birth_month, p.birth_day, today.year)
+        if when < today:
+            when = _birthday_in_year(p.birth_month, p.birth_day, today.year + 1)
+        days_until = (when - today).days
+        if days_until > within_days:
+            continue
+        gifts = [g.text for g in repo.list_gift_ideas(p.id) if not g.done]
+        found.append(
+            UpcomingBirthday(
+                name=p.name,
+                date=when,
+                month=p.birth_month,
+                day=p.birth_day,
+                days_until=days_until,
+                turning=when.year - p.birth_year if p.birth_year is not None else None,
+                notes=p.notes,
+                gift_ideas=gifts,
+            )
+        )
+    return sorted(found, key=lambda b: (b.days_until, b.name))
