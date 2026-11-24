@@ -215,13 +215,26 @@ data; take a fresh dump first (`sudo systemctl start homeserver-backup.service`)
   (`SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`). If GitHub rotates it, update the constants
   in `deploy/bootstrap.sh`.
 
+### Restrict the runner to the Deploy workflow
+
+The runner user is in the `docker` group (root-equivalent), so any workflow targeting its
+label could take over the server. `deploy/runner-job-started.sh` is a job-started hook that
+rejects every job except the `Deploy` workflow from `master` (event `workflow_run`), and
+fails closed when the GitHub variables are missing. Install it once, after bootstrap:
+`sudo bash /opt/homeserver/deploy/install-runner-hook.sh` (copies it to
+`/usr/local/lib/homeserver/`, registers it with a root-owned systemd drop-in, restarts the
+runner). Decisions go to `/var/log/homeserver-runner-hook.log`. Check it on the real runner
+after installing: the next Deploy must still run and the log must say `allowed`; if Deploy is
+rejected, the log shows the variable values the hook saw. Re-run the installer after changes
+to the hook script (the installed copy is not updated by deploys).
+
 ### Known limits
 
 - If the workflow times out mid-deploy, rollback is skipped; check the server by hand.
 - Changes to `deploy.sh` itself take effect one deploy later (the running deploy used the old copy).
 - `deploy.sh` refuses commits that are not on `origin/master` and skips (exit 0) commits older than the deployed one, so re-running an old workflow cannot downgrade the server.
 - The self-hosted runner can run any workflow from this repo that targets its label (any
-  branch or PR) until the job-started hook is added (issue "Restrict the self-hosted runner..."),
+  branch or PR) until the job-started hook is installed (see above),
   so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
 
