@@ -577,3 +577,77 @@ def get_completion_history(
         DayCompletions(day, sum(by_project.values()), by_project)
         for day, by_project in sorted(counts.items(), reverse=True)
     ]
+
+
+LIBRARY_DUE_SOON_DAYS = 3
+
+
+@dataclass(frozen=True)
+class BriefWeather:
+    temperature_c: float
+    weather_code: int
+
+
+@dataclass(frozen=True)
+class BriefItem:
+    time: str | None  # local HH:MM; None for all-day events and tasks without a time
+    title: str
+
+
+@dataclass(frozen=True)
+class BriefLoan:
+    title: str
+    due: date
+    days_left: int  # negative when overdue
+
+
+@dataclass(frozen=True)
+class BriefResult:
+    date: date  # today at home
+    weather: BriefWeather | None
+    events: list[BriefItem]  # today, all-day first, then by time
+    tasks_due: list[BriefItem]  # today, timed first; hidden tasks excluded
+    tasks_overdue_count: int
+    library_due_soon: list[BriefLoan]  # loans due within 3 days, overdue ones included
+    sections_missing: list[str]  # sources without data or with stale data
+
+
+def _brief_time(item: DayItem) -> str | None:
+    if item.group == "timed" and item.start is not None:
+        return item.start[11:16]
+    return None
+
+
+def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult:
+    """Today's data assembled from the existing queries; missing or stale sources are listed."""
+    tz = ZoneInfo(settings.timezone)
+    today = clock.now().astimezone(tz).date()
+    day = get_day(repo, settings, clock, today)
+    library = get_library(repo, settings, clock)
+
+    weather = day.weather
+    events = [BriefItem(_brief_time(i), i.title) for i in day.items if i.kind == "event"]
+    tasks = [i for i in day.items if i.kind == "task"]
+    missing = [
+        name
+        for name, info in (
+            ("weather", day.sources["weather"]),
+            ("todoist", day.sources["todoist"]),
+            ("gcal", day.sources["gcal"]),
+            ("library", SourceInfo(library is not None, None, library.stale if library else False)),
+        )
+        if not info.available or info.stale
+    ]
+    return BriefResult(
+        date=today,
+        weather=BriefWeather(weather.temperature_c, weather.weather_code) if weather else None,
+        events=events,
+        tasks_due=[BriefItem(_brief_time(i), i.title) for i in tasks if i.group != "overdue"],
+        tasks_overdue_count=sum(1 for i in tasks if i.group == "overdue"),
+        library_due_soon=[
+            BriefLoan(x.title, x.due, (x.due - today).days)
+            for x in (library.loans if library else [])
+            if (x.due - today).days <= LIBRARY_DUE_SOON_DAYS
+        ],
+        sections_missing=missing,
+    )
