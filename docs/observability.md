@@ -43,7 +43,7 @@ structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124
 ### Colours
 
 The run timeline colours each agent with its own fixed colour (the exit code stays in the legend, for example
-"janitor exit 124"): implementer blue, breakdown purple, janitor orange, merger dark green. When you add a job,
+"janitor exit 124"): neon colours: implementer cyan (`#00F0FF`), breakdown magenta (`#FF2BD6`), janitor lime (`#B6FF00`), merger orange (`#FF9100`). When you add a job,
 give it a colour in the timeline overrides of `grafana/dashboards/agent-runs.json` (and in the agent colour map of
 `tests/deploy/test_grafana_provisioning.py`). The coloured bar at the left of each log line is chosen by Grafana
 from words it finds in the line (error, warn, info), not by the agent, and cannot be set per agent.
