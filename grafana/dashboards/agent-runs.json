@@ -90,7 +90,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "blue"
+                  "fixedColor": "#00F0FF"
                 }
               }
             ]
@@ -105,7 +105,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "purple"
+                  "fixedColor": "#FF2BD6"
                 }
               }
             ]
@@ -120,7 +120,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "orange"
+                  "fixedColor": "#B6FF00"
                 }
               }
             ]
@@ -135,7 +135,7 @@
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "dark-green"
+                  "fixedColor": "#FF9100"
                 }
               }
             ]

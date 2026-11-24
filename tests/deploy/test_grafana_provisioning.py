@@ -231,10 +231,10 @@ def test_only_the_latest_summary_table_ignores_the_dashboard_time_range() -> Non
 
 
 AGENT_COLOURS = {
-    "implementer": "blue",
-    "breakdown": "purple",
-    "janitor": "orange",
-    "merger": "dark-green",
+    "implementer": "#00F0FF",
+    "breakdown": "#FF2BD6",
+    "janitor": "#B6FF00",
+    "merger": "#FF9100",
 }
 
 
