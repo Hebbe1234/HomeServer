@@ -266,8 +266,13 @@ def test_timeline_bars_are_wide_enough_to_see_the_colour() -> None:
 
 
 def test_a_bar_is_labelled_with_the_start_of_its_window() -> None:
-    # count_over_time is stamped at the END of its window, so an hourly run at 21:00 showed as 21:15.
+    # count_over_time is stamped at the END of its window: an hourly run at 21:00 showed as 21:15.
     # The negative offset moves the stamp to the start, so the bar and tooltip say 21:00.
     timeline = next(p for p in _panels() if p["type"] == "timeseries")
     expr = timeline["targets"][0]["expr"]
     assert "[$__interval] offset -$__interval" in expr
+
+
+def test_default_time_range_is_24_hours() -> None:
+    dashboard = json.loads((ROOT / "grafana" / "dashboards" / "agent-runs.json").read_text())
+    assert dashboard["time"] == {"from": "now-24h", "to": "now"}

@@ -10,7 +10,7 @@
   "editable": false,
   "refresh": "1m",
   "time": {
-    "from": "now-7d",
+    "from": "now-24h",
     "to": "now"
   },
   "templating": {
