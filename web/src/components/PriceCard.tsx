@@ -11,13 +11,13 @@ interface Props {
   now: Date;
 }
 
-/** Electricity and petrol prices as two slides: swipe sideways, or press a dot. */
+/** Petrol (first) and electricity prices as two slides: swipe sideways, or press a dot. */
 export function PriceCard({ prices, fuel, now }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const slides = [
-    prices && { name: "Electricity", node: <PriceNote prices={prices} isToday now={now} /> },
     fuel && { name: "Petrol", node: <FuelNote fuel={fuel} now={now} /> },
+    prices && { name: "Electricity", node: <PriceNote prices={prices} isToday now={now} /> },
   ].filter((slide) => slide !== null && slide !== undefined);
   if (slides.length === 0) return null;
 
