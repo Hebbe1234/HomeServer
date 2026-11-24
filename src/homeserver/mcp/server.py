@@ -10,6 +10,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
+from homeserver.api.brief import build_brief
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.prices import Prices
@@ -121,6 +122,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if result is None:
             return {"available": False, "reason": "no task data yet"}
         return {"days": [DayHistory(**vars(d)).model_dump(mode="json") for d in result]}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_daily_brief() -> dict[str, Any]:
+        """Today's brief: weather, events, tasks due, overdue count and library loans due soon,
+        plus a ready-made `text` summary and `sections_missing` (sources without fresh data).
+        Use it to write a friendly, concise morning summary for the user; mention missing
+        sections only if relevant."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return build_brief(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        return result.model_dump(mode="json")  # type: ignore[no-any-return]
 
     @mcp.tool(annotations=READ_ONLY, name="get_library")
     async def library_status() -> dict[str, Any]:
