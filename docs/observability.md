@@ -17,8 +17,8 @@ The stack lives in a separate compose file, enabled in the server `.env` with
 the Grafana password for every deployment). On the server:
 
 ```bash
-sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD GRAFANA_DB_PASSWORD
-sudo bash /opt/homeserver/deploy/set-secret.sh --apply COMPOSE_FILE   # enter compose.yaml:compose.observability.yaml
+sudo bash /opt/homeserver/deploy/set-secret.sh --no-apply GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD GRAFANA_DB_PASSWORD
+sudo bash /opt/homeserver/deploy/set-secret.sh COMPOSE_FILE   # enter compose.yaml:compose.observability.yaml
 ```
 
 The password is read from a hidden prompt and never shown. The one-time owner steps are #144 (create the log

@@ -171,13 +171,14 @@ Add or change a secret on the server without it showing up anywhere (hidden prom
 argument, never printed, so not in shell history or `ps`):
 
 ```
-sudo bash /opt/homeserver/deploy/set-secret.sh --apply HOMESERVER_TODOIST_TOKEN
-sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_GOOGLE_CLIENT_ID HOMESERVER_GOOGLE_CLIENT_SECRET
+sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_TODOIST_TOKEN
+sudo bash /opt/homeserver/deploy/set-secret.sh --no-apply HOMESERVER_GOOGLE_CLIENT_ID HOMESERVER_GOOGLE_CLIENT_SECRET
 sudo bash /opt/homeserver/deploy/set-secret.sh --list     # which variables are set, never their values
 ```
 
 It replaces an existing assignment (no duplicates), keeps other lines and the file's owner and
-mode, and with `--apply` runs `docker compose up -d` so the app picks the change up. Values with a
+mode, and then runs `docker compose up -d` so the app picks the change up (pass `--no-apply` to only edit
+the file). Values with a
 single quote are refused.
 
 ### First deploy, manual deploy, rollback
