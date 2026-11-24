@@ -306,6 +306,11 @@ the API). `GET /birthdays?within=14` lists the upcoming ones (soonest first, emp
 one, `POST /birthdays/people/{id}/gifts` (`text`) adds a gift idea and `DELETE /birthdays/gifts/{id}`
 removes it. Invalid dates or empty text give 422, unknown ids 404.
 
+The MCP server has `upcoming_birthdays(within_days=14)` (read-only) and two additive write tools,
+`add_birthday(name, month, day, year?, notes?)` and `add_gift_idea(person, text)`; the person is
+matched by name ignoring case, and an unknown or ambiguous name is an error that lists the
+candidates instead of a guess.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).

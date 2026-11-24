@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
@@ -35,11 +36,27 @@ from homeserver.queries import (
     get_source_statuses,
     get_tasks,
     list_events,
+    upcoming_birthdays,
 )
 from homeserver.sources.base import Source
-from homeserver.store.repo import Repository
+from homeserver.store.repo import Person, Repository
 
 READ_ONLY = ToolAnnotations(read_only_hint=True)
+# Additive writes: they create rows and never delete or overwrite anything.
+ADDITIVE_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False)
+
+
+def _match_person(people: list[Person], query: str) -> Person:
+    """The one person whose name equals (else contains) `query`, ignoring case; or ToolError."""
+    needle = query.strip().casefold()
+    exact = [p for p in people if p.name.casefold() == needle]
+    found = exact or [p for p in people if needle and needle in p.name.casefold()]
+    if len(found) == 1:
+        return found[0]
+    names = ", ".join(sorted(p.name for p in (found or people))) or "(nobody stored yet)"
+    if found:
+        raise ToolError(f"{query!r} matches several people, use the full name: {names}")
+    raise ToolError(f"no person named {query!r}; known people: {names}")
 
 
 @dataclass(frozen=True)
@@ -277,6 +294,67 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return Today.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="upcoming_birthdays")
+    async def upcoming_birthdays_tool(within_days: int = 14) -> list[dict[str, Any]]:
+        """Birthdays in the next `within_days` days (0-366, default 14), soonest first: name,
+        date, days_until (0 = today), turning (age, when the birth year is known), notes and the
+        open gift ideas. An empty list means none are coming up."""
+        if not 0 <= within_days <= 366:
+            raise ValueError("within_days must be between 0 and 366")
+
+        def load() -> list[dict[str, Any]]:
+            with deps.open_repo() as repo:
+                found = upcoming_birthdays(repo, deps.settings, deps.clock, within_days)
+                return [
+                    {
+                        "name": b.name,
+                        "date": b.date.isoformat(),
+                        "days_until": b.days_until,
+                        "turning": b.turning,
+                        "notes": b.notes,
+                        "gift_ideas": b.gift_ideas,
+                    }
+                    for b in found
+                ]
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_birthday(
+        name: str, month: int, day: int, year: int | None = None, notes: str | None = None
+    ) -> dict[str, Any]:
+        """WRITE: store a new person's birthday (month 1-12, day 1-31, optional birth year and
+        notes). Not read-only, but it only adds a row; it never changes or deletes anything."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                try:
+                    person = repo.add_person(name, month, day, year, notes, deps.clock.now())
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                repo.session.commit()
+                return {"id": person.id, "name": person.name, "month": month, "day": day}
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_gift_idea(person: str, text: str) -> dict[str, Any]:
+        """WRITE: note a gift idea for a stored person. `person` is matched by name, ignoring
+        case (the full name, or a part of it when that is unique). An unknown or ambiguous name
+        is an error that lists the candidates. Not read-only, but it only adds a row."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                match = _match_person(repo.list_people(), person)
+                try:
+                    gift = repo.add_gift_idea(match.id, text, deps.clock.now())
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                repo.session.commit()
+                return {"id": gift.id, "person": match.name, "text": gift.text}
+
+        return await asyncio.to_thread(save)
 
     return mcp
 
