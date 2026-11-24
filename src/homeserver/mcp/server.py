@@ -11,6 +11,7 @@ from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
 from homeserver.api.brief import build_brief
+from homeserver.api.commute import Commute
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.prices import Prices
@@ -22,6 +23,7 @@ from homeserver.api.weather import CurrentWeather
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import (
+    get_commute,
     get_completion_history,
     get_current_weather,
     get_day,
@@ -192,6 +194,32 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 unavailable["last_error"] = last_error
             return unavailable
         data = Prices.from_result(result).model_dump(mode="json")
+        if last_error:
+            data["last_error"] = last_error
+        return data
+
+    @mcp.tool(annotations=READ_ONLY, name="get_commute")
+    async def get_commute_tool(days: int = 14) -> dict[str, Any]:
+        """Drive times between home and work from the last `days` days (1-90, default 14), per
+        direction (home_to_work, work_to_home): the latest sample, the typical (median) travel
+        seconds per weekday (0 = Monday) and hour of day, and the slowest sample, with as_of and
+        a stale flag."""
+        if not 1 <= days <= 90:
+            raise ValueError("days must be between 1 and 90")
+
+        def load() -> tuple[Any, str | None]:
+            with deps.open_repo() as repo:
+                status = repo.get_status("commute")
+                error = status.last_error if status else None
+                return get_commute(repo, deps.settings, deps.clock, days), error
+
+        result, last_error = await asyncio.to_thread(load)
+        if result is None:
+            unavailable: dict[str, Any] = {"available": False, "reason": "no commute data yet"}
+            if last_error:
+                unavailable["last_error"] = last_error
+            return unavailable
+        data = Commute.from_result(result).model_dump(mode="json")
         if last_error:
             data["last_error"] = last_error
         return data
