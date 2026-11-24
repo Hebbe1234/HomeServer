@@ -23,11 +23,11 @@ function prices(extra: Partial<Prices> = {}): Prices {
 }
 
 describe("PriceNote", () => {
-  it("shows the current price in øre and the cheapest window", () => {
+  it("shows the current price in øre, with no cheapest-window text", () => {
     render(<PriceNote prices={prices()} isToday now={NOW} />);
     expect(screen.getByText("123")).toBeInTheDocument();
     expect(screen.getByText("øre/kWh")).toBeInTheDocument();
-    expect(screen.getByText("Cheapest 3 h: 02:00-05:00")).toBeInTheDocument();
+    expect(screen.queryByText(/Cheapest/)).toBeNull(); // the window is only marked in the chart
     expect(screen.queryByText(/old/)).toBeNull();
   });
 
@@ -44,9 +44,9 @@ describe("PriceNote", () => {
     expect(screen.getByText("123")).toBeInTheDocument();
   });
 
-  it("still shows the window when no hour is current", () => {
+  it("shows no price but the chart when no hour is current", () => {
     render(<PriceNote prices={prices({ current: null })} isToday now={NOW} />);
-    expect(screen.getByText("Cheapest 3 h: 02:00-05:00")).toBeInTheDocument();
+    expect(screen.queryByText(/Cheapest/)).toBeNull();
     expect(screen.queryByText("øre/kWh")).toBeNull();
   });
 
