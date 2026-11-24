@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Create or update the read-only Postgres role Grafana uses to chart hub data. Idempotent.
+# Env: GRAFANA_DB_PASSWORD (required; the role's password), DEPLOY_DIR (default /opt/homeserver).
+# Run on the server, for example:
+#   read -rs GRAFANA_DB_PASSWORD && export GRAFANA_DB_PASSWORD && bash /opt/homeserver/deploy/grafana-db-reader.sh
+# The role (grafana_ro) can only read the view grafana_records (sources weather, todoist, electricity,
+# server) and the table source_status; everything else (records, oauth_token, ...) is revoked.
+# The password travels through stdin only: never on a command line, never logged. The database
+# credentials are expanded by the container's own shell; this script never reads .env.
+set -euo pipefail
+umask 077
+
+DEPLOY_DIR=${DEPLOY_DIR:-/opt/homeserver}
+
+if [ -z "${GRAFANA_DB_PASSWORD:-}" ]; then
+  echo "GRAFANA_DB_PASSWORD must be set and not empty" >&2
+  exit 2
+fi
+case "$GRAFANA_DB_PASSWORD" in
+  *$'\n'* | *$'\r'*) echo "GRAFANA_DB_PASSWORD must be a single line" >&2; exit 2 ;;
+esac
+
+# Quote for a SQL string literal (standard_conforming_strings is on): double every single quote.
+pw=${GRAFANA_DB_PASSWORD//\'/\'\'}
+
+cd "$DEPLOY_DIR"
+
+# shellcheck disable=SC2016 # expanded inside the container on purpose
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
+SELECT 'CREATE ROLE grafana_ro LOGIN'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana_ro')
+\gexec
+ALTER ROLE grafana_ro WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${pw}';
+
+CREATE OR REPLACE VIEW grafana_records AS
+  SELECT id, source, kind, external_id, payload, observed_at
+  FROM records
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server');
+
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
+GRANT USAGE ON SCHEMA public TO grafana_ro;
+GRANT SELECT ON grafana_records, source_status TO grafana_ro;
+SQL
+echo "grafana_ro is ready (read-only: grafana_records, source_status)"
