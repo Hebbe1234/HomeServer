@@ -108,3 +108,8 @@ class Repository:
         except SQLAlchemyError:
             return False
         return True
+
+    def database_size(self) -> int:
+        return int(
+            self._session.execute(text("SELECT pg_database_size(current_database())")).scalar_one()
+        )

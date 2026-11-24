@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     library_pin: SecretStr | None = None
     library_interval_minutes: int = Field(default=360, gt=0)
     library_max_age_minutes: int = Field(default=1440, gt=0)
+    # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
+    server_health_interval_minutes: int = Field(default=5, gt=0)
+    server_health_max_age_minutes: int = Field(default=15, gt=0)
+    server_health_disk_paths: str = "/,/data"
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
@@ -67,6 +71,10 @@ class Settings(BaseSettings):
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(f"unknown time zone: {value!r}") from None
         return value
+
+    @property
+    def server_health_disk_path_list(self) -> list[str]:
+        return [p.strip() for p in self.server_health_disk_paths.split(",") if p.strip()]
 
     @property
     def allowed_host_list(self) -> list[str]:
