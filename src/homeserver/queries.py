@@ -383,6 +383,84 @@ def get_commute(
 
 
 @dataclass(frozen=True)
+class FilmResult:
+    title: str
+    year: int | None
+    rating: float | None  # 0.5-5.0, None when unrated
+    rewatch: bool
+    watched: date  # home zone
+    link: str
+
+
+@dataclass(frozen=True)
+class FilmMonth:
+    month: int  # 1-12
+    count: int
+
+
+@dataclass(frozen=True)
+class FilmsResult:
+    films: list[FilmResult]  # newest first, within the requested window
+    monthly_counts: list[FilmMonth]  # entries per month of `year`, months with entries only
+    year: int
+    average_rating: float | None  # over the rated films in `films`
+    as_of: datetime
+    stale: bool
+
+
+def get_films(
+    repo: Repository, settings: Settings, clock: Clock, days: int = 90
+) -> FilmsResult | None:
+    """Letterboxd diary entries of the last `days` days, or None if none was ever stored."""
+    latest = repo.latest_record("letterboxd", "film_watch")
+    if latest is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    today = now.astimezone(tz).date()
+    year_start = datetime.combine(date(today.year, 1, 1), time.min, tzinfo=tz)
+    window_start = now - timedelta(days=days)
+    entries = []
+    counts: dict[int, int] = {}
+    for r in repo.list_records("letterboxd", "film_watch", since=min(year_start, window_start)):
+        watched = r.observed_at.astimezone(tz).date()
+        if watched.year == today.year:
+            counts[watched.month] = counts.get(watched.month, 0) + 1
+        if r.observed_at >= window_start:
+            rating = r.payload.get("rating")
+            entries.append(
+                (
+                    (watched, r.external_id),
+                    FilmResult(
+                        title=r.payload["title"],
+                        year=r.payload.get("year"),
+                        rating=float(rating) if rating is not None else None,
+                        rewatch=bool(r.payload.get("rewatch", False)),
+                        watched=watched,
+                        link=r.payload.get("link") or "",
+                    ),
+                )
+            )
+    entries.sort(key=lambda e: e[0], reverse=True)
+    films = [f for _, f in entries]
+    ratings = [f.rating for f in films if f.rating is not None]
+    status = repo.get_status("letterboxd")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or latest.observed_at
+    as_of = as_of.astimezone(UTC)
+    max_age = timedelta(minutes=settings.letterboxd_max_age_minutes)
+    return FilmsResult(
+        films=films,
+        monthly_counts=[FilmMonth(m, c) for m, c in sorted(counts.items())],
+        year=today.year,
+        average_rating=sum(ratings) / len(ratings) if ratings else None,
+        as_of=as_of,
+        stale=now - as_of > max_age,
+    )
+
+
+@dataclass(frozen=True)
 class SourceStatusResult:
     """Fetch health of one source. Datetimes are timezone-aware UTC."""
 

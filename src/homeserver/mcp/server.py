@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 from homeserver.api.brief import build_brief
 from homeserver.api.commute import Commute
 from homeserver.api.events import EventList, EventOut
+from homeserver.api.films import Films
 from homeserver.api.library import LibraryStatus
 from homeserver.api.prices import Prices
 from homeserver.api.server_health import ServerHealth
@@ -27,6 +28,7 @@ from homeserver.queries import (
     get_completion_history,
     get_current_weather,
     get_day,
+    get_films,
     get_library,
     get_prices,
     get_server_health,
@@ -194,6 +196,31 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 unavailable["last_error"] = last_error
             return unavailable
         data = Prices.from_result(result).model_dump(mode="json")
+        if last_error:
+            data["last_error"] = last_error
+        return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_films(days: int = 90) -> dict[str, Any]:
+        """Films logged on Letterboxd in the last `days` days (1-3650, default 90), newest first
+        (title, year, rating, rewatch, watched date), the number of films per month of the current
+        year, and the average rating (unrated ignored), with as_of and a stale flag."""
+        if not 1 <= days <= 3650:
+            raise ValueError("days must be between 1 and 3650")
+
+        def load() -> tuple[Any, str | None]:
+            with deps.open_repo() as repo:
+                status = repo.get_status("letterboxd")
+                error = status.last_error if status else None
+                return get_films(repo, deps.settings, deps.clock, days), error
+
+        result, last_error = await asyncio.to_thread(load)
+        if result is None:
+            unavailable: dict[str, Any] = {"available": False, "reason": "no film data yet"}
+            if last_error:
+                unavailable["last_error"] = last_error
+            return unavailable
+        data = Films.from_result(result).model_dump(mode="json")
         if last_error:
             data["last_error"] = last_error
         return data

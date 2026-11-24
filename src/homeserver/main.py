@@ -11,6 +11,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from homeserver.api.brief import router as brief_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.events import router as events_router
+from homeserver.api.films import router as films_router
 from homeserver.api.fuel import router as fuel_router
 from homeserver.api.library import router as library_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
@@ -214,6 +215,7 @@ def create_app(
     app.include_router(weather_router)
     app.include_router(prices_router)
     app.include_router(commute_router)
+    app.include_router(films_router)
     app.include_router(fuel_router)
     app.include_router(tasks_router)
     app.include_router(library_router)
