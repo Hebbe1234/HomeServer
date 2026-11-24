@@ -117,7 +117,7 @@
           },
           "expr": "{job=~\"$job\"} | exit_code != \"\"",
           "queryType": "range",
-          "maxLines": 1000
+          "maxLines": 5000
         }
       ],
       "transformations": [
@@ -178,7 +178,10 @@
             }
           }
         }
-      ]
+      ],
+      "timeFrom": "14d",
+      "hideTimeOverride": true,
+      "description": "Always covers the last 14 days (the log retention); the dashboard time range does not affect it."
     },
     {
       "id": 3,
@@ -188,7 +191,7 @@
         "type": "loki",
         "uid": "loki-agent-logs"
       },
-      "description": "Run count in the selected time range and the time of the last finished run.",
+      "description": "Run count in the selected time range and the time of the last finished run. Always covers the last 14 days (the log retention); the dashboard time range does not affect it.",
       "gridPos": {
         "h": 7,
         "w": 12,
@@ -204,7 +207,7 @@
           },
           "expr": "{job=~\"$job\"} | exit_code != \"\"",
           "queryType": "range",
-          "maxLines": 1000
+          "maxLines": 5000
         }
       ],
       "transformations": [
@@ -258,7 +261,9 @@
             }
           }
         }
-      ]
+      ],
+      "timeFrom": "14d",
+      "hideTimeOverride": true
     },
     {
       "id": 4,
