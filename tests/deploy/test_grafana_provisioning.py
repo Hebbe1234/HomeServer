@@ -112,6 +112,19 @@ def test_known_jobs_are_shipped(job: str) -> None:
     assert f"job: {job}" in (ROOT / "grafana" / "promtail.yaml").read_text()
 
 
+def test_summary_tables_extract_labels_from_the_loki_log_frame() -> None:
+    # Loki log frames keep labels in one `labels` field; `labelsToFields` only reads time-series
+    # labels and leaves the tables empty (issue #314), so the tables must use `extractFields`.
+    tables = [p for p in _panels() if p["type"] == "table"]
+    assert len(tables) == 2
+    for panel in tables:
+        ids = [t["id"] for t in panel["transformations"]]
+        assert "labelsToFields" not in ids
+        assert ids[0] == "extractFields"
+        assert panel["transformations"][0]["options"]["source"] == "labels"
+        assert ids.index("sortBy") < ids.index("groupBy")
+
+
 HUB_DASHBOARD = ROOT / "grafana" / "dashboards" / "hub-data.json"
 HUB_UID = "hub-postgres"
 

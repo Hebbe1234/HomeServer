@@ -122,9 +122,21 @@
       ],
       "transformations": [
         {
-          "id": "labelsToFields",
+          "id": "extractFields",
           "options": {
-            "mode": "columns"
+            "source": "labels",
+            "format": "json"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Time"
+              }
+            ]
           }
         },
         {
@@ -152,6 +164,17 @@
                   "lastNotNull"
                 ]
               }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "job": "Job",
+              "Time (lastNotNull)": "Last run",
+              "Line (lastNotNull)": "Summary",
+              "exit_code (lastNotNull)": "Exit code"
             }
           }
         }
@@ -186,9 +209,21 @@
       ],
       "transformations": [
         {
-          "id": "labelsToFields",
+          "id": "extractFields",
           "options": {
-            "mode": "columns"
+            "source": "labels",
+            "format": "json"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Time"
+              }
+            ]
           }
         },
         {
@@ -210,6 +245,16 @@
                   "lastNotNull"
                 ]
               }
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "job": "Job",
+              "Time (lastNotNull)": "Last run",
+              "Line (count)": "Runs"
             }
           }
         }
