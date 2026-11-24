@@ -1,11 +1,13 @@
 name: Deploy
 
-# Deploys only after CI succeeded for a push to master of this repository.
+# Manual only (no automatic deploy): Actions tab -> Deploy -> Run workflow, with the commit to
+# deploy. The usual way is running deploy/deploy.sh <sha> on the server as homeserver-runner.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [master]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit on master to deploy
+        required: true
 
 permissions:
   contents: read
@@ -16,11 +18,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: [self-hosted, homeserver]
     timeout-minutes: 20
     steps:
@@ -30,5 +27,5 @@ jobs:
       # effect one deploy later.
       - name: Deploy
         env:
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ inputs.sha }}
         run: bash /opt/homeserver/deploy/deploy.sh "$SHA"
