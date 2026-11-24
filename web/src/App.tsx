@@ -8,6 +8,7 @@ import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { PriceCard } from "./components/PriceCard";
+import { BirthdayNote } from "./components/BirthdayNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -18,6 +19,7 @@ import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import { useBrief } from "./hooks/useBrief";
 import { useFuel } from "./hooks/useFuel";
+import { useBirthdays } from "./hooks/useBirthdays";
 import { useLibrary } from "./hooks/useLibrary";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
@@ -39,6 +41,7 @@ export default function App() {
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
   const library = useLibrary();
+  const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
   const prices = usePrices();
   const fuel = useFuel();
@@ -138,6 +141,11 @@ export default function App() {
           <div className="slot" data-slot="library">
             {library && <LibraryNote library={library} now={now} />}
           </div>
+          {birthdays && birthdays.length > 0 && (
+            <div className="slot" data-slot="birthdays">
+              <BirthdayNote birthdays={birthdays} />
+            </div>
+          )}
         </aside>
         <main
           className="timeline"
