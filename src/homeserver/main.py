@@ -22,6 +22,7 @@ from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
+from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
@@ -50,6 +51,13 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.home_lon,
             settings.weather_interval_minutes,
             settings.weather_max_age_minutes,
+        )
+    )
+    registry.register(
+        ElectricitySource(
+            settings.electricity_area,
+            settings.electricity_interval_minutes,
+            settings.electricity_max_age_minutes,
         )
     )
     if settings.todoist_token is not None:

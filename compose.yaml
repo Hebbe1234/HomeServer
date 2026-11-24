@@ -27,6 +27,9 @@ services:
       HOMESERVER_HOME_LON: ${HOMESERVER_HOME_LON:?set in .env}
       # Host header names the API accepts: loopback, the published address and any extras.
       HOMESERVER_TIMEZONE: ${HOMESERVER_TIMEZONE:-Europe/Copenhagen}
+      HOMESERVER_ELECTRICITY_AREA: ${HOMESERVER_ELECTRICITY_AREA:-DK1}
+      HOMESERVER_ELECTRICITY_INTERVAL_MINUTES: ${HOMESERVER_ELECTRICITY_INTERVAL_MINUTES:-60}
+      HOMESERVER_ELECTRICITY_MAX_AGE_MINUTES: ${HOMESERVER_ELECTRICITY_MAX_AGE_MINUTES:-180}
       HOMESERVER_TODOIST_TOKEN: ${HOMESERVER_TODOIST_TOKEN:-}
       # No colon on purpose: a blank value in .env means "hide nothing", only an unset one means gemt.
       HOMESERVER_TODOIST_HIDDEN_LABEL: ${HOMESERVER_TODOIST_HIDDEN_LABEL-gemt}

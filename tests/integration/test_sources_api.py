@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
-from homeserver.sources.base import run_source
+from homeserver.sources.base import SourceRegistry, run_source
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
@@ -40,8 +40,12 @@ def clock() -> FixedClock:
 
 
 @pytest.fixture
-def app(settings: Settings, session: Session, clock: FixedClock) -> Iterator[FastAPI]:
-    app = create_app(settings, clock=clock)
+def app(
+    settings: Settings, session: Session, clock: FixedClock, source: WeatherSource
+) -> Iterator[FastAPI]:
+    registry = SourceRegistry()
+    registry.register(source)
+    app = create_app(settings, registry=registry, clock=clock)
     app.dependency_overrides[get_repo] = lambda: Repository(session)
     yield app
     app.state.engine.dispose()
