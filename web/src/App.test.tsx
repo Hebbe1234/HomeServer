@@ -84,3 +84,37 @@ describe("App clock", () => {
     vi.useRealTimers();
   });
 });
+
+describe("Library card", () => {
+  it("shows the library under the weather once it has loaded", async () => {
+    const library = {
+      loans: [{ id: "1", title: "City of dragons", due: "2026-12-01", overdue: false }],
+      reservations: [],
+      next_due: "2026-12-01",
+      overdue_count: 0,
+      ready_count: 0,
+      reservations_total: 0,
+      as_of: "2026-11-23T11:50:00Z",
+      stale: false,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(JSON.stringify(url === "/library" ? library : DAY))),
+    );
+    render(<App />);
+    expect(await screen.findByText("City of dragons")).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="library"]')).not.toBeNull();
+  });
+
+  it("stays hidden when the library cannot be loaded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/library" ? new Response("no", { status: 503 }) : new Response(JSON.stringify(DAY)),
+      ),
+    );
+    render(<App />);
+    await screen.findByRole("main", { name: "Timeline" });
+    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
+  });
+});

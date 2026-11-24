@@ -119,6 +119,7 @@ body {
 
   .side {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
   }
@@ -423,4 +424,65 @@ body {
   color: var(--ink);
   font: inherit;
   cursor: pointer;
+}
+
+.library {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.library-heading {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.library-loans {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library-loan {
+  margin: 0.25em 0;
+}
+
+.library-due {
+  display: inline-block;
+  min-width: 3.6em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.library-late .library-due,
+.library-overdue {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.library-more,
+.library-empty,
+.library-reserved,
+.library-ready {
+  margin: 0.4em 0 0;
+  color: var(--muted);
+}
+
+.library-reserved strong,
+.library-ready {
+  color: var(--accent);
+}
+
+.library-overdue {
+  margin: 0 0 0.3em;
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .side [data-slot="library"] {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
