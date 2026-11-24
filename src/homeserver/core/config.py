@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     google_redirect_uri: str | None = None
     gcal_interval_minutes: int = Field(default=15, gt=0)
     gcal_max_age_minutes: int = Field(default=45, gt=0)
+    # Library loans/reservations (card number or CPR plus PIN). Both are needed; blank means unset.
+    library_card: SecretStr | None = None
+    library_pin: SecretStr | None = None
+    library_interval_minutes: int = Field(default=360, gt=0)
+    library_max_age_minutes: int = Field(default=1440, gt=0)
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
@@ -35,6 +40,8 @@ class Settings(BaseSettings):
 
     @field_validator(
         "todoist_token",
+        "library_card",
+        "library_pin",
         "google_client_id",
         "google_client_secret",
         "google_redirect_uri",
