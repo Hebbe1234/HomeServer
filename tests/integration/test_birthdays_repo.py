@@ -115,3 +115,11 @@ def test_migration_downgrade_and_upgrade(engine: Engine, alembic_config: Config)
     finally:
         command.upgrade(alembic_config, "head")
     assert {"person", "gift_idea"} <= set(inspect(engine).get_table_names())
+
+
+def test_delete_gift_idea(repo: Repository) -> None:
+    person = repo.add_person("Mette", 12, 1, None, None, datetime(2026, 11, 24, tzinfo=UTC))
+    gift = repo.add_gift_idea(person.id, "scarf", datetime(2026, 11, 24, tzinfo=UTC))
+    assert repo.delete_gift_idea(gift.id) is True
+    assert repo.delete_gift_idea(gift.id) is False
+    assert repo.list_gift_ideas(person.id) == []

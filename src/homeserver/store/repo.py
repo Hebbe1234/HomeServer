@@ -246,6 +246,10 @@ class Repository:
         )
         return [_gift(r) for r in rows]
 
+    def delete_gift_idea(self, gift_idea_id: int) -> bool:
+        result = self._session.execute(delete(GiftIdeaRow).where(GiftIdeaRow.id == gift_idea_id))
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
     def mark_gift_idea_done(self, gift_idea_id: int) -> bool:
         result = self._session.execute(
             update(GiftIdeaRow).where(GiftIdeaRow.id == gift_idea_id).values(done=True)
