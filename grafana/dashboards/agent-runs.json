@@ -151,7 +151,7 @@
             "type": "loki",
             "uid": "loki-agent-logs"
           },
-          "expr": "sum by (job, exit_code) (count_over_time({job=~\"$job\"} | exit_code != \"\" [$__interval]))",
+          "expr": "sum by (job, exit_code) (count_over_time({job=~\"$job\"} | exit_code != \"\" [$__interval] offset -$__interval))",
           "legendFormat": "{{job}} exit {{exit_code}}",
           "queryType": "range"
         }
