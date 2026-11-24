@@ -22,6 +22,8 @@ from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.gcal.source import GcalSource
+from homeserver.sources.library import build_library_client
+from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
@@ -55,6 +57,20 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.todoist_token.get_secret_value(),
                 settings.todoist_interval_minutes,
                 settings.todoist_max_age_minutes,
+            )
+        )
+    library_client = build_library_client(settings)
+    if (
+        library_client is not None
+        and settings.library_card is not None
+        and settings.library_pin is not None
+    ):
+        registry.register(
+            LibrarySource(
+                library_client,
+                [settings.library_card.get_secret_value(), settings.library_pin.get_secret_value()],
+                settings.library_interval_minutes,
+                settings.library_max_age_minutes,
             )
         )
     if settings.google_client_id is not None and settings.google_client_secret is not None:
