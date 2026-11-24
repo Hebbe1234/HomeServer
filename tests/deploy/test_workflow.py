@@ -28,22 +28,12 @@ def test_name(wf: dict) -> None:
     assert wf["name"] == "Deploy"
 
 
-def test_only_workflow_run_trigger(wf: dict) -> None:
-    assert list(wf["on"]) == ["workflow_run"]
-    assert wf["on"]["workflow_run"] == {
-        "workflows": ["CI"],
-        "types": ["completed"],
-        "branches": ["master"],
+def test_manual_trigger_only(wf: dict) -> None:
+    # Nothing deploys automatically: only a person starting it by hand, naming the commit.
+    assert list(wf["on"]) == ["workflow_dispatch"]
+    assert wf["on"]["workflow_dispatch"] == {
+        "inputs": {"sha": {"description": "Commit on master to deploy", "required": True}}
     }
-
-
-def test_job_condition(job: dict) -> None:
-    cond = job["if"]
-    assert "github.event.workflow_run.conclusion == 'success'" in cond
-    assert "github.event.workflow_run.event == 'push'" in cond
-    assert "github.event.workflow_run.head_branch == 'master'" in cond
-    assert "github.event.workflow_run.head_repository.full_name == github.repository" in cond
-    assert "||" not in cond
 
 
 def test_runs_on(job: dict) -> None:
@@ -67,7 +57,7 @@ def test_script_step_uses_env_sha(job: dict) -> None:
     assert len(steps) == 1
     step = steps[0]
     assert "uses" not in step
-    assert step["env"] == {"SHA": "${{ github.event.workflow_run.head_sha }}"}
+    assert step["env"] == {"SHA": "${{ inputs.sha }}"}
     assert 'bash /opt/homeserver/deploy/deploy.sh "$SHA"' in step["run"]
     assert "${{" not in step["run"]
 

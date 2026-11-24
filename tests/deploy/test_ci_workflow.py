@@ -18,6 +18,11 @@ def _runs(job: dict) -> str:
     return "\n".join(s.get("run", "") for s in job["steps"])
 
 
+def test_ci_runs_only_when_started_by_hand(ci: dict) -> None:
+    triggers = ci.get("on", ci.get(True))
+    assert list(triggers) == ["workflow_dispatch"]
+
+
 def test_concurrency_cancels_superseded_runs(ci: dict) -> None:
     conc = ci["concurrency"]
     assert "github.ref" in conc["group"]

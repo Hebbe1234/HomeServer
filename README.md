@@ -9,7 +9,8 @@ Design: [docs/superpowers/specs/2026-11-22-homeserver-design.md](docs/superpower
 ## Workflow
 
 Trunk-based development. Every change is a short-lived branch merged by pull
-request, linked to an issue, written test-first, and gated by CI.
+request, linked to an issue, written test-first, and gated by CI checks that are run locally
+(only the ones a change can affect). The GitHub Actions workflows are manual-only.
 
 ## Run it
 
@@ -98,9 +99,10 @@ Loans are sorted soonest due first; a loan is overdue when it was due before tod
 
 ## Deploy to the home server
 
-Every merge to `master` that passes CI is deployed automatically by a self-hosted
-GitHub Actions runner on the home server (`Deploy` workflow). The runner runs
-`deploy/deploy.sh <sha>` as the user `homeserver-runner`. Treat that user as root-equivalent:
+Deploys are manual: nothing is deployed automatically. On the home server run
+`sudo -u homeserver-runner bash /opt/homeserver/deploy/deploy.sh <sha>` (a commit on `master`).
+The `Deploy` workflow can still be started by hand from the Actions tab, but the runner hook
+below only allows the `workflow_run` event, so update the hook first if you want that. Treat that user as root-equivalent:
 it is in the `docker` group, which can control the whole machine.
 
 Prerequisites: Debian/Ubuntu server, Docker Engine with the Compose plugin installed with apt

@@ -1,9 +1,9 @@
 name: CI
 
+# Manual only: run it from the Actions tab when wanted. Day to day the relevant checks are run
+# locally and selectively (see README "Workflow").
 on:
-  pull_request:
-  push:
-    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
