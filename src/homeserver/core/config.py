@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="HOMESERVER_")
+    model_config = SettingsConfigDict(env_prefix="HOMESERVER_", hide_input_in_errors=True)
 
     database_url: str
     home_lat: float = Field(ge=-90, le=90)
@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     fuel_station_id: int = 394
     fuel_interval_minutes: int = Field(default=360, gt=0)
     fuel_max_age_minutes: int = Field(default=1440, gt=0)
+    # Commute drive times from TomTom (key needed; the source also needs both coordinates, given
+    # as "lat,lon"). It only calls TomTom on weekdays 06:30-08:30 (home to work) and 15:00-17:30
+    # (work to home) local time. Data is legitimately old outside those windows, so the max age
+    # is a full day rather than a few intervals.
+    tomtom_api_key: SecretStr | None = None
+    commute_home: str | None = None
+    commute_work: str | None = None
+    commute_interval_minutes: int = Field(default=10, gt=0)
+    commute_max_age_minutes: int = Field(default=1440, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -61,6 +70,9 @@ class Settings(BaseSettings):
 
     @field_validator(
         "todoist_token",
+        "tomtom_api_key",
+        "commute_home",
+        "commute_work",
         "library_card",
         "library_pin",
         "google_client_id",
@@ -76,6 +88,23 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("commute_home", "commute_work")
+    @classmethod
+    def _lat_lon(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        # Never echo the value: it is a home or work location.
+        parts = [p.strip() for p in value.split(",")]
+        try:
+            if len(parts) != 2:
+                raise ValueError
+            lat, lon = float(parts[0]), float(parts[1])
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValueError
+        except ValueError:
+            raise ValueError('must be "lat,lon" with valid coordinates') from None
+        return f"{parts[0]},{parts[1]}"
 
     @field_validator("timezone")
     @classmethod
