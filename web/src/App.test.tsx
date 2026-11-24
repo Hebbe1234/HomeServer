@@ -31,6 +31,14 @@ describe("App shell", () => {
     expect(within(side).getByText("November")).toBeInTheDocument();
   });
 
+  it("writes the date on a single line: weekday, day and month", async () => {
+    render(<App />);
+    const side = screen.getByRole("complementary", { name: "Date and weather" });
+    await within(side).findByText("23");
+    expect(side.querySelectorAll(".date")).toHaveLength(1);
+    expect(side.querySelector(".date")?.textContent).toBe("Mon 23 November");
+  });
+
   it("has a slot for the weather note and a main area for the timeline", async () => {
     render(<App />);
     expect(await screen.findByRole("main", { name: "Timeline" })).toBeInTheDocument();
