@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.history import completions_from_snapshots
 from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
 
@@ -424,3 +425,58 @@ def get_day(repo: Repository, settings: Settings, clock: Clock, day: date | None
         get_current_weather(repo, settings, clock),
         settings.todoist_hidden_label,
     )
+
+
+DEDUP_WINDOW = timedelta(minutes=10)
+UNKNOWN_PROJECT = "unknown"
+
+
+@dataclass(frozen=True)
+class DayCompletions:
+    day: date  # local day at home
+    count: int
+    by_project: dict[str, int]
+
+
+def get_completion_history(
+    repo: Repository, settings: Settings, clock: Clock, days: int
+) -> list[DayCompletions]:
+    """Completions per local day for the last `days` days (today included), newest first.
+
+    Recorded task_completed events and completions derived from snapshot differences are merged;
+    a derived one within 10 minutes of an event for the same task is dropped (the event wins).
+    Days without completions are present with a count of 0. Only counts and project ids leave.
+    """
+    tz = ZoneInfo(settings.timezone)
+    today = clock.now().astimezone(tz).date()
+    first = today - timedelta(days=days - 1)
+    start = _day_bounds(first, tz)[0]
+    end = _day_bounds(today, tz)[1]
+
+    explicit = [
+        (r.payload["id"], r.observed_at.astimezone(UTC), r.payload.get("project_id"))
+        for r in repo.list_records("todoist", "task_completed", since=start)
+    ]
+    snapshots = [
+        (r.observed_at, list(r.payload["tasks"]))
+        for r in repo.list_records("todoist", "task_snapshot", since=start - timedelta(days=1))
+    ]
+    seen: dict[str, list[datetime]] = {}
+    for task_id, at, _ in explicit:
+        seen.setdefault(task_id, []).append(at)
+    completions = list(explicit)
+    for c in completions_from_snapshots(snapshots):
+        if not any(abs(c.completed_at - at) <= DEDUP_WINDOW for at in seen.get(c.task_id, [])):
+            completions.append((c.task_id, c.completed_at, c.project_id))
+
+    counts: dict[date, dict[str, int]] = {first + timedelta(days=n): {} for n in range(days)}
+    for _, at, project in completions:
+        if not start <= at < end:
+            continue
+        by_project = counts[at.astimezone(tz).date()]
+        key = project or UNKNOWN_PROJECT
+        by_project[key] = by_project.get(key, 0) + 1
+    return [
+        DayCompletions(day, sum(by_project.values()), by_project)
+        for day, by_project in sorted(counts.items(), reverse=True)
+    ]
