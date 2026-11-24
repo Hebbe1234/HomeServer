@@ -1,3 +1,4 @@
+import json
 import logging
 from pathlib import Path
 
@@ -26,11 +27,15 @@ class Site:
         login_ok: bool = True,
         tokens: str = "user_tokens.js",
         reservations: str | None = None,
+        titles: dict[str, str] | None = None,
+        title_status: int = 200,
     ) -> None:
         self.login = login
         self.login_ok = login_ok
         self.tokens = tokens
         self.reservations = reservations
+        self.titles = titles or {}
+        self.title_status = title_status
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -60,6 +65,15 @@ class Site:
             return httpx.Response(200, text=_fx("loans.json"))
         if host == "fbs.example.test" and path.endswith("/reservations/v2"):
             return httpx.Response(200, text=self.reservations or _fx("reservations.json"))
+        if host == "fbi-api.dbc.dk" and path.endswith("/graphql"):
+            assert request.headers["authorization"] == "Bearer fake-library-token"
+            if self.title_status != 200:
+                return httpx.Response(self.title_status)
+            faust = json.loads(request.content)["variables"]["faust"]
+            if faust not in self.titles:
+                return httpx.Response(200, json={"data": {"manifestation": None}})
+            full = [self.titles[faust]]
+            return httpx.Response(200, json={"data": {"manifestation": {"titles": {"full": full}}}})
         return httpx.Response(404)
 
     def client(self) -> WebsiteLibraryClient:
@@ -131,3 +145,65 @@ async def test_user_agent_header_sent() -> None:
     await site.client().fetch()
     assert site.requests
     assert all(r.headers["user-agent"] == "homeserver (personal use)" for r in site.requests)
+
+
+TITLES = {
+    "900000001": "Book One",
+    "900000002": "Book Two",
+    "900000003": "Book Three",
+    "900000004": "Book Four",
+}
+
+
+def _lookups(site: Site) -> list[httpx.Request]:
+    return [r for r in site.requests if r.url.host == "fbi-api.dbc.dk"]
+
+
+async def test_titles_resolved_for_loans_and_reservations() -> None:
+    site = Site(titles=TITLES)
+    snap = await site.client().fetch()
+    assert [loan.title for loan in snap.loans] == ["Book One", "Book Two"]
+    assert [r.title for r in snap.reservations] == ["Book Three", "Book Four"]
+    assert len(_lookups(site)) == 4
+
+
+async def test_one_lookup_per_distinct_record_id() -> None:
+    reservations = (
+        '[{"reservationId": 3, "recordId": "900000001", "state": "x", "pickupDeadline": null}]'
+    )
+    site = Site(titles=TITLES, reservations=reservations)
+    snap = await site.client().fetch()
+    assert snap.reservations[0].title == "Book One"
+    assert len(_lookups(site)) == 2
+
+
+async def test_failed_lookup_falls_back_to_record_id() -> None:
+    snap = await Site(titles={"900000001": "Book One"}).client().fetch()
+    assert [loan.title for loan in snap.loans] == ["Book One", "900000002"]
+
+
+async def test_http_error_on_lookup_does_not_fail_the_fetch() -> None:
+    snap = await Site(title_status=500).client().fetch()
+    assert [loan.title for loan in snap.loans] == ["900000001", "900000002"]
+    assert [loan.due.isoformat() for loan in snap.loans] == ["2026-11-29", "2026-11-20"]
+
+
+async def test_lookups_are_capped_at_fifty() -> None:
+    many = json.dumps(
+        [
+            {"reservationId": 5000 + i, "recordId": str(800000000 + i), "state": "x"}
+            for i in range(80)
+        ]
+    )
+    site = Site(reservations=many)
+    snap = await site.client().fetch()
+    assert len(_lookups(site)) == 50
+    assert len(snap.reservations) == 80
+    assert snap.reservations[79].title == "800000079"
+
+
+async def test_lookup_without_library_token_uses_record_ids() -> None:
+    site = Site(tokens="user_tokens_no_library.js", titles=TITLES)
+    snap = await site.client().fetch()
+    assert not _lookups(site)
+    assert snap.loans[0].title == "900000001"

@@ -1,6 +1,6 @@
 # Library loans and reservations: design
 
-Status: approved; spike done 2026-11-23 (the website route is feasible, see "Spike result"); source, website client, query, `GET /library` and MCP `get_library` implemented 2026-11-24 (titles still `recordId`). Date: 2026-11-23. Issue: #125.
+Status: approved; spike done 2026-11-23 (the website route is feasible, see "Spike result"); source, website client, query, `GET /library` and MCP `get_library` implemented 2026-11-24; titles resolved 2026-11-24. Date: 2026-11-23. Issue: #125.
 
 ## Intent and why
 
@@ -106,10 +106,15 @@ built on:
   `reservationId` (int), `recordId`, `state` (string), `pickupDeadline` (null
   unless ready), `expiryDate`, `dateOfReservation`, `numberInQueue`,
   `pickupBranch`.
-- **Responses carry no titles**, only `recordId`. The site resolves titles
-  through `https://biblio-adapter.dbc.dk` (`data-biblio-base-url`); the exact
-  call is visible in the site's public JavaScript
-  (`/libraries/dpl-react/bundle.js`). Title lookup is its own task.
+- **Responses carry no titles**, only `recordId` (the FBS record id, equal to the catalogue "faust" number).
+  Title lookup (spike 2026-11-24, from the site's public bundle and one live call): `biblio-adapter.dbc.dk`
+  is only for digital loans; physical titles come from the FBI GraphQL API
+  `POST https://fbi-api.dbc.dk/fbcms-vis/graphql` (`data-fbi-global-base-url`) with
+  `Authorization: Bearer <library token>` (the public token from `user-tokens`; it also works without a login),
+  body `{"query": "query($faust: String!) { manifestation(faust: $faust) { titles { full } } }",
+  "variables": {"faust": "<recordId>"}}`. Answer: `data.manifestation.titles.full[0]`; `manifestation` is
+  null for an unknown id. The client does at most 50 sequential lookups per fetch, one per distinct id, and
+  falls back to the `recordId` on any failure.
 - The `state` value for a reservation that is ready to pick up has not been
   observed yet (the owner had one non-ready reservation). Until it is known the
   client must map unknown states to `"waiting"` and log nothing sensitive; a
