@@ -19,6 +19,7 @@ from homeserver.api.events import EventList, EventOut
 from homeserver.api.films import Films
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.library import LibraryStatus
+from homeserver.api.network import NetworkAggregates
 from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.server_health import ServerHealth
@@ -46,6 +47,8 @@ from homeserver.queries import (
     get_tasks,
     get_taste_profile,
     list_events,
+    list_network_devices,
+    network_summary,
     upcoming_birthdays,
 )
 from homeserver.queries import (
@@ -257,6 +260,23 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if last_error:
             data["last_error"] = last_error
         return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_network_overview() -> dict[str, Any]:
+        """Home network overview: how many devices are online, how many unknown ones, the friendly
+        names of known devices that are online, and who is home (a named phone seen within 15
+        minutes). Aggregates and names only: no MAC addresses, IPs or hostnames."""
+
+        def load() -> dict[str, Any] | None:
+            with deps.open_repo() as repo:
+                devices = list_network_devices(repo)
+                if not devices:
+                    return None
+                summary = network_summary(devices, deps.clock.now())
+                return NetworkAggregates.from_summary(summary).model_dump(mode="json")
+
+        data = await asyncio.to_thread(load)
+        return data if data is not None else {"available": False, "reason": "no devices yet"}
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_whats_on(

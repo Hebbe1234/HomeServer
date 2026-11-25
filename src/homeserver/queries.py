@@ -1704,3 +1704,89 @@ def get_whats_on(
     ).astimezone(UTC)
     max_age = timedelta(minutes=settings.whats_on_max_age_minutes)
     return WhatsOnResult(events=events, as_of=as_of, stale=now - as_of > max_age)
+
+
+PRESENT_WINDOW = timedelta(minutes=15)  # phones sleep their Wi-Fi: seen this recently = at home
+
+
+@dataclass(frozen=True)
+class NetworkDevice:
+    mac: str
+    name: str | None
+    known: bool
+    ip: str
+    hostname: str
+    vendor: str | None
+    online: bool
+    first_seen: datetime
+    last_seen: datetime
+
+
+@dataclass(frozen=True)
+class NetworkSummary:
+    online: int
+    unknown_online: int
+    known_online_names: list[str]
+    who_is_home: list[str]  # named known devices seen within PRESENT_WINDOW
+
+
+def list_network_devices(repo: Repository) -> list[NetworkDevice]:
+    """All stored devices with the hub's own labels; unknown first, then online, then newest."""
+    labels = repo.list_device_labels()
+    devices: list[NetworkDevice] = []
+    for r in repo.list_records("network", "device"):
+        p = r.payload
+        label = labels.get(r.external_id)
+        devices.append(
+            NetworkDevice(
+                mac=r.external_id,
+                name=label.name if label else None,
+                known=label.known if label else False,
+                ip=p["ip"],
+                hostname=p["hostname"],
+                vendor=p.get("vendor"),
+                online=bool(p["online"]),
+                first_seen=datetime.fromisoformat(p["first_seen"]),
+                last_seen=datetime.fromisoformat(p["last_seen"]),
+            )
+        )
+    devices.sort(key=lambda d: (d.known, not d.online, -d.last_seen.timestamp()))
+    return devices
+
+
+def network_summary(devices: Sequence[NetworkDevice], now: datetime) -> NetworkSummary:
+    online = [d for d in devices if d.online]
+    named = sorted({d.name for d in online if d.known and d.name})
+    home = sorted(
+        {d.name for d in devices if d.known and d.name and now - d.last_seen <= PRESENT_WINDOW}
+    )
+    return NetworkSummary(
+        online=len(online),
+        unknown_online=sum(1 for d in online if not d.known),
+        known_online_names=named,
+        who_is_home=home,
+    )
+
+
+def new_unknown_devices_since(repo: Repository, since: datetime) -> list[NetworkDevice]:
+    """Hook for later notifications (#36): unknown devices first seen at or after `since`."""
+    return [d for d in list_network_devices(repo) if not d.known and d.first_seen >= since]
+
+
+def update_network_device(
+    repo: Repository,
+    mac: str,
+    at: datetime,
+    name: str | None,
+    known: bool | None,
+    name_given: bool,
+) -> NetworkDevice | None:
+    """Set the hub's own name and/or known flag; None when the MAC was never seen."""
+    mac = mac.strip().lower()
+    if not any(d.mac == mac for d in list_network_devices(repo)):
+        return None
+    current = repo.list_device_labels().get(mac)
+    new_name = name if name_given else (current.name if current else None)
+    new_known = known if known is not None else (current.known if current else False)
+    repo.set_device_label(mac, new_name, new_known, at)
+    return next(d for d in list_network_devices(repo) if d.mac == mac)
