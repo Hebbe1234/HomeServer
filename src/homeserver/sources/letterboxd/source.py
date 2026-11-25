@@ -6,6 +6,7 @@ import httpx
 
 from homeserver.sources.base import Record
 from homeserver.sources.letterboxd.client import TIMEOUT_SECONDS, FilmEntry, fetch_diary
+from homeserver.sources.letterboxd.keys import watch_key
 
 DiaryFetcher = Callable[[str], Awaitable[list[FilmEntry]]]
 
@@ -37,7 +38,7 @@ class LetterboxdSource:
             Record(
                 source=self.name,
                 kind="film_watch",
-                external_id=e.guid,
+                external_id=watch_key(e.title, e.year, e.watched_date),
                 payload={
                     "title": e.title,
                     "year": e.year,
