@@ -23,7 +23,9 @@ export function LibraryNote({ library, now }: Props) {
   return (
     <section className="library" aria-label="Library">
       <h2 className="library-heading">
-        Library <span className="library-count">{loans.length}</span>
+        <a className="library-link" href="#/s/library">
+          Library <span className="library-count">{loans.length}</span> ›
+        </a>
       </h2>
       {library.overdue_count > 0 && (
         <p className="library-overdue">

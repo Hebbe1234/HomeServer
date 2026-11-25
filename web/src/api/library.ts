@@ -5,6 +5,11 @@ export interface Loan {
   title: string;
   due: string;
   overdue: boolean;
+  loan_date?: string | null;
+  renewable?: boolean | null;
+  renewal_reasons?: string[] | null;
+  loan_type?: string | null; // "loan" or "interlibrary"
+  author?: string | null;
 }
 
 export interface Reservation {
@@ -12,6 +17,9 @@ export interface Reservation {
   title: string;
   state: string; // "ready" when it can be picked up
   pickup_by: string | null;
+  number_in_queue?: number | null;
+  pickup_branch?: string | null;
+  reserved_on?: string | null;
 }
 
 export interface Library {
