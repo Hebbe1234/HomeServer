@@ -734,3 +734,32 @@ async def test_get_weekly_review_rejects_bad_week_start(app: FastAPI) -> None:
 
     assert not_date.is_error is True
     assert not_monday.is_error is True
+
+
+async def test_get_timeline_returns_rest_shape_and_guidance(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_timeline", {})
+        filtered = await client.call_tool(
+            "get_timeline",
+            {"from_date": "2026-11-20", "to_date": "2026-11-21", "sources": ["garmin"]},
+        )
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert set(body) >= {"from", "to", "events", "truncated", "sources_missing", "guidance"}
+    assert "narrower" in body["guidance"]
+    assert filtered.structured_content is not None
+    assert filtered.structured_content["from"] == "2026-11-20"
+    assert filtered.structured_content["sources_missing"] == ["garmin"]
+
+
+async def test_get_timeline_rejects_bad_input(app: FastAPI) -> None:
+    async with connect(app) as client:
+        bad_date = await client.call_tool("get_timeline", {"from_date": "yesterday"})
+        bad_source = await client.call_tool("get_timeline", {"sources": ["bogus"]})
+        too_long = await client.call_tool("get_timeline", {"from_date": "2026-01-01"})
+
+    assert bad_date.is_error is True
+    assert bad_source.is_error is True
+    assert too_long.is_error is True

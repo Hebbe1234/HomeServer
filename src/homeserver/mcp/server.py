@@ -28,6 +28,8 @@ from homeserver.api.reading_list import ReadingList
 from homeserver.api.server_health import ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
+from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
+from homeserver.api.timeline import build_timeline
 from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
@@ -209,6 +211,35 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return {**result.model_dump(mode="json"), "guidance": GUIDANCE}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_timeline(
+        from_date: str | None = None,
+        to_date: str | None = None,
+        sources: list[str] | None = None,
+        limit: int = 200,
+    ) -> dict[str, Any]:
+        """The lifelog: what happened on which days, merged from weather, calendar, todoist
+        (completed task titles), garmin (activities, steps), library (loans, returns, due dates)
+        and github (merged PRs), oldest first. `from_date` and `to_date` are ISO local days
+        (default the last 7 days up to today, at most 92 days); `sources` limits the sources;
+        `limit` is clamped to 1-500. Returns events, `truncated` and `sources_missing` plus a
+        `guidance` hint: when truncated, ask again with a narrower range."""
+        try:
+            start = datetime.date.fromisoformat(from_date) if from_date else None
+            end = datetime.date.fromisoformat(to_date) if to_date else None
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return build_timeline(repo, deps.settings, deps.clock, start, end, sources, limit)
+
+        try:
+            result = await asyncio.to_thread(load)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        return {**result.model_dump(mode="json", by_alias=True), "guidance": TIMELINE_GUIDANCE}
 
     @mcp.tool(annotations=READ_ONLY, name="get_library")
     async def library_status() -> dict[str, Any]:

@@ -394,6 +394,15 @@ week; otherwise 422) returns the week's aggregates against the week before, per 
 ending with reflection questions); the hub itself never calls an LLM. Delivery v1 is on demand
 through MCP. A web screen and a scheduled Sunday run are out of scope here (separate later issues).
 
+## Lifelog timeline
+
+`GET /timeline?from=&to=&sources=&limit=` merges events of weather, calendar, todoist, garmin,
+library and github into one oldest-first list. Dates are local days (`YYYY-MM-DD`), default the
+last 7 days, at most 92 days; an unknown source or bad range is 422; `limit` is clamped to
+1-500. The answer has `truncated` and `sources_missing`. The MCP tool
+`get_timeline(from_date, to_date, sources, limit)` returns the same plus a `guidance` hint to ask
+for a narrower range when truncated.
+
 ## MCP
 
 Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library`, `get_commute` and `list_films`. Connect

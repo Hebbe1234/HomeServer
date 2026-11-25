@@ -275,7 +275,14 @@ ADAPTERS: dict[str, Adapter] = {
 }
 
 
-def get_timeline(
+@dataclass(frozen=True)
+class TimelinePage:
+    events: list[TimelineEvent]  # oldest first
+    truncated: bool  # a per-source cap or the overall limit dropped events
+    sources_missing: list[str]  # requested sources that failed or had no events in the range
+
+
+def get_timeline_page(
     repo: Repository,
     settings: Settings,
     clock: Clock,
@@ -284,7 +291,7 @@ def get_timeline(
     sources: Sequence[str] | None = None,
     limit: int = 200,
     per_source_limit: int = 50,
-) -> list[TimelineEvent]:
+) -> TimelinePage:
     """Events from `start` to `end` (both local days, inclusive), oldest first.
 
     A failing adapter is logged and skipped. Each source contributes at most `per_source_limit`
@@ -295,13 +302,35 @@ def get_timeline(
     hi = _day_bounds(end, tz)[1]
     names = list(ADAPTERS) if sources is None else [s for s in sources if s in ADAPTERS]
     merged: list[TimelineEvent] = []
+    missing: list[str] = []
+    truncated = False
     for name in names:
         try:
             found = ADAPTERS[name](repo, settings, clock, lo, hi)
         except Exception:
             logger.exception("timeline adapter %s failed", name)
+            missing.append(name)
             continue
+        if not found:
+            missing.append(name)
         found.sort(key=lambda e: (e.time, e.title))
+        truncated = truncated or len(found) > per_source_limit
         merged.extend(found[:per_source_limit])
     merged.sort(key=lambda e: (e.time, e.source, e.title))
-    return merged[:limit]
+    return TimelinePage(merged[:limit], truncated or len(merged) > limit, missing)
+
+
+def get_timeline(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    start: date,
+    end: date,
+    sources: Sequence[str] | None = None,
+    limit: int = 200,
+    per_source_limit: int = 50,
+) -> list[TimelineEvent]:
+    """The events of `get_timeline_page` without the flags."""
+    return get_timeline_page(
+        repo, settings, clock, start, end, sources, limit, per_source_limit
+    ).events
