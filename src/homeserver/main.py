@@ -45,6 +45,12 @@ from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.source_pages import default_badges
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.checkin.source import CheckinSource
+from homeserver.sources.claude_usage.source import (
+    OFFSET_KIND,
+    USAGE_KIND,
+    ClaudeUsageSource,
+    Stored,
+)
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
@@ -164,6 +170,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.garmin_max_age_minutes,
             )
         )
+    if settings.claude_usage_dir is not None:
+        registry.register(
+            ClaudeUsageSource(
+                Path(settings.claude_usage_dir),
+                _claude_usage_state_reader(open_repo),
+                settings.claude_usage_interval_minutes,
+                settings.claude_usage_max_age_minutes,
+            )
+        )
     if settings.instapaper_access_token is not None:
         registry.register(
             InstapaperSource(
@@ -273,6 +288,24 @@ def _garmin_known_reader(open_repo: OpenRepo | None) -> Callable[[], Known]:
             days = {r.external_id for r in repo.list_records("garmin", "daily_summary")}
             return Known(
                 has_activities=repo.latest_record("garmin", "activity") is not None, days=days
+            )
+
+    return read
+
+
+def _claude_usage_state_reader(open_repo: OpenRepo | None) -> Callable[[], Stored]:
+    def read() -> Stored:
+        if open_repo is None:
+            return Stored()
+        with open_repo() as repo:
+            return Stored(
+                offsets={
+                    r.external_id: int(r.payload.get("offset", 0))
+                    for r in repo.list_records("claude_usage", OFFSET_KIND)
+                },
+                hours={
+                    r.external_id: r.payload for r in repo.list_records("claude_usage", USAGE_KIND)
+                },
             )
 
     return read

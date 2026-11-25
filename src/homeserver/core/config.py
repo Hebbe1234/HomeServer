@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     garmin_token_file: str = "/garmin/token"  # noqa: S105 - a path, not a secret
     garmin_interval_minutes: int = Field(default=120, gt=0)
     garmin_max_age_minutes: int = Field(default=720, gt=0)
+    # Claude Code transcripts (*.jsonl) read for token usage. Unset: the source is off.
+    claude_usage_dir: str | None = None
+    claude_usage_interval_minutes: int = Field(default=10, gt=0)
+    claude_usage_max_age_minutes: int = Field(default=120, gt=0)
     # Instapaper bookmarks (API v2, personal access token). Only enabled when a token is set.
     instapaper_access_token: SecretStr | None = None
     instapaper_interval_minutes: int = Field(default=120, gt=0)
@@ -110,6 +114,7 @@ class Settings(BaseSettings):
         "github_token",
         "garmin_email",
         "garmin_password",
+        "claude_usage_dir",
         "instapaper_access_token",
         "ynab_access_token",
         "ynab_budget_id",
