@@ -115,6 +115,44 @@ def _birthday_line(brief: BriefResult) -> str:
     return f"Birthday: {', '.join(parts)}."
 
 
+def brief_lead(brief: BriefResult) -> str:
+    """The one-sentence lead (also the first line of the text)."""
+    return _lead(brief)
+
+
+def brief_schedule(brief: BriefResult) -> list[tuple[str | None, str, str]]:
+    """(time, title, kind) for events then tasks due today; kind is "event" or "task"."""
+    timed = sorted((e for e in brief.events if e.time is not None), key=lambda e: str(e.time))
+    rows = [(e.time, e.title, "event") for e in timed]
+    rows += [(None, e.title, "event") for e in brief.events if e.time is None]
+    rows += [(t.time, t.title, "task") for t in brief.tasks_due]
+    return rows
+
+
+def _heads_up(brief: BriefResult) -> list[tuple[int, str]]:
+    """Other-source lines with their drop priority (higher is dropped first)."""
+    out: list[tuple[int, str]] = []
+    if brief.commute is not None:
+        out.append(
+            (3, f"Commute: about {brief.commute.minutes} min before {brief.commute.before}.")
+        )
+    if brief.birthdays:
+        out.append((1, _birthday_line(brief)))
+    if brief.library_due_soon:
+        out.append((2, _library_line(brief.library_due_soon)))
+    if brief.power is not None:
+        text = f"Power: cheapest {brief.power.cheapest_start}-{brief.power.cheapest_end}."
+        if brief.power.expensive_now:
+            text += " Expensive right now."
+        out.append((4, text))
+    return out
+
+
+def brief_heads_up(brief: BriefResult) -> list[str]:
+    """Commute, birthday, library and power lines (uncapped, in display order)."""
+    return [text for _, text in _heads_up(brief)]
+
+
 def render_brief_text(brief: BriefResult) -> str:
     """A short multi-line English summary (at most six lines); sections without data are omitted.
 
@@ -130,19 +168,7 @@ def render_brief_text(brief: BriefResult) -> str:
         if len(items) > MAX_ITEMS:
             shown.append(f"+{len(items) - MAX_ITEMS} more")
         lines.append((None, f"Today: {', '.join(shown)}."))
-    if brief.commute is not None:
-        lines.append(
-            (3, f"Commute: about {brief.commute.minutes} min before {brief.commute.before}.")
-        )
-    if brief.birthdays:
-        lines.append((1, _birthday_line(brief)))
-    if brief.library_due_soon:
-        lines.append((2, _library_line(brief.library_due_soon)))
-    if brief.power is not None:
-        text = f"Power: cheapest {brief.power.cheapest_start}-{brief.power.cheapest_end}."
-        if brief.power.expensive_now:
-            text += " Expensive right now."
-        lines.append((4, text))
+    lines += _heads_up(brief)
     if brief.sections_missing:
         lines.append((0, f"No current data from: {', '.join(brief.sections_missing)}."))
     while len(lines) > MAX_LINES:
