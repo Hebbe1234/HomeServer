@@ -291,6 +291,16 @@ MCP tool `get_commute(days=14)` return, per direction (`home_to_work`, `work_to_
 sample, the typical (median) travel seconds per weekday (0 = Monday) and hour of day in the home
 time zone, and the slowest sample, plus `as_of` and a `stale` flag.
 
+## Claude usage
+
+The hub can count Claude Code token usage from the session transcripts (`~/.claude/projects/**/*.jsonl`).
+Only counts, model, project and hour are stored, never prompt or response text. To enable it, set
+`HOMESERVER_CLAUDE_USAGE_DIR` in `/opt/homeserver/.env` to the host transcript directory (on this
+server `/home/claude-srv/.claude/projects`) and deploy: compose mounts it read-only at
+`/claude-projects` and the source `claude_usage` appears in `GET /sources`. Unset (the default) it
+is off. Hourly records (kind `usage_hour`, one per hour, model and project) are updated every 10
+minutes from remembered file offsets (kind `usage_offset`).
+
 ## Films (Letterboxd)
 
 Set `HOMESERVER_LETTERBOXD_USER` to a public Letterboxd username and the hub reads its diary RSS

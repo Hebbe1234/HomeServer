@@ -45,6 +45,11 @@ services:
       HOMESERVER_GARMIN_PASSWORD: ${HOMESERVER_GARMIN_PASSWORD:-}
       HOMESERVER_GARMIN_INTERVAL_MINUTES: ${HOMESERVER_GARMIN_INTERVAL_MINUTES:-120}
       HOMESERVER_GARMIN_MAX_AGE_MINUTES: ${HOMESERVER_GARMIN_MAX_AGE_MINUTES:-720}
+      # Set to the host's Claude Code projects directory to enable the Claude usage source; the
+      # app then reads it at its mount point below.
+      HOMESERVER_CLAUDE_USAGE_DIR: ${HOMESERVER_CLAUDE_USAGE_DIR:+/claude-projects}
+      HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES: ${HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES:-10}
+      HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES: ${HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES:-120}
       HOMESERVER_YNAB_ACCESS_TOKEN: ${HOMESERVER_YNAB_ACCESS_TOKEN:-}
       HOMESERVER_YNAB_BUDGET_ID: ${HOMESERVER_YNAB_BUDGET_ID:-}
       HOMESERVER_YNAB_INTERVAL_MINUTES: ${HOMESERVER_YNAB_INTERVAL_MINUTES:-30}
@@ -79,6 +84,8 @@ services:
       # Directory for the Garmin token file (named "token"). Writable (owner uid 10001) so a login from
       # email and password can cache its token; the app only logs in again when the token expires.
       - ${HOMESERVER_GARMIN_DIR:-/opt/homeserver-garmin}:/garmin
+      # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
+      - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
     depends_on:
       db:
         condition: service_healthy
