@@ -90,6 +90,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_server_health_status",
         "get_daily_brief",
         "get_whats_on",
+        "get_network_overview",
     } <= names
     writes = {"add_birthday", "add_gift_idea", "add_goal", "add_goal_entry"}
     assert writes <= names
