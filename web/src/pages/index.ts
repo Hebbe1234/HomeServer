@@ -1,6 +1,7 @@
 import { DevPage } from "./DevPage";
 import GoalsPage, { goalsBadgeCount } from "./GoalsPage";
 import InstapaperPage, { instapaperBadgeCount } from "./InstapaperPage";
+import NetworkPage from "./NetworkPage";
 import { registerSourcePage } from "./registry";
 import YnabPage from "./YnabPage";
 
@@ -9,5 +10,6 @@ export function registerSourcePages(): void {
   registerSourcePage({ id: "github", label: "Dev", Page: DevPage, entry: "badge" });
   registerSourcePage({ id: "instapaper", label: "Instapaper", Page: InstapaperPage, count: instapaperBadgeCount });
   registerSourcePage({ id: "ynab", label: "YNAB", Page: YnabPage });
+  registerSourcePage({ id: "network", label: "Network", Page: NetworkPage });
   registerSourcePage({ id: "goals", label: "Goals", Page: GoalsPage, count: goalsBadgeCount });
 }

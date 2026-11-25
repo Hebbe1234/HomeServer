@@ -23,6 +23,17 @@ class BadgeOut(BaseModel):
     stale: bool
     error: str | None
     enabled: bool
+    attention: bool = False
+
+
+def _attention(badge: Badge, repo: Repository, settings: Settings, clock: Clock) -> bool:
+    if badge.attention_fn is None:
+        return False
+    try:
+        return badge.attention_fn(repo, settings, clock)
+    except Exception:
+        logger.exception("badge attention failed: %s", badge.id)
+        return False
 
 
 def _count(badge: Badge, repo: Repository, settings: Settings, clock: Clock) -> int | None:
@@ -77,6 +88,7 @@ def list_badges(request: Request, repo: Annotated[Repository, Depends(get_repo)]
                 stale=status.stale,
                 error=status.last_error,
                 enabled=True,
+                attention=_attention(badge, repo, settings, clock),
             )
         )
     return out

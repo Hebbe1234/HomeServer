@@ -180,3 +180,22 @@ async def test_mcp_unavailable_without_devices(app: FastAPI) -> None:
     async with connect(app) as client:
         result = await client.call_tool("get_network_overview", {})
     assert result.structured_content == {"available": False, "reason": "no devices yet"}
+
+
+def test_network_badge_counts_online_and_flags_unknown(session: Session, clock: FixedClock) -> None:
+    from homeserver.source_pages import default_badges
+
+    badge = next(b for b in default_badges.all() if b.id == "network")
+    settings = Settings(database_url="postgresql://u@h/db", home_lat=1, home_lon=1)
+    repo = Repository(session)
+    assert badge.count_fn is not None and badge.attention_fn is not None
+    assert (
+        badge.count_fn(repo, settings, clock) == 0
+        and badge.attention_fn(repo, settings, clock) is False
+    )
+
+    seed(session)
+    assert badge.count_fn(repo, settings, clock) == 3
+    assert badge.attention_fn(repo, settings, clock) is True
+    repo.set_device_label(STRANGER, "Printer", True, NOW)
+    assert badge.attention_fn(repo, settings, clock) is False
