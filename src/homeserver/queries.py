@@ -14,6 +14,7 @@ from homeserver.core.config import Settings
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.sources.base import Source
+from homeserver.sources.whats_on.seen import SeenFilms
 from homeserver.store.repo import Repository
 
 
@@ -1612,3 +1613,94 @@ def upcoming_birthdays(
             )
         )
     return sorted(found, key=lambda b: (b.days_until, b.name))
+
+
+@dataclass(frozen=True)
+class WhatsOnEvent:
+    kind: str
+    title: str
+    venue: str
+    start: datetime  # timezone-aware, home zone
+    end: datetime | None
+    url: str | None
+    provider: str
+    language: str | None
+    three_d: bool | None
+    price: float | None
+    seen: bool  # films only: matched in the Letterboxd diary; never hides the showing
+
+
+@dataclass(frozen=True)
+class WhatsOnResult:
+    events: list[WhatsOnEvent]  # soonest first
+    as_of: datetime
+    stale: bool
+
+
+def get_whats_on(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    day: date | None = None,
+    kind: str | None = None,
+    venue: str | None = None,
+    include_past: bool = False,
+) -> WhatsOnResult | None:
+    """Stored events, soonest first, or None if the source never stored any.
+
+    `day` (home zone), `kind` and `venue` (case-insensitive, part of the name) combine. Past
+    events are left out unless `include_past`. Films get a best-effort `seen` flag.
+    """
+    records = repo.list_records("whats_on", "event")
+    if not records:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    needle = venue.strip().casefold() if venue else ""
+    watched: SeenFilms | None = None
+    events: list[WhatsOnEvent] = []
+    for r in records:
+        p = r.payload
+        start = datetime.fromisoformat(p["start"]).astimezone(tz)
+        if not include_past and start < now:
+            continue
+        if day is not None and start.date() != day:
+            continue
+        if kind is not None and p["kind"] != kind:
+            continue
+        if needle and needle not in p["venue"].casefold():
+            continue
+        seen = False
+        if p["kind"] == "film":
+            if watched is None:
+                watched = SeenFilms(
+                    (w.payload["title"], w.payload.get("year"))
+                    for w in repo.list_records("letterboxd", "film_watch")
+                )
+            year = (p.get("extra") or {}).get("year")
+            seen = watched.seen(p["title"], year if isinstance(year, int) else None)
+        end = p.get("end")
+        events.append(
+            WhatsOnEvent(
+                kind=p["kind"],
+                title=p["title"],
+                venue=p["venue"],
+                start=start,
+                end=datetime.fromisoformat(end).astimezone(tz) if end else None,
+                url=p.get("url"),
+                provider=p.get("provider", ""),
+                language=p.get("language"),
+                three_d=p.get("three_d"),
+                price=p.get("price"),
+                seen=seen,
+            )
+        )
+    events.sort(key=lambda e: (e.start, e.venue, e.title))
+    status = repo.get_status("whats_on")
+    as_of = (
+        status.last_success
+        if status is not None and status.last_success is not None
+        else max(r.observed_at for r in records)
+    ).astimezone(UTC)
+    max_age = timedelta(minutes=settings.whats_on_max_age_minutes)
+    return WhatsOnResult(events=events, as_of=as_of, stale=now - as_of > max_age)
