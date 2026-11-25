@@ -1593,3 +1593,29 @@ body {
   padding-left: 0.5em;
   padding-right: 0.5em;
 }
+
+/* Claude usage on the Dev page */
+.cu { margin: 2em 0 1em; }
+.cu-title { font-family: var(--serif); font-size: 1.3em; font-weight: normal; margin: 0 0 0.6em; }
+.cu-heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1em; min-height: 9em; }
+.cu-head-value { font-family: var(--serif); font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cu-head-sub { color: var(--muted); font-size: 0.8em; margin-top: 0.2em; }
+.cu-est { font-style: italic; }
+.cu-switch, .cu-tabs { display: flex; flex-wrap: wrap; gap: 0.4em; margin: 1em 0 0.6em; }
+.cu-tab {
+  background: none; color: var(--ink); border: 1px solid var(--rule); border-radius: 1em;
+  padding: 0.35em 0.9em; min-height: 2.4em; font: inherit; font-size: 0.85em; cursor: pointer;
+}
+.cu-tab-on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.cu-bars { display: flex; align-items: stretch; gap: 2px; height: 9em; border-bottom: 1px solid var(--rule); }
+.cu-bar { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; padding: 0; background: none; border: 0; cursor: pointer; }
+.cu-fill { display: block; width: 100%; min-height: 1px; background: var(--muted); }
+.cu-bar-on .cu-fill, .cu-bar:hover .cu-fill, .cu-bar:focus-visible .cu-fill { background: var(--accent); }
+.cu-scope { color: var(--muted); font-size: 0.85em; margin: 0.6em 0; }
+.cu-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.cu-breakdown { min-height: 12em; }
+.cu-rows { list-style: none; margin: 0; padding: 0; }
+.cu-row { display: flex; gap: 1em; padding: 0.5em 0; border-top: 1px solid var(--rule); font-size: 0.9em; }
+.cu-key { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cu-num { font-variant-numeric: tabular-nums; text-align: right; min-width: 5em; }
+@media (max-width: 480px) { .cu-num { min-width: 4em; } }
