@@ -71,7 +71,8 @@ def _router(login_status: str = "1", seen: list[str] | None = None) -> RouterCli
             assert request.headers["X-CSRF-Token"] == "tok"
             payload = {"resp_t": "login_result", "resp_body": {"status": login_status}}
         elif "req=connected_devices_req" in body:
-            assert "curpg=STATUS/CONNECTED_DEVICES" in body
+            # the i4882 only knows the request with the page id AND the menu path
+            assert "curpg=connecteddevices.info&curmenu=STATUS/CONNECTED_DEVICES&" in body
             payload = FIXTURE
         elif "req=log_out" in body:
             payload = {"resp_t": "logout_ok"}

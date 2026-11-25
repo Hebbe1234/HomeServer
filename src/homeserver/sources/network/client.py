@@ -12,7 +12,8 @@ from typing import Any
 import httpx
 
 TIMEOUT_SECONDS = 15.0
-CONNECTED_DEVICES_PAGE = "STATUS/CONNECTED_DEVICES"
+# The i4882 (firmware 1.1.1) only answers the request with the page id and the menu path together.
+CONNECTED_DEVICES_PAGE = "curpg=connecteddevices.info&curmenu=STATUS/CONNECTED_DEVICES"
 FORCE_LOGOUT_CODES = {"2301", "2309"}
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -118,8 +119,9 @@ class RouterClient:
                 try:
                     if not _login_ok(login):
                         raise RouterBusyError("router login was refused or another session is open")
-                    page = f"curpg={CONNECTED_DEVICES_PAGE}"
-                    body, token = await self._post(http, page, "req=connected_devices_req", token)
+                    body, token = await self._post(
+                        http, CONNECTED_DEVICES_PAGE, "req=connected_devices_req", token
+                    )
                     return parse_devices(body)
                 finally:
                     await self._logout(http, token)
