@@ -67,6 +67,28 @@ describe("YnabPage", () => {
     expect(hero).toHaveTextContent(formatMoney(400, "DKK").replace(/\s/g, " "));
   });
 
+  it("leaves the Opsparing (savings) group out of the left-to-spend hero but still lists it", async () => {
+    const base = budget();
+    serve(
+      budget({
+        groups: [
+          ...base.groups,
+          {
+            name: "Opsparing",
+            budgeted: 1000,
+            activity: 0,
+            remaining: 9000,
+            categories: [{ name: "Hus", budgeted: 1000, activity: 0, remaining: 9000, overspent: false }],
+          },
+        ],
+      }),
+    );
+    render(<YnabPage />);
+    const hero = await screen.findByLabelText("Left to spend");
+    expect(hero).toHaveTextContent(formatMoney(400, "DKK").replace(/\s/g, " "));
+    expect(screen.getByText("Opsparing")).toBeInTheDocument();
+  });
+
   it("shows a per-category progress bar, in the accent colour when overspent", async () => {
     serve(budget());
     render(<YnabPage />);

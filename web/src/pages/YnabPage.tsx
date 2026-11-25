@@ -5,6 +5,8 @@ import { SourcePage } from "../components/SourcePage";
 import { formatDayMonth } from "../format";
 import { useNow } from "../hooks/useNow";
 
+const SAVINGS_GROUP = "Opsparing";
+
 function Progress({ label, share, over }: { label: string; share: number; over?: boolean }) {
   const pct = Math.max(0, Math.min(1, share)) * 100;
   return (
@@ -47,7 +49,9 @@ export default function YnabPage() {
   }, []);
 
   const money = (n: number) => formatMoney(n, data?.currency ?? null);
-  const totalLeft = data?.groups.reduce((sum, g) => sum + g.remaining, 0) ?? 0;
+  // Savings are set aside, not spendable: the hero leaves them out (Grafana keeps the full total).
+  const totalLeft =
+    data?.groups.reduce((sum, g) => (g.name === SAVINGS_GROUP ? sum : sum + g.remaining), 0) ?? 0;
   const accountsTotal = data?.accounts.reduce((sum, a) => sum + a.balance, 0) ?? 0;
   const empty = data !== null && data.groups.length === 0 && data.accounts.length === 0;
 
