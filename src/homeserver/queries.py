@@ -813,6 +813,144 @@ def get_dev_activity(
 
 
 @dataclass(frozen=True)
+class BudgetCategory:
+    name: str
+    budgeted: float
+    activity: float
+    remaining: float
+    overspent: bool
+
+
+@dataclass(frozen=True)
+class BudgetGroup:
+    name: str
+    budgeted: float
+    activity: float
+    remaining: float
+    categories: list[BudgetCategory]
+
+
+@dataclass(frozen=True)
+class BudgetAccount:
+    name: str
+    type: str
+    balance: float
+    on_budget: bool
+
+
+@dataclass(frozen=True)
+class BudgetScheduled:
+    date: str  # ISO date of the next occurrence
+    amount: float
+    category: str | None
+
+
+@dataclass(frozen=True)
+class BudgetSummary:
+    currency: str | None
+    month: str | None  # YYYY-MM of the stored categories
+    day_of_month: int
+    days_in_month: int
+    month_share: float  # how far through the month we are, 0-1
+    budgeted: float
+    spent: float
+    spent_share: float | None  # share of the budget spent, None without a budget
+    groups: list[BudgetGroup]
+    accounts: list[BudgetAccount]
+    scheduled: list[BudgetScheduled]  # next 14 days, soonest first
+    as_of: datetime | None
+    stale: bool
+
+
+_BUDGET_IGNORED_GROUPS = {"Internal Master Category", "Credit Card Payments"}
+BUDGET_SCHEDULED_DAYS = 14
+
+
+def get_budget_summary(repo: Repository, settings: Settings, clock: Clock) -> BudgetSummary:
+    """Aggregates from the stored YNAB data. Never includes transactions, payees or memos."""
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    today = now.astimezone(tz).date()
+    days_in_month = calendar.monthrange(today.year, today.month)[1]
+    status = repo.get_status("ynab")
+    as_of = status.last_success.astimezone(UTC) if status and status.last_success else None
+    settings_record = repo.latest_record("ynab", "budget")
+    currency = settings_record.payload.get("currency") if settings_record else None
+
+    categories = repo.list_records("ynab", "category")
+    month: str | None = None
+    groups: dict[str, list[BudgetCategory]] = {}
+    if categories:
+        latest = categories[-1]  # oldest first; one run shares one observed_at
+        month = str(latest.payload["month"])[:7]
+        for r in categories:
+            p = r.payload
+            if r.observed_at != latest.observed_at or p["group"] in _BUDGET_IGNORED_GROUPS:
+                continue
+            remaining = float(p["balance"])
+            groups.setdefault(str(p["group"]), []).append(
+                BudgetCategory(
+                    str(p["name"]),
+                    float(p["budgeted"]),
+                    float(p["activity"]),
+                    remaining,
+                    remaining < 0,
+                )
+            )
+    out_groups = [
+        BudgetGroup(
+            name,
+            round(sum(c.budgeted for c in cats), 2),
+            round(sum(c.activity for c in cats), 2),
+            round(sum(c.remaining for c in cats), 2),
+            cats,
+        )
+        for name, cats in groups.items()
+    ]
+    budgeted = round(sum(g.budgeted for g in out_groups), 2)
+    spent = round(-sum(g.activity for g in out_groups), 2)
+
+    accounts = [
+        BudgetAccount(
+            str(r.payload["name"]),
+            str(r.payload["type"]),
+            float(r.payload["balance"]),
+            bool(r.payload["on_budget"]),
+        )
+        for r in repo.list_records("ynab", "account")
+        if not r.payload.get("deleted") and not r.payload.get("closed")
+    ]
+    last_day = today + timedelta(days=BUDGET_SCHEDULED_DAYS)
+    scheduled = sorted(
+        (
+            BudgetScheduled(
+                str(r.payload["date_next"]), float(r.payload["amount"]), r.payload.get("category")
+            )
+            for r in repo.list_records("ynab", "scheduled")
+            if not r.payload.get("deleted")
+            and today.isoformat() <= str(r.payload["date_next"]) <= last_day.isoformat()
+        ),
+        key=lambda s: s.date,
+    )
+    max_age = timedelta(minutes=settings.ynab_max_age_minutes)
+    return BudgetSummary(
+        currency=str(currency) if currency else None,
+        month=month,
+        day_of_month=today.day,
+        days_in_month=days_in_month,
+        month_share=round(today.day / days_in_month, 3),
+        budgeted=budgeted,
+        spent=spent,
+        spent_share=round(spent / budgeted, 3) if budgeted > 0 else None,
+        groups=out_groups,
+        accounts=accounts,
+        scheduled=scheduled,
+        as_of=as_of,
+        stale=as_of is None or now - as_of > max_age,
+    )
+
+
+@dataclass(frozen=True)
 class ActivityOut:
     id: int
     name: str
