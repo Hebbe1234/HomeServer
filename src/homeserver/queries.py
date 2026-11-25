@@ -483,6 +483,113 @@ def get_films(
 
 
 @dataclass(frozen=True)
+class TasteTitle:
+    title: str
+    year: int | None = None
+    rating: float | None = None
+    author: str | None = None
+    watched: date | None = None
+
+
+@dataclass(frozen=True)
+class TasteProfile:
+    kind: Literal["film", "book"]
+    watched: list[TasteTitle] = field(default_factory=list)  # film: every title seen, once each
+    favourites: list[TasteTitle] = field(default_factory=list)  # rating >= 4.0, newest first
+    disliked: list[TasteTitle] = field(default_factory=list)  # rating <= 2.0, newest first
+    recent: list[TasteTitle] = field(default_factory=list)  # latest watches, newest first
+    rating_distribution: dict[str, int] = field(default_factory=dict)  # "4.5" -> count
+    count: int = 0  # diary entries
+    loans: list[TasteTitle] = field(default_factory=list)  # book: current loans
+    reservations: list[TasteTitle] = field(default_factory=list)  # book: reservations
+    as_of: datetime | None = None
+    stale: bool = True
+
+
+FAVOURITE_MIN = 4.0
+DISLIKED_MAX = 2.0
+FAVOURITES_CAP = 30
+DISLIKED_CAP = 15
+RECENT_CAP = 15
+
+
+def _film_profile(repo: Repository, settings: Settings, clock: Clock) -> TasteProfile:
+    tz = ZoneInfo(settings.timezone)
+    entries = []
+    for r in repo.list_records("letterboxd", "film_watch"):
+        rating = r.payload.get("rating")
+        entries.append(
+            (
+                (r.observed_at, r.external_id),
+                TasteTitle(
+                    title=r.payload["title"],
+                    year=r.payload.get("year"),
+                    rating=float(rating) if rating is not None else None,
+                    watched=r.observed_at.astimezone(tz).date(),
+                ),
+            )
+        )
+    if not entries:
+        return TasteProfile(kind="film")
+    entries.sort(key=lambda e: e[0], reverse=True)
+    films = [f for _, f in entries]
+    unique: dict[tuple[str, int | None], TasteTitle] = {}
+    for f in films:  # newest first: a rewatch keeps its latest entry
+        unique.setdefault((f.title, f.year), f)
+    titles = list(unique.values())
+    distribution: dict[str, int] = {}
+    for f in sorted(films, key=lambda f: f.rating or 0):
+        if f.rating is not None:
+            key = f"{f.rating:.1f}"
+            distribution[key] = distribution.get(key, 0) + 1
+    status = repo.get_status("letterboxd")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or max(e[0][0] for e in entries)
+    as_of = as_of.astimezone(UTC)
+    max_age = timedelta(minutes=settings.letterboxd_max_age_minutes)
+    return TasteProfile(
+        kind="film",
+        watched=[TasteTitle(t.title, t.year) for t in titles],
+        favourites=[t for t in titles if t.rating is not None and t.rating >= FAVOURITE_MIN][
+            :FAVOURITES_CAP
+        ],
+        disliked=[t for t in titles if t.rating is not None and t.rating <= DISLIKED_MAX][
+            :DISLIKED_CAP
+        ],
+        recent=films[:RECENT_CAP],
+        rating_distribution=distribution,
+        count=len(films),
+        as_of=as_of,
+        stale=clock.now() - as_of > max_age,
+    )
+
+
+def _book_profile(repo: Repository, settings: Settings, clock: Clock) -> TasteProfile:
+    library = get_library(repo, settings, clock)
+    if library is None:
+        return TasteProfile(kind="book")
+    return TasteProfile(
+        kind="book",
+        loans=[TasteTitle(title=x.title, author=x.author) for x in library.loans],
+        reservations=[TasteTitle(title=r.title) for r in library.reservations],
+        as_of=library.as_of,
+        stale=library.stale,
+    )
+
+
+def get_taste_profile(
+    repo: Repository, settings: Settings, clock: Clock, kind: Literal["film", "book"]
+) -> TasteProfile:
+    """What the household has watched or read, for recommending something new."""
+    if kind == "film":
+        return _film_profile(repo, settings, clock)
+    if kind == "book":
+        return _book_profile(repo, settings, clock)
+    raise ValueError(f"unknown kind {kind!r}, expected 'film' or 'book'")
+
+
+@dataclass(frozen=True)
 class SourceStatusResult:
     """Fetch health of one source. Datetimes are timezone-aware UTC."""
 
