@@ -104,6 +104,116 @@ def _weather(records: list[Record], tz: ZoneInfo) -> dict[str, float | None]:
     }
 
 
+_YNAB_IGNORED_GROUPS = {"Internal Master Category", "Credit Card Payments"}
+
+
+def _spending(records: list[Record], month: str) -> dict[str, float | None] | None:
+    """Budget and spending of one month from the stored category records (aggregates only).
+
+    The YNAB source keeps one record per category and month, so this is the month's state at the
+    last fetch, not a per-week figure; None when the month has no records.
+    """
+    cats = [
+        r.payload
+        for r in records
+        if str(r.payload.get("month", ""))[:7] == month
+        and r.payload.get("group") not in _YNAB_IGNORED_GROUPS
+    ]
+    if not cats:
+        return None
+    budgeted = round(sum(_num(c.get("budgeted")) or 0 for c in cats), 2)
+    spent = round(-sum(_num(c.get("activity")) or 0 for c in cats), 2)
+    return {
+        "month_budgeted": budgeted,
+        "month_spent": spent,
+        "month_spent_share": round(spent / budgeted, 3) if budgeted > 0 else None,
+    }
+
+
+def _event_window(
+    snapshots: list[Record], start: datetime, end: datetime, tz: ZoneInfo
+) -> dict[str, float] | None:
+    """Count and timed hours of the events starting in [start, end); latest snapshot wins per id."""
+    events: dict[str, Mapping[str, object]] = {}
+    for snap in snapshots:  # oldest first
+        for e in snap.payload.get("events", []):
+            events[str(e["id"])] = e
+    count = 0
+    seconds = 0.0
+    for e in events.values():
+        raw = str(e["start"])
+        first = datetime.fromisoformat(raw)
+        if first.tzinfo is None:
+            first = first.replace(tzinfo=tz)
+        if not start <= first < end:
+            continue
+        count += 1
+        if not e.get("all_day"):
+            last = datetime.fromisoformat(str(e["end"]))
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=tz)
+            seconds += max((last - first).total_seconds(), 0)
+    if count == 0:
+        return None
+    return {"events": float(count), "hours": round(seconds / 3600, 1)}
+
+
+def _loan_ids(snapshot: Record) -> set[str]:
+    return {str(x["id"]) for x in snapshot.payload.get("loans", [])}
+
+
+def _library(
+    snapshots: list[Record], first_day: date, last_day: date, start: datetime, end: datetime
+) -> dict[str, float] | None:
+    """Loans started (loan date in the week) and returned (gone from the last snapshot).
+
+    `snapshots` are all library snapshots before `end`, oldest first; None without a snapshot
+    taken in or before the week.
+    """
+    if not snapshots:
+        return None
+    latest = snapshots[-1]
+    before = [s for s in snapshots if s.observed_at < start]
+    inside = [s for s in snapshots if s.observed_at >= start]
+    seen: set[str] = set()
+    for s in ([before[-1]] if before else []) + inside:
+        seen |= _loan_ids(s)
+    started: set[str] = set()
+    for s in snapshots:
+        for x in s.payload.get("loans", []):
+            day = x.get("loan_date")
+            if day and first_day <= date.fromisoformat(day) <= last_day:
+                started.add(str(x["id"]))
+    return {
+        "loans_started": float(len(started)),
+        "loans_returned": float(len(seen - _loan_ids(latest))),
+    }
+
+
+def _merged_prs(records: list[Record], tz: ZoneInfo) -> dict[str, float] | None:
+    """Merged PRs: the last 24h count of each local day's last fetch, summed over the week."""
+    per_day: dict[date, float] = {}
+    for r in records:  # oldest first, so a later run overwrites the day
+        per_day[r.observed_at.astimezone(tz).date()] = _num(r.payload.get("merged_24h")) or 0.0
+    if not per_day:
+        return None
+    return {"prs_merged": sum(per_day.values())}
+
+
+def _mood(records: list[Record], days: set[str]) -> dict[str, float | None] | None:
+    """Average mood and energy over the week's check-ins; the note text is never read."""
+    picked = [r.payload for r in records if r.external_id in days]
+    moods = [m for p in picked if (m := _num(p.get("mood"))) is not None]
+    energies = [e for p in picked if (e := _num(p.get("energy"))) is not None]
+    if not moods and not energies:
+        return None
+    return {
+        "average_mood": round(sum(moods) / len(moods), 1) if moods else None,
+        "average_energy": round(sum(energies) / len(energies), 1) if energies else None,
+        "checkins": float(len(picked)),
+    }
+
+
 def _stale(repo: Repository, source: str, week_end_utc: datetime) -> bool:
     """True when the source was not successfully fetched up to the end of the week."""
     status = repo.get_status(source)
@@ -183,5 +293,66 @@ def get_weekly_review(
         )
     if not obs or _stale(repo, "weather", end):
         missing.append("weather")
+
+    # YNAB: budget and spending of the month the week ends in.
+    month, prev_month = (
+        (week_start + timedelta(days=6)).isoformat()[:7],
+        (prev_start + timedelta(days=6)).isoformat()[:7],
+    )
+    cats = repo.list_records("ynab", "category")
+    spend = _spending(cats, month)
+    if spend:
+        sections["spending"] = _compare(spend, _spending(cats, prev_month) or {})
+    if not spend or _stale(repo, "ynab", end):
+        missing.append("ynab")
+
+    # Google Calendar: events and hours from the snapshots taken up to the end of the week.
+    horizon = prev_start_utc - timedelta(days=30)
+    snaps = between("gcal", "event_snapshot", horizon, end)
+    load = _event_window(snaps, start, end, tz)
+    if load:
+        sections["calendar"] = _compare(
+            load, _event_window(snaps, prev_start_utc, prev_end, tz) or {}
+        )
+    if not load or _stale(repo, "gcal", end):
+        missing.append("gcal")
+
+    # Library: loans started and returned.
+    lib = between("library", "library_snapshot", horizon, end)
+    loans = _library(
+        [s for s in lib if s.observed_at < end],
+        week_start,
+        week_start + timedelta(days=6),
+        start,
+        end,
+    )
+    if loans and any(s.observed_at >= start for s in lib):
+        prev_snaps = [s for s in lib if s.observed_at < prev_end]
+        sections["library"] = _compare(
+            loans,
+            _library(
+                prev_snaps, prev_start, prev_start + timedelta(days=6), prev_start_utc, prev_end
+            )
+            or {},
+        )
+    else:
+        loans = None
+    if not loans or _stale(repo, "library", end):
+        missing.append("library")
+
+    # GitHub: merged PRs.
+    devs = _merged_prs(between("github", "dev_activity", start, end), tz)
+    if devs:
+        sections["dev_activity"] = _compare(
+            devs, _merged_prs(between("github", "dev_activity", prev_start_utc, prev_end), tz) or {}
+        )
+    if not devs or _stale(repo, "github", end):
+        missing.append("github")
+
+    # Check-ins (optional): the section exists only once the week has entries.
+    checkins = repo.list_records("checkin", "checkin")
+    mood = _mood(checkins, week_days(week_start))
+    if mood:
+        sections["mood"] = _compare(mood, _mood(checkins, week_days(prev_start)) or {})
 
     return WeeklyReview(week_start, week_start + timedelta(days=6), sections, missing)
