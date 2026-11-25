@@ -166,6 +166,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Network: source health",
         "Check-in: mood",
         "Check-in: energy",
+        "Commute: travel time (min)",
+        "Commute: delay (min)",
     }
 
 
@@ -328,3 +330,19 @@ def test_a_bar_is_labelled_with_the_start_of_its_window() -> None:
 def test_default_time_range_is_24_hours() -> None:
     dashboard = json.loads((ROOT / "grafana" / "dashboards" / "agent-runs.json").read_text())
     assert dashboard["time"] == {"from": "now-24h", "to": "now"}
+
+
+def test_commute_panels_chart_minutes_per_direction() -> None:
+    by_title = {p["title"]: p for p in _hub_panels()}
+    for title, field in (
+        ("Commute: travel time (min)", "travel_seconds"),
+        ("Commute: delay (min)", "delay_seconds"),
+    ):
+        panel = by_title[title]
+        assert panel["type"] == "timeseries"
+        sql = panel["targets"][0]["rawSql"]
+        assert "source = 'commute'" in sql
+        assert f"payload->>'{field}'" in sql
+        assert "/ 60" in sql
+        assert "payload->>'direction'" in sql
+        assert panel["fieldConfig"]["defaults"]["unit"] == "m"
