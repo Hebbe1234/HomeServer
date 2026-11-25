@@ -169,8 +169,8 @@ body {
 }
 
 .pc-svg .pc-bar {
-  fill: var(--muted);
-  fill-opacity: 0.45;
+  fill: darkgrey;
+  fill-opacity: 1;
 }
 
 .pc-svg .pc-bar.pc-cheap {
