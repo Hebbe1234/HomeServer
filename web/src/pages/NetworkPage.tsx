@@ -39,7 +39,7 @@ function DeviceRow({
         {!device.known && <span className="net-tag">Unknown</span>}
       </h3>
       <p>
-        {[device.ip, device.vendor, device.online ? "online" : `seen ${formatAge(device.last_seen, now)} ago`]
+        {[device.ip, device.mac, device.vendor, device.online ? "online" : `seen ${formatAge(device.last_seen, now)} ago`]
           .filter(Boolean)
           .join(", ")}
       </p>
