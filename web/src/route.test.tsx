@@ -1,0 +1,57 @@
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { parseRoute, useEscapeToDay, useRoute } from "./route";
+
+function setHash(hash: string) {
+  act(() => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
+
+afterEach(() => {
+  window.location.hash = "";
+});
+
+describe("parseRoute", () => {
+  it("maps hashes to routes", () => {
+    expect(parseRoute("")).toEqual({ kind: "day" });
+    expect(parseRoute("#/")).toEqual({ kind: "day" });
+    expect(parseRoute("#/s/instapaper")).toEqual({ kind: "source", id: "instapaper" });
+    expect(parseRoute("#/s/a%20b")).toEqual({ kind: "source", id: "a b" });
+    expect(parseRoute("#/garbage")).toEqual({ kind: "day" });
+  });
+});
+
+describe("useRoute", () => {
+  it("starts from the current hash and follows hashchange", () => {
+    window.location.hash = "#/s/films";
+    const { result } = renderHook(() => useRoute());
+    expect(result.current).toEqual({ kind: "source", id: "films" });
+    setHash("#/");
+    expect(result.current).toEqual({ kind: "day" });
+    setHash("#/s/nope");
+    expect(result.current).toEqual({ kind: "source", id: "nope" });
+  });
+});
+
+describe("useEscapeToDay", () => {
+  function Probe({ active }: { active: boolean }) {
+    useEscapeToDay(active);
+    return <p>probe</p>;
+  }
+  it("goes back to the Day screen on Escape when active", () => {
+    window.location.hash = "#/s/films";
+    render(<Probe active />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(window.location.hash).toBe("#/");
+    expect(screen.getByText("probe")).toBeInTheDocument();
+  });
+  it("does nothing when inactive", () => {
+    window.location.hash = "#/s/films";
+    render(<Probe active={false} />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(window.location.hash).toBe("#/s/films");
+  });
+});

@@ -17,6 +17,9 @@ import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import { getSourcePage } from "./pages/registry";
+import { useEscapeToDay, useRoute } from "./route";
+import { NotFoundPage } from "./components/SourcePage";
 import { useBrief } from "./hooks/useBrief";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
@@ -33,7 +36,7 @@ function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
   return next;
 }
 
-export default function App() {
+function DayScreen() {
   const [offset, setOffset] = useState(0);
   const now = useNow();
   // Offset 0 is the hub's own today (no date parameter); later days are today's date plus offset.
@@ -98,7 +101,6 @@ export default function App() {
   };
 
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  useAutoReload();
   // Until the hub has answered, show the viewer's own date rather than an empty column.
   // The sidebar is about now: only the list changes day, so another day keeps today's date.
   const date = formatDate(offset === 0 ? (data?.date ?? isoDate(now)) : isoDate(now));
@@ -200,4 +202,14 @@ export default function App() {
       {opened && <ItemDetails item={opened} onClose={() => setOpened(null)} />}
     </>
   );
+}
+
+export default function App() {
+  const route = useRoute();
+  useAutoReload();
+  useEscapeToDay(route.kind === "source");
+  if (route.kind === "day") return <DayScreen />;
+  const page = getSourcePage(route.id);
+  if (!page) return <NotFoundPage />;
+  return <page.Page />;
 }
