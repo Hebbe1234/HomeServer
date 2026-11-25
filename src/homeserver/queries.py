@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.sources.base import Source
 from homeserver.store.repo import Repository
@@ -639,6 +640,61 @@ def get_dev_activity(
         stale=now - as_of > max_age,
         history=[per_day[d] for d in sorted(per_day)],
     )
+
+
+@dataclass(frozen=True)
+class GoalProgress:
+    id: int
+    name: str
+    metric: str
+    unit: str | None
+    period_start: date
+    period_end: date
+    target: float
+    progress: float
+    fraction: float
+    expected_fraction: float
+    projected_total: float
+    days_left: int
+    status: Status
+    stale: bool  # the metric's source has no data yet, so progress shows 0
+
+
+def get_goal_progress(repo: Repository, settings: Settings, clock: Clock) -> list[GoalProgress]:
+    """Progress and pace of every active goal, oldest goal first."""
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    out = []
+    for goal in repo.list_goals():
+        metric = METRICS.get(goal.metric)
+        if metric is None:  # manual: the sum of the goal's own entries
+            progress = sum(e.amount for e in repo.list_goal_entries(goal.id))
+            stale = False
+            default_unit = None
+        elif not metric.has_data(repo):
+            progress, stale, default_unit = 0.0, True, metric.unit
+        else:
+            progress = metric.compute(repo, settings, clock, goal.period_start, goal.period_end)
+            stale, default_unit = False, metric.unit
+        p = pace(goal.target, progress, goal.period_start, goal.period_end, today)
+        out.append(
+            GoalProgress(
+                id=goal.id,
+                name=goal.name,
+                metric=goal.metric,
+                unit=goal.unit or default_unit,
+                period_start=goal.period_start,
+                period_end=goal.period_end,
+                target=goal.target,
+                progress=progress,
+                fraction=p.fraction,
+                expected_fraction=p.expected_fraction,
+                projected_total=p.projected_total,
+                days_left=p.days_left,
+                status=p.status,
+                stale=stale,
+            )
+        )
+    return out
 
 
 @dataclass(frozen=True)

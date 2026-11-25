@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field
 
 from homeserver.api.films import get_repo
 from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.goals import Status
+from homeserver.queries import GoalProgress, get_goal_progress
 from homeserver.store.repo import Goal, GoalEntry, Repository
 
 router = APIRouter(prefix="/goals")
@@ -43,6 +46,27 @@ class EntryOut(BaseModel):
     amount: float
     entry_date: date
     note: str | None
+
+
+class GoalProgressOut(BaseModel):
+    id: int
+    name: str
+    metric: str
+    unit: str | None
+    period_start: date
+    period_end: date
+    target: float
+    progress: float
+    fraction: float
+    expected_fraction: float
+    projected_total: float
+    days_left: int
+    status: Status
+    stale: bool
+
+    @classmethod
+    def from_result(cls, result: GoalProgress) -> "GoalProgressOut":
+        return cls(**vars(result))
 
 
 def _goal_out(g: Goal) -> GoalOut:
@@ -89,6 +113,16 @@ def add_goal(
 def list_goals(repo: Annotated[Repository, Depends(get_repo)]) -> list[GoalOut]:
     """Active (not archived) goals, oldest first."""
     return [_goal_out(g) for g in repo.list_goals()]
+
+
+@router.get("/progress")
+def goal_progress(
+    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> list[GoalProgressOut]:
+    """Progress and pace of the active goals, computed from the sources."""
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    return [GoalProgressOut.from_result(g) for g in get_goal_progress(repo, settings, clock)]
 
 
 @router.post("/{goal_id}/entries", status_code=201)

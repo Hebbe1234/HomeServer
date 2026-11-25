@@ -16,6 +16,7 @@ from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.films import Films
+from homeserver.api.goals import GoalProgressOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.prices import Prices
 from homeserver.api.server_health import ServerHealth
@@ -33,6 +34,7 @@ from homeserver.queries import (
     get_day,
     get_dev_activity,
     get_films,
+    get_goal_progress,
     get_library,
     get_prices,
     get_server_health,
@@ -397,6 +399,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 return {"id": gift.id, "person": match.name, "text": gift.text}
 
         return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=READ_ONLY, name="get_goal_progress")
+    async def get_goal_progress_tool() -> list[dict[str, Any]]:
+        """Progress of every active goal against its pace: progress, target, fraction,
+        expected_fraction (share of the period elapsed), projected_total, days_left and a status
+        (done, ahead, on_pace, behind). Metrics are computed from stored data (films watched,
+        books borrowed) or from manual entries; stale means the source has no data yet. An empty
+        list means no goals are set."""
+
+        def load() -> list[dict[str, Any]]:
+            with deps.open_repo() as repo:
+                goals = get_goal_progress(repo, deps.settings, deps.clock)
+                return [GoalProgressOut.from_result(g).model_dump(mode="json") for g in goals]
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=ADDITIVE_WRITE)
     async def add_goal(
