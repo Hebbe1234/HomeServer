@@ -64,6 +64,8 @@ def _router(login_status: str = "1", seen: list[str] | None = None) -> RouterCli
     def handler(request: httpx.Request) -> httpx.Response:
         body = request.content.decode()
         calls.append(body)
+        # The router answers with its HTML page unless a form Content-Type is sent.
+        assert request.headers["Content-Type"] == "application/x-www-form-urlencoded"
         headers = {"X-CSRF-Token": "tok", "Set-Cookie": "CGISID=sid; Path=/"}
         if "req=log_in" in body:
             assert request.headers["X-CSRF-Token"] == "tok"

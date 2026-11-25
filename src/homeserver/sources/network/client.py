@@ -135,7 +135,12 @@ class RouterClient:
     async def _post(
         self, http: httpx.AsyncClient, prefix: str, req: str, token: str
     ) -> tuple[dict[str, Any], str]:
-        headers = {"X-CSRF-Token": token, "X-CSRF-Cookie": http.cookies.get("CGISID") or ""}
+        headers = {
+            "X-CSRF-Token": token,
+            "X-CSRF-Cookie": http.cookies.get("CGISID") or "",
+            # Without a form Content-Type the router answers with its HTML page, not JSON.
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
         body = f"{prefix}&{req}&" if prefix else f"{req}&"
         response = await http.post("/index.cgi", content=body, headers=headers)
         response.raise_for_status()
