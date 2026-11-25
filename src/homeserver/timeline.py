@@ -334,3 +334,125 @@ def get_timeline(
     return get_timeline_page(
         repo, settings, clock, start, end, sources, limit, per_source_limit
     ).events
+
+
+FIND_DAYS_MAX = 30
+FIND_DAYS_LOOKBACK = 365
+POOR_SLEEP_SECONDS = 6 * 3600
+CONDITIONS = ("snow", "rain", "frost", "clear", "activity", "poor_sleep", "library_due")
+
+_SNOW_CODES = {71, 73, 75, 77, 85, 86}
+_RAIN_CODES = {51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82}
+_CLEAR_CODES = {0, 1}
+
+
+@dataclass(frozen=True)
+class FoundDay:
+    day: date
+    events: list[TimelineEvent]  # oldest first, bounded by the per-source caps
+
+
+@dataclass(frozen=True)
+class FindDaysResult:
+    days: list[FoundDay]  # newest first, at most FIND_DAYS_MAX
+    truncated: bool  # more days matched than returned, or a day's events were capped
+
+
+def _weather_days(
+    repo: Repository, tz: ZoneInfo, lo: datetime, hi: datetime, condition: str
+) -> set[date]:
+    per_day: dict[date, list[tuple[float, int]]] = {}
+    for r in repo.list_records_between(
+        "weather", "current", lo.astimezone(UTC), hi.astimezone(UTC)
+    ):
+        per_day.setdefault(r.observed_at.astimezone(tz).date(), []).append(
+            (float(r.payload["temperature_c"]), int(r.payload["weather_code"]))
+        )
+    found = set()
+    for day, obs in per_day.items():
+        codes = {c for _, c in obs}
+        if (
+            (condition == "snow" and codes & _SNOW_CODES)
+            or (condition == "rain" and codes & _RAIN_CODES)
+            or (condition == "frost" and min(t for t, _ in obs) < 0)
+            or (condition == "clear" and codes <= _CLEAR_CODES)
+        ):
+            found.add(day)
+    return found
+
+
+def _activity_days(
+    repo: Repository, tz: ZoneInfo, lo: datetime, hi: datetime, activity_type: str | None
+) -> set[date]:
+    return {
+        r.observed_at.astimezone(tz).date()
+        for r in repo.list_records_between("garmin", "activity", lo, hi)
+        if activity_type is None or r.payload.get("type") == activity_type
+    }
+
+
+def _poor_sleep_days(
+    repo: Repository, lo: datetime, hi: datetime, first: date, last: date
+) -> set[date]:
+    found = set()
+    for r in repo.list_records_between("garmin", "daily_summary", lo - timedelta(days=1), hi):
+        seconds = r.payload.get("sleep_seconds")
+        day = date.fromisoformat(r.external_id)
+        if (
+            isinstance(seconds, int | float)
+            and seconds < POOR_SLEEP_SECONDS
+            and first <= day <= last
+        ):
+            found.add(day)
+    return found
+
+
+def _loan_due_days(
+    repo: Repository, lo: datetime, hi: datetime, first: date, last: date, today: date
+) -> set[date]:
+    found = set()
+    for s in repo.list_records_between("library", "library_snapshot", lo - timedelta(days=90), hi):
+        for x in s.payload.get("loans", []):
+            if x.get("due") and first <= (day := date.fromisoformat(str(x["due"]))) <= min(
+                last, today
+            ):
+                found.add(day)
+    return found
+
+
+def find_days(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    condition: str,
+    activity_type: str | None = None,
+    lookback_days: int = FIND_DAYS_LOOKBACK,
+) -> FindDaysResult:
+    """Local days of the last `lookback_days` matching `condition`, newest first, with their events.
+
+    Conditions: snow, rain, frost, clear (weather), activity (Garmin, optionally of one
+    `activity_type`), poor_sleep (under 6 h) and library_due (a loan fell due, up to today).
+    Raises ValueError for an unknown condition.
+    """
+    if condition not in CONDITIONS:
+        raise ValueError(f"unknown condition {condition!r}; valid: {', '.join(CONDITIONS)}")
+    tz = ZoneInfo(settings.timezone)
+    last = clock.now().astimezone(tz).date()
+    first = last - timedelta(days=lookback_days - 1)
+    lo, hi = _day_bounds(first, tz)[0], _day_bounds(last, tz)[1]
+    if condition == "activity":
+        matched = _activity_days(repo, tz, lo, hi, activity_type)
+    elif condition == "poor_sleep":
+        matched = _poor_sleep_days(repo, lo, hi, first, last)
+    elif condition == "library_due":
+        matched = _loan_due_days(repo, lo, hi, first, last, last)
+    else:
+        matched = _weather_days(repo, tz, lo, hi, condition)
+    newest = sorted(matched, reverse=True)
+    days = []
+    truncated = len(newest) > FIND_DAYS_MAX
+    for day in newest[:FIND_DAYS_MAX]:
+        page = get_timeline_page(repo, settings, clock, day, day)
+        truncated = truncated or page.truncated
+        days.append(FoundDay(day, page.events))
+    return FindDaysResult(days, truncated)

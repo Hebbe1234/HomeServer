@@ -114,3 +114,45 @@ async def test_max_range_is_92_days(app: FastAPI) -> None:
 
     assert ok.status_code == 200
     assert too_long.status_code == 422
+
+
+async def find(app: FastAPI, params: dict[str, str]) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get("/timeline/find-days", params=params)
+
+
+async def test_find_days_last_snow_with_that_days_events(app: FastAPI, session: Session) -> None:
+    weather(session, datetime(2026, 11, 3, 9, 0, tzinfo=UTC), 73)
+    weather(session, datetime(2026, 11, 14, 9, 0, tzinfo=UTC), 75)
+    weather(session, datetime(2026, 11, 20, 9, 0, tzinfo=UTC), 0)
+    repo = Repository(session)
+    repo.upsert_record(
+        Record(
+            "todoist",
+            "task_completed",
+            "1@x",
+            {"id": "1", "content": "Shovel the path"},
+            datetime(2026, 11, 14, 11, 0, tzinfo=UTC),
+        )
+    )
+
+    response = await find(app, {"condition": "snow"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [d["day"] for d in body["days"]] == ["2026-11-14", "2026-11-03"]
+    assert {e["title"] for e in body["days"][0]["events"]} >= {"Heavy snow", "Shovel the path"}
+    assert body["truncated"] is False
+
+
+async def test_find_days_unknown_condition_lists_valid_values(app: FastAPI) -> None:
+    response = await find(app, {"condition": "hail"})
+
+    assert response.status_code == 422
+    for name in ("snow", "rain", "frost", "clear", "activity", "poor_sleep", "library_due"):
+        assert name in response.json()["detail"]
+
+
+async def test_find_days_requires_condition(app: FastAPI) -> None:
+    assert (await find(app, {})).status_code == 422

@@ -9,7 +9,7 @@ from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.store.repo import Repository
-from homeserver.timeline import ADAPTERS, TimelinePage, get_timeline_page
+from homeserver.timeline import ADAPTERS, FindDaysResult, TimelinePage, find_days, get_timeline_page
 
 router = APIRouter()
 
@@ -98,5 +98,62 @@ def timeline(
     clock: Clock = request.app.state.clock
     try:
         return build_timeline(repo, settings, clock, from_, to, sources, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+FIND_DAYS_GUIDANCE = (
+    "`days` are the matching local dates, newest first (at most 30), each with that day's "
+    "timeline events. Answer from the newest match unless asked for more; if `truncated` is "
+    "true, more days matched or a day had more events than shown, so say so or narrow the "
+    "question. An empty `days` means no stored day matched, not that it never happened."
+)
+
+
+class FoundDayOut(BaseModel):
+    day: date
+    events: list[TimelineEventOut]
+
+
+class FindDaysOut(BaseModel):
+    condition: str
+    days: list[FoundDayOut]
+    truncated: bool
+
+    @classmethod
+    def from_result(cls, condition: str, result: FindDaysResult) -> "FindDaysOut":
+        return cls(
+            condition=condition,
+            days=[
+                FoundDayOut(day=d.day, events=[TimelineEventOut(**vars(e)) for e in d.events])
+                for d in result.days
+            ],
+            truncated=result.truncated,
+        )
+
+
+def build_find_days(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    condition: str,
+    activity_type: str | None = None,
+) -> FindDaysOut:
+    """Raises ValueError (listing the valid values) for an unknown condition."""
+    result = find_days(repo, settings, clock, condition, activity_type)
+    return FindDaysOut.from_result(condition, result)
+
+
+@router.get("/timeline/find-days")
+def timeline_find_days(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    condition: Annotated[str, Query(max_length=32)],
+    activity_type: Annotated[str | None, Query(max_length=64)] = None,
+) -> FindDaysOut:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    try:
+        return build_find_days(repo, settings, clock, condition, activity_type)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
