@@ -1120,6 +1120,116 @@
           "rawSql": "SELECT observed_at AS time,\n       payload->>'direction' AS metric,\n       ((payload->>'delay_seconds')::float / 60) AS \"minutes\"\nFROM grafana_records\nWHERE source = 'commute' AND $__timeFilter(observed_at)\nORDER BY observed_at"
         }
       ]
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Claude usage: tokens per day",
+      "description": "Claude Code tokens per day (Copenhagen days) by kind: input, output, cache read, cache write. Counts only, no prompt text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 104
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       SUM((payload->>'input_tokens')::bigint) AS \"Input\", SUM((payload->>'output_tokens')::bigint) AS \"Output\",\n       SUM((payload->>'cache_read_tokens')::bigint) AS \"Cache read\", SUM((payload->>'cache_write_tokens')::bigint) AS \"Cache write\"\nFROM grafana_records\nWHERE source = 'claude_usage' AND kind = 'usage_hour' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Claude usage: tokens per day by model",
+      "description": "Total Claude Code tokens per day, split by model.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 104
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       payload->>'model' AS metric,\n       SUM(((payload->>'input_tokens')::bigint + (payload->>'output_tokens')::bigint + (payload->>'cache_read_tokens')::bigint + (payload->>'cache_write_tokens')::bigint)) AS \"tokens\"\nFROM grafana_records\nWHERE source = 'claude_usage' AND kind = 'usage_hour' AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

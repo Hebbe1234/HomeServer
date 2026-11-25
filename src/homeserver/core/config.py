@@ -1,8 +1,17 @@
 from functools import lru_cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ModelPrice(BaseModel):
+    """USD per million tokens, for each token kind."""
+
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+    cache_read: float = Field(ge=0)
+    cache_write: float = Field(ge=0)
 
 
 class Settings(BaseSettings):
@@ -68,6 +77,11 @@ class Settings(BaseSettings):
     claude_usage_dir: str | None = None
     claude_usage_interval_minutes: int = Field(default=10, gt=0)
     claude_usage_max_age_minutes: int = Field(default=120, gt=0)
+    # Price overrides for the usage cost ESTIMATE, as JSON in HOMESERVER_CLAUDE_USAGE_PRICES:
+    # {"opus": {"input": 5, "output": 25, "cache_read": 0.5, "cache_write": 6.25}} (USD per
+    # million tokens). A key matches every model name containing it; the longest match wins.
+    # Entries are merged over the built-in defaults in `homeserver.queries`.
+    claude_usage_prices: dict[str, ModelPrice] = Field(default_factory=dict)
     # Instapaper bookmarks (API v2, personal access token). Only enabled when a token is set.
     instapaper_access_token: SecretStr | None = None
     instapaper_interval_minutes: int = Field(default=120, gt=0)

@@ -14,6 +14,7 @@ from starlette.applications import Starlette
 from homeserver.api.brief import build_brief
 from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
+from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
@@ -36,6 +37,7 @@ from homeserver.core.config import Settings
 from homeserver.queries import (
     get_budget_summary,
     get_checkins,
+    get_claude_usage,
     get_commute,
     get_completion_history,
     get_current_weather,
@@ -380,6 +382,32 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return DevActivity.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_claude_usage")
+    async def get_claude_usage_tool(
+        granularity: str = "auto", start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """How much Claude Code was used: tokens (input, output, cache read, cache write) and an
+        ESTIMATED cost in USD (price table, not the real bill; models without a price count as 0
+        and have cost_estimated false). granularity is hour, day, week (Monday first), month or
+        auto (hour up to 48 h, day up to 31 days, week up to about 6 months, else month); start and
+        end are ISO datetimes (default: the last 7 days up to now; naive times are Copenhagen time).
+        Returns buckets, totals, breakdowns by model, project and token kind, and headlines for
+        this hour, this week and this month against the previous full one (change in percent, null
+        when the previous is zero). For "how much did I use this week" read
+        headlines.this_week."""
+        try:
+            first = datetime.datetime.fromisoformat(start) if start else None
+            last = datetime.datetime.fromisoformat(end) if end else None
+        except ValueError as exc:
+            raise ValueError("start and end must be ISO 8601 datetimes") from exc
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_claude_usage(repo, deps.settings, deps.clock, granularity, first, last)
+
+        result = await asyncio.to_thread(load)
+        return ClaudeUsage.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_sleep")
     async def get_sleep_tool(days: int = 7) -> dict[str, Any]:

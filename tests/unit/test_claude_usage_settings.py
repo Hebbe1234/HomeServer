@@ -48,3 +48,12 @@ def test_compose_mounts_transcripts_read_only_and_off_by_default() -> None:
 def test_blank_env_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOMESERVER_CLAUDE_USAGE_DIR", "")
     assert _settings().claude_usage_dir is None
+
+
+def test_price_overrides_come_from_json_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "HOMESERVER_CLAUDE_USAGE_PRICES",
+        '{"opus": {"input": 1, "output": 2, "cache_read": 3, "cache_write": 4}}',
+    )
+    assert _settings().claude_usage_prices["opus"].cache_write == 4
+    assert _settings().claude_usage_prices["opus"].input == 1
