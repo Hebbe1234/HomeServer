@@ -76,8 +76,9 @@ services:
     volumes:
       # Read-only view of the nightly dumps, for the backup freshness check.
       - ${HOMESERVER_BACKUP_DIR:-/opt/homeserver-backups}:/backups:ro
-      # Directory with the Garmin token file (named "token"), read-only.
-      - ${HOMESERVER_GARMIN_DIR:-/opt/homeserver-garmin}:/garmin:ro
+      # Directory for the Garmin token file (named "token"). Writable (owner uid 10001) so a login from
+      # email and password can cache its token; the app only logs in again when the token expires.
+      - ${HOMESERVER_GARMIN_DIR:-/opt/homeserver-garmin}:/garmin
     depends_on:
       db:
         condition: service_healthy

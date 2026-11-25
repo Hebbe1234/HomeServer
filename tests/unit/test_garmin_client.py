@@ -133,6 +133,18 @@ def test_expired_token_relogs_from_credentials_and_stores_token(tmp_path: Path) 
     assert FakeGarmin.instances[1].email == "a@b.c"
 
 
+def test_login_from_credentials_works_when_the_token_cannot_be_saved(tmp_path: Path) -> None:
+    # A read-only token directory (the container mount) must not turn a good login into a failure.
+    c = gc.GarminClient(
+        token_file=tmp_path / "missing-dir" / "sub" / "token",
+        email="a@b.c",
+        password="pw",
+        factory=FakeGarmin,
+    )
+    (tmp_path / "missing-dir").write_text("a file, so mkdir fails")
+    assert c.fetch_daily("2026-11-24").steps == 8123
+
+
 def test_expired_token_without_credentials_marks_failed(tmp_path: Path) -> None:
     with pytest.raises(gc.GarminAuthError, match="expired"):
         _client(tmp_path, token="stale").fetch_daily("2026-11-24")

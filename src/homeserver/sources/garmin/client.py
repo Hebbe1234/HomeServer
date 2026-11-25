@@ -168,11 +168,16 @@ class GarminClient:
         api = self._make(email=self._email, password=self._password)
         try:
             api.login()
-            write_token(self._token_file, api.client.dumps())
         except Exception as exc:
             if _is(exc, _RATE_ERRORS):
                 raise GarminRateLimitError("garmin rate limit hit (429); try again later") from None
             raise GarminAuthError(f"garmin re-login failed ({type(exc).__name__})") from None
+        try:
+            write_token(self._token_file, api.client.dumps())
+        except Exception as exc:
+            # Caching the token is best effort: a good login must not fail because the token
+            # directory is read-only or full (it only means the next run logs in again).
+            log.warning("could not store the garmin token (%s)", type(exc).__name__)
         log.info("garmin token renewed from stored credentials")
         return api
 
