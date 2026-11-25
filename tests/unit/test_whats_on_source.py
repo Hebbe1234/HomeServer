@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -102,8 +102,10 @@ class FakeAdapter:
     def __init__(self, name: str, events: list[Event] | None = None) -> None:
         self.name = name
         self._events = events
+        self.calls = 0
 
     async def fetch(self, client: httpx.AsyncClient) -> list[Event]:
+        self.calls += 1
         if self._events is None:
             raise AdapterError(f"{self.name} down")
         return self._events
@@ -138,6 +140,67 @@ async def test_failing_adapter_does_not_stop_others_and_is_reported() -> None:
 async def test_all_adapters_failing_fails_the_run() -> None:
     with pytest.raises(RuntimeError, match="bad down"):
         await _source(FakeAdapter("bad")).fetch()
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = NOW
+
+    def __call__(self) -> datetime:
+        return self.t
+
+
+async def test_scraper_runs_once_a_day_but_fast_adapter_every_six_hours() -> None:
+    clock = Clock()
+    slow, fast = FakeAdapter("slow", [ev("Slow")]), FakeAdapter("fast", [ev("Fast")])
+    fast.min_interval_minutes = 360  # type: ignore[attr-defined]
+    src = WhatsOnSource([slow, fast], 360, 1440, now=clock)
+    assert len(await src.fetch()) == 2  # both due
+    clock.t = NOW + timedelta(hours=6)
+    records = await src.fetch()
+    assert (slow.calls, fast.calls) == (1, 2)  # slow not due: skipped, not an error
+    assert [r.payload["title"] for r in records] == ["Fast"]
+    assert src.partial_error is None
+    clock.t = NOW + timedelta(hours=24)
+    await src.fetch()
+    assert (slow.calls, fast.calls) == (2, 3)
+
+
+async def test_restart_uses_stored_observed_at() -> None:
+    adapter = FakeAdapter("a", [ev()])
+    stored = {"a": NOW - timedelta(hours=2)}
+    src = WhatsOnSource([adapter], 360, 1440, now=lambda: NOW, last_runs=lambda: stored)
+    assert await src.fetch() == []
+    assert adapter.calls == 0
+    old = WhatsOnSource(
+        [adapter], 360, 1440, now=lambda: NOW, last_runs=lambda: {"a": NOW - timedelta(hours=25)}
+    )
+    assert len(await old.fetch()) == 1
+
+
+async def test_failing_adapter_retried_but_not_more_than_hourly() -> None:
+    clock = Clock()
+    flaky = FakeAdapter("flaky")
+    good = FakeAdapter("good", [ev()])
+    good.min_interval_minutes = 1  # type: ignore[attr-defined]
+    src = WhatsOnSource([flaky, good], 360, 1440, now=clock)
+    await src.fetch()
+    assert flaky.calls == 1 and src.partial_error is not None
+    clock.t = NOW + timedelta(minutes=30)
+    await src.fetch()
+    assert flaky.calls == 1  # too soon to retry
+    assert src.partial_error is not None and "flaky down" in src.partial_error
+    clock.t = NOW + timedelta(minutes=61)
+    await src.fetch()
+    assert flaky.calls == 2
+    flaky._events = [ev("Back")]
+    clock.t = NOW + timedelta(minutes=125)
+    await src.fetch()
+    assert flaky.calls == 3 and src.partial_error is None
+
+
+def test_skraaen_keeps_six_hour_interval() -> None:
+    assert SkraaenAdapter(CPH).min_interval_minutes == 360
 
 
 def _settings(**extra: object) -> Settings:
