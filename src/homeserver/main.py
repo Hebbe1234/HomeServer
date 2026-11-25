@@ -176,6 +176,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 YnabClient(settings.ynab_access_token.get_secret_value(), settings.ynab_budget_id),
                 settings.ynab_interval_minutes,
                 settings.ynab_max_age_minutes,
+                tz=ZoneInfo(settings.timezone),
             )
         )
     if settings.whats_on_enabled:

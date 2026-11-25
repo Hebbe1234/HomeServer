@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from homeserver.sources.base import Record
 from homeserver.sources.ynab.client import (
@@ -22,13 +23,17 @@ class YnabApi(Protocol):
     ) -> Delta[ScheduledTransaction]: ...
 
 
+_IGNORED_GROUPS = {"Internal Master Category", "Credit Card Payments"}
+
+
 class YnabSource:
     """Budget aggregates from YNAB as generic records (no payee, no memo, no transactions).
 
     Records: `budget` (currency), `category` (per month: budgeted, activity, balance),
-    `account` and `scheduled` (amount, category and next date only). Accounts and scheduled
-    transactions are synced with deltas: after the first run only changes are requested and
-    merged into an in-memory copy; every run returns the whole merged set, so a failed store
+    `daily_total` (total left to spend, one per local day, overwritten by each run so the
+    day keeps its last value), `account` and `scheduled` (amount, category and next date only).
+    Accounts and scheduled transactions are synced with deltas: after the first run only changes
+    are requested and merged into an in-memory copy; every run returns the whole merged set, so a failed store
     never loses a delta. Deleted rows stay as `deleted: true` records so readers can skip them.
     """
 
@@ -40,7 +45,9 @@ class YnabSource:
         interval_minutes: int,
         max_age_minutes: int,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        tz: ZoneInfo | None = None,
     ) -> None:
+        self._tz = tz or ZoneInfo("UTC")
         self._client = client
         self.interval_minutes = interval_minutes
         self.max_age_minutes = max_age_minutes
@@ -71,6 +78,9 @@ class YnabSource:
         for cat in month.categories:
             payload = {**asdict(cat), "month": month.month}
             records.append(rec("category", f"{month.month}:{cat.id}", payload))
+        left = sum(c.balance for c in month.categories if c.group not in _IGNORED_GROUPS)
+        day = observed_at.astimezone(self._tz).date().isoformat()
+        records.append(rec("daily_total", day, {"day": day, "left_to_spend": round(left, 2)}))
         for account in self._accounts.values():
             records.append(rec("account", account.id, asdict(account)))
         for item in self._scheduled.values():

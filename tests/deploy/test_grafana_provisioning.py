@@ -162,6 +162,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Garmin: sleep and resting heart rate",
         "Instapaper: bookmarks and source health",
         "YNAB: source health",
+        "YNAB: left to spend per day",
         "What's on: source health",
         "Network: source health",
     }

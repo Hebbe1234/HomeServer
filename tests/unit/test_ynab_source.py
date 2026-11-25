@@ -95,3 +95,27 @@ async def test_no_payee_or_memo_in_any_payload() -> None:
     records = await YnabSource(FakeApi(), 30, 360, now=lambda: NOW).fetch()
     text = repr([r.payload for r in records]).lower()
     assert "payee" not in text and "memo" not in text
+
+
+async def test_daily_total_sums_left_to_spend_per_local_day() -> None:
+    from zoneinfo import ZoneInfo
+
+    class Api(FakeApi):
+        async def get_month(self, month: str = "current") -> MonthBudget:
+            return MonthBudget(
+                "2026-11-01",
+                [
+                    Category("c1", "Bills", "Rent", 5000.0, -4500.0, 500.0),
+                    Category("c2", "Fun", "Cinema", 300.0, -400.0, -100.0),
+                    Category("c3", "Credit Card Payments", "Visa", 0.0, 0.0, 999.0),
+                    Category("c4", "Internal Master Category", "Inflow", 0.0, 0.0, 999.0),
+                ],
+            )
+
+    late = datetime(2026, 11, 25, 23, 30, tzinfo=UTC)  # already the 26th in Copenhagen
+    source = YnabSource(Api(), 30, 360, now=lambda: late, tz=ZoneInfo("Europe/Copenhagen"))
+    records = await source.fetch()
+
+    (total,) = [r for r in records if r.kind == "daily_total"]
+    assert total.external_id == "2026-11-26"
+    assert total.payload == {"day": "2026-11-26", "left_to_spend": 400.0}
