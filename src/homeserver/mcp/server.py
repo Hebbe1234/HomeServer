@@ -12,6 +12,7 @@ from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
 from homeserver.api.brief import build_brief
+from homeserver.api.budget import Budget
 from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
@@ -29,6 +30,7 @@ from homeserver.api.what_next import build_what_next
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import (
+    get_budget_summary,
     get_commute,
     get_completion_history,
     get_current_weather,
@@ -312,6 +314,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return DevActivity.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_budget_summary")
+    async def get_budget_summary_tool() -> dict[str, Any]:
+        """YNAB budget aggregates only (never individual transactions, payees or memos): month
+        progress (day of month vs share of the budget spent), remaining per category group with
+        its categories (overspent flagged), account balances and scheduled transactions in the
+        next 14 days (amount and category only), in the budget's currency, with as_of and a
+        stale flag. Empty and stale until the YNAB source has run."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_budget_summary(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        return Budget.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_commute")
     async def get_commute_tool(days: int = 14) -> dict[str, Any]:
