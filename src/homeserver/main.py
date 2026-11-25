@@ -19,6 +19,7 @@ from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.prices import router as prices_router
 from homeserver.api.server_health import router as server_health_router
+from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.today import router as today_router
@@ -29,6 +30,7 @@ from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
+from homeserver.source_pages import default_badges
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
@@ -220,6 +222,7 @@ def create_app(
     app.state.engine = engine
     app.state.clock = app_clock
     app.state.registry = sources
+    app.state.badges = default_badges
     app.state.open_repo = open_repo
     app.state.mcp = mcp
     app.include_router(health_router)
@@ -234,6 +237,7 @@ def create_app(
     app.include_router(events_router)
     app.include_router(today_router)
     app.include_router(brief_router)
+    app.include_router(source_badges_router)
     app.include_router(sources_router)
     app.include_router(server_health_router)
     app.include_router(oauth_google_router)
