@@ -3,7 +3,15 @@ from datetime import date
 import pytest
 
 from homeserver.brief import render_brief_text
-from homeserver.queries import BriefItem, BriefLoan, BriefResult, BriefWeather
+from homeserver.queries import (
+    BriefBirthday,
+    BriefCommute,
+    BriefItem,
+    BriefLoan,
+    BriefPower,
+    BriefResult,
+    BriefWeather,
+)
 
 TODAY = date(2026, 11, 23)
 
@@ -161,3 +169,58 @@ def test_at_most_six_lines() -> None:
 
 def test_unknown_weather_code() -> None:
     assert "12 C, unknown conditions." in render_brief_text(brief(weather=BriefWeather(12.0, 1234)))
+
+
+def test_weather_line_with_high_low_wind_and_hint() -> None:
+    result = brief(
+        weather=BriefWeather(8.4, 61, wind_kmh=12.2, high_c=10.1, low_c=4.6, hint="umbrella")
+    )
+
+    assert render_brief_text(result).splitlines()[1] == (
+        "8 C (high 10, low 5), light rain, wind 12 km/h. Take an umbrella."
+    )
+
+
+def test_weather_line_warm_hint() -> None:
+    result = brief(weather=BriefWeather(-2.0, 71, hint="warm"))
+
+    assert render_brief_text(result).splitlines()[1] == "-2 C, light snow. Dress warm."
+
+
+def test_extra_lines_absent_without_data() -> None:
+    assert render_brief_text(brief()) == "Nothing planned today."
+
+
+def test_extra_lines() -> None:
+    result = brief(
+        power=BriefPower("02:00", "04:00", True),
+        commute=BriefCommute(25, "09:00"),
+        birthdays=[BriefBirthday("Anna", 0), BriefBirthday("Bo", 2)],
+    )
+
+    assert render_brief_text(result).splitlines()[1:] == [
+        "Commute: about 25 min before 09:00.",
+        "Birthday: Anna today, Bo in 2 days.",
+        "Power: cheapest 02:00-04:00. Expensive right now.",
+    ]
+
+
+def test_cap_of_six_lines_drops_lowest_priority_first() -> None:
+    result = brief(
+        weather=BriefWeather(8.4, 61),
+        events=[BriefItem("09:00", "Standup")],
+        library_due_soon=[LOAN_SOON],
+        power=BriefPower("02:00", "04:00", False),
+        commute=BriefCommute(25, "09:00"),
+        birthdays=[BriefBirthday("Anna", 0)],
+        sections_missing=["gcal"],
+    )
+
+    lines = render_brief_text(result).splitlines()
+
+    assert len(lines) == 6
+    assert not any(x.startswith("Power") for x in lines)
+    assert not any(x.startswith("Commute") for x in lines)
+    assert any(x.startswith("Library") for x in lines)
+    assert any(x.startswith("Birthday") for x in lines)
+    assert lines[-1].startswith("No current data")

@@ -20,6 +20,14 @@ class StubRepo:
             return None
         return Record(source, kind, "x", payload, self._observed)
 
+    def list_records_between(
+        self, source: str, kind: str, start: datetime, end: datetime
+    ) -> list[Record]:
+        return []
+
+    def list_people(self) -> list[Any]:
+        return []
+
 
 def settings() -> Settings:
     return Settings(database_url="postgresql://x", home_lat=1.0, home_lon=2.0)

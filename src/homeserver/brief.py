@@ -1,6 +1,6 @@
 """Plain-text rendering of the daily brief (deterministic, no LLM)."""
 
-from homeserver.queries import BriefLoan, BriefResult
+from homeserver.queries import BriefLoan, BriefResult, BriefWeather
 
 # WMO weather codes as sent by Open-Meteo (mirrors web/src/weather.ts, lower case).
 CONDITIONS: dict[int, str] = {
@@ -90,20 +90,64 @@ def _lead(brief: BriefResult) -> str:
     return "Nothing planned today."
 
 
+MAX_LINES = 6
+HINTS = {"umbrella": "Take an umbrella.", "warm": "Dress warm."}
+
+
+def _weather_line(w: BriefWeather) -> str:
+    condition = CONDITIONS.get(w.weather_code, "unknown conditions")
+    line = f"{round(w.temperature_c)} C"
+    if w.high_c is not None and w.low_c is not None:
+        line += f" (high {round(w.high_c)}, low {round(w.low_c)})"
+    line += f", {condition}"
+    if w.wind_kmh is not None:
+        line += f", wind {round(w.wind_kmh)} km/h"
+    line += "."
+    if w.hint is not None:
+        line += f" {HINTS[w.hint]}"
+    return line
+
+
+def _birthday_line(brief: BriefResult) -> str:
+    parts = [
+        f"{b.name} {'today' if b.days_until == 0 else _days(b.days_until)}" for b in brief.birthdays
+    ]
+    return f"Birthday: {', '.join(parts)}."
+
+
 def render_brief_text(brief: BriefResult) -> str:
-    """A short multi-line English summary (at most six lines); sections without data are omitted."""
-    lines = [_lead(brief)]
+    """A short multi-line English summary (at most six lines); sections without data are omitted.
+
+    Over the cap, the lowest-priority lines go first: power, commute, library, birthdays.
+    """
+    # (priority, text); a higher priority number is dropped first; None is never dropped.
+    lines: list[tuple[int | None, str]] = [(None, _lead(brief))]
     if brief.weather is not None:
-        condition = CONDITIONS.get(brief.weather.weather_code, "unknown conditions")
-        lines.append(f"{round(brief.weather.temperature_c)} C, {condition}.")
+        lines.append((None, _weather_line(brief.weather)))
     items = _items(brief)
     if items:
         shown = items[:MAX_ITEMS]
         if len(items) > MAX_ITEMS:
             shown.append(f"+{len(items) - MAX_ITEMS} more")
-        lines.append(f"Today: {', '.join(shown)}.")
+        lines.append((None, f"Today: {', '.join(shown)}."))
+    if brief.commute is not None:
+        lines.append(
+            (3, f"Commute: about {brief.commute.minutes} min before {brief.commute.before}.")
+        )
+    if brief.birthdays:
+        lines.append((1, _birthday_line(brief)))
     if brief.library_due_soon:
-        lines.append(_library_line(brief.library_due_soon))
+        lines.append((2, _library_line(brief.library_due_soon)))
+    if brief.power is not None:
+        text = f"Power: cheapest {brief.power.cheapest_start}-{brief.power.cheapest_end}."
+        if brief.power.expensive_now:
+            text += " Expensive right now."
+        lines.append((4, text))
     if brief.sections_missing:
-        lines.append(f"No current data from: {', '.join(brief.sections_missing)}.")
-    return "\n".join(lines)
+        lines.append((0, f"No current data from: {', '.join(brief.sections_missing)}."))
+    while len(lines) > MAX_LINES:
+        drop = max(
+            (i for i, (p, _) in enumerate(lines) if p is not None), key=lambda i: lines[i][0] or 0
+        )
+        del lines[drop]
+    return "\n".join(text for _, text in lines)
