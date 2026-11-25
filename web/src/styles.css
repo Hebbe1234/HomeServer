@@ -1078,3 +1078,111 @@ body {
   border-radius: 1em;
   font-size: 0.85em;
 }
+
+/* Instapaper page */
+.ip-summary {
+  margin: 0.6em 0 0;
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.ip-chips,
+.ip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin-top: 0.8em;
+}
+
+.ip-chip {
+  min-height: 44px;
+  padding: 0 1em;
+  border: 1px solid var(--rule);
+  border-radius: 1.4em;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1em;
+  cursor: pointer;
+}
+
+.ip-chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper, #fff);
+}
+
+.ip-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ip-section h2 {
+  margin: 1.4em 0 0.4em;
+  font-family: var(--serif);
+  font-weight: normal;
+  font-style: italic;
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+}
+
+.ip-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ip-item {
+  padding: 0.6em 0.5em;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--sans);
+}
+
+.ip-item-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ip-item-title a {
+  color: inherit;
+}
+
+.ip-item p {
+  margin: 0.15em 0 0;
+  color: var(--muted);
+  font-size: 0.95em;
+}
+
+.ip-star {
+  margin-right: 0.3em;
+  color: var(--accent);
+}
+
+.ip-oldest {
+  border-left: 3px solid var(--accent);
+}
+
+.ip-picked {
+  background: rgba(0, 0, 0, 0.06);
+  outline: 2px solid var(--ink);
+}
+
+.ip-tag {
+  display: inline-block;
+  margin-left: 0.6em;
+  padding: 0 0.5em;
+  border: 1px solid var(--rule);
+  border-radius: 1em;
+  font-size: 0.85em;
+}
+
+.ip-progress {
+  height: 3px;
+  margin-top: 0.4em;
+  background: var(--rule);
+}
+
+.ip-progress-fill {
+  height: 100%;
+  background: var(--accent);
+}
