@@ -1,0 +1,57 @@
+# What's on in Aalborg: source spike (#406, epic #53)
+
+Checked 2026-11-25 from the dev host with plain HTTP requests (robots.txt, page source, the sites' own
+JSON endpoints). Order of preference: official API, open data, iCal/RSS, JSON the site's own page
+calls, HTML scraping last. Only what was actually fetched is stated as fact; everything else is marked
+**unverified**. Terms of use were read only where noted. This is not legal advice.
+
+## Findings
+
+| Source | URL | Format found | Update frequency | robots.txt / terms | Recommendation |
+|---|---|---|---|---|---|
+| Skraaen (concert venue) | `https://skraaen.dk/wp-json/skraaen/v2/get-event-feed` | JSON array, the venue's own feed (title, start, event URL, ticket URL, min price). 137 events through 2028 at check time. Needs redirect-follow (`skraaen.dk`) | Live from the site's CMS (`cache-control: max-age=0`); 6 h polling is plenty | robots.txt allows everything except `/wp-admin/` (admin-ajax allowed). Site terms **unverified** | **GO** (rung 4: a JSON call the site's own page makes). Kind `concert`. Undocumented, so it can change without notice |
+| Nordisk Film Biografer Aalborg Kennedy (10 screens) and Aalborg City Syd | `https://www.nfbio.dk/biografer/aalborg-kennedy` (City Syd analogous, slug **unverified**) | Server-rendered HTML (Drupal): `<time datetime>` per day, screening link, room, time, version (2D/3D, language). No API, feed or JSON found | Live | robots.txt allows `/biografer/` and `/film/`, disallows `/showtime/`, `/order/`, `/search/`. Site terms **unverified** | **Conditional**: HTML scraping, but one platform covers both cinemas (one adapter). Owner decision, see verdict |
+| Biffen (independent cinema, Nordkraft) | `https://biffen.eu/` (`/kommende-film/`, `/filmdetaljer?movieId=N`) | HTML only, no feed or JSON found. Showtime markup **not examined** | Live | `Allow: /`. Terms **unverified** | **No-go** for now (a second, different HTML site) |
+| Aalborg Teater | `https://aalborgteater.dk/` | WordPress REST exists, but the only event type (`/wp-json/wp/v2/archive-event`) holds past productions (the archive). Upcoming dates seen only in HTML, not examined | n/a | robots.txt empty (allows all). Terms **unverified** | **No-go** (would need HTML scraping) |
+| Musikkens Hus / Aalborg Symfoniorkester | `https://musikkenshus.dk/` | Only LocalBusiness JSON-LD on the front page; no event feed found. robots.txt returned an empty body | n/a | Terms **unverified** | **No-go** (HTML scraping) |
+| Kunsten (museum) | `https://www.kunsten.dk/` | Drupal front page, no feed found | n/a | Default Drupal robots.txt. Terms **unverified** | **No-go** (HTML scraping) |
+| Det Jyske Opera | `https://jyske-opera.dk/` | No feed or JSON found | n/a | robots.txt present, with content-signal clauses (agree to its conditions before collecting). Terms **unverified** | **No-go** (HTML scraping; few performances per year) |
+| Nordkraft | `https://nordkraft.dk/` | Old ASP.NET front page; no feed found. `/biograf` is a 404 | n/a | `Allow: *`. Terms **unverified** | **No-go** (HTML scraping) |
+| Aalborg Kongres & Kultur Center, Gigantium | `aalborgkongres.dk`, `gigantium.dk` | Not reachable from the dev host (connection failed) | n/a | **Unverified** | **Unverified, no-go** |
+| Studenterhuset in Aalborg | not found | `studenterhuset.com` is the Copenhagen venue (WordPress, RSS is blog posts only), not Aalborg | n/a | n/a | **Unverified**, drop from list |
+| KultuNaut (national culture calendar; powers many municipal/tourism calendars) | `https://www.kultunaut.dk/` | Offers data integrations (widget, "special calendars") on request. No public feed URL found | Live (events approved in 1-2 days) | robots.txt disallows only internal paths. **Terms of use: free for private use; "commercial reuse, systematic copying, scraping, resale or embedding ... requires a prior written agreement"** | **Needs owner decision**: email kultunaut@kultunaut.dk and ask for a data/feed agreement for personal use. Best single route to theatres, venues, exhibitions and markets. Do not scrape |
+| Visit Aalborg (now Enjoy Nordjylland) | `https://www.visitaalborg.dk/` redirects to `https://www.enjoynordjylland.dk/aalborg` | Next.js site; `robots.txt` has `Disallow: /api/*` | n/a | `/api/*` and `/search*` disallowed | **No-go** (internal API is off limits, HTML only) |
+| Aalborg Kommune | `https://www.aalborg.dk/` | No event feed found; robots.txt allows all. Search for an Aalborg events dataset on open data portals found none (web search only; the opendata.dk API was not queried successfully) | n/a | `User-Agent: *` with no disallow | **No-go** (nothing machine-readable found; open-data check **incomplete**) |
+| Official APIs / open data in general | n/a | None found for any Aalborg cinema, venue or Visit Aalborg | n/a | n/a | Nothing at rungs 1-3 |
+
+Not checked: Aalborg Zoo, sport clubs (AaB, Aalborg Håndbold), Aalborg Kongres programme, Hjallerup Marked and
+other markets, Eventbrite/Billetlugen/Ticketmaster APIs (these would need keys or agreements and were out of
+the order of preference for a first pass).
+
+## Verdict
+
+**Overall: NARROW GO, otherwise STOP.**
+
+- Exactly one source has clean data without scraping: Skraaen (concerts, with prices and ticket links).
+- Cinemas, theatres and the other venues all need HTML scraping, and they are different sites
+  (Nordisk Film, Biffen, Aalborg Teater, Musikkens Hus, Kunsten, Nordkraft, Jyske Opera). Per the epic's own
+  rule this is the "several different sites need HTML scraping" case: **stop the broad plan**, the upkeep is
+  high for a small return.
+- Allowed exception: Nordisk Film is two of Aalborg's three cinemas on one platform, structured and with a
+  robots.txt that permits the program pages. If the owner wants film showtimes (the epic's first priority),
+  one scraper for it is defensible. Its terms were not read; check `https://www.nfbio.dk/` conditions first.
+- The better route to theatres/venues/culture is a data agreement with KultuNaut, which would replace most
+  scrapers with one feed. That needs the owner to ask; until then do not touch KultuNaut automatically.
+
+## Effect on follow-up issues
+
+- #407: build the event record, adapter interface, dedupe and the **Skraaen** adapter only; Nordisk Film
+  adapter only if the owner agrees to one HTML scraper.
+- #408: blocked on a KultuNaut agreement; otherwise close.
+- #409, #410: still valid, but scoped to what #407 delivers (concerts, optionally films).
+
+## Fixtures
+
+`tests/fixtures/whats_on/` holds small hand-written, scrubbed examples with the same shape as the real
+responses (invented titles, `.example` hosts): `skraaen_event_feed.json` and `nordisk_film_program.html`.
+`tests/unit/test_whats_on_fixtures.py` checks that they parse; no live calls.

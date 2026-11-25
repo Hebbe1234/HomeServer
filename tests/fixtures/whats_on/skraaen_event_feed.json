@@ -1,0 +1,26 @@
+[
+  {
+    "event_id": "1001_1900000000",
+    "event_title": "Example Band",
+    "event_url": "https://venue.example/event/example-band/",
+    "ticket_url": "https://tickets.example/event/1001/",
+    "start": "2030-01-10 20:00:00",
+    "description": "",
+    "category": "",
+    "min_price": "280",
+    "max_price": "",
+    "image": "https://venue.example/img/1001.jpg"
+  },
+  {
+    "event_id": "1002_1900086400",
+    "event_title": "Another Artist (US)",
+    "event_url": "https://venue.example/event/another-artist/",
+    "ticket_url": "https://tickets.example/artist/another-artist/",
+    "start": "2030-01-11 19:30:00",
+    "description": "",
+    "category": "",
+    "min_price": "",
+    "max_price": "",
+    "image": ""
+  }
+]
