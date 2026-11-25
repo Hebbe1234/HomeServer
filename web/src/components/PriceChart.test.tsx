@@ -40,22 +40,11 @@ describe("PriceChart", () => {
 
   it("scales bar heights to the most expensive hour", () => {
     const { container } = render(<PriceChart hours={HOURS} current={null} window={null} />);
-    const heights = [...container.querySelectorAll(".pc-bar")].map((b) =>
-      parseFloat(b.getAttribute("height") ?? "NaN"),
+    const heights = [...container.querySelectorAll<HTMLElement>(".pc-bar")].map((b) =>
+      parseFloat(b.style.height),
     );
     expect(Math.max(...heights)).toBeCloseTo(100);
     expect(Math.min(...heights)).toBeGreaterThan(0);
-  });
-
-  it("draws pixel-snapped SVG bars so every ordinary bar renders the same grey", () => {
-    const { container } = render(<PriceChart hours={HOURS} current={at(30)} window={WINDOW} />);
-    const svg = container.querySelector("svg");
-    expect(svg?.getAttribute("shape-rendering")).toBe("crispEdges");
-    const plain = [...container.querySelectorAll(".pc-bar:not(.pc-cheap):not(.pc-now)")];
-    expect(plain.every((b) => b.tagName.toLowerCase() === "rect")).toBe(true);
-    // Equal slots and no overlap: bar i starts at i * slot.
-    const xs = [...container.querySelectorAll(".pc-bar")].map((b) => parseFloat(b.getAttribute("x") ?? "NaN"));
-    expect(xs.every((x, i) => i === 0 || x > (xs[i - 1] as number))).toBe(true);
   });
 
   it("describes itself for screen readers and labels each midnight", () => {
