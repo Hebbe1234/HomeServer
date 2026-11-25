@@ -22,6 +22,7 @@ export function SourcesRow({ badges }: { badges: SourceBadge[] | null }) {
                 {b.count !== null && <span className="source-pill-count">{b.count}</span>}
                 {b.stale && <span className="source-pill-age">old</span>}
                 {b.error && <span className="source-pill-dot" role="img" aria-label="error" />}
+                {b.attention && !b.error && <span className="source-pill-dot" role="img" aria-label="needs attention" />}
               </a>
             </li>
           );

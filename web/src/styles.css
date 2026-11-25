@@ -1307,3 +1307,61 @@ body {
   color: var(--muted);
   font-family: var(--sans);
 }
+
+/* Network page */
+.net-section h2 {
+  margin: 1.4em 0 0.4em;
+}
+
+.net-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.net-item {
+  padding: 0.8em 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.net-name {
+  margin: 0;
+  font-size: 1.05em;
+}
+
+.net-item p {
+  margin: 0.2em 0 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.net-tag {
+  margin-left: 0.6em;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 0.7em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.net-actions,
+.net-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+  margin-top: 0.5em;
+}
+
+.net-input {
+  min-height: 44px;
+  min-width: 12em;
+  padding: 0 0.6em;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.net-error {
+  color: var(--accent);
+}

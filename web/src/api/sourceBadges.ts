@@ -7,6 +7,8 @@ export interface SourceBadge {
   stale: boolean;
   error: string | null;
   enabled: boolean;
+  /** True when the pill should show an accent dot (e.g. an unknown device is online). */
+  attention?: boolean;
 }
 
 const TIMEOUT_MS = 15_000;

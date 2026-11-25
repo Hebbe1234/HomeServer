@@ -32,6 +32,10 @@ def boom(repo: Repository, settings: Settings, clock: Clock) -> int | None:
     raise RuntimeError("nope")
 
 
+def boom_attention(repo: Repository, settings: Settings, clock: Clock) -> bool:
+    raise RuntimeError("nope")
+
+
 @pytest.fixture
 def clock() -> FixedClock:
     return FixedClock(T0)
@@ -41,7 +45,7 @@ def clock() -> FixedClock:
 def app(database_url: str, session: Session, clock: FixedClock) -> Iterator[FastAPI]:
     settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
     sources = SourceRegistry()
-    for name in ("counted", "plain", "stale", "failing", "zero", "raises"):
+    for name in ("counted", "plain", "stale", "failing", "zero", "raises", "alert", "alertboom"):
         sources.register(FakeSource(name))
     app = create_app(settings, registry=sources, clock=clock)
     badges = BadgeRegistry()
@@ -52,6 +56,8 @@ def app(database_url: str, session: Session, clock: FixedClock) -> Iterator[Fast
     badges.register_badge("disabled", "Disabled", lambda repo, s, c: 9)
     badges.register_badge("zero", "Zero", lambda repo, s, c: 0)
     badges.register_badge("raises", "Raises", boom)
+    badges.register_badge("alert", "Alert", attention_fn=lambda repo, s, c: True)
+    badges.register_badge("alertboom", "Alert boom", attention_fn=boom_attention)
     badges.register_badge("local", "Local", lambda repo, s, c: 2, sourceless=True)
     app.state.badges = badges
     app.dependency_overrides[get_repo] = lambda: Repository(session)
@@ -60,6 +66,8 @@ def app(database_url: str, session: Session, clock: FixedClock) -> Iterator[Fast
     repo.mark_success("plain", T0)
     repo.mark_success("zero", T0)
     repo.mark_success("raises", T0)
+    repo.mark_success("alert", T0)
+    repo.mark_success("alertboom", T0)
     repo.mark_success("stale", T0 - timedelta(hours=2))
     repo.mark_success("failing", T0)
     repo.mark_error("failing", T0, "HTTP 503")
@@ -86,6 +94,8 @@ async def test_badges_map_all_states_in_registration_order(app: FastAPI) -> None
         "disabled",
         "zero",
         "raises",
+        "alert",
+        "alertboom",
         "local",
     ]
     assert by_id["counted"] == {
@@ -95,6 +105,7 @@ async def test_badges_map_all_states_in_registration_order(app: FastAPI) -> None
         "stale": False,
         "error": None,
         "enabled": True,
+        "attention": False,
     }
     assert by_id["plain"]["count"] is None
     assert by_id["stale"]["stale"] is True
@@ -107,6 +118,7 @@ async def test_badges_map_all_states_in_registration_order(app: FastAPI) -> None
         "stale": False,
         "error": None,
         "enabled": False,
+        "attention": False,
     }
     assert by_id["zero"]["count"] is None
     assert by_id["raises"]["count"] is None
@@ -132,4 +144,12 @@ async def test_sourceless_badge_is_enabled_without_a_source(app: FastAPI) -> Non
         "stale": False,
         "error": None,
         "enabled": True,
+        "attention": False,
     }
+
+
+async def test_attention_is_reported_and_a_failing_check_is_false(app: FastAPI) -> None:
+    by_id = {b["id"]: b for b in (await get_badges(app)).json()}
+    assert by_id["alert"]["attention"] is True
+    assert by_id["alertboom"]["attention"] is False
+    assert by_id["counted"]["attention"] is False

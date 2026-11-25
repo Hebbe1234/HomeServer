@@ -6,10 +6,16 @@ from typing import Literal
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_goal_progress, get_reading_list
+from homeserver.queries import (
+    get_goal_progress,
+    get_reading_list,
+    list_network_devices,
+    network_summary,
+)
 from homeserver.store.repo import Repository
 
 CountFn = Callable[[Repository, Settings, Clock], int | None]
+AttentionFn = Callable[[Repository, Settings, Clock], bool]
 Entry = Literal["badge", "card"]
 
 
@@ -20,6 +26,7 @@ class Badge:
     count_fn: CountFn | None
     entry: Entry
     sourceless: bool = False  # not backed by a fetching source, so always enabled
+    attention_fn: AttentionFn | None = None  # true: the pill shows an accent dot
 
 
 class BadgeRegistry:
@@ -33,10 +40,11 @@ class BadgeRegistry:
         count_fn: CountFn | None = None,
         entry: Entry = "badge",
         sourceless: bool = False,
+        attention_fn: AttentionFn | None = None,
     ) -> None:
         if any(b.id == id for b in self._badges):
             raise ValueError(f"badge already registered: {id}")
-        self._badges.append(Badge(id, label, count_fn, entry, sourceless))
+        self._badges.append(Badge(id, label, count_fn, entry, sourceless, attention_fn))
 
     def all(self) -> list[Badge]:
         return list(self._badges)
@@ -54,7 +62,16 @@ def _unread(repo: Repository, settings: Settings, clock: Clock) -> int:
     return get_reading_list(repo, settings, clock).unread_total
 
 
+def _network_online(repo: Repository, settings: Settings, clock: Clock) -> int:
+    return network_summary(list_network_devices(repo), clock.now()).online
+
+
+def _unknown_online(repo: Repository, settings: Settings, clock: Clock) -> bool:
+    return network_summary(list_network_devices(repo), clock.now()).unknown_online > 0
+
+
 register_badge("github", "Dev")
 register_badge("instapaper", "Instapaper", _unread)
 register_badge("ynab", "YNAB")
 register_badge("goals", "Goals", _goals_behind, sourceless=True)
+register_badge("network", "Network", _network_online, attention_fn=_unknown_online)
