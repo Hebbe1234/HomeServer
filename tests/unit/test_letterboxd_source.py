@@ -47,7 +47,11 @@ async def test_maps_entry_to_record() -> None:
     [record] = await _source(fetch).fetch()
 
     assert fetch.usernames == ["sampleuser"]
-    assert (record.source, record.kind, record.external_id) == ("letterboxd", "film_watch", "g1")
+    assert (record.source, record.kind, record.external_id) == (
+        "letterboxd",
+        "film_watch",
+        "film:heat|1995|2026-11-23",
+    )
     # 12:00 Copenhagen in November (UTC+1).
     assert record.observed_at == datetime(2026, 11, 23, 11, 0, tzinfo=UTC)
     assert record.payload == {
@@ -111,3 +115,10 @@ def test_defaults() -> None:
     s = _settings(letterboxd_user="")
     assert s.letterboxd_user is None
     assert (s.letterboxd_interval_minutes, s.letterboxd_max_age_minutes) == (360, 1440)
+
+
+async def test_external_id_is_the_shared_watch_key() -> None:
+    from homeserver.sources.letterboxd.keys import watch_key
+
+    [record] = await _source(FakeFetch([entry(guid="anything")])).fetch()
+    assert record.external_id == watch_key("Heat", 1995, date(2026, 11, 23))
