@@ -33,8 +33,9 @@ class YnabSource:
     `daily_total` (total left to spend, one per local day, overwritten by each run so the
     day keeps its last value), `account` and `scheduled` (amount, category and next date only).
     Accounts and scheduled transactions are synced with deltas: after the first run only changes
-    are requested and merged into an in-memory copy; every run returns the whole merged set, so a failed store
-    never loses a delta. Deleted rows stay as `deleted: true` records so readers can skip them.
+    are requested and merged into an in-memory copy; every run returns the whole merged set, so a
+    failed store never loses a delta. Deleted rows stay as `deleted: true` records so readers
+    can skip them.
     """
 
     name = "ynab"
