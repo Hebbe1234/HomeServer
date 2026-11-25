@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HomeServer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        cursor: none;
+      }
+      iframe {
+        border: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+    </style>
+    <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+  </head>
+  <body>
+    <iframe src="/" title="Day"></iframe>
+    <script>
+      // Outside Cast the SDK script is absent or blocked: the page still shows the Day screen.
+      if (window.cast && cast.framework) {
+        var options = new cast.framework.CastReceiverOptions();
+        options.disableIdleTimeout = true; // keep the display on
+        cast.framework.CastReceiverContext.getInstance().start(options);
+      }
+
+      // Reload when a new build is deployed: compare the hashed app script of "/" over time.
+      var SCRIPT_RE = /<script[^>]*type="module"[^>]*src="[^"]*\/(assets\/[^"\/]+\.js)"/i;
+      var CHECK_MS = 5 * 60 * 1000;
+      function buildOf() {
+        return fetch("/", { cache: "no-store" })
+          .then(function (r) {
+            return r.ok ? r.text() : "";
+          })
+          .then(function (html) {
+            var m = SCRIPT_RE.exec(html);
+            return m ? m[1] : null;
+          })
+          .catch(function () {
+            return null;
+          });
+      }
+      buildOf().then(function (first) {
+        if (!first) return;
+        setInterval(function () {
+          buildOf().then(function (now) {
+            if (now && now !== first) window.location.reload();
+          });
+        }, CHECK_MS);
+      });
+    </script>
+  </body>
+</html>
