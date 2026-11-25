@@ -1,0 +1,8 @@
+{"type":"user","timestamp":"2026-01-01T10:00:00.000Z","message":{"role":"user","content":"synthetic prompt"}}
+{"type":"assistant","timestamp":"2026-01-01T10:10:00.000Z","requestId":"req_1","sessionId":"sess-1","message":{"id":"msg_1","model":"model-a","role":"assistant","content":[{"type":"text","text":"synthetic reply"}],"usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":100,"cache_creation_input_tokens":5}}}
+{"type":"assistant","timestamp":"2026-01-01T10:10:01.000Z","requestId":"req_1","sessionId":"sess-1","message":{"id":"msg_1","model":"model-a","role":"assistant","content":[{"type":"text","text":"synthetic reply"}],"usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":100,"cache_creation_input_tokens":5}}}
+{"type":"assistant","timestamp":"2026-01-01T10:59:59.000Z","requestId":"req_2","message":{"id":"msg_2","model":"model-a","usage":{"input_tokens":1,"output_tokens":2}}}
+{"type":"assistant","timestamp":"2026-01-01T11:00:00.000Z","requestId":"req_3","message":{"id":"msg_3","model":"model-b","usage":{"input_tokens":3,"output_tokens":4,"cache_read_input_tokens":5,"cache_creation_input_tokens":6}}}
+this is not json
+{"type":"queue-operation","operation":"enqueue"}
+{"type":"assistant","timestamp":"2026-01-01T11:05:00.000Z","message":{"id":"msg_4","model":"model-a","content":[]}}
