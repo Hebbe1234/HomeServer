@@ -31,6 +31,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string) => {
+      if (url.startsWith("/activities") || url.startsWith("/garmin")) return Promise.reject(new TypeError("no garmin in this test"));
       if (url === "/library") return Promise.reject(new TypeError("no library in this test"));
       if (url.startsWith("/birthdays")) return Promise.reject(new TypeError("no birthdays in this test"));
       if (url.startsWith("/prices")) return Promise.reject(new TypeError("no prices in this test"));

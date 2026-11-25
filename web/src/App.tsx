@@ -9,6 +9,7 @@ import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { PriceCard } from "./components/PriceCard";
 import { BirthdayNote } from "./components/BirthdayNote";
+import { GarminNote } from "./components/GarminNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -24,6 +25,7 @@ import { NotFoundPage } from "./components/SourcePage";
 import { useBrief } from "./hooks/useBrief";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
+import { useGarmin } from "./hooks/useGarmin";
 import { useLibrary } from "./hooks/useLibrary";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
@@ -46,6 +48,7 @@ function DayScreen() {
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
   const library = useLibrary();
+  const garmin = useGarmin();
   const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
   const prices = usePrices();
@@ -145,6 +148,9 @@ function DayScreen() {
           )}
           <div className="slot" data-slot="library">
             {library && <LibraryNote library={library} now={now} />}
+          </div>
+          <div className="slot" data-slot="garmin">
+            {garmin && <GarminNote garmin={garmin} now={now} />}
           </div>
           {birthdays && birthdays.length > 0 && (
             <div className="slot" data-slot="birthdays">
