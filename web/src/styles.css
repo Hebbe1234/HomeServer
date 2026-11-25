@@ -1581,3 +1581,15 @@ body {
     flex-basis: 100%;
   }
 }
+
+/* Loans due within 7 days: subtle orange */
+.library-soon .library-due {
+  color: #b5651d;
+  font-weight: 600;
+}
+
+.lib-item-soon {
+  background: #f3e0c4;
+  padding-left: 0.5em;
+  padding-right: 0.5em;
+}

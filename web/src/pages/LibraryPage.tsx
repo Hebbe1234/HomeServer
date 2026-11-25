@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchLibrary, type Library, type Loan, type Reservation } from "../api/library";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, formatDayMonth, isoDate } from "../format";
+import { isDueSoon } from "../libraryDue";
 import { registerSourcePage } from "./registry";
 
 function dayNumber(iso: string): number {
@@ -49,7 +50,7 @@ function LoanItem({ loan, today }: { loan: Loan; today: string }) {
   const due = dueWording(loan.due, today);
   const renewal = renewalLine(loan);
   return (
-    <li className="lib-item">
+    <li className={isDueSoon(loan.due, today) ? "lib-item lib-item-soon" : "lib-item"}>
       <h3 className="lib-item-title">{loan.title}</h3>
       {loan.author && <p>{loan.author}</p>}
       <p className={due.late ? "lib-accent" : undefined}>

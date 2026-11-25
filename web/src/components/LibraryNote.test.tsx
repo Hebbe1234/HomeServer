@@ -111,4 +111,12 @@ describe("LibraryNote", () => {
     render(<LibraryNote library={library({ stale: true, as_of: "2026-11-24T09:00:00Z" })} now={NOW} />);
     expect(screen.getByText("Library: 3 h old")).toBeInTheDocument();
   });
+
+  it("marks loans due within 7 days as soon, others not", () => {
+    render(<LibraryNote library={library()} now={NOW} />);
+    const soon = screen.getByText("City of dragons").closest("li");
+    const later = screen.getByText("Life of Pi").closest("li");
+    expect(soon).toHaveClass("library-soon");
+    expect(later).not.toHaveClass("library-soon");
+  });
 });
