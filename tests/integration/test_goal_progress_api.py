@@ -197,3 +197,24 @@ async def test_rest_empty_list(app: FastAPI) -> None:
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+async def test_goals_badge_counts_only_behind_goals(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    behind = repo.add_goal("Behind", "manual", 10, "books", START, END, NOW)
+    ahead = repo.add_goal("Ahead", "manual", 10, "books", START, END, NOW)
+    repo.add_goal_entry(ahead.id, 9, date(2026, 6, 1), None)
+    session.commit()
+    assert behind.id != ahead.id
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        first = {b["id"]: b for b in (await client.get("/sources/badges")).json()}
+        repo.add_goal_entry(behind.id, 9, date(2026, 6, 1), None)
+        session.commit()
+        second = {b["id"]: b for b in (await client.get("/sources/badges")).json()}
+
+    assert first["goals"]["enabled"] is True
+    assert first["goals"]["label"] == "Goals"
+    assert first["goals"]["count"] == 1
+    assert second["goals"]["count"] is None

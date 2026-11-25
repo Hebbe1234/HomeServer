@@ -45,6 +45,18 @@ def list_badges(request: Request, repo: Annotated[Repository, Depends(get_repo)]
     out: list[BadgeOut] = []
     for badge in badges.all():
         status = statuses.get(badge.id)
+        if status is None and badge.sourceless:
+            out.append(
+                BadgeOut(
+                    id=badge.id,
+                    label=badge.label,
+                    count=_count(badge, repo, settings, clock),
+                    stale=False,
+                    error=None,
+                    enabled=True,
+                )
+            )
+            continue
         if status is None:
             out.append(
                 BadgeOut(
