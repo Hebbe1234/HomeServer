@@ -1,6 +1,6 @@
 import calendar
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import delete, select, text, update
@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     GiftIdeaRow,
+    GoalEntryRow,
+    GoalRow,
     OAuthTokenRow,
     PersonRow,
     RecordRow,
@@ -48,6 +50,32 @@ class GiftIdea:
     done: bool
 
 
+@dataclass(frozen=True)
+class Goal:
+    id: int
+    name: str
+    metric: str
+    target: float
+    unit: str | None
+    period_start: date
+    period_end: date
+    created_at: datetime
+    archived: bool
+
+
+@dataclass(frozen=True)
+class GoalEntry:
+    id: int
+    goal_id: int
+    amount: float
+    entry_date: date
+    note: str | None
+
+
+# Known goal metrics; `manual` goals are fed by entries, the others are computed from stored data.
+GOAL_METRICS = ("manual", "films_watched", "library_loans")
+
+
 _UNSET: Any = object()
 _LEAP_YEAR = 2000  # a leap year, so 29 Feb is valid when no birth year is known
 
@@ -68,6 +96,24 @@ def _person(row: PersonRow) -> Person:
 
 def _gift(row: GiftIdeaRow) -> GiftIdea:
     return GiftIdea(row.id, row.person_id, row.text, row.created_at, row.done)
+
+
+def _goal(row: GoalRow) -> Goal:
+    return Goal(
+        row.id,
+        row.name,
+        row.metric,
+        row.target,
+        row.unit,
+        row.period_start,
+        row.period_end,
+        row.created_at,
+        row.archived,
+    )
+
+
+def _goal_entry(row: GoalEntryRow) -> GoalEntry:
+    return GoalEntry(row.id, row.goal_id, row.amount, row.entry_date, row.note)
 
 
 class Repository:
@@ -255,6 +301,74 @@ class Repository:
             update(GiftIdeaRow).where(GiftIdeaRow.id == gift_idea_id).values(done=True)
         )
         return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_goal(
+        self,
+        name: str,
+        metric: str,
+        target: float,
+        unit: str | None,
+        period_start: date,
+        period_end: date,
+        at: datetime,
+    ) -> Goal:
+        name = name.strip()
+        if not name:
+            raise ValueError("name must not be empty")
+        if metric not in GOAL_METRICS:
+            raise ValueError(f"unknown metric {metric!r}; known: {', '.join(GOAL_METRICS)}")
+        if not target > 0:
+            raise ValueError("target must be greater than 0")
+        if period_end <= period_start:
+            raise ValueError("period_end must be after period_start")
+        row = GoalRow(
+            name=name,
+            metric=metric,
+            target=target,
+            unit=unit,
+            period_start=period_start,
+            period_end=period_end,
+            created_at=at,
+            archived=False,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _goal(row)
+
+    def get_goal(self, goal_id: int) -> Goal | None:
+        row = self._session.get(GoalRow, goal_id)
+        return None if row is None else _goal(row)
+
+    def list_goals(self, include_archived: bool = False) -> list[Goal]:
+        stmt = select(GoalRow).order_by(GoalRow.id)
+        if not include_archived:
+            stmt = stmt.where(GoalRow.archived.is_(False))
+        return [_goal(r) for r in self._session.scalars(stmt)]
+
+    def archive_goal(self, goal_id: int) -> bool:
+        result = self._session.execute(
+            update(GoalRow).where(GoalRow.id == goal_id).values(archived=True)
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_goal_entry(
+        self, goal_id: int, amount: float, entry_date: date, note: str | None
+    ) -> GoalEntry:
+        goal = self._session.get(GoalRow, goal_id)
+        if goal is None:
+            raise ValueError(f"no goal with id {goal_id}")
+        if goal.metric != "manual":
+            raise ValueError("entries can only be added to manual goals")
+        row = GoalEntryRow(goal_id=goal_id, amount=amount, entry_date=entry_date, note=note)
+        self._session.add(row)
+        self._session.flush()
+        return _goal_entry(row)
+
+    def list_goal_entries(self, goal_id: int) -> list[GoalEntry]:
+        rows = self._session.scalars(
+            select(GoalEntryRow).where(GoalEntryRow.goal_id == goal_id).order_by(GoalEntryRow.id)
+        )
+        return [_goal_entry(r) for r in rows]
 
     def ping(self) -> bool:
         try:
