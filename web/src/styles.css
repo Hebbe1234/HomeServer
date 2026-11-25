@@ -1026,6 +1026,7 @@ body {
   height: 14px;
   background: var(--muted);
   transform: translateX(-1px);
+}
 
 /* Library page */
 .lib-summary {
@@ -1188,10 +1189,29 @@ body {
 }
 
 /* YNAB page */
+.ynab-hero {
+  margin: 1.2em 0 0.6em;
+}
+
+.ynab-hero-label {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.85em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ynab-hero-amount {
+  font-family: var(--serif);
+  font-size: clamp(2.4rem, 8vw, 3.6rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
 .ynab-month {
   display: grid;
   gap: 0.9em;
-  margin: 1.5em 0;
+  margin: 1em 0 1.8em;
 }
 
 .ynab-progress-label {
@@ -1201,15 +1221,28 @@ body {
   font-size: 0.9em;
 }
 
+.ynab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.2em;
+  margin-bottom: 1.2em;
+}
+
 .ynab-group {
-  margin: 1.6em 0;
+  margin: 0;
+}
+
+.ynab-card {
+  padding: 1em 1.1em;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
 }
 
 .ynab-group h2 {
   display: flex;
   justify-content: space-between;
   gap: 1em;
-  margin: 0 0 0.4em;
+  margin: 0 0 0.5em;
   padding-bottom: 0.3em;
   border-bottom: 1px solid var(--rule);
   font-family: var(--serif);
@@ -1227,13 +1260,41 @@ body {
   display: flex;
   justify-content: space-between;
   gap: 1em;
-  padding: 0.35em 0;
+  padding: 0.4em 0;
   font-family: var(--sans);
+}
+
+.ynab-group li.ynab-cat {
+  flex-direction: column;
+  gap: 0.25em;
+}
+
+.ynab-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+}
+
+.ynab-bar {
+  height: 3px;
 }
 
 .ynab-amount {
   font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
+}
+
+.ynab-in .ynab-amount::before {
+  content: "+";
+}
+
+.ynab-in .ynab-amount {
+  font-weight: 600;
+}
+
+.ynab-out .ynab-amount {
+  color: var(--muted);
 }
 
 .ynab-over {
