@@ -1,4 +1,5 @@
-"""Network source: one `device` record per MAC plus a `presence_change` record per transition.
+"""Network source: one `device` record per MAC plus a `presence_change` record per transition,
+and a `snapshot` (count of connected devices) per 15-minute slot for history.
 
 The router lists only the clients connected right now, so a stored device that is absent from a
 successful read is re-emitted with `online=false` (never deleted). Names and the known flag are the
@@ -17,6 +18,8 @@ from homeserver.sources.network.vendors import vendor_for
 SOURCE = "network"
 KIND_DEVICE = "device"
 KIND_CHANGE = "presence_change"
+KIND_SNAPSHOT = "snapshot"
+SNAPSHOT_MINUTES = 15
 
 
 class RouterApi(Protocol):
@@ -68,6 +71,9 @@ class NetworkSource:
             if mac not in seen and old.get("online"):
                 records.append(Record(SOURCE, KIND_DEVICE, mac, {**old, "online": False}, at))
                 records.append(_change(mac, False, at))
+        # Keyed by slot start, so polls within one slot overwrite each other: one row per 15 min.
+        slot = at.replace(minute=at.minute - at.minute % SNAPSHOT_MINUTES, second=0, microsecond=0)
+        records.append(Record(SOURCE, KIND_SNAPSHOT, slot.isoformat(), {"online": len(seen)}, at))
         return records
 
 

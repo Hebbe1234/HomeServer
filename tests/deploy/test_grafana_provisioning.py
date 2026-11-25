@@ -244,6 +244,7 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     network = by_title["Network: source health"]
     assert "source = 'network'" in network
     assert "online" in network
+    assert "kind = 'snapshot'" in network  # 15-minute snapshots of the connected-device count
     for private in ("hostname", "mac", "ip'", "name"):  # counts only, no device identity
         assert private not in network.replace("last_success", "").lower().replace(
             "source_status", ""

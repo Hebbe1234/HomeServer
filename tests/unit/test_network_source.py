@@ -50,7 +50,7 @@ async def test_unchanged_device_keeps_first_seen_and_adds_no_change() -> None:
 
     records = await NetworkSource(FakeRouter([PI]), lambda: known, 5, 30, now=lambda: T2).fetch()
 
-    assert [r.kind for r in records] == ["device"]
+    assert [r.kind for r in records] == ["device", "snapshot"]
     assert records[0].payload["first_seen"] == T1.isoformat()
     assert records[0].payload["last_seen"] == T2.isoformat()
 
@@ -68,7 +68,7 @@ async def test_vanished_device_goes_offline_once_with_a_history_row() -> None:
 
     known[PHONE.mac] = device.payload
     again = await NetworkSource(FakeRouter([]), lambda: known, 5, 30, now=lambda: T2).fetch()
-    assert again == []
+    assert [r.kind for r in again] == ["snapshot"]  # no second offline row, just the count
 
 
 async def test_returning_device_is_online_again_with_a_change_row() -> None:
@@ -83,3 +83,17 @@ async def test_a_failing_router_stores_nothing() -> None:
     router.fail = True
     with pytest.raises(RuntimeError):
         await NetworkSource(router, dict, 5, 30, now=lambda: T1).fetch()
+
+
+async def test_every_fetch_adds_a_snapshot_keyed_by_its_15_minute_slot() -> None:
+    late = datetime(2026, 11, 25, 12, 14, tzinfo=UTC)
+    first = await NetworkSource(FakeRouter([PI, PHONE]), dict, 5, 30, now=lambda: T1).fetch()
+    second = await NetworkSource(FakeRouter([PI]), dict, 5, 30, now=lambda: late).fetch()
+    next_slot = datetime(2026, 11, 25, 12, 15, tzinfo=UTC)
+    third = await NetworkSource(FakeRouter([PI]), dict, 5, 30, now=lambda: next_slot).fetch()
+
+    snaps = [next(r for r in recs if r.kind == "snapshot") for recs in (first, second, third)]
+    assert snaps[0].external_id == snaps[1].external_id == T1.isoformat()
+    assert snaps[2].external_id == next_slot.isoformat()
+    assert [s.payload for s in snaps] == [{"online": 2}, {"online": 1}, {"online": 1}]
+    assert snaps[1].observed_at == late
