@@ -75,7 +75,7 @@ def test_source_attributes() -> None:
 
 def test_registry_without_token_has_no_todoist() -> None:
     names = [s.name for s in default_registry(_settings()).all()]
-    assert names == ["weather", "electricity", "fuel", "whats_on", "server"]
+    assert names == ["weather", "electricity", "fuel", "whats_on", "checkin", "server"]
 
 
 def test_registry_with_token_registers_todoist() -> None:
@@ -104,7 +104,7 @@ def test_empty_token_counts_as_not_configured(monkeypatch: pytest.MonkeyPatch) -
     # compose passes HOMESERVER_TODOIST_TOKEN="" when it is unset in .env
     monkeypatch.setenv("HOMESERVER_TODOIST_TOKEN", "")
     names = [s.name for s in default_registry(_settings()).all()]
-    assert names == ["weather", "electricity", "fuel", "whats_on", "server"]
+    assert names == ["weather", "electricity", "fuel", "whats_on", "checkin", "server"]
 
 
 async def test_snapshot_payload_carries_each_tasks_labels() -> None:

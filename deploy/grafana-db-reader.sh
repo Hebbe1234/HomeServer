@@ -4,7 +4,7 @@
 # Run on the server, for example:
 #   read -rs GRAFANA_DB_PASSWORD && export GRAFANA_DB_PASSWORD && bash /opt/homeserver/deploy/grafana-db-reader.sh
 # The role (grafana_ro) can only read the view grafana_records (sources weather, todoist, electricity,
-# server) and the table source_status; everything else (records, oauth_token, ...) is revoked.
+# server, ..., checkin without its note text) and the table source_status; everything else (records, oauth_token, ...) is revoked.
 # The password travels through stdin only: never on a command line, never logged. The database
 # credentials are expanded by the container's own shell; this script never reads .env.
 set -euo pipefail
@@ -33,9 +33,11 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana_ro')
 ALTER ROLE grafana_ro WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${pw}';
 
 CREATE OR REPLACE VIEW grafana_records AS
-  SELECT id, source, kind, external_id, payload, observed_at
+  SELECT id, source, kind, external_id,
+         CASE WHEN source = 'checkin' THEN payload - 'note' ELSE payload END AS payload,
+         observed_at
   FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin');
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;

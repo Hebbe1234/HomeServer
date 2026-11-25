@@ -16,6 +16,8 @@ def build_scheduler(
     """One interval job per source; each also runs once as soon as the scheduler starts."""
     scheduler = AsyncIOScheduler(timezone="UTC")
     for source in registry.all():
+        if getattr(source, "manual", False):  # fed by the user, nothing to fetch
+            continue
         scheduler.add_job(
             _run_job,
             "interval",

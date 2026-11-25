@@ -14,6 +14,7 @@ from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
 from homeserver.api.brief import router as brief_router
 from homeserver.api.budget import router as budget_router
+from homeserver.api.checkin import router as checkin_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.events import router as events_router
@@ -43,6 +44,7 @@ from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.source_pages import default_badges
 from homeserver.sources.base import SourceRegistry
+from homeserver.sources.checkin.source import CheckinSource
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
@@ -240,6 +242,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.gcal_max_age_minutes,
             )
         )
+    registry.register(CheckinSource())
     registry.register(
         ServerHealthSource(
             settings.server_health_disk_path_list,
@@ -365,6 +368,7 @@ def create_app(
     app.include_router(birthdays_router)
     app.include_router(goals_router)
     app.include_router(fuel_router)
+    app.include_router(checkin_router)
     app.include_router(tasks_router)
     app.include_router(library_router)
     app.include_router(events_router)
