@@ -1,0 +1,4 @@
+{"bookmarks": [
+  {"id": 4, "url": "https://example.test/d", "title": "Title D", "progress": {"percentage": 0.5, "timestamp": 1755000300},
+   "liked": false, "archived": true, "time": 1755000300, "folder_id": null, "tags": []}
+], "total": 1}

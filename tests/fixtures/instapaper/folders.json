@@ -1,0 +1,4 @@
+{"folders": [
+  {"id": 101, "title": "Folder One", "slug": "folder-one", "position": 1, "public": false, "count": 1},
+  {"id": 102, "title": "Folder Two", "slug": "folder-two", "position": 2, "public": false, "count": 0}
+]}
