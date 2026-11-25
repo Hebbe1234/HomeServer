@@ -56,4 +56,5 @@ def _unread(repo: Repository, settings: Settings, clock: Clock) -> int:
 
 register_badge("github", "Dev")
 register_badge("instapaper", "Instapaper", _unread)
+register_badge("ynab", "YNAB")
 register_badge("goals", "Goals", _goals_behind, sourceless=True)

@@ -1186,3 +1186,63 @@ body {
   height: 100%;
   background: var(--accent);
 }
+
+/* YNAB page */
+.ynab-month {
+  display: grid;
+  gap: 0.9em;
+  margin: 1.5em 0;
+}
+
+.ynab-progress-label {
+  margin-bottom: 0.4em;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.9em;
+}
+
+.ynab-group {
+  margin: 1.6em 0;
+}
+
+.ynab-group h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  margin: 0 0 0.4em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--serif);
+  font-weight: normal;
+  font-size: 1.15rem;
+}
+
+.ynab-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ynab-group li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.35em 0;
+  font-family: var(--sans);
+}
+
+.ynab-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ynab-over {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ynab-none {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+}

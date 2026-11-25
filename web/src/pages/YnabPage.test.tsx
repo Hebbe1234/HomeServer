@@ -1,0 +1,89 @@
+import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { formatMoney, type Budget } from "../api/budget";
+import YnabPage from "./YnabPage";
+
+function budget(over: Partial<Budget> = {}): Budget {
+  return {
+    currency: "DKK",
+    month: "2026-11",
+    day_of_month: 15,
+    days_in_month: 30,
+    month_share: 0.5,
+    budgeted: 6600,
+    spent: 5300,
+    spent_share: 0.803,
+    groups: [
+      {
+        name: "Bills",
+        budgeted: 5600,
+        activity: -5200,
+        remaining: 400,
+        categories: [
+          { name: "Rent", budgeted: 5000, activity: -4500, remaining: 500, overspent: false },
+          { name: "Power", budgeted: 600, activity: -700, remaining: -100, overspent: true },
+        ],
+      },
+    ],
+    accounts: [{ name: "Checking", type: "checking", balance: 1234.56, on_budget: true }],
+    scheduled: [{ date: "2026-11-20", amount: -99, category: "Subscriptions" }],
+    as_of: new Date().toISOString(),
+    stale: false,
+    ...over,
+  };
+}
+
+function serve(body: unknown, status = 200) {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("formatMoney", () => {
+  it("formats for da-DK with the budget currency", () => {
+    expect(formatMoney(1234.56, "DKK").replace(/\s/g, " ")).toBe("1.235 kr.");
+    expect(formatMoney(-100, "DKK")).toContain("100");
+    expect(formatMoney(5, null)).toContain("kr");
+  });
+});
+
+describe("YnabPage", () => {
+  it("shows month progress, groups, accounts and upcoming", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    expect(await screen.findByText("Day 15 of 30")).toBeInTheDocument();
+    expect(screen.getByText(/Spent/)).toBeInTheDocument();
+    expect(screen.getByText("Bills")).toBeInTheDocument();
+    expect(screen.getByText("Rent")).toBeInTheDocument();
+    expect(screen.getByText("Checking")).toBeInTheDocument();
+    expect(screen.getByText(/Subscriptions/)).toBeInTheDocument();
+  });
+
+  it("marks overspent categories only", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    const power = (await screen.findByText("Power")).closest("li");
+    expect(power).toHaveClass("ynab-over");
+    expect(screen.getByText("Rent").closest("li")).not.toHaveClass("ynab-over");
+  });
+
+  it("renders the empty state without data", async () => {
+    serve(budget({ groups: [], accounts: [], scheduled: [], as_of: null, stale: true, spent_share: null }));
+    render(<YnabPage />);
+    expect(await screen.findByText("No budget data yet")).toBeInTheDocument();
+  });
+
+  it("shows empty notes for accounts and nothing scheduled", async () => {
+    serve(budget({ accounts: [], scheduled: [] }));
+    render(<YnabPage />);
+    expect(await screen.findByText("No accounts")).toBeInTheDocument();
+    expect(screen.getByText("Nothing scheduled")).toBeInTheDocument();
+  });
+
+  it("shows the error state when the hub fails", async () => {
+    serve({}, 500);
+    render(<YnabPage />);
+    expect(await screen.findByText(/could not|unavailable|error/i)).toBeInTheDocument();
+  });
+});
