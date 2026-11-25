@@ -69,7 +69,11 @@ def _wx(at: datetime, temp: float, code: int) -> Record:
 def _review(
     records: list[Record], week: date | None = None, now: datetime = NOW, fetched: bool = True
 ):
-    success = dict.fromkeys(("garmin", "todoist", "weather"), now) if fetched else {}
+    success = (
+        dict.fromkeys(("garmin", "todoist", "weather", "ynab", "gcal", "library", "github"), now)
+        if fetched
+        else {}
+    )
     return get_weekly_review(FakeRepo(records, success), SETTINGS, FixedClock(now), week)  # type: ignore[arg-type]
 
 
@@ -179,3 +183,150 @@ def test_week_boundaries_follow_local_midnight_across_dst_end() -> None:
     section = _review(records, week=date(2026, 10, 19), now=now).sections["activities"]
     assert section["count"].this_week == 2
     assert section["count"].previous_week == 1
+
+
+def _cat(month: str, name: str, budgeted: float, activity: float, group: str = "Bills") -> Record:
+    payload = {
+        "name": name,
+        "group": group,
+        "budgeted": budgeted,
+        "activity": activity,
+        "balance": budgeted + activity,
+        "month": f"{month}-01",
+    }
+    return Record("ynab", "category", f"{month}-01:{name}", payload, NOW)
+
+
+def test_spending_aggregates_month_and_skips_ignored_groups() -> None:
+    records = [
+        _cat("2026-11", "Rent", 1000, -800),
+        _cat("2026-11", "Food", 500, -100),
+        _cat("2026-11", "Card", 999, -999, group="Credit Card Payments"),
+        _cat("2026-10", "Rent", 1000, -1000),
+    ]
+    section = _review(records).sections["spending"]
+    assert section["month_budgeted"].this_week == 1500
+    assert section["month_spent"].this_week == 900
+    assert section["month_spent_share"].this_week == 0.6
+    assert section["month_spent"].previous_week == 900  # same month: Nov 9-15 ends in November
+
+
+def test_spending_previous_month_compared_across_month_boundary() -> None:
+    now = datetime(2026, 12, 9, 12, tzinfo=UTC)
+    records = [_cat("2026-12", "Rent", 100, -50), _cat("2026-11", "Rent", 100, -80)]
+    section = _review(records, now=now).sections["spending"]  # week Nov 30 - Dec 6
+    assert section["month_spent"].this_week == 50
+    assert section["month_spent"].previous_week == 80
+    assert section["month_spent"].delta == -30
+
+
+def _snap(at: datetime, events: list[dict[str, Any]]) -> Record:
+    return Record("gcal", "event_snapshot", at.isoformat(), {"events": events}, at)
+
+
+def _ev(id: str, start: str, end: str, all_day: bool = False) -> dict[str, Any]:
+    return {"id": id, "summary": "secret", "start": start, "end": end, "all_day": all_day}
+
+
+def test_calendar_counts_events_and_timed_hours_deduplicated() -> None:
+    e1 = _ev("a", "2026-11-17T09:00:00+01:00", "2026-11-17T11:30:00+01:00")
+    e2 = _ev("b", "2026-11-18", "2026-11-19", all_day=True)
+    old = _ev("c", "2026-11-10T09:00:00+01:00", "2026-11-10T10:00:00+01:00")
+    outside = _ev("d", "2026-11-23T09:00:00+01:00", "2026-11-23T10:00:00+01:00")
+    records = [
+        _snap(datetime(2026, 11, 16, 6, tzinfo=UTC), [e1, old]),
+        _snap(datetime(2026, 11, 19, 6, tzinfo=UTC), [e1, e2, outside]),
+    ]
+    section = _review(records).sections["calendar"]
+    assert section["events"].this_week == 2
+    assert section["hours"].this_week == 2.5
+    assert section["events"].previous_week == 1
+    assert section["hours"].previous_week == 1.0
+
+
+def _loan(id: str, loan_date: str | None) -> dict[str, Any]:
+    return {"id": id, "title": "Secret book", "due": "2026-12-01", "loan_date": loan_date}
+
+
+def _lib(at: datetime, loans: list[dict[str, Any]]) -> Record:
+    return Record("library", "library_snapshot", at.isoformat(), {"loans": loans}, at)
+
+
+def test_library_loans_started_and_returned() -> None:
+    records = [
+        _lib(datetime(2026, 11, 15, 6, tzinfo=UTC), [_loan("old", "2026-11-01"), _loan("x", None)]),
+        _lib(
+            datetime(2026, 11, 18, 6, tzinfo=UTC),
+            [_loan("old", "2026-11-01"), _loan("new", "2026-11-17")],
+        ),
+        _lib(datetime(2026, 11, 21, 6, tzinfo=UTC), [_loan("new", "2026-11-17")]),
+    ]
+    section = _review(records).sections["library"]
+    assert section["loans_started"].this_week == 1
+    assert section["loans_returned"].this_week == 2  # "old" and "x" are gone
+
+
+def _dev(at: datetime, merged: int) -> Record:
+    payload = {"backlog": 3, "ideas": 1, "merged_24h": merged}
+    return Record("github", "dev_activity", at.isoformat(), payload, at)
+
+
+def test_dev_activity_sums_last_fetch_of_each_day() -> None:
+    records = [
+        _dev(datetime(2026, 11, 17, 6, tzinfo=UTC), 1),
+        _dev(datetime(2026, 11, 17, 18, tzinfo=UTC), 3),
+        _dev(datetime(2026, 11, 18, 18, tzinfo=UTC), 2),
+        _dev(datetime(2026, 11, 11, 18, tzinfo=UTC), 4),
+    ]
+    metric = _review(records).sections["dev_activity"]["prs_merged"]
+    assert (metric.this_week, metric.previous_week, metric.delta) == (5, 4, 1)
+
+
+def _checkin(day: date, mood: int, energy: int) -> Record:
+    payload = {"mood": mood, "energy": energy, "note": "private text"}
+    return Record("checkin", "checkin", day.isoformat(), payload, NOW)
+
+
+def test_mood_section_absent_without_checkins_and_not_reported_missing() -> None:
+    review = _review([])
+    assert "mood" not in review.sections
+    assert "checkin" not in review.sources_missing
+
+
+def test_mood_averages_when_checkins_exist() -> None:
+    records = [_checkin(THIS, 4, 2), _checkin(THIS + timedelta(days=1), 2, 4)]
+    section = _review(records).sections["mood"]
+    assert section["average_mood"].this_week == 3.0
+    assert section["average_energy"].this_week == 3.0
+    assert section["checkins"].this_week == 2
+    assert section["average_mood"].previous_week is None
+
+
+def test_absent_new_sections_are_named_in_sources_missing() -> None:
+    review = _review([])
+    for name in ("ynab", "gcal", "library", "github"):
+        assert name in review.sources_missing
+    for name in ("spending", "calendar", "library", "dev_activity"):
+        assert name not in review.sections
+
+
+def test_result_holds_only_numeric_aggregates() -> None:
+    records = [
+        _cat("2026-11", "Payee Name", 100, -10),
+        _snap(
+            datetime(2026, 11, 16, 6, tzinfo=UTC),
+            [_ev("a", "2026-11-17T09:00:00+01:00", "2026-11-17T10:00:00+01:00")],
+        ),
+        _lib(datetime(2026, 11, 18, 6, tzinfo=UTC), [_loan("n", "2026-11-17")]),
+        _dev(datetime(2026, 11, 17, 6, tzinfo=UTC), 1),
+        _checkin(THIS, 4, 2),
+    ]
+    review = _review(records)
+    assert {"spending", "calendar", "library", "dev_activity", "mood"} <= set(review.sections)
+    for section in review.sections.values():
+        for metric in section.values():
+            for value in (metric.this_week, metric.previous_week, metric.delta):
+                assert value is None or isinstance(value, float | int)
+    text = repr(review)
+    for private in ("Payee Name", "secret", "Secret book", "private text"):
+        assert private not in text
