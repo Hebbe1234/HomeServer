@@ -156,6 +156,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Backup age (minutes)",
         "Library loans (due soonest first)",
         "Library: books on loan and reserved",
+        "Dev activity: open issues and ideas",
+        "Dev activity: PRs merged per 24 h",
     }
 
 
@@ -205,6 +207,13 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "backup_age_minutes" in by_title["Backup age (minutes)"]
     assert "source = 'library'" in by_title["Library loans (due soonest first)"]
     assert "jsonb_array_length(payload->'loans')" in by_title["Library: books on loan and reserved"]
+    dev_issues = by_title["Dev activity: open issues and ideas"]
+    assert "source = 'github'" in dev_issues
+    assert "payload->>'backlog'" in dev_issues
+    assert "payload->>'ideas'" in dev_issues
+    dev_merged = by_title["Dev activity: PRs merged per 24 h"]
+    assert "source = 'github'" in dev_merged
+    assert "payload->>'merged_24h'" in dev_merged
     cheapest = by_title["Cheapest hours (electricity)"]
     assert "source = 'electricity'" in cheapest
     assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead

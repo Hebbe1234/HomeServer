@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 
 from homeserver.api.brief import build_brief
 from homeserver.api.commute import Commute
+from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.films import Films
 from homeserver.api.library import LibraryStatus
@@ -30,6 +31,7 @@ from homeserver.queries import (
     get_completion_history,
     get_current_weather,
     get_day,
+    get_dev_activity,
     get_films,
     get_library,
     get_prices,
@@ -265,6 +267,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         profile = await asyncio.to_thread(load)
         return build_what_next(profile, minutes, mood).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_dev_activity")
+    async def get_dev_activity_tool(days: int = 30) -> dict[str, Any]:
+        """GitHub dev activity of the HomeServer repo: open backlog issues, open ideas and PRs
+        merged in the last 24 hours (latest values), plus one point per day for the last `days`
+        days (1-3650, default 30) as history, with as_of and a stale flag. Counts are null and
+        history empty until the first fetch."""
+        if not 1 <= days <= 3650:
+            raise ValueError("days must be between 1 and 3650")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_dev_activity(repo, deps.settings, deps.clock, days)
+
+        result = await asyncio.to_thread(load)
+        return DevActivity.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_commute")
     async def get_commute_tool(days: int = 14) -> dict[str, Any]:
