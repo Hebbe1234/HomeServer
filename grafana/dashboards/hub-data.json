@@ -1018,6 +1018,108 @@
           "rawSql": "SELECT (external_id)::timestamp AT TIME ZONE 'Europe/Copenhagen' AS time,\n       (payload->>'energy')::int AS \"energy\"\nFROM grafana_records\nWHERE source = 'checkin' AND kind = 'checkin' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Commute: travel time (min)",
+      "description": "Drive time per direction (home_to_work, work_to_home), with traffic.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 96
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "always"
+          },
+          "unit": "m",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'direction' AS metric,\n       ((payload->>'travel_seconds')::float / 60) AS \"minutes\"\nFROM grafana_records\nWHERE source = 'commute' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Commute: delay (min)",
+      "description": "Delay versus free-flowing traffic per direction; jams stand out.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 96
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "always"
+          },
+          "unit": "m",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'direction' AS metric,\n       ((payload->>'delay_seconds')::float / 60) AS \"minutes\"\nFROM grafana_records\nWHERE source = 'commute' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ]
     }
   ]
 }
