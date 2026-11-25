@@ -689,6 +689,58 @@ body {
   }
 }
 
+.garmin {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.garmin-heading {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.garmin-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.garmin-row {
+  margin: 0.25em 0;
+}
+
+.garmin-day {
+  display: inline-block;
+  min-width: 5.6em;
+  color: var(--muted);
+}
+
+.garmin-detail {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.garmin-empty,
+.garmin-sleep {
+  margin: 0.4em 0 0;
+  color: var(--muted);
+}
+
+.garmin-stale {
+  opacity: 0.55;
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .side [data-slot="garmin"] {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 .birthdays {
   border-top: 2px solid var(--ink);
   padding-top: 0.7em;
