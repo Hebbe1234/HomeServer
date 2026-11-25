@@ -54,6 +54,8 @@ from homeserver.sources.instapaper.source import InstapaperSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
+from homeserver.sources.network.client import RouterClient
+from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
@@ -183,6 +185,23 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.whats_on_max_age_minutes,
             )
         )
+    if (
+        settings.router_url is not None
+        and settings.router_user is not None
+        and settings.router_password is not None
+    ):
+        registry.register(
+            NetworkSource(
+                RouterClient(
+                    settings.router_url,
+                    settings.router_user,
+                    settings.router_password.get_secret_value(),
+                ),
+                _network_known_reader(open_repo),
+                settings.router_interval_minutes,
+                settings.router_max_age_minutes,
+            )
+        )
     library_client = build_library_client(settings)
     if (
         library_client is not None
@@ -265,6 +284,18 @@ def _instapaper_known_reader(
                 for r in repo.list_records("instapaper", "bookmark")
                 if not r.payload.get("gone")
             }
+
+    return read
+
+
+def _network_known_reader(
+    open_repo: OpenRepo | None,
+) -> Callable[[], dict[str, dict[str, Any]]]:
+    def read() -> dict[str, dict[str, Any]]:
+        if open_repo is None:
+            return {}
+        with open_repo() as repo:
+            return {r.external_id: r.payload for r in repo.list_records("network", "device")}
 
     return read
 

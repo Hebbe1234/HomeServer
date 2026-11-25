@@ -183,3 +183,17 @@ def test_ynab_settings_defaults_and_blank_is_unset(monkeypatch: pytest.MonkeyPat
     assert settings.ynab_budget_id is None
     assert settings.ynab_interval_minutes == 30
     assert settings.ynab_max_age_minutes == 360
+
+
+def test_router_settings_defaults_and_blank_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOMESERVER_DATABASE_URL", "postgresql://u@h/db")
+    monkeypatch.setenv("HOMESERVER_HOME_LAT", "1")
+    monkeypatch.setenv("HOMESERVER_HOME_LON", "1")
+    monkeypatch.setenv("HOMESERVER_ROUTER_URL", "")
+    monkeypatch.setenv("HOMESERVER_ROUTER_PASSWORD", " ")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.router_url is None
+    assert settings.router_user is None
+    assert settings.router_password is None
+    assert settings.router_interval_minutes == 5
+    assert settings.router_max_age_minutes == 30

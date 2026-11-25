@@ -99,3 +99,14 @@ class GoalEntryRow(Base):
     amount: Mapped[float] = mapped_column(Float)
     entry_date: Mapped[date] = mapped_column(Date)
     note: Mapped[str | None] = mapped_column(Text)
+
+
+class NetworkDeviceLabelRow(Base):
+    """Hub-owned name and known flag for a network device (never written to the router)."""
+
+    __tablename__ = "network_device_label"
+
+    mac: Mapped[str] = mapped_column(String(17), primary_key=True)
+    name: Mapped[str | None] = mapped_column(String(100))
+    known: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

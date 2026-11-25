@@ -74,6 +74,13 @@ class Settings(BaseSettings):
     ynab_budget_id: str | None = None
     ynab_interval_minutes: int = Field(default=30, gt=0)
     ynab_max_age_minutes: int = Field(default=360, gt=0)
+    # Local network devices via the router's web UI (i4882). Enabled only when URL, user and
+    # password are all set; use a read-only router user if the router has one.
+    router_url: str | None = None
+    router_user: str | None = None
+    router_password: SecretStr | None = None
+    router_interval_minutes: int = Field(default=5, gt=0)
+    router_max_age_minutes: int = Field(default=30, gt=0)
     # What's on in Aalborg (public event feeds, no credentials). Set false to switch it off.
     whats_on_enabled: bool = True
     whats_on_interval_minutes: int = Field(default=360, gt=0)
@@ -106,6 +113,9 @@ class Settings(BaseSettings):
         "instapaper_access_token",
         "ynab_access_token",
         "ynab_budget_id",
+        "router_url",
+        "router_user",
+        "router_password",
         "tomtom_api_key",
         "commute_home",
         "commute_work",

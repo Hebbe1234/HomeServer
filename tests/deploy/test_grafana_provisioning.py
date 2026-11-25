@@ -163,6 +163,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Instapaper: bookmarks and source health",
         "YNAB: source health",
         "What's on: source health",
+        "Network: source health",
     }
 
 
@@ -239,6 +240,13 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     whats_on = by_title["What's on: source health"]
     assert "source = 'whats_on'" in whats_on
     assert "payload" not in whats_on  # health only
+    network = by_title["Network: source health"]
+    assert "source = 'network'" in network
+    assert "online" in network
+    for private in ("hostname", "mac", "ip'", "name"):  # counts only, no device identity
+        assert private not in network.replace("last_success", "").lower().replace(
+            "source_status", ""
+        )
     cheapest = by_title["Cheapest hours (electricity)"]
     assert "source = 'electricity'" in cheapest
     assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead
