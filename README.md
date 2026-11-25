@@ -297,6 +297,17 @@ feed. `GET /films?days=90` (1-3650 days; 404 until the first fetch) and the MCP 
 `list_films(days=90)` return the recent entries newest first, the number of films per month of the
 current year, the average rating (unrated ignored), plus `as_of` and a `stale` flag.
 
+### What next (films and books)
+
+`GET /what-next?kind=film|book&minutes=&mood=` and the MCP tool `what_next(kind="film",
+minutes=None, mood=None)` return `{profile, request, guidance}`. The profile is built from the
+Letterboxd diary (everything watched, favourites rated 4.0 or more, disliked 2.0 or less, the 15
+latest watches, the rating distribution) or, for `book`, from the current library loans and
+reservations. The hub recommends nothing and calls no external service. Ask Claude "what should I
+watch tonight, I have 90 minutes and want something light": it calls the tool, then follows
+`guidance` and suggests 3 titles from its own knowledge that are not in `watched`, fitted to the
+time and mood. An unknown `kind` gives 422 (REST) or a tool error (MCP).
+
 ## Birthdays
 
 Birthdays and gift ideas are stored in the hub itself (LAN-only, no authentication, like the rest of

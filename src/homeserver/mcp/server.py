@@ -3,7 +3,7 @@ import datetime
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -22,6 +22,7 @@ from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
 from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
+from homeserver.api.what_next import build_what_next
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import (
@@ -35,6 +36,7 @@ from homeserver.queries import (
     get_server_health,
     get_source_statuses,
     get_tasks,
+    get_taste_profile,
     list_events,
     upcoming_birthdays,
 )
@@ -241,6 +243,28 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if last_error:
             data["last_error"] = last_error
         return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def what_next(
+        kind: str = "film", minutes: int | None = None, mood: str | None = None
+    ) -> dict[str, Any]:
+        """Taste profile for "what should I watch or read tonight?". `kind` is "film" (Letterboxd
+        diary: everything watched, favourites, disliked, recent, rating distribution) or "book"
+        (current library loans and reservations). `minutes` is the time available and `mood`
+        free text. Returns {profile, request, guidance}; the hub recommends nothing itself, so
+        follow `guidance` and pick titles from your own knowledge."""
+        if kind not in ("film", "book"):
+            raise ToolError(f"kind must be 'film' or 'book', not {kind!r}")
+        if minutes is not None and not 1 <= minutes <= 1440:
+            raise ToolError("minutes must be between 1 and 1440")
+        chosen: Literal["film", "book"] = "film" if kind == "film" else "book"
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_taste_profile(repo, deps.settings, deps.clock, chosen)
+
+        profile = await asyncio.to_thread(load)
+        return build_what_next(profile, minutes, mood).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_commute")
     async def get_commute_tool(days: int = 14) -> dict[str, Any]:
