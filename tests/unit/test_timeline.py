@@ -290,3 +290,46 @@ def test_new_adapters_leak_no_private_fields() -> None:
         text = f"{e.title} {e.summary}"
         for private in ("l1", "pp", "151", "777", "Hidden Author"):
             assert private not in text
+
+
+# ---- timeline_page: truncated flag and sources_missing ----
+
+
+def page(records: list[Record], **kw):
+    s = Settings(database_url="postgresql://x", home_lat=1.0, home_lon=2.0)
+    return timeline.get_timeline_page(
+        FakeRepo(records),  # type: ignore[arg-type]
+        s,
+        FakeClock(),
+        kw.pop("start", date(2026, 1, 14)),
+        kw.pop("end", date(2026, 1, 15)),
+        **kw,
+    )
+
+
+def test_page_truncated_and_sources_missing() -> None:
+    rec5 = cal(
+        *[
+            ev(
+                str(i),
+                f"E{i}",
+                f"2026-01-14T{10 + i}:00:00+01:00",
+                f"2026-01-14T{10 + i}:30:00+01:00",
+            )
+            for i in range(5)
+        ]
+    )
+    result = page([rec5], sources=["calendar", "garmin"])
+    assert result.truncated is False
+    assert result.sources_missing == ["garmin"]
+    assert page([rec5], sources=["calendar"], limit=3).truncated is True
+    assert page([rec5], sources=["calendar"], per_source_limit=2).truncated is True
+    assert len(page([rec5], sources=["calendar"], limit=3).events) == 3
+
+
+def test_page_failing_adapter_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*a, **k):
+        raise RuntimeError("nope")
+
+    monkeypatch.setitem(timeline.ADAPTERS, "weather", boom)
+    assert page([], sources=["weather"]).sources_missing == ["weather"]

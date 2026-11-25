@@ -34,6 +34,7 @@ from homeserver.api.server_health import router as server_health_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
+from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
 from homeserver.api.weather import router as weather_router
 from homeserver.api.weekly_review import router as weekly_review_router
@@ -429,6 +430,7 @@ def create_app(
     app.include_router(events_router)
     app.include_router(today_router)
     app.include_router(brief_router)
+    app.include_router(timeline_router)
     app.include_router(weekly_review_router)
     app.include_router(source_badges_router)
     app.include_router(sources_router)
