@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchBrief } from "./brief";
 
-const BRIEF = { date: "2026-11-24", text: "Good morning\n2 events", as_of: "2026-11-24T06:00:00+01:00" };
+const BRIEF = {
+  date: "2026-11-24",
+  text: "Good morning\n2 events",
+  as_of: "2026-11-24T06:00:00+01:00",
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -14,13 +18,51 @@ describe("fetchBrief", () => {
     expect(fetchMock).toHaveBeenCalledWith("/brief", expect.anything());
   });
 
+  it("keeps well-formed sections", async () => {
+    const sections = {
+      lead: "Hi.",
+      weather: {
+        temperature_c: 8,
+        condition: "rain",
+        wind_kmh: 3,
+        high_c: 9,
+        low_c: 4,
+        hint: "umbrella",
+      },
+      schedule: [{ time: null, title: "Holiday", kind: "event" }],
+      heads_up: ["Birthday: Anna today."],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ...BRIEF, sections }))),
+    );
+    await expect(fetchBrief()).resolves.toEqual({ ...BRIEF, sections });
+  });
+
+  it("drops malformed sections but still returns the brief", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ ...BRIEF, sections: { lead: 3 } })),
+      ),
+    );
+    await expect(fetchBrief()).resolves.toEqual(BRIEF);
+  });
+
   it("rejects on an HTTP error", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 500 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("no", { status: 500 })),
+    );
     await expect(fetchBrief()).rejects.toThrow("HTTP 500");
   });
 
   it("rejects on an answer that is not a brief", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ date: "x" }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ date: "x" }))),
+    );
     await expect(fetchBrief()).rejects.toThrow("not a brief");
   });
 });
