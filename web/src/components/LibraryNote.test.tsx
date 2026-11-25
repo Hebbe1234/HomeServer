@@ -29,6 +29,13 @@ describe("LibraryNote", () => {
     expect(screen.getByRole("heading", { name: /Library/ })).toHaveTextContent("Library 2");
   });
 
+  it("links the title to the library page with a chevron", () => {
+    render(<LibraryNote library={library()} now={NOW} />);
+    const link = screen.getByRole("link", { name: /Library/ });
+    expect(link).toHaveAttribute("href", "#/s/library");
+    expect(link).toHaveTextContent("Library 2 ›");
+  });
+
   it("counts loans only, not reservations, and shows 0 when nothing is lent", () => {
     render(<LibraryNote library={library({ loans: [] })} now={NOW} />);
     expect(screen.getByRole("heading", { name: /Library/ })).toHaveTextContent("Library 0");

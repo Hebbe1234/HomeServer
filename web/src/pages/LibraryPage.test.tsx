@@ -1,0 +1,114 @@
+import { render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Library } from "../api/library";
+import { LibraryPage, LibraryView } from "./LibraryPage";
+
+const NOW = new Date("2026-11-25T12:00:00");
+
+function lib(extra: Partial<Library> = {}): Library {
+  return {
+    loans: [
+      { id: "2", title: "Later", due: "2026-12-07", overdue: false, renewable: true, author: "B. Writer" },
+      {
+        id: "1",
+        title: "Soon",
+        due: "2026-12-01",
+        overdue: false,
+        loan_date: "2026-11-03",
+        renewable: false,
+        renewal_reasons: ["deniedReserved"],
+      },
+      { id: "3", title: "Late", due: "2026-11-23", overdue: true, loan_type: "interlibrary" },
+    ],
+    reservations: [
+      { id: "r1", title: "Waiting book", state: "waiting", pickup_by: null, number_in_queue: 3 },
+      { id: "r2", title: "Ready book", state: "ready", pickup_by: "2026-11-30", pickup_branch: "Main" },
+    ],
+    next_due: "2026-11-23",
+    overdue_count: 1,
+    ready_count: 1,
+    reservations_total: 2,
+    as_of: "2026-11-25T11:50:00Z",
+    stale: false,
+    ...extra,
+  };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("LibraryView", () => {
+  it("summarises loans, next due and reservations", () => {
+    render(
+      <LibraryView
+        library={lib({ next_due: "2026-12-01", overdue_count: 0, ready_count: 0, reservations: lib().reservations.slice(0, 1), reservations_total: 1, loans: lib().loans.slice(0, 2)})}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText("2 loans, next due Tue 1 Dec, 1 reservation, none ready")).toBeInTheDocument();
+  });
+
+  it("sorts loans by due date with relative wording and overdue in accent", () => {
+    render(<LibraryView library={lib()} now={NOW} />);
+    const items = within(screen.getByRole("region", { name: "Loans" })).getAllByRole("listitem");
+    expect(items.map((i) => i.querySelector("h3")?.textContent)).toEqual(["Late", "Soon", "Later"]);
+    expect(items[0]).toHaveTextContent("overdue by 2 days");
+    expect(items[0]?.querySelector(".lib-accent")).not.toBeNull();
+    expect(items[1]).toHaveTextContent("in 6 days");
+    expect(items[1]).toHaveTextContent("Borrowed 3 Nov");
+    expect(items[2]).toHaveTextContent("B. Writer");
+  });
+
+  it("tags interlibrary loans and shows the renewal line", () => {
+    render(<LibraryView library={lib()} now={NOW} />);
+    expect(screen.getByText("Interlibrary loan")).toBeInTheDocument();
+    expect(screen.getByText("Renewable")).toBeInTheDocument();
+    expect(screen.getByText("Not renewable, reserved by someone else")).toBeInTheDocument();
+  });
+
+  it("says due today and overdue by 1 day", () => {
+    const loans = [
+      { id: "a", title: "A", due: "2026-11-25", overdue: false },
+      { id: "b", title: "B", due: "2026-11-24", overdue: true },
+    ];
+    render(<LibraryView library={lib({ loans })} now={NOW} />);
+    expect(screen.getByText(/due today/)).toBeInTheDocument();
+    expect(screen.getByText(/overdue by 1 day$/)).toBeInTheDocument();
+  });
+
+  it("shows ready and waiting reservations", () => {
+    render(<LibraryView library={lib()} now={NOW} />);
+    const region = screen.getByRole("region", { name: "Reservations" });
+    expect(within(region).getByText("Ready for pickup")).toHaveClass("lib-accent");
+    expect(within(region).getByText("Pick up by Mon 30 Nov at Main")).toBeInTheDocument();
+    expect(within(region).getByText("Waiting")).toBeInTheDocument();
+    expect(within(region).getByText("Number 3 in the queue")).toBeInTheDocument();
+  });
+
+  it("leaves out empty sections", () => {
+    render(<LibraryView library={lib({ loans: [], reservations: [], next_due: null, overdue_count: 0, ready_count: 0, reservations_total: 0 })} now={NOW} />);
+    expect(screen.queryByRole("region", { name: "Loans" })).toBeNull();
+    expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
+  });
+
+  it("omits the reservations section when there are none", () => {
+    render(<LibraryView library={lib({ reservations: [], reservations_total: 0, ready_count: 0 })} now={NOW} />);
+    expect(screen.queryByRole("region", { name: "Reservations" })).toBeNull();
+    expect(screen.getByText(/3 loans, next due .*, 1 overdue$/)).toBeInTheDocument();
+  });
+});
+
+describe("LibraryPage", () => {
+  it("fetches and renders the library", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(lib())));
+    render(<LibraryPage />);
+    expect(await screen.findByRole("region", { name: "Loans" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Today" })).toBeInTheDocument();
+  });
+
+  it("shows the error state when the hub fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("no", { status: 503 }));
+    render(<LibraryPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Library");
+  });
+});

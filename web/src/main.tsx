@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import App from "./App";
+import "./pages/LibraryPage";
 import { registerE2eFixtures } from "./e2eFixtures";
 import { registerSourcePages } from "./pages";
 import "./styles.css";
