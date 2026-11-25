@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     letterboxd_user: str | None = None
     letterboxd_interval_minutes: int = Field(default=360, gt=0)
     letterboxd_max_age_minutes: int = Field(default=1440, gt=0)
+    # GitHub dev activity counts (read-only token). Only enabled when a token is set.
+    github_token: SecretStr | None = None
+    github_repo: str = "Hebbe1234/HomeServer"
+    github_interval_minutes: int = Field(default=30, gt=0)
+    github_max_age_minutes: int = Field(default=120, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -74,6 +79,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "todoist_token",
+        "github_token",
         "tomtom_api_key",
         "commute_home",
         "commute_work",

@@ -34,6 +34,7 @@ from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.gcal.source import GcalSource
+from homeserver.sources.github.source import GithubSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
@@ -110,6 +111,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 ZoneInfo(settings.timezone),
                 settings.letterboxd_interval_minutes,
                 settings.letterboxd_max_age_minutes,
+            )
+        )
+    if settings.github_token is not None:
+        registry.register(
+            GithubSource(
+                settings.github_token.get_secret_value(),
+                settings.github_repo,
+                settings.github_interval_minutes,
+                settings.github_max_age_minutes,
             )
         )
     library_client = build_library_client(settings)
