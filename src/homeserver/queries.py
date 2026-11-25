@@ -590,6 +590,58 @@ def get_taste_profile(
 
 
 @dataclass(frozen=True)
+class DevActivityDay:
+    day: date  # home zone
+    backlog: int
+    ideas: int
+    merged_24h: int
+
+
+@dataclass(frozen=True)
+class DevActivityResult:
+    backlog: int | None  # None while no data has been stored
+    ideas: int | None
+    merged_24h: int | None
+    as_of: datetime | None
+    stale: bool
+    history: list[DevActivityDay]  # last value per local day, oldest first
+
+
+def get_dev_activity(
+    repo: Repository, settings: Settings, clock: Clock, days: int = 30
+) -> DevActivityResult:
+    """Latest GitHub dev activity counts plus one point per local day for the last `days` days."""
+    latest = repo.latest_record("github", "dev_activity")
+    if latest is None:
+        return DevActivityResult(None, None, None, None, True, [])
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    today = now.astimezone(tz).date()
+    first_day = today - timedelta(days=days - 1)
+    since = datetime.combine(first_day, time.min, tzinfo=tz)
+    per_day: dict[date, DevActivityDay] = {}
+    for r in repo.list_records("github", "dev_activity", since=since):  # oldest first
+        day = r.observed_at.astimezone(tz).date()
+        per_day[day] = DevActivityDay(
+            day, int(r.payload["backlog"]), int(r.payload["ideas"]), int(r.payload["merged_24h"])
+        )
+    status = repo.get_status("github")
+    as_of = (
+        status.last_success if status is not None and status.last_success is not None else None
+    ) or latest.observed_at
+    as_of = as_of.astimezone(UTC)
+    max_age = timedelta(minutes=settings.github_max_age_minutes)
+    return DevActivityResult(
+        backlog=int(latest.payload["backlog"]),
+        ideas=int(latest.payload["ideas"]),
+        merged_24h=int(latest.payload["merged_24h"]),
+        as_of=as_of,
+        stale=now - as_of > max_age,
+        history=[per_day[d] for d in sorted(per_day)],
+    )
+
+
+@dataclass(frozen=True)
 class SourceStatusResult:
     """Fetch health of one source. Datetimes are timezone-aware UTC."""
 

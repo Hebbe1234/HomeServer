@@ -37,3 +37,5 @@ class BadgeRegistry:
 
 default_badges = BadgeRegistry()
 register_badge = default_badges.register_badge
+
+register_badge("github", "Dev")
