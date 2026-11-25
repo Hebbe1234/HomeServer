@@ -13,6 +13,7 @@ from starlette.applications import Starlette
 
 from homeserver.api.brief import build_brief
 from homeserver.api.budget import Budget
+from homeserver.api.checkin import Checkins
 from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
@@ -34,6 +35,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import (
     get_budget_summary,
+    get_checkins,
     get_commute,
     get_completion_history,
     get_current_weather,
@@ -392,6 +394,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return SleepOut.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_checkins")
+    async def get_checkins_tool(days: int = 30) -> dict[str, Any]:
+        """Daily mood and energy check-ins (1-5, optional short note) of the last `days` days
+        (1-365, default 30), newest first, plus today's entry (null when not answered yet)."""
+        if not 1 <= days <= 365:
+            raise ValueError("days must be between 1 and 365")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_checkins(repo, deps.settings, deps.clock, days)
+
+        result = await asyncio.to_thread(load)
+        return Checkins.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_budget_summary")
     async def get_budget_summary_tool() -> dict[str, Any]:

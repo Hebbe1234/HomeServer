@@ -164,6 +164,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "YNAB: left to spend per day",
         "What's on: source health",
         "Network: source health",
+        "Check-in: mood",
+        "Check-in: energy",
     }
 
 
@@ -249,6 +251,11 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
         assert private not in network.replace("last_success", "").lower().replace(
             "source_status", ""
         )
+    for title, field in (("Check-in: mood", "mood"), ("Check-in: energy", "energy")):
+        checkin = by_title[title]
+        assert "source = 'checkin'" in checkin
+        assert f"payload->>'{field}'" in checkin
+        assert "note" not in checkin.lower()  # the note text is never charted
     cheapest = by_title["Cheapest hours (electricity)"]
     assert "source = 'electricity'" in cheapest
     assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead

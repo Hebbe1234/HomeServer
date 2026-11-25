@@ -13,7 +13,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
-from homeserver.sources.base import Source
+from homeserver.sources.base import Record, Source
 from homeserver.sources.whats_on.seen import SeenFilms
 from homeserver.store.repo import Repository
 
@@ -1125,8 +1125,9 @@ def get_source_statuses(
     for source in sources:
         status = repo.get_status(source.name)
         last_success = _utc(status.last_success) if status else None
-        stale = last_success is None or now - last_success > timedelta(
-            minutes=source.max_age_minutes
+        # Manual sources (user input, nothing to fetch) are never stale.
+        stale = not getattr(source, "manual", False) and (
+            last_success is None or now - last_success > timedelta(minutes=source.max_age_minutes)
         )
         results.append(
             SourceStatusResult(
@@ -1824,3 +1825,77 @@ def update_network_device(
     new_known = known if known is not None else (current.known if current else False)
     repo.set_device_label(mac, new_name, new_known, at)
     return next(d for d in list_network_devices(repo) if d.mac == mac)
+
+
+CHECKIN_SOURCE = "checkin"
+CHECKIN_MAX_BACKFILL_DAYS = 366
+
+
+@dataclass(frozen=True)
+class CheckinEntry:
+    day: date
+    mood: int
+    energy: int
+    note: str | None
+
+
+@dataclass(frozen=True)
+class CheckinsResult:
+    entries: list[CheckinEntry]  # newest first
+    today: CheckinEntry | None
+
+
+def _checkin(r: Record) -> CheckinEntry:
+    return CheckinEntry(
+        day=date.fromisoformat(r.external_id),
+        mood=int(r.payload["mood"]),
+        energy=int(r.payload["energy"]),
+        note=r.payload.get("note"),
+    )
+
+
+def save_checkin(
+    repo: Repository,
+    now: datetime,
+    tz_name: str,
+    day: date | None,
+    mood: int,
+    energy: int,
+    note: str | None,
+) -> CheckinEntry:
+    """Store the check-in of a home-zone day (default today); answering again overwrites it.
+
+    Raises ValueError for a day in the future or more than a year back. The caller commits.
+    """
+    tz = ZoneInfo(tz_name)
+    today = now.astimezone(tz).date()
+    when = day or today
+    if when > today:
+        raise ValueError("date must not be in the future")
+    if (today - when).days > CHECKIN_MAX_BACKFILL_DAYS - 1:
+        raise ValueError("date must be at most a year back")
+    # Today is stamped with the answer time; a backfilled day sits at noon of that day.
+    observed = now if when == today else datetime.combine(when, time(12), tzinfo=tz)
+    payload: dict[str, Any] = {"mood": mood, "energy": energy}
+    if note:
+        payload["note"] = note
+    repo.upsert_record(Record(CHECKIN_SOURCE, "checkin", when.isoformat(), payload, observed))
+    repo.mark_success(CHECKIN_SOURCE, now)
+    return CheckinEntry(when, mood, energy, note or None)
+
+
+def get_checkins(repo: Repository, settings: Settings, clock: Clock, days: int) -> CheckinsResult:
+    """Check-ins of the last `days` home-zone days (today included), newest first."""
+    tz = ZoneInfo(settings.timezone)
+    today = clock.now().astimezone(tz).date()
+    first = today - timedelta(days=days - 1)
+    entries = sorted(
+        (
+            e
+            for e in map(_checkin, repo.list_records(CHECKIN_SOURCE, "checkin"))
+            if first <= e.day <= today
+        ),
+        key=lambda e: e.day,
+        reverse=True,
+    )
+    return CheckinsResult(entries, next((e for e in entries if e.day == today), None))
