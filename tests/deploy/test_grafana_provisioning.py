@@ -161,6 +161,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Garmin: activity distance (km)",
         "Garmin: sleep and resting heart rate",
         "Instapaper: bookmarks and source health",
+        "YNAB: source health",
     }
 
 
@@ -231,6 +232,9 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "kind = 'bookmark'" in instapaper
     assert "payload->>'gone'" in instapaper
     assert "title" not in instapaper.lower().replace("last_attempt", "")
+    ynab = by_title["YNAB: source health"]
+    assert "source = 'ynab'" in ynab
+    assert "payload" not in ynab  # health only: no amounts
     cheapest = by_title["Cheapest hours (electricity)"]
     assert "source = 'electricity'" in cheapest
     assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead

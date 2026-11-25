@@ -55,6 +55,8 @@ from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.sources.ynab.client import YnabClient
+from homeserver.sources.ynab.source import YnabSource
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.web import mount_web
 
@@ -159,6 +161,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 _instapaper_known_reader(open_repo),
                 settings.instapaper_interval_minutes,
                 settings.instapaper_max_age_minutes,
+            )
+        )
+    if settings.ynab_access_token is not None and settings.ynab_budget_id is not None:
+        registry.register(
+            YnabSource(
+                YnabClient(settings.ynab_access_token.get_secret_value(), settings.ynab_budget_id),
+                settings.ynab_interval_minutes,
+                settings.ynab_max_age_minutes,
             )
         )
     library_client = build_library_client(settings)
