@@ -777,9 +777,9 @@
     },
     {
       "id": 19,
-      "type": "table",
+      "type": "timeseries",
       "title": "Network: source health",
-      "description": "Source health and online count only (no device names, MACs or IPs).",
+      "description": "Connected devices, one snapshot per 15 minutes (count only: no device names, MACs or IPs). Health of the source is the last_success / last_error in the source status table.",
       "datasource": {
         "type": "postgres",
         "uid": "hub-postgres"
@@ -791,7 +791,17 @@
         "y": 72
       },
       "fieldConfig": {
-        "defaults": {},
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 10,
+            "showPoints": "auto"
+          },
+          "min": 0,
+          "decimals": 0,
+          "unit": "none"
+        },
         "overrides": []
       },
       "targets": [
@@ -801,21 +811,10 @@
             "type": "postgres",
             "uid": "hub-postgres"
           },
-          "format": "table",
+          "format": "time_series",
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) FILTER (WHERE payload->>'online' = 'true') AS online,\n       max(observed_at) AS last_seen\nFROM grafana_records\nWHERE source = 'network' AND kind = 'device'"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "postgres",
-            "uid": "hub-postgres"
-          },
-          "format": "table",
-          "editorMode": "code",
-          "rawQuery": true,
-          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'network'"
+          "rawSql": "SELECT observed_at AS time, (payload->>'online')::int AS \"connected devices\"\nFROM grafana_records\nWHERE source = 'network' AND kind = 'snapshot' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
     },
