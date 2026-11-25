@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     garmin_token_file: str = "/garmin/token"  # noqa: S105 - a path, not a secret
     garmin_interval_minutes: int = Field(default=120, gt=0)
     garmin_max_age_minutes: int = Field(default=720, gt=0)
+    # Instapaper bookmarks (API v2, personal access token). Only enabled when a token is set.
+    instapaper_access_token: SecretStr | None = None
+    instapaper_interval_minutes: int = Field(default=120, gt=0)
+    instapaper_max_age_minutes: int = Field(default=720, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -89,6 +93,7 @@ class Settings(BaseSettings):
         "github_token",
         "garmin_email",
         "garmin_password",
+        "instapaper_access_token",
         "tomtom_api_key",
         "commute_home",
         "commute_work",

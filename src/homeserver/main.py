@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
@@ -45,6 +46,8 @@ from homeserver.sources.garmin.client import GarminClient
 from homeserver.sources.garmin.source import GarminSource, Known
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.github.source import GithubSource
+from homeserver.sources.instapaper.client import InstapaperClient
+from homeserver.sources.instapaper.source import InstapaperSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
@@ -148,6 +151,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.garmin_max_age_minutes,
             )
         )
+    if settings.instapaper_access_token is not None:
+        registry.register(
+            InstapaperSource(
+                InstapaperClient(settings.instapaper_access_token.get_secret_value()),
+                _instapaper_known_reader(open_repo),
+                settings.instapaper_interval_minutes,
+                settings.instapaper_max_age_minutes,
+            )
+        )
     library_client = build_library_client(settings)
     if (
         library_client is not None
@@ -214,6 +226,22 @@ def _garmin_known_reader(open_repo: OpenRepo | None) -> Callable[[], Known]:
             return Known(
                 has_activities=repo.latest_record("garmin", "activity") is not None, days=days
             )
+
+    return read
+
+
+def _instapaper_known_reader(
+    open_repo: OpenRepo | None,
+) -> Callable[[], dict[str, dict[str, Any]]]:
+    def read() -> dict[str, dict[str, Any]]:
+        if open_repo is None:
+            return {}
+        with open_repo() as repo:
+            return {
+                r.external_id: r.payload
+                for r in repo.list_records("instapaper", "bookmark")
+                if not r.payload.get("gone")
+            }
 
     return read
 

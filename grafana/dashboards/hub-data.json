@@ -657,6 +657,50 @@
           "placement": "bottom"
         }
       }
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "Instapaper: bookmarks and source health",
+      "description": "Bookmarks stored from Instapaper (counts only), how many have disappeared there, and when the source last succeeded or failed.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 56
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE payload->>'gone' = 'false') AS bookmarks,\n       count(*) FILTER (WHERE payload->>'gone' = 'true') AS gone,\n       count(*) FILTER (WHERE payload->>'gone' = 'false' AND payload->>'archived' = 'false') AS unarchived,\n       max(observed_at) AS last_seen\nFROM grafana_records\nWHERE source = 'instapaper' AND kind = 'bookmark'"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'instapaper'"
+        }
+      ]
     }
   ]
 }

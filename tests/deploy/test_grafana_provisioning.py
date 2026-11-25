@@ -160,6 +160,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Dev activity: PRs merged per 24 h",
         "Garmin: activity distance (km)",
         "Garmin: sleep and resting heart rate",
+        "Instapaper: bookmarks and source health",
     }
 
 
@@ -225,6 +226,11 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "kind = 'daily_summary'" in garmin_daily
     assert "payload->>'resting_hr'" in garmin_daily
     assert "payload->>'sleep_seconds'" in garmin_daily
+    instapaper = by_title["Instapaper: bookmarks and source health"]
+    assert "source = 'instapaper'" in instapaper
+    assert "kind = 'bookmark'" in instapaper
+    assert "payload->>'gone'" in instapaper
+    assert "title" not in instapaper.lower().replace("last_attempt", "")
     cheapest = by_title["Cheapest hours (electricity)"]
     assert "source = 'electricity'" in cheapest
     assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead
