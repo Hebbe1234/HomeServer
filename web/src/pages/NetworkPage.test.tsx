@@ -61,6 +61,8 @@ describe("NetworkPage", () => {
     expect(rows[0]).toHaveTextContent("Unknown");
     expect(rows[1]).toHaveTextContent("Alex phone");
     expect(rows[1]).not.toHaveTextContent("Unknown");
+    expect(rows[0]).toHaveTextContent("02:00:00:00:00:09");
+    expect(rows[1]).toHaveTextContent("02:00:00:00:00:02");
     const offline = screen.getByRole("region", { name: "Offline (1)" });
     expect(within(offline).getByText("Old laptop")).toBeInTheDocument();
     expect(within(offline).getByText(/seen .* ago/)).toBeInTheDocument();
