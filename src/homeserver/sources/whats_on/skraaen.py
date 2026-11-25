@@ -54,6 +54,7 @@ def parse_feed(body: object, tz: ZoneInfo) -> list[Event]:
 
 class SkraaenAdapter:
     name = "skraaen"
+    min_interval_minutes = 360  # a plain JSON feed: keep the six hour rhythm
 
     def __init__(self, tz: ZoneInfo) -> None:
         self._tz = tz

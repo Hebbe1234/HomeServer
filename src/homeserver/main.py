@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -204,6 +205,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 [SkraaenAdapter(ZoneInfo(settings.timezone))],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
+                last_runs=_whats_on_last_runs_reader(open_repo),
             )
         )
     if (
@@ -269,6 +271,23 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
         )
     )
     return registry
+
+
+def _whats_on_last_runs_reader(open_repo: OpenRepo | None) -> Callable[[], dict[str, datetime]]:
+    def read() -> dict[str, datetime]:
+        if open_repo is None:
+            return {}
+        latest: dict[str, datetime] = {}
+        with open_repo() as repo:
+            for record in repo.list_records("whats_on", "event"):
+                provider = str(record.payload.get("provider") or "")
+                if provider:
+                    latest[provider] = max(
+                        record.observed_at, latest.get(provider, record.observed_at)
+                    )
+        return latest
+
+    return read
 
 
 def _database_size_reader(open_repo: OpenRepo | None) -> Callable[[], int | None]:
