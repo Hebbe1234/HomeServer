@@ -17,6 +17,7 @@ from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
 from homeserver.api.films import Films
+from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.network import NetworkAggregates
@@ -43,6 +44,7 @@ from homeserver.queries import (
     get_library,
     get_prices,
     get_server_health,
+    get_sleep,
     get_source_statuses,
     get_tasks,
     get_taste_profile,
@@ -376,6 +378,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return DevActivity.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_sleep")
+    async def get_sleep_tool(days: int = 7) -> dict[str, Any]:
+        """Garmin sleep hours per local day for the last `days` days (1-90, default 7), oldest
+        first; null where Garmin has no value. With as_of and a stale flag."""
+        if not 1 <= days <= 90:
+            raise ValueError("days must be between 1 and 90")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_sleep(repo, deps.settings, deps.clock, days)
+
+        result = await asyncio.to_thread(load)
+        return SleepOut.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_budget_summary")
     async def get_budget_summary_tool() -> dict[str, Any]:

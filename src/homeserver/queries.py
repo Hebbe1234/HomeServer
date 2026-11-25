@@ -1008,6 +1008,40 @@ def get_activities(
     return ActivitiesResult(activities, as_of, stale)
 
 
+@dataclass(frozen=True)
+class SleepDay:
+    day: str  # local day, ISO
+    sleep_hours: float | None  # None when Garmin has no sleep value for the night
+
+
+@dataclass(frozen=True)
+class SleepResult:
+    days: list[SleepDay]  # oldest first, newest last; empty when Garmin has no data
+    as_of: datetime | None
+    stale: bool
+
+
+def get_sleep(repo: Repository, settings: Settings, clock: Clock, days: int = 7) -> SleepResult:
+    """Garmin sleep hours for the last `days` local days, oldest first; gaps stay None."""
+    status = repo.get_status("garmin")
+    as_of = status.last_success.astimezone(UTC) if status and status.last_success else None
+    now = clock.now()
+    stale = as_of is None or now - as_of > timedelta(minutes=settings.garmin_max_age_minutes)
+    seconds: dict[str, int | float | None] = {}
+    for r in repo.list_records("garmin", "daily_summary"):
+        value = r.payload.get("sleep_seconds")
+        seconds[r.external_id] = value if isinstance(value, int | float) else None
+    if not seconds:
+        return SleepResult([], as_of, stale)
+    today = now.astimezone(ZoneInfo(settings.timezone)).date()
+    out = []
+    for i in range(days - 1, -1, -1):
+        day = (today - timedelta(days=i)).isoformat()
+        secs = seconds.get(day)
+        out.append(SleepDay(day, round(secs / 3600, 1) if secs is not None else None))
+    return SleepResult(out, as_of, stale)
+
+
 def _opt_int(value: object) -> int | None:
     return int(value) if isinstance(value, int | float) else None
 

@@ -676,3 +676,29 @@ async def test_goals_add_and_log_entries(app: FastAPI) -> None:
     assert on_films.is_error is True
     assert bad_metric.is_error is True
     assert bad_period.is_error is True
+
+
+async def test_get_sleep_returns_rest_shape(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    repo.upsert_record(
+        Record(
+            "garmin",
+            "daily_summary",
+            "2026-11-22",
+            {"day": "2026-11-22", "sleep_seconds": 27000, "resting_hr": 50, "steps": 1},
+            T0,
+        )
+    )
+    repo.mark_success("garmin", T0)
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_sleep", {"days": 2})
+
+    body = result.structured_content
+    assert body is not None
+    assert body["days"] == [
+        {"day": "2026-11-21", "sleep_hours": None},
+        {"day": "2026-11-22", "sleep_hours": 7.5},
+    ]
+    assert body["stale"] is False
