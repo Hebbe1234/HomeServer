@@ -40,6 +40,7 @@ beforeEach(() => {
       if (url === "/brief") return Promise.reject(new TypeError("no brief in this test"));
       if (url === "/server/health") return Promise.reject(new TypeError("no health in this test"));
       if (url === "/sources/badges") return Promise.reject(new TypeError("no badges in this test"));
+      if (url.startsWith("/checkins")) return Promise.reject(new TypeError("no check-ins in this test"));
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(new Response(JSON.stringify(next)));
     }),

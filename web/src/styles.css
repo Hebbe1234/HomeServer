@@ -1480,3 +1480,104 @@ body {
 .net-error {
   color: var(--accent);
 }
+
+.checkin {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.checkin-heading {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.checkin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+.checkin-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.checkin-label {
+  flex: 0 0 4.2em;
+  color: var(--muted);
+}
+
+.checkin-score {
+  flex: 1 1 0;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.checkin-on {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.checkin-note-input {
+  min-height: var(--touch);
+  padding: 0 0.6em;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.checkin-save,
+.checkin-edit {
+  min-height: var(--touch);
+  padding: 0 1.4em;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.checkin-save:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.checkin-edit {
+  border-color: transparent;
+  padding: 0 0.2em;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.checkin-scores,
+.checkin-text {
+  margin: 0 0 0.3em;
+}
+
+.checkin-text {
+  color: var(--muted);
+}
+
+.checkin-error {
+  margin: 0;
+  color: var(--accent);
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .side [data-slot="checkin"] {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
