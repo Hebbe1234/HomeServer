@@ -789,6 +789,50 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'whats_on'"
         }
       ]
+    },
+    {
+      "id": 19,
+      "type": "table",
+      "title": "Network: source health",
+      "description": "Source health and online count only (no device names, MACs or IPs).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 72
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE payload->>'online' = 'true') AS online,\n       max(observed_at) AS last_seen\nFROM grafana_records\nWHERE source = 'network' AND kind = 'device'"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'network'"
+        }
+      ]
     }
   ]
 }

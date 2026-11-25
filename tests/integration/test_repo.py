@@ -149,3 +149,15 @@ def test_list_records_between_is_half_open_and_ordered(session: Session) -> None
     )
 
     assert [r.external_id for r in rows] == ["1", "2"]
+
+
+def test_device_labels_start_empty_and_upsert_by_lower_case_mac(session: Session) -> None:
+    repo = Repository(session)
+    assert repo.list_device_labels() == {}
+
+    repo.set_device_label("02:00:00:AA:00:01", " Kitchen tablet ", True, T0)
+    repo.set_device_label("02:00:00:aa:00:01", None, False, T0)
+
+    labels = repo.list_device_labels()
+    assert list(labels) == ["02:00:00:aa:00:01"]
+    assert labels["02:00:00:aa:00:01"].name is None and labels["02:00:00:aa:00:01"].known is False

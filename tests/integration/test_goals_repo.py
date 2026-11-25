@@ -107,3 +107,15 @@ def test_migration_downgrade_with_populated_tables(engine: Engine, alembic_confi
     finally:
         command.upgrade(alembic_config, "head")
     assert {"goal", "goal_entry"} <= set(inspect(engine).get_table_names())
+
+
+def test_network_label_migration_downgrade_and_upgrade(
+    engine: Engine, alembic_config: Config
+) -> None:
+    assert "network_device_label" in set(inspect(engine).get_table_names())
+    try:
+        command.downgrade(alembic_config, "0004")
+        assert "network_device_label" not in set(inspect(engine).get_table_names())
+    finally:
+        command.upgrade(alembic_config, "head")
+    assert "network_device_label" in set(inspect(engine).get_table_names())

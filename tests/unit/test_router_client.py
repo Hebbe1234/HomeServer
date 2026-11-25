@@ -1,0 +1,118 @@
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from homeserver.sources.network.client import (
+    RouterBusyError,
+    RouterClient,
+    RouterError,
+    RouterShapeError,
+    parse_devices,
+    password_hash,
+)
+
+FIXTURE = json.loads(
+    (
+        Path(__file__).parent.parent / "fixtures" / "router" / "connected_devices_resp.json"
+    ).read_text()
+)
+SECRET = "hunter2-test"  # noqa: S105
+
+
+def test_password_hash_is_the_32_bit_sdbm_decimal() -> None:
+    assert password_hash("") == "0"
+    assert password_hash("a") == "97"
+    assert password_hash("ab") == str((98 + (97 << 6) + (97 << 16) - 97) & 0xFFFFFFFF)
+    assert password_hash(SECRET).isdigit()
+
+
+def test_parse_devices_reads_every_port_and_lowercases_macs() -> None:
+    devices = parse_devices(FIXTURE)
+    assert [d.mac for d in devices] == [
+        "02:00:00:00:00:01",
+        "02:00:00:00:00:02",
+        "02:00:00:00:00:03",
+    ]
+    assert devices[0].hostname == "example-desktop" and devices[0].dhcp is True
+    assert devices[2].hostname == "" and devices[2].dhcp is False
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda b: b.update(resp_t="something_else"),
+        lambda b: b["resp_body"].pop("connDevices"),
+        lambda b: b["resp_body"]["connDevices"][0]["devices"][0]["device_list"][0].pop("mac_addr"),
+        lambda b: b["resp_body"]["connDevices"][0]["devices"][0].pop("device_list"),
+        lambda b: b["resp_body"]["connDevices"][0]["devices"][0]["device_list"][0].update(
+            mac_addr="nonsense"
+        ),
+    ],
+)
+def test_parse_devices_fails_loudly_on_a_wrong_shape(mutate) -> None:  # type: ignore[no-untyped-def]
+    body = json.loads(json.dumps(FIXTURE))
+    mutate(body)
+    with pytest.raises(RouterShapeError, match="firmware change"):
+        parse_devices(body)
+
+
+def _router(login_status: str = "1", seen: list[str] | None = None) -> RouterClient:
+    calls = seen if seen is not None else []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode()
+        calls.append(body)
+        headers = {"X-CSRF-Token": "tok", "Set-Cookie": "CGISID=sid; Path=/"}
+        if "req=log_in" in body:
+            assert request.headers["X-CSRF-Token"] == "tok"
+            payload = {"resp_t": "login_result", "resp_body": {"status": login_status}}
+        elif "req=connected_devices_req" in body:
+            assert "curpg=STATUS/CONNECTED_DEVICES" in body
+            payload = FIXTURE
+        elif "req=log_out" in body:
+            payload = {"resp_t": "logout_ok"}
+        else:
+            payload = {"logged": "0"}
+        return httpx.Response(200, json=payload, headers=headers)
+
+    return RouterClient("http://router.test", "reader", SECRET, httpx.MockTransport(handler))
+
+
+async def test_list_devices_logs_in_reads_and_logs_out() -> None:
+    calls: list[str] = []
+    devices = await _router(seen=calls).list_devices()
+    assert len(devices) == 3
+    assert [c.split("req=")[1].split("&")[0] for c in calls] == [
+        "ping",
+        "log_in",
+        "connected_devices_req",
+        "log_out",
+    ]
+    assert f"password={password_hash(SECRET)}" in calls[1]
+    assert SECRET not in "".join(calls)
+
+
+async def test_refused_login_skips_the_run_without_leaking_secrets() -> None:
+    with pytest.raises(RouterBusyError) as err:
+        await _router(login_status="0").list_devices()
+    assert SECRET not in str(err.value) and password_hash(SECRET) not in str(err.value)
+
+
+async def test_forced_logout_code_means_busy() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"resp_t": "error", "resp_body": {"errcode": "2309"}})
+
+    client = RouterClient("http://router.test", "u", "p", httpx.MockTransport(handler))
+    with pytest.raises(RouterBusyError):
+        await client.list_devices()
+
+
+async def test_http_failure_is_a_clean_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route to 10.0.0.1")
+
+    client = RouterClient("http://router.test", "u", "p", httpx.MockTransport(handler))
+    with pytest.raises(RouterError, match="ConnectError"):
+        await client.list_devices()

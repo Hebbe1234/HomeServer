@@ -13,6 +13,7 @@ from homeserver.store.models import (
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
+    NetworkDeviceLabelRow,
     OAuthTokenRow,
     PersonRow,
     RecordRow,
@@ -78,6 +79,14 @@ GOAL_METRICS = ("manual", "films_watched", "library_loans")
 
 _UNSET: Any = object()
 _LEAP_YEAR = 2000  # a leap year, so 29 Feb is valid when no birth year is known
+
+
+@dataclass(frozen=True)
+class DeviceLabel:
+    mac: str
+    name: str | None
+    known: bool
+    updated_at: datetime
 
 
 def _validate_birthday(month: int, day: int, year: int | None) -> None:
@@ -369,6 +378,33 @@ class Repository:
             select(GoalEntryRow).where(GoalEntryRow.goal_id == goal_id).order_by(GoalEntryRow.id)
         )
         return [_goal_entry(r) for r in rows]
+
+    def set_device_label(
+        self, mac: str, name: str | None, known: bool, at: datetime
+    ) -> DeviceLabel:
+        """Create or replace the hub's own label for a device; MACs are stored lower case."""
+        mac = mac.strip().lower()
+        name = name.strip() if name else None
+        if name is not None and len(name) > 100:
+            raise ValueError("name is too long (max 100)")
+        stmt = insert(NetworkDeviceLabelRow).values(
+            mac=mac, name=name or None, known=known, updated_at=at
+        )
+        self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["mac"],
+                set_={
+                    "name": stmt.excluded.name,
+                    "known": stmt.excluded.known,
+                    "updated_at": stmt.excluded.updated_at,
+                },
+            )
+        )
+        return DeviceLabel(mac, name or None, known, at)
+
+    def list_device_labels(self) -> dict[str, DeviceLabel]:
+        rows = self._session.scalars(select(NetworkDeviceLabelRow))
+        return {r.mac: DeviceLabel(r.mac, r.name, r.known, r.updated_at) for r in rows}
 
     def ping(self) -> bool:
         try:
