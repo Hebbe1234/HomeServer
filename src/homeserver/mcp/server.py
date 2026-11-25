@@ -30,6 +30,7 @@ from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
 from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
+from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
@@ -184,6 +185,27 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return result.model_dump(mode="json")  # type: ignore[no-any-return]
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_weekly_review(week_start: str | None = None) -> dict[str, Any]:
+        """Facts of one Monday-Sunday week against the week before (activities, sleep, tasks,
+        calendar, spending, weather, library, dev activity, mood), plus `sources_missing` and a
+        `guidance` text on how to write the review. `week_start` is an ISO Monday (default the
+        last full week). The hub does not call an LLM; write the review yourself."""
+        try:
+            first = datetime.date.fromisoformat(week_start) if week_start else None
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return build_weekly_review(repo, deps.settings, deps.clock, first)
+
+        try:
+            result = await asyncio.to_thread(load)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        return {**result.model_dump(mode="json"), "guidance": GUIDANCE}
 
     @mcp.tool(annotations=READ_ONLY, name="get_library")
     async def library_status() -> dict[str, Any]:

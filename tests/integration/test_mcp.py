@@ -702,3 +702,29 @@ async def test_get_sleep_returns_rest_shape(app: FastAPI, session: Session) -> N
         {"day": "2026-11-22", "sleep_hours": 7.5},
     ]
     assert body["stale"] is False
+
+
+async def test_get_weekly_review_returns_rest_shape_and_guidance(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_weekly_review", {})
+        explicit = await client.call_tool("get_weekly_review", {"week_start": "2026-11-09"})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["week_start"] == "2026-11-09"
+    assert set(body) >= {"week_start", "week_end", "sections", "sources_missing", "guidance"}
+    guidance = body["guidance"]
+    for phrase in ("300 words", "questions", "sources_missing", "does not call an LLM"):
+        assert phrase in guidance
+    assert explicit.structured_content is not None
+    assert explicit.structured_content["week_start"] == "2026-11-09"
+
+
+async def test_get_weekly_review_rejects_bad_week_start(app: FastAPI) -> None:
+    async with connect(app) as client:
+        not_date = await client.call_tool("get_weekly_review", {"week_start": "last week"})
+        not_monday = await client.call_tool("get_weekly_review", {"week_start": "2026-11-10"})
+
+    assert not_date.is_error is True
+    assert not_monday.is_error is True

@@ -1,0 +1,71 @@
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
+
+from homeserver.api.weather import get_repo
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.store.repo import Repository
+from homeserver.weekly_review import WeeklyReview, get_weekly_review
+
+router = APIRouter()
+
+GUIDANCE = (
+    "Write the weekly review from `sections` (this_week, previous_week, delta per metric). "
+    "The hub only assembles numbers and does not call an LLM itself; you write the text. "
+    "Use this fixed template so weeks stay comparable, in this order, skipping sections that "
+    "are absent: Activities, Sleep, Tasks, Calendar, Spending, Weather, Library, Dev activity, "
+    "Mood. Put a short free-form commentary on top, then the sections. Keep it to about "
+    "300 words, short, plain and pattern-oriented: name what changed against the week before "
+    "and what repeats, not every number. A null delta means the previous week is unknown. "
+    "Say which sections are missing and why, using `sources_missing` (a source had no data in "
+    "the week or was not fetched to its end). End with a few questions to reflect on."
+)
+
+
+class MetricOut(BaseModel):
+    this_week: float | None
+    previous_week: float | None
+    delta: float | None
+
+
+class WeeklyReviewOut(BaseModel):
+    week_start: date
+    week_end: date
+    sections: dict[str, dict[str, MetricOut]]
+    sources_missing: list[str]
+
+    @classmethod
+    def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
+        return cls(
+            week_start=result.week_start,
+            week_end=result.week_end,
+            sections={
+                name: {m: MetricOut(**vars(v)) for m, v in metrics.items()}
+                for name, metrics in result.sections.items()
+            },
+            sources_missing=result.sources_missing,
+        )
+
+
+def build_weekly_review(
+    repo: Repository, settings: Settings, clock: Clock, week_start: date | None
+) -> WeeklyReviewOut:
+    """Raises ValueError for a week_start that is not a Monday or lies in the future."""
+    return WeeklyReviewOut.from_result(get_weekly_review(repo, settings, clock, week_start))
+
+
+@router.get("/weekly-review")
+def weekly_review(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    week_start: Annotated[date | None, Query(description="Monday; default last full week")] = None,
+) -> WeeklyReviewOut:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    try:
+        return build_weekly_review(repo, settings, clock, week_start)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
