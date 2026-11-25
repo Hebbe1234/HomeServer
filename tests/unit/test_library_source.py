@@ -25,9 +25,28 @@ def _source(client: FakeLibraryClient) -> LibrarySource:
 async def test_fetch_returns_one_snapshot_record() -> None:
     client = FakeLibraryClient(
         LibrarySnapshot(
-            loans=[Loan(id="l1", title="Bog", due=date(2026, 12, 1))],
+            loans=[
+                Loan(
+                    id="l1",
+                    title="Bog",
+                    due=date(2026, 12, 1),
+                    loan_date=date(2026, 11, 3),
+                    renewable=False,
+                    renewal_reasons=["deniedReserved"],
+                    loan_type="interlibrary",
+                    author="Forfatter",
+                )
+            ],
             reservations=[
-                Reservation(id="r1", title="Anden", state="ready", pickup_by=date(2026, 12, 5)),
+                Reservation(
+                    id="r1",
+                    title="Anden",
+                    state="ready",
+                    pickup_by=date(2026, 12, 5),
+                    number_in_queue=0,
+                    pickup_branch="FAKE",
+                    reserved_on=date(2026, 11, 10),
+                ),
                 Reservation(id="r2", title="Tredje", state="waiting", pickup_by=None),
             ],
         )
@@ -39,10 +58,37 @@ async def test_fetch_returns_one_snapshot_record() -> None:
     assert record.external_id == NOW.isoformat()
     assert record.observed_at == NOW
     assert record.payload == {
-        "loans": [{"id": "l1", "title": "Bog", "due": "2026-12-01"}],
+        "loans": [
+            {
+                "id": "l1",
+                "title": "Bog",
+                "due": "2026-12-01",
+                "loan_date": "2026-11-03",
+                "renewable": False,
+                "renewal_reasons": ["deniedReserved"],
+                "loan_type": "interlibrary",
+                "author": "Forfatter",
+            }
+        ],
         "reservations": [
-            {"id": "r1", "title": "Anden", "state": "ready", "pickup_by": "2026-12-05"},
-            {"id": "r2", "title": "Tredje", "state": "waiting", "pickup_by": None},
+            {
+                "id": "r1",
+                "title": "Anden",
+                "state": "ready",
+                "pickup_by": "2026-12-05",
+                "number_in_queue": 0,
+                "pickup_branch": "FAKE",
+                "reserved_on": "2026-11-10",
+            },
+            {
+                "id": "r2",
+                "title": "Tredje",
+                "state": "waiting",
+                "pickup_by": None,
+                "number_in_queue": None,
+                "pickup_branch": None,
+                "reserved_on": None,
+            },
         ],
     }
 

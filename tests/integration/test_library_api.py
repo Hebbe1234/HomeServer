@@ -78,22 +78,79 @@ async def test_returns_snapshot_with_counts_and_flags(app: FastAPI, session: Ses
     response = await get_library(app)
 
     assert response.status_code == 200
-    assert response.json() == {
-        "loans": [
-            {"id": "l1", "title": "rec-1", "due": "2026-11-20", "overdue": True},
-            {"id": "l2", "title": "rec-2", "due": "2026-11-30", "overdue": False},
+    body = response.json()
+    # Backward compatible: every pre-existing field keeps its shape and value.
+    assert [{k: x[k] for k in ("id", "title", "due", "overdue")} for x in body["loans"]] == [
+        {"id": "l1", "title": "rec-1", "due": "2026-11-20", "overdue": True},
+        {"id": "l2", "title": "rec-2", "due": "2026-11-30", "overdue": False},
+    ]
+    assert [
+        {k: x[k] for k in ("id", "title", "state", "pickup_by")} for x in body["reservations"]
+    ] == [
+        {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"},
+        {"id": "r2", "title": "rec-4", "state": "waiting", "pickup_by": None},
+    ]
+    assert body["next_due"] == "2026-11-20"
+    assert body["overdue_count"] == 1
+    assert body["ready_count"] == 1
+    assert body["reservations_total"] == 2
+    assert body["loans_total"] == 2
+    assert body["as_of"] == "2026-11-22T10:00:00Z"
+    assert body["stale"] is False
+    # Old payloads without the detail keys give null details.
+    assert body["loans"][0]["loan_type"] is None
+    assert body["loans"][0]["renewal_reasons"] is None
+    assert body["reservations"][0]["number_in_queue"] is None
+
+
+async def test_returns_loan_and_reservation_details(app: FastAPI, session: Session) -> None:
+    _store(
+        session,
+        T0,
+        [
+            {
+                "id": "l1",
+                "title": "Fjern",
+                "due": "2026-11-30",
+                "loan_date": "2026-11-01",
+                "renewable": False,
+                "renewal_reasons": ["deniedReserved"],
+                "loan_type": "interlibrary",
+                "author": "Au",
+            }
         ],
-        "reservations": [
-            {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"},
-            {"id": "r2", "title": "rec-4", "state": "waiting", "pickup_by": None},
+        [
+            {
+                "id": "r1",
+                "title": "T",
+                "state": "waiting",
+                "pickup_by": None,
+                "number_in_queue": 3,
+                "pickup_branch": "FAKE",
+                "reserved_on": "2026-11-12",
+            },
+            {"id": "r2", "title": "U", "state": "ready", "pickup_by": "2026-11-28"},
         ],
-        "next_due": "2026-11-20",
-        "overdue_count": 1,
-        "ready_count": 1,
-        "reservations_total": 2,
-        "as_of": "2026-11-22T10:00:00Z",
-        "stale": False,
+    )
+
+    body = (await get_library(app)).json()
+
+    assert body["loans"][0] == {
+        "id": "l1",
+        "title": "Fjern",
+        "due": "2026-11-30",
+        "overdue": False,
+        "loan_date": "2026-11-01",
+        "renewable": False,
+        "renewal_reasons": ["deniedReserved"],
+        "loan_type": "interlibrary",
+        "author": "Au",
     }
+    assert body["reservations"][0]["number_in_queue"] == 3
+    assert body["reservations"][0]["pickup_branch"] == "FAKE"
+    assert body["reservations"][0]["reserved_on"] == "2026-11-12"
+    assert body["reservations"][1]["number_in_queue"] is None
+    assert body["reservations"][1]["pickup_branch"] is None
 
 
 async def test_empty_snapshot_is_200_with_zeros(app: FastAPI, session: Session) -> None:

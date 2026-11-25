@@ -133,6 +133,11 @@ class LoanResult:
     title: str
     due: date
     overdue: bool  # due before today at home; due today is not overdue
+    loan_date: date | None = None
+    renewable: bool | None = None
+    renewal_reasons: list[str] | None = None
+    loan_type: str | None = None  # "loan" or "interlibrary"
+    author: str | None = None
 
 
 @dataclass(frozen=True)
@@ -141,6 +146,9 @@ class ReservationResult:
     title: str
     state: str  # "ready", "waiting", ...
     pickup_by: date | None
+    number_in_queue: int | None = None
+    pickup_branch: str | None = None
+    reserved_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +161,11 @@ class LibraryResult:
     reservations_total: int
     as_of: datetime  # time of the snapshot, timezone-aware UTC
     stale: bool
+    loans_total: int = 0
+
+
+def _opt_date(value: str | None) -> date | None:
+    return date.fromisoformat(value) if value else None
 
 
 def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryResult | None:
@@ -169,6 +182,11 @@ def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryRe
                 title=x["title"],
                 due=date.fromisoformat(x["due"]),
                 overdue=date.fromisoformat(x["due"]) < today,
+                loan_date=_opt_date(x.get("loan_date")),
+                renewable=x.get("renewable"),
+                renewal_reasons=x.get("renewal_reasons"),
+                loan_type=x.get("loan_type"),
+                author=x.get("author"),
             )
             for x in record.payload["loans"]
         ),
@@ -179,7 +197,10 @@ def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryRe
             id=r["id"],
             title=r["title"],
             state=r["state"],
-            pickup_by=date.fromisoformat(r["pickup_by"]) if r.get("pickup_by") else None,
+            pickup_by=_opt_date(r.get("pickup_by")),
+            number_in_queue=r.get("number_in_queue"),
+            pickup_branch=r.get("pickup_branch"),
+            reserved_on=_opt_date(r.get("reserved_on")),
         )
         for r in record.payload["reservations"]
     ]
@@ -193,6 +214,7 @@ def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryRe
         reservations_total=len(reservations),
         as_of=observed_at,
         stale=clock.now() - observed_at > max_age,
+        loans_total=len(loans),
     )
 
 
