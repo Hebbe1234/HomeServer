@@ -56,7 +56,16 @@ class LibrarySource:
                 external_id=observed_at.isoformat(),
                 payload={
                     "loans": [
-                        {"id": x.id, "title": x.title, "due": x.due.isoformat()}
+                        {
+                            "id": x.id,
+                            "title": x.title,
+                            "due": x.due.isoformat(),
+                            "loan_date": x.loan_date.isoformat() if x.loan_date else None,
+                            "renewable": x.renewable,
+                            "renewal_reasons": x.renewal_reasons,
+                            "loan_type": x.loan_type,
+                            "author": x.author,
+                        }
                         for x in snapshot.loans
                     ],
                     "reservations": [
@@ -65,6 +74,9 @@ class LibrarySource:
                             "title": r.title,
                             "state": r.state,
                             "pickup_by": r.pickup_by.isoformat() if r.pickup_by else None,
+                            "number_in_queue": r.number_in_queue,
+                            "pickup_branch": r.pickup_branch,
+                            "reserved_on": r.reserved_on.isoformat() if r.reserved_on else None,
                         }
                         for r in snapshot.reservations
                     ],

@@ -123,3 +123,44 @@ def test_stale_after_max_age_but_data_kept() -> None:
     assert result.stale is True
     assert len(result.loans) == 1
     assert result.as_of == observed
+
+
+def test_details_pass_through_and_old_payloads_give_none() -> None:
+    result = run(
+        record(
+            loans=[
+                {
+                    **loan("1", "A", "2026-11-25"),
+                    "loan_date": "2026-11-01",
+                    "renewable": False,
+                    "renewal_reasons": ["deniedReserved"],
+                    "loan_type": "interlibrary",
+                    "author": "Au",
+                },
+                loan("2", "B", "2026-11-30"),
+            ],
+            reservations=[
+                {
+                    **reservation("r", "waiting"),
+                    "number_in_queue": 3,
+                    "pickup_branch": "FAKE",
+                    "reserved_on": "2026-11-12",
+                },
+                reservation("s", "ready"),
+            ],
+        )
+    )
+    assert result is not None
+    a, b = result.loans
+    assert (a.loan_date, a.renewable, a.renewal_reasons, a.loan_type, a.author) == (
+        date(2026, 11, 1),
+        False,
+        ["deniedReserved"],
+        "interlibrary",
+        "Au",
+    )
+    assert (b.loan_date, b.renewable, b.renewal_reasons, b.loan_type, b.author) == (None,) * 5
+    r, s = result.reservations
+    assert (r.number_in_queue, r.pickup_branch, r.reserved_on) == (3, "FAKE", date(2026, 11, 12))
+    assert (s.number_in_queue, s.pickup_branch, s.reserved_on) == (None, None, None)
+    assert result.loans_total == 2

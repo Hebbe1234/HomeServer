@@ -28,7 +28,10 @@ DEFAULT_FBS_BASE = "https://fbs-openplatform.dbc.dk"
 USER_AGENT = "homeserver (personal use)"
 FBI_URL = "https://fbi-api.dbc.dk/fbcms-vis/graphql"
 MAX_TITLE_LOOKUPS = 50
-TITLE_QUERY = "query($faust: String!) { manifestation(faust: $faust) { titles { full } } }"
+TITLE_QUERY = (
+    "query($faust: String!) "
+    "{ manifestation(faust: $faust) { titles { full } creators { display } } }"
+)
 READY_STATES = {"ready", "readyforpickup", "ready_for_pickup"}
 
 log = logging.getLogger(__name__)
@@ -95,17 +98,27 @@ class WebsiteLibraryClient:
             loan_list = [_loan(item) for item in loans]
             reservation_list = [_reservation(item) for item in reservations]
             # Interlibrary loans are not in the catalogue lookup but carry their own title.
-            own_titles = _own_titles(loans)
-            titles = await _resolve_titles(
+            own = _own_records(loans)
+            found = await _resolve_titles(
                 http,
                 tokens[1],
-                [x.title for x in loan_list if x.title not in own_titles]
+                [x.title for x in loan_list if x.title not in own]
                 + [x.title for x in reservation_list],
             )
-            titles = {**own_titles, **titles}
+            meta = {**found, **own}
         return LibrarySnapshot(
-            loans=[replace(x, title=titles.get(x.title, x.title)) for x in loan_list],
-            reservations=[replace(x, title=titles.get(x.title, x.title)) for x in reservation_list],
+            loans=[
+                replace(
+                    x,
+                    title=meta[x.title][0] if x.title in meta else x.title,
+                    author=meta[x.title][1] if x.title in meta else None,
+                )
+                for x in loan_list
+            ],
+            reservations=[
+                replace(x, title=meta[x.title][0] if x.title in meta else x.title)
+                for x in reservation_list
+            ],
         )
 
     async def _login(self, http: httpx.AsyncClient) -> None:
@@ -150,15 +163,15 @@ async def _get_json(http: httpx.AsyncClient, url: str, headers: dict[str, str]) 
 
 async def _resolve_titles(
     http: httpx.AsyncClient, token: str | None, record_ids: list[str]
-) -> dict[str, str]:
-    """Title per distinct record id via the site's catalogue API (FBI GraphQL).
+) -> dict[str, tuple[str, str | None]]:
+    """(title, author) per distinct record id via the site's catalogue API (FBI GraphQL).
 
     Sequential, at most MAX_TITLE_LOOKUPS per fetch. Any failure leaves that id unresolved, so the
     caller falls back to the record id; a lookup problem never fails the fetch.
     """
-    titles: dict[str, str] = {}
+    found: dict[str, tuple[str, str | None]] = {}
     if token is None:
-        return titles
+        return found
     for record_id in list(dict.fromkeys(record_ids))[:MAX_TITLE_LOOKUPS]:
         try:
             response = await http.post(
@@ -167,25 +180,39 @@ async def _resolve_titles(
                 json={"query": TITLE_QUERY, "variables": {"faust": record_id}},
             )
             response.raise_for_status()
-            full = response.json()["data"]["manifestation"]["titles"]["full"]
-            title = str(full[0]).strip()
+            manifestation = response.json()["data"]["manifestation"]
+            title = str(manifestation["titles"]["full"][0]).strip()
+            creators = manifestation.get("creators") or []
+            author = _clean(creators[0].get("display")) if creators else None
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             log.warning("library title lookup failed for one record")
             continue
         if title:
-            titles[record_id] = title
-    return titles
+            found[record_id] = (title, author)
+    return found
 
 
-def _own_titles(loans: list[dict[str, Any]]) -> dict[str, str]:
-    """Title per record id for loans that carry their own record (interlibrary loans)."""
-    own: dict[str, str] = {}
+def _clean(value: Any) -> str | None:
+    text = str(value or "").strip()
+    return text or None
+
+
+def _date(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
+def _own_records(loans: list[dict[str, Any]]) -> dict[str, tuple[str, str | None]]:
+    """(title, author) per record id for loans that carry their own record (interlibrary)."""
+    own: dict[str, tuple[str, str | None]] = {}
     for item in loans:
         details = item.get("loanDetails", {})
         record = details.get("ilBibliographicRecord") or {}
         title = str(record.get("title") or "").strip()
         if title:
-            own[str(details["recordId"])] = title
+            own[str(details["recordId"])] = (title, _clean(record.get("author")))
     return own
 
 
@@ -195,7 +222,22 @@ def _loan(item: dict[str, Any]) -> Loan:
         id=str(d["loanId"]),
         title=str(d["recordId"]),
         due=date.fromisoformat(d["dueDate"]),
+        loan_date=_date(d.get("loanDate")),
+        renewable=item["isRenewable"] if isinstance(item.get("isRenewable"), bool) else None,
+        renewal_reasons=(
+            [str(x) for x in item["renewalStatusList"]]
+            if isinstance(item.get("renewalStatusList"), list)
+            else None
+        ),
+        loan_type=_loan_type(d),
     )
+
+
+def _loan_type(details: dict[str, Any]) -> str | None:
+    raw = _clean(details.get("loanType"))
+    if raw is not None:
+        return "interlibrary" if raw.lower().startswith("interlibrary") else "loan"
+    return "interlibrary" if details.get("ilBibliographicRecord") else None
 
 
 def _reservation(item: dict[str, Any]) -> Reservation:
@@ -207,4 +249,12 @@ def _reservation(item: dict[str, Any]) -> Reservation:
         title=str(item["recordId"]),
         state="ready" if ready else "waiting",
         pickup_by=date.fromisoformat(deadline) if deadline else None,
+        number_in_queue=(
+            item["numberInQueue"]
+            if isinstance(item.get("numberInQueue"), int)
+            and not isinstance(item.get("numberInQueue"), bool)
+            else None
+        ),
+        pickup_branch=_clean(item.get("pickupBranch")),
+        reserved_on=_date(item.get("dateOfReservation")),
     )

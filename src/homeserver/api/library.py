@@ -18,6 +18,11 @@ class LoanOut(BaseModel):
     title: str
     due: date
     overdue: bool
+    loan_date: date | None = None
+    renewable: bool | None = None
+    renewal_reasons: list[str] | None = None
+    loan_type: str | None = None
+    author: str | None = None
 
 
 class ReservationOut(BaseModel):
@@ -25,6 +30,9 @@ class ReservationOut(BaseModel):
     title: str
     state: str
     pickup_by: date | None
+    number_in_queue: int | None = None
+    pickup_branch: str | None = None
+    reserved_on: date | None = None
 
 
 class LibraryStatus(BaseModel):
@@ -36,6 +44,7 @@ class LibraryStatus(BaseModel):
     reservations_total: int
     as_of: datetime
     stale: bool
+    loans_total: int = 0
 
     @classmethod
     def from_result(cls, result: LibraryResult) -> "LibraryStatus":
@@ -48,6 +57,7 @@ class LibraryStatus(BaseModel):
             reservations_total=result.reservations_total,
             as_of=result.as_of,
             stale=result.stale,
+            loans_total=result.loans_total,
         )
 
 

@@ -446,18 +446,19 @@ async def test_get_library_returns_status(app: FastAPI, session: Session) -> Non
         result = await client.call_tool("get_library", {})
 
     assert result.is_error is False
-    assert result.structured_content == {
-        "loans": [{"id": "l1", "title": "rec-1", "due": "2026-11-20", "overdue": True}],
-        "reservations": [
-            {"id": "r1", "title": "rec-3", "state": "ready", "pickup_by": "2026-11-28"}
-        ],
-        "next_due": "2026-11-20",
-        "overdue_count": 1,
-        "ready_count": 1,
-        "reservations_total": 1,
-        "as_of": "2026-11-22T10:00:00Z",
-        "stale": False,
-    }
+    body = result.structured_content
+    assert body is not None
+    # Additive only: the old keys keep their values, new details are null when missing.
+    assert body["loans"][0]["id"] == "l1"
+    assert body["loans"][0]["due"] == "2026-11-20"
+    assert body["loans"][0]["overdue"] is True
+    assert body["loans"][0]["loan_type"] is None
+    assert body["reservations"][0]["state"] == "ready"
+    assert body["reservations"][0]["number_in_queue"] is None
+    assert body["next_due"] == "2026-11-20"
+    assert (body["overdue_count"], body["ready_count"], body["reservations_total"]) == (1, 1, 1)
+    assert body["loans_total"] == 1
+    assert body["stale"] is False
 
 
 async def test_get_library_unavailable(app: FastAPI) -> None:

@@ -8,6 +8,11 @@ class Loan:
     id: str
     title: str
     due: date
+    loan_date: date | None = None
+    renewable: bool | None = None
+    renewal_reasons: list[str] | None = None
+    loan_type: str | None = None  # "loan" or "interlibrary"
+    author: str | None = None
 
 
 @dataclass(frozen=True)
@@ -16,6 +21,9 @@ class Reservation:
     title: str
     state: str  # "ready" or "waiting"
     pickup_by: date | None
+    number_in_queue: int | None = None
+    pickup_branch: str | None = None
+    reserved_on: date | None = None
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 import json
 import logging
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -29,6 +30,7 @@ class Site:
         reservations: str | None = None,
         loans: str | None = None,
         titles: dict[str, str] | None = None,
+        authors: dict[str, str] | None = None,
         title_status: int = 200,
     ) -> None:
         self.login = login
@@ -37,6 +39,7 @@ class Site:
         self.reservations = reservations
         self.loans = loans
         self.titles = titles or {}
+        self.authors = authors or {}
         self.title_status = title_status
         self.requests: list[httpx.Request] = []
 
@@ -75,7 +78,10 @@ class Site:
             if faust not in self.titles:
                 return httpx.Response(200, json={"data": {"manifestation": None}})
             full = [self.titles[faust]]
-            return httpx.Response(200, json={"data": {"manifestation": {"titles": {"full": full}}}})
+            manifestation: dict[str, object] = {"titles": {"full": full}}
+            if faust in self.authors:
+                manifestation["creators"] = [{"display": self.authors[faust]}]
+            return httpx.Response(200, json={"data": {"manifestation": manifestation}})
         return httpx.Response(404)
 
     def client(self) -> WebsiteLibraryClient:
@@ -257,3 +263,68 @@ async def test_interlibrary_loan_without_title_falls_back_to_record_id() -> None
     )
     snap = await Site(loans=loans).client().fetch()
     assert [loan.title for loan in snap.loans] == ["990000000000305765"]
+
+
+async def test_loan_and_reservation_details_are_captured() -> None:
+    snap = await Site().client().fetch()
+    one, two = snap.loans
+    assert (one.loan_date, one.renewable, one.renewal_reasons, one.loan_type) == (
+        date(2026, 11, 1),
+        True,
+        [],
+        None,
+    )
+    assert (two.renewable, two.renewal_reasons) == (False, ["deniedReserved"])
+    ready, waiting = snap.reservations
+    assert (ready.number_in_queue, ready.pickup_branch, ready.reserved_on) == (
+        0,
+        "FAKE",
+        date(2026, 11, 10),
+    )
+    assert (waiting.number_in_queue, waiting.reserved_on) == (3, date(2026, 11, 12))
+
+
+async def test_missing_details_stay_none() -> None:
+    loans = json.dumps([{"loanDetails": {"loanId": 1, "recordId": "9", "dueDate": "2026-12-01"}}])
+    reservations = json.dumps([{"reservationId": 2, "recordId": "9", "state": "reserved"}])
+    snap = await Site(loans=loans, reservations=reservations).client().fetch()
+    loan = snap.loans[0]
+    assert (loan.loan_date, loan.renewable, loan.renewal_reasons, loan.loan_type, loan.author) == (
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    r = snap.reservations[0]
+    assert (r.number_in_queue, r.pickup_branch, r.reserved_on) == (None, None, None)
+
+
+async def test_interlibrary_loan_type_and_author_from_own_record() -> None:
+    loans = json.dumps(
+        [
+            {
+                "loanDetails": {
+                    "loanId": 1003,
+                    "recordId": "990007594330305765",
+                    "dueDate": "2026-12-21",
+                    "loanType": "interLibraryLoan",
+                    "ilBibliographicRecord": {"title": "Fjern", "author": "Fjern Forfatter"},
+                }
+            },
+            {
+                "loanDetails": {
+                    "loanId": 1004,
+                    "recordId": "900000001",
+                    "dueDate": "2026-11-29",
+                    "loanType": "loan",
+                }
+            },
+        ]
+    )
+    snap = (
+        await Site(titles=TITLES, authors={"900000001": "Kat Author"}, loans=loans).client().fetch()
+    )
+    far, near = snap.loans
+    assert (far.loan_type, far.title, far.author) == ("interlibrary", "Fjern", "Fjern Forfatter")
+    assert (near.loan_type, near.title, near.author) == ("loan", "Book One", "Kat Author")
