@@ -11,13 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "fixtures" / "agent-logs"
 CONFIG = yaml.safe_load((ROOT / "grafana" / "promtail.yaml").read_text())
 LOG_DIR = "/var/log/agents"
-PREFIX = {
-    "implementer": "run",
-    "breakdown": "breakdown",
-    "janitor": "janitor",
-    "merger": "merger",
-    "ideas": "ideas",
-}
+PREFIX = {"implementer": "run", "breakdown": "breakdown", "janitor": "janitor", "merger": "merger", "ideas": "ideas"}
 JOBS = list(PREFIX)
 
 
