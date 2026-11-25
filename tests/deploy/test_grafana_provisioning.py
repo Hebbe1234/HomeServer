@@ -168,6 +168,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Check-in: energy",
         "Commute: travel time (min)",
         "Commute: delay (min)",
+        "Claude usage: tokens per day",
+        "Claude usage: tokens per day by model",
     }
 
 
@@ -346,3 +348,17 @@ def test_commute_panels_chart_minutes_per_direction() -> None:
         assert "/ 60" in sql
         assert "payload->>'direction'" in sql
         assert panel["fieldConfig"]["defaults"]["unit"] == "m"
+
+
+def test_claude_usage_panels_chart_tokens_per_day_without_project_names() -> None:
+    by_title = {p["title"]: p for p in _hub_panels()}
+    per_day = by_title["Claude usage: tokens per day"]["targets"][0]["rawSql"]
+    by_model = by_title["Claude usage: tokens per day by model"]["targets"][0]["rawSql"]
+    for sql in (per_day, by_model):
+        assert "source = 'claude_usage'" in sql
+        assert "$__timeFilter(observed_at)" in sql
+        assert "Europe/Copenhagen" in sql
+        assert "project" not in sql
+    for field in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"):
+        assert f"payload->>'{field}'" in per_day
+    assert "payload->>'model'" in by_model

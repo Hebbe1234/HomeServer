@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
-from homeserver.core.config import Settings
+from homeserver.core.config import ModelPrice, Settings
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.sources.base import Record, Source
@@ -1899,3 +1899,314 @@ def get_checkins(repo: Repository, settings: Settings, clock: Clock, days: int) 
         reverse=True,
     )
     return CheckinsResult(entries, next((e for e in entries if e.day == today), None))
+
+
+# --- Claude Code token usage -------------------------------------------------------------------
+
+TOKEN_KINDS = ("input", "output", "cache_read", "cache_write")
+USAGE_GRANULARITIES = ("hour", "day", "week", "month", "auto")
+MAX_USAGE_BUCKETS = 3000
+
+# USD per million tokens (public list prices, an ESTIMATE; real billing may differ, and a
+# subscription plan costs nothing per token). A key matches model names that contain it.
+DEFAULT_CLAUDE_PRICES: dict[str, ModelPrice] = {
+    "opus": ModelPrice(input=5, output=25, cache_read=0.5, cache_write=6.25),
+    "opus-4-1": ModelPrice(input=15, output=75, cache_read=1.5, cache_write=18.75),
+    "opus-4-2025": ModelPrice(input=15, output=75, cache_read=1.5, cache_write=18.75),
+    "sonnet": ModelPrice(input=3, output=15, cache_read=0.3, cache_write=3.75),
+    "haiku": ModelPrice(input=1, output=5, cache_read=0.1, cache_write=1.25),
+    "haiku-3-5": ModelPrice(input=0.8, output=4, cache_read=0.08, cache_write=1),
+}
+
+
+@dataclass(frozen=True)
+class UsageTotals:
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float  # estimate from the price table; unknown models count as 0
+    cost_estimated: bool  # False when some model had no price (cost is then a lower bound)
+
+
+@dataclass(frozen=True)
+class UsageBucketOut:
+    start: datetime  # inclusive, timezone-aware
+    end: datetime  # exclusive
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float
+    cost_estimated: bool
+
+
+@dataclass(frozen=True)
+class UsageBreakdown:
+    key: str  # model or project name
+    input_tokens: int
+    output_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    total_tokens: int
+    estimated_cost_usd: float
+    cost_estimated: bool
+
+
+@dataclass(frozen=True)
+class UsageKindBreakdown:
+    kind: str  # input | output | cache_read | cache_write
+    tokens: int
+    estimated_cost_usd: float
+
+
+@dataclass(frozen=True)
+class UsageHeadline:
+    period_start: datetime
+    tokens: int
+    estimated_cost_usd: float
+    previous_tokens: int  # the whole previous hour/week/month
+    previous_estimated_cost_usd: float
+    change_tokens_pct: float | None  # None when the previous period is zero
+    change_cost_pct: float | None
+
+
+@dataclass(frozen=True)
+class UsageHeadlines:
+    this_hour: UsageHeadline
+    this_week: UsageHeadline  # weeks start on Monday, home time zone
+    this_month: UsageHeadline
+
+
+@dataclass(frozen=True)
+class ClaudeUsageResult:
+    granularity: str  # the one used (auto resolved)
+    start: datetime
+    end: datetime
+    buckets: list[UsageBucketOut]
+    totals: UsageTotals
+    by_model: list[UsageBreakdown]
+    by_project: list[UsageBreakdown]
+    by_token_kind: list[UsageKindBreakdown]
+    headlines: UsageHeadlines
+
+
+class _UsageAcc:
+    def __init__(self) -> None:
+        self.tokens = dict.fromkeys(TOKEN_KINDS, 0)
+        self.cost = 0.0
+        self.priced = True
+
+    def add(self, counts: dict[str, int], cost: float, priced: bool) -> None:
+        for k, v in counts.items():
+            self.tokens[k] += v
+        self.cost += cost
+        self.priced = self.priced and priced
+
+    @property
+    def total(self) -> int:
+        return sum(self.tokens.values())
+
+
+def _usage_price(model: str, table: dict[str, ModelPrice]) -> ModelPrice | None:
+    matches = [k for k in table if k.lower() in model.lower()]
+    return table[max(matches, key=len)] if matches else None
+
+
+def _usage_counts(payload: dict[str, Any]) -> dict[str, int]:
+    return {
+        "input": int(payload.get("input_tokens", 0)),
+        "output": int(payload.get("output_tokens", 0)),
+        "cache_read": int(payload.get("cache_read_tokens", 0)),
+        "cache_write": int(payload.get("cache_write_tokens", 0)),
+    }
+
+
+def _usage_cost(counts: dict[str, int], price: ModelPrice | None) -> float:
+    if price is None:
+        return 0.0
+    return float(sum(counts[k] * getattr(price, k) for k in TOKEN_KINDS)) / 1_000_000
+
+
+def _usage_bucket_start(granularity: str, instant: datetime, tz: ZoneInfo) -> datetime:
+    if granularity == "hour":
+        return instant.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+    day = instant.astimezone(tz).date()
+    if granularity == "week":
+        day -= timedelta(days=day.weekday())
+    elif granularity == "month":
+        day = day.replace(day=1)
+    return datetime.combine(day, time.min, tzinfo=tz)
+
+
+def _usage_next_start(granularity: str, start: datetime, tz: ZoneInfo) -> datetime:
+    if granularity == "hour":
+        return start + timedelta(hours=1)
+    day = start.astimezone(tz).date()
+    if granularity == "day":
+        day += timedelta(days=1)
+    elif granularity == "week":
+        day += timedelta(days=7)
+    else:
+        day = (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return datetime.combine(day, time.min, tzinfo=tz)
+
+
+def _usage_previous_start(granularity: str, start: datetime, tz: ZoneInfo) -> datetime:
+    return _usage_bucket_start(granularity, start - timedelta(hours=1), tz)
+
+
+def _pct_change(current: float, previous: float) -> float | None:
+    return None if previous == 0 else round((current - previous) / previous * 100, 1)
+
+
+_DEFAULT_USAGE_SPAN = {
+    "auto": timedelta(days=7),
+    "hour": timedelta(hours=48),
+    "day": timedelta(days=30),
+    "week": timedelta(days=182),
+    "month": timedelta(days=365),
+}
+
+
+def _auto_usage_granularity(span: timedelta) -> str:
+    if span <= timedelta(hours=48):
+        return "hour"
+    if span <= timedelta(days=31):
+        return "day"
+    if span <= timedelta(days=186):
+        return "week"
+    return "month"
+
+
+def get_claude_usage(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    granularity: str = "auto",
+    start: datetime | None = None,
+    end: datetime | None = None,
+) -> ClaudeUsageResult:
+    """Claude Code token usage per hour/day/week/month with breakdowns and an ESTIMATED cost.
+
+    `start` is inclusive and is moved back to the start of its bucket, `end` is exclusive; naive
+    datetimes are read in the home time zone. Defaults: end = now, start = a span that depends on
+    the granularity (auto: 7 days). Days, weeks (Monday first) and months follow home-zone
+    midnights. The headlines (this hour/week/month against the previous full one) ignore the window.
+    """
+    if granularity not in USAGE_GRANULARITIES:
+        raise ValueError(f"granularity must be one of {', '.join(USAGE_GRANULARITIES)}")
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    end = now if end is None else end.replace(tzinfo=tz) if end.tzinfo is None else end
+    if start is None:
+        start = end - _DEFAULT_USAGE_SPAN[granularity]
+    elif start.tzinfo is None:
+        start = start.replace(tzinfo=tz)
+    if start >= end:
+        raise ValueError("start must be before end")
+    gran = (
+        _auto_usage_granularity(end.astimezone(UTC) - start.astimezone(UTC))
+        if granularity == "auto"
+        else granularity
+    )
+
+    first = _usage_bucket_start(gran, start, tz)
+    starts = [first]
+    while (nxt := _usage_next_start(gran, starts[-1], tz)) < end:
+        starts.append(nxt)
+        if len(starts) > MAX_USAGE_BUCKETS:
+            raise ValueError(f"too many buckets (max {MAX_USAGE_BUCKETS}); use a coarser one")
+    edges = [*starts, _usage_next_start(gran, starts[-1], tz)]
+
+    prices = {**DEFAULT_CLAUDE_PRICES, **settings.claude_usage_prices}
+    this = {g: _usage_bucket_start(g, now, tz) for g in ("hour", "week", "month")}
+    prev = {g: _usage_previous_start(g, this[g], tz) for g in this}
+    records = repo.list_records("claude_usage", "usage_hour", since=min(first, *prev.values()))
+
+    buckets = {s: _UsageAcc() for s in starts}
+    totals = _UsageAcc()
+    models: dict[str, _UsageAcc] = {}
+    projects: dict[str, _UsageAcc] = {}
+    kind_cost = dict.fromkeys(TOKEN_KINDS, 0.0)
+    head = {g: [_UsageAcc(), _UsageAcc()] for g in this}  # [current, previous]
+    for r in records:
+        at = r.observed_at.astimezone(UTC)
+        model = str(r.payload.get("model") or "unknown")
+        counts = _usage_counts(r.payload)
+        price = _usage_price(model, prices)
+        cost = _usage_cost(counts, price)
+        for g in this:
+            if at >= this[g]:
+                head[g][0].add(counts, cost, price is not None)
+            elif at >= prev[g]:
+                head[g][1].add(counts, cost, price is not None)
+        if first <= at < end:
+            buckets[_usage_bucket_start(gran, at, tz)].add(counts, cost, price is not None)
+            totals.add(counts, cost, price is not None)
+            models.setdefault(model, _UsageAcc()).add(counts, cost, price is not None)
+            project = str(r.payload.get("project") or "unknown")
+            projects.setdefault(project, _UsageAcc()).add(counts, cost, price is not None)
+            for k in TOKEN_KINDS:
+                kind_cost[k] += counts[k] * getattr(price, k) / 1_000_000 if price else 0.0
+
+    def totals_out(a: _UsageAcc) -> UsageTotals:
+        t = a.tokens
+        return UsageTotals(
+            t["input"], t["output"], t["cache_read"], t["cache_write"], a.total, a.cost, a.priced
+        )
+
+    def breakdown(group: dict[str, _UsageAcc]) -> list[UsageBreakdown]:
+        rows = sorted(group.items(), key=lambda kv: (-kv[1].total, kv[0]))
+        return [
+            UsageBreakdown(
+                k,
+                a.tokens["input"],
+                a.tokens["output"],
+                a.tokens["cache_read"],
+                a.tokens["cache_write"],
+                a.total,
+                a.cost,
+                a.priced,
+            )
+            for k, a in rows
+        ]
+
+    def headline(g: str) -> UsageHeadline:
+        cur, old = head[g]
+        return UsageHeadline(
+            period_start=this[g],
+            tokens=cur.total,
+            estimated_cost_usd=cur.cost,
+            previous_tokens=old.total,
+            previous_estimated_cost_usd=old.cost,
+            change_tokens_pct=_pct_change(cur.total, old.total),
+            change_cost_pct=_pct_change(cur.cost, old.cost),
+        )
+
+    return ClaudeUsageResult(
+        granularity=gran,
+        start=first,
+        end=end,
+        buckets=[
+            UsageBucketOut(
+                s,
+                e,
+                buckets[s].tokens["input"],
+                buckets[s].tokens["output"],
+                buckets[s].tokens["cache_read"],
+                buckets[s].tokens["cache_write"],
+                buckets[s].total,
+                buckets[s].cost,
+                buckets[s].priced,
+            )
+            for s, e in zip(starts, edges[1:], strict=True)
+        ],
+        totals=totals_out(totals),
+        by_model=breakdown(models),
+        by_project=breakdown(projects),
+        by_token_kind=[UsageKindBreakdown(k, totals.tokens[k], kind_cost[k]) for k in TOKEN_KINDS],
+        headlines=UsageHeadlines(headline("hour"), headline("week"), headline("month")),
+    )

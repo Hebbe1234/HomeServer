@@ -15,6 +15,7 @@ from homeserver.api.books import router as books_router
 from homeserver.api.brief import router as brief_router
 from homeserver.api.budget import router as budget_router
 from homeserver.api.checkin import router as checkin_router
+from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.events import router as events_router
@@ -395,6 +396,7 @@ def create_app(
     app.include_router(what_next_router)
 
     app.include_router(dev_activity_router)
+    app.include_router(claude_usage_router)
     app.include_router(budget_router)
     app.include_router(activities_router)
     app.include_router(garmin_sleep_router)

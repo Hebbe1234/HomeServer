@@ -41,7 +41,7 @@ test_creates_role_view_and_grants() {
   sql_has "CREATE ROLE grafana_ro" || return 1
   sql_has "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION" || return 1
   sql_has "CREATE OR REPLACE VIEW grafana_records" || return 1
-  sql_has "'weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute'" || return 1
+  sql_has "'weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage'" || return 1
   sql_has "payload - 'note'" || return 1
   sql_has "GRANT SELECT ON grafana_records, source_status TO grafana_ro" || return 1
   sql_has "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro" || return 1
