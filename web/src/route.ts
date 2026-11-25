@@ -1,0 +1,51 @@
+import { useEffect, useState } from "react";
+
+export type Route = { kind: "day" } | { kind: "source"; id: string };
+
+/** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page. */
+export function parseRoute(hash: string): Route {
+  const match = /^#\/s\/([^/?#]+)\/?$/.exec(hash);
+  const raw = match?.[1];
+  if (raw) {
+    try {
+      return { kind: "source", id: decodeURIComponent(raw) };
+    } catch {
+      return { kind: "source", id: raw };
+    }
+  }
+  return { kind: "day" };
+}
+
+export function sourceHref(id: string): string {
+  return `#/s/${encodeURIComponent(id)}`;
+}
+
+/** The current route, following `hashchange` (browser back and the Android back gesture). */
+export function useRoute(): Route {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", onChange);
+    return () => window.removeEventListener("hashchange", onChange);
+  }, []);
+  const route = parseRoute(hash);
+  const [prev, setPrev] = useState(route);
+  // Keep a stable object while the route is unchanged.
+  if (prev.kind !== route.kind || (prev.kind === "source" && route.kind === "source" && prev.id !== route.id)) {
+    setPrev(route);
+    return route;
+  }
+  return prev;
+}
+
+/** Escape on a source page goes back to the Day screen. */
+export function useEscapeToDay(active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") window.location.hash = "#/";
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [active]);
+}
