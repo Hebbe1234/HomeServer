@@ -1,0 +1,18 @@
+# News sources spike (issue #402, for #344 breaking news)
+
+Checked on 2026-11-25 by fetching the real URLs with a descriptive User-Agent
+(`HomeServerBot/1.0 (personal hub)`), one request per URL. Nothing here was guessed.
+
+| Source | Feed URL (confirmed) | Breaking marker | Update frequency | Conditional requests | Terms / robots | Recommendation |
+|---|---|---|---|---|---|---|
+| DR | `https://www.dr.dk/nyheder/service/feeds/senestenyt` ("Kort nyt"), plus per-section feeds listed on https://www.dr.dk/nyheder/dr-nyheder-som-rss-feed (indland, udland, penge, politik, sporten, vejret, regionale/nord, ...) | **None in the RSS.** Items have only `title`, `link`, `guid`, `pubDate` and sometimes `media:content`; no `category`, no prefix such as "BREAKING". DR's own article data has a `publications[].breaking` flag, but it is not exposed in any RSS feed. | Several items per hour; `Cache-Control: max-age` about 90-110 s | `ETag` (weak) present; no `Last-Modified` seen | DR's RSS page says the feeds "frit kan benyttes". `robots.txt` blocks AI crawlers (GPTBot, ClaudeBot and similar) but not generic agents; a polite 3-minute poll of RSS is fine for personal use | **Skip** for now: no reliable marker in the feed. Revisit only if DR documents a breaking flag or feed. |
+| TV 2 | **None found.** `/rss`, `/rss/seneste`, `/rss.xml`, `/feed`, `/feeds/rss`, `tv2.dk/rss` all return 404 and the front page has no `rel="alternate"` feed link. | n/a | n/a | n/a | `robots.txt` allows `*` and blocks named AI crawlers (it points to https://tv2.dk/ai.txt); no feed terms found | **Skip**: no feed URL could be confirmed. Needs the owner to supply a feed URL if one is known. |
+| Nordjyske | `https://www.nordjyske.dk/rss/nyheder` (301 to `nordjyske.dk`, then 200 `text/xml`); `/rss` is an HTML page | **None.** Items carry a section `category` (e.g. "Erhverv") but no breaking flag or title prefix. | Several items per hour | No `ETag` or `Last-Modified` seen | `robots.txt` allows `*` (except `/assets/`) and blocks named AI crawlers; articles may be paywalled (linking a headline is fine; no paywall workarounds) | **Skip**: no reliable breaking marker; a heuristic would fire on ordinary news. |
+
+## Result
+
+None of the three sources offers a verified breaking marker in a feed we can poll, so, as the issue
+asks, the recommendation is to skip all three rather than invent a heuristic. #403-#405 are blocked
+on a decision from the owner: for example supply a TV 2 breaking feed URL, accept a weaker rule
+(DR "Kort nyt" items as "latest news", which is not breaking news), or drop the feature.
+No fixtures were added because no source was chosen.
