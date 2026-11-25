@@ -704,6 +704,67 @@ def get_dev_activity(
 
 
 @dataclass(frozen=True)
+class ActivityOut:
+    id: int
+    name: str
+    type: str
+    started_at: datetime  # timezone-aware UTC
+    distance_m: int
+    duration_s: int
+    calories: int | None
+    avg_hr: int | None
+
+
+@dataclass(frozen=True)
+class ActivitiesResult:
+    activities: list[ActivityOut]  # newest first
+    as_of: datetime | None  # last successful Garmin fetch, None before the first
+    stale: bool
+
+
+def get_activities(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    days: int = 30,
+    type: str | None = None,
+    limit: int = 100,
+) -> ActivitiesResult:
+    """Garmin activities of the last `days` local days, newest first, optionally of one type."""
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    first_day = now.astimezone(tz).date() - timedelta(days=days - 1)
+    since = datetime.combine(first_day, time.min, tzinfo=tz)
+    rows = [
+        r
+        for r in repo.list_records("garmin", "activity", since=since)
+        if type is None or r.payload.get("type") == type
+    ]
+    rows.sort(key=lambda r: r.observed_at, reverse=True)
+    activities = [
+        ActivityOut(
+            id=int(r.payload["id"]),
+            name=str(r.payload["name"]),
+            type=str(r.payload["type"]),
+            started_at=r.observed_at,
+            distance_m=int(r.payload["distance_m"]),
+            duration_s=int(r.payload["duration_s"]),
+            calories=_opt_int(r.payload.get("calories")),
+            avg_hr=_opt_int(r.payload.get("avg_hr")),
+        )
+        for r in rows[:limit]
+    ]
+    status = repo.get_status("garmin")
+    as_of = status.last_success.astimezone(UTC) if status and status.last_success else None
+    stale = as_of is None or now - as_of > timedelta(minutes=settings.garmin_max_age_minutes)
+    return ActivitiesResult(activities, as_of, stale)
+
+
+def _opt_int(value: object) -> int | None:
+    return int(value) if isinstance(value, int | float) else None
+
+
+@dataclass(frozen=True)
 class GoalProgress:
     id: int
     name: str
