@@ -57,6 +57,13 @@ class Settings(BaseSettings):
     github_repo: str = "Hebbe1234/HomeServer"
     github_interval_minutes: int = Field(default=30, gt=0)
     github_max_age_minutes: int = Field(default=120, gt=0)
+    # Garmin Connect (unofficial). Enabled when the token file exists (made by
+    # `python -m homeserver.sources.garmin.login`, mode 600) or when email and password are set.
+    garmin_email: str | None = None
+    garmin_password: SecretStr | None = None
+    garmin_token_file: str = "/garmin/token"  # noqa: S105 - a path, not a secret
+    garmin_interval_minutes: int = Field(default=120, gt=0)
+    garmin_max_age_minutes: int = Field(default=720, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -80,6 +87,8 @@ class Settings(BaseSettings):
     @field_validator(
         "todoist_token",
         "github_token",
+        "garmin_email",
+        "garmin_password",
         "tomtom_api_key",
         "commute_home",
         "commute_work",
