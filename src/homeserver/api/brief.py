@@ -5,7 +5,13 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
-from homeserver.brief import render_brief_text
+from homeserver.brief import (
+    CONDITIONS,
+    brief_heads_up,
+    brief_lead,
+    brief_schedule,
+    render_brief_text,
+)
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import get_brief
@@ -30,7 +36,40 @@ class BriefLoanOut(BaseModel):
     days_left: int
 
 
+class SectionWeather(BaseModel):
+    temperature_c: float
+    weather_code: int
+    condition: str
+    wind_kmh: float | None
+    high_c: float | None
+    low_c: float | None
+    hint: str | None  # "umbrella" or "warm"
+
+
+class ScheduleEntry(BaseModel):
+    time: str | None  # local HH:MM; null for all-day events and tasks without a time
+    title: str
+    kind: str  # "event" or "task"
+
+
+class BriefSections(BaseModel):
+    lead: str
+    weather: SectionWeather | None
+    schedule: list[ScheduleEntry]
+    heads_up: list[str]
+
+
 class Brief(BaseModel):
+    """Today's brief.
+
+    `text` is a ready-made summary of at most six lines. `sections` has the same data in parts
+    for rendering or rephrasing: `lead` (one sentence), `weather` (current temperature, today's
+    high/low from stored observations, wind, `hint` "umbrella" or "warm", or null), `schedule`
+    (`time`, `title`, `kind` of "event" or "task"; timed first, then all-day, then tasks) and
+    `heads_up` (commute, birthdays, library and power lines; not capped). A source that failed
+    or is stale is named in `sections_missing`. `date`, `text` and `as_of` are stable.
+    """
+
     date: date
     weather: BriefWeatherOut | None
     events: list[BriefItemOut]
@@ -40,6 +79,7 @@ class Brief(BaseModel):
     sections_missing: list[str]
     text: str
     as_of: datetime
+    sections: BriefSections
 
 
 def build_brief(repo: Repository, settings: Settings, clock: Clock) -> Brief:
@@ -61,6 +101,22 @@ def build_brief(repo: Repository, settings: Settings, clock: Clock) -> Brief:
         sections_missing=result.sections_missing,
         text=render_brief_text(result),
         as_of=clock.now(),
+        sections=BriefSections(
+            lead=brief_lead(result),
+            weather=SectionWeather(
+                temperature_c=result.weather.temperature_c,
+                weather_code=result.weather.weather_code,
+                condition=CONDITIONS.get(result.weather.weather_code, "unknown conditions"),
+                wind_kmh=result.weather.wind_kmh,
+                high_c=result.weather.high_c,
+                low_c=result.weather.low_c,
+                hint=result.weather.hint,
+            )
+            if result.weather
+            else None,
+            schedule=[ScheduleEntry(time=t, title=n, kind=k) for t, n, k in brief_schedule(result)],
+            heads_up=brief_heads_up(result),
+        ),
     )
 
 

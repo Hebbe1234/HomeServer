@@ -176,8 +176,11 @@ def build_mcp(deps: McpDeps) -> MCPServer:
     async def get_daily_brief() -> dict[str, Any]:
         """Today's brief: weather, events, tasks due, overdue count and library loans due soon,
         plus a ready-made `text` summary and `sections_missing` (sources without fresh data).
-        Use it to write a friendly, concise morning summary for the user; mention missing
-        sections only if relevant."""
+        `sections` has the same in parts: `lead` (one sentence), `weather` (temperature, today's
+        high/low, wind, condition, `hint` umbrella/warm), `schedule` (time, title, kind
+        event/task) and `heads_up` (commute, birthdays, library, power lines). Use it to write a
+        friendly, concise morning summary for the user; mention missing sections only if
+        relevant."""
 
         def load() -> Any:
             with deps.open_repo() as repo:

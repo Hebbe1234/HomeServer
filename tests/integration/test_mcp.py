@@ -570,8 +570,14 @@ async def test_get_daily_brief_with_no_data_is_not_an_error(app: FastAPI) -> Non
     body = result.structured_content
     assert body is not None
     assert body["date"] == "2026-11-22"
-    assert body["text"].startswith("Today: nothing planned.")
+    assert body["text"].startswith("Nothing planned today.")
     assert body["as_of"] == "2026-11-22T10:05:00Z"
+    assert body["sections"] == {
+        "lead": "Nothing planned today.",
+        "weather": None,
+        "schedule": [],
+        "heads_up": [],
+    }
 
 
 async def test_birthdays_add_list_and_gift_idea(app: FastAPI) -> None:
