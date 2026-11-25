@@ -131,6 +131,47 @@ test_no_apply_does_not_touch_docker() {
   assert_out_has "not applied" || return 1
 }
 
+test_unset_removes_the_key_and_keeps_everything_else() {
+  printf '# comment\n# HOMESERVER_STORYGRAPH_EMAIL=example\nFOO=1\nHOMESERVER_STORYGRAPH_EMAIL=a@b.c\nexport HOMESERVER_STORYGRAPH_PASSWORD=%s\nBAR=2\n' "$SECRET" >"$(env_file)"
+  chmod 0600 "$(env_file)"
+  run_set "" --unset HOMESERVER_STORYGRAPH_EMAIL HOMESERVER_STORYGRAPH_PASSWORD
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  ! grep -q '^[^#]*HOMESERVER_STORYGRAPH' "$(env_file)" || fail "assignment still present" || return 1
+  grep -qx '# HOMESERVER_STORYGRAPH_EMAIL=example' "$(env_file)" || fail "comment must be kept" || return 1
+  grep -qx 'FOO=1' "$(env_file)" && grep -qx 'BAR=2' "$(env_file)" && grep -qx '# comment' "$(env_file)" ||
+    fail "other lines must be preserved" || return 1
+  [ "$(stat -c %a "$(env_file)")" = 600 ] || fail "mode must stay 0600" || return 1
+  assert_out_has "removed HOMESERVER_STORYGRAPH_EMAIL" || return 1
+  assert_out_has "removed HOMESERVER_STORYGRAPH_PASSWORD" || return 1
+  ! grep -q "$SECRET" "$TMP/out" "$TMP/err" || fail "value leaked" || return 1
+}
+
+test_unset_of_a_missing_key_is_not_an_error() {
+  printf 'FOO=1\n' >"$(env_file)"
+  run_set "" --unset HOMESERVER_NOPE
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_out_has "not present: HOMESERVER_NOPE" || return 1
+  grep -qx 'FOO=1' "$(env_file)" || fail "file must be unchanged" || return 1
+}
+
+test_unset_applies_by_default_and_no_apply_skips_docker() {
+  printf 'HOMESERVER_X=1\n' >"$(env_file)"
+  run_set "" --unset HOMESERVER_X
+  assert_log_has '^docker compose up -d$' || return 1
+  printf 'HOMESERVER_X=1\n' >"$(env_file)"
+  : >"$LOG" 2>/dev/null || true
+  run_set "" --no-apply --unset HOMESERVER_X
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_out_has "not applied" || return 1
+}
+
+test_unset_needs_a_key_and_rejects_bad_names() {
+  run_set "" --unset
+  [ "$RC" -eq 2 ] || fail "no key: expected exit 2, got $RC" || return 1
+  run_set "" --unset 'bad name'
+  [ "$RC" -eq 2 ] || fail "bad name: expected exit 2, got $RC" || return 1
+}
+
 failed=0
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   setup_env
