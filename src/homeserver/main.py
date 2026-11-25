@@ -9,6 +9,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.birthdays import router as birthdays_router
+from homeserver.api.books import router as books_router
 from homeserver.api.brief import router as brief_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.dev_activity import router as dev_activity_router
@@ -233,6 +234,7 @@ def create_app(
     app.include_router(prices_router)
     app.include_router(commute_router)
     app.include_router(films_router)
+    app.include_router(books_router)
     app.include_router(what_next_router)
 
     app.include_router(dev_activity_router)
