@@ -15,7 +15,13 @@ dependencies = [
     "uvicorn>=0.54.0",
 ]
 
+[project.scripts]
+homeserver = "homeserver.cast_cli:entrypoint"
+
 [project.optional-dependencies]
+cast = [
+    "pychromecast>=14",
+]
 garmin = [
     "garminconnect==0.3.20",
 ]

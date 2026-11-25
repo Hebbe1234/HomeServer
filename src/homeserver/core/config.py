@@ -115,6 +115,10 @@ class Settings(BaseSettings):
     health_backup_warn_hours: float = Field(default=36, gt=0)
     health_backup_critical_hours: float = Field(default=72, gt=0)
     health_memory_warn_percent: float = Field(default=10, gt=0, le=100)
+    # Cast display: the custom receiver's app id and an optional "name=ip" list (comma separated)
+    # used when discovery misses a device, e.g. "Kitchen=10.0.0.135,Bedroom=10.0.0.165".
+    cast_app_id: str | None = None
+    cast_devices: str = ""
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
@@ -122,6 +126,10 @@ class Settings(BaseSettings):
     web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
+
+    def cast_device_hosts(self) -> dict[str, str]:
+        pairs = (part.split("=", 1) for part in self.cast_devices.split(",") if "=" in part)
+        return {name.strip(): host.strip() for name, host in pairs}
 
     @field_validator(
         "todoist_token",
@@ -133,6 +141,7 @@ class Settings(BaseSettings):
         "ynab_access_token",
         "ynab_budget_id",
         "router_url",
+        "cast_app_id",
         "router_user",
         "router_password",
         "tomtom_api_key",

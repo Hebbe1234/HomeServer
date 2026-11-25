@@ -366,6 +366,21 @@ unless you enable it; no port forwarding is needed or wanted, the hub stays off 
 - Renewal: automatic, Caddy renews the certificate before it expires (state in the `caddydata` volume).
 - Roll back: remove the overlay from `COMPOSE_FILE` and run `docker compose up -d --remove-orphans`.
 
+## Cast displays
+
+`homeserver cast show "<friendly name>"` starts the Day screen on a Cast display (the Nest Hub in the
+kitchen, the smart clock in the bedroom); `homeserver cast quit "<friendly name>"` stops it. The page
+Google loads is `/cast-receiver.html` (served by the hub, see HTTPS above).
+
+- Install the optional dependency: `uv sync --extra cast` (the hub image and tests do not need it).
+- Settings: `HOMESERVER_CAST_APP_ID` (the custom receiver's app id) and optionally
+  `HOMESERVER_CAST_DEVICES=Kitchen=10.0.0.135,Bedroom=10.0.0.165` (name=ip, used when discovery misses
+  a device; the addresses are examples only).
+- Owner steps (register the receiver app, add the devices as test devices): see the human issue linked
+  from epic #450. An app that is not approved is accepted by the device (`USER_ALLOWED`) but never
+  starts; the command then exits non-zero with a message saying so.
+- DashCast is a dead end: it cannot be pointed at this page reliably. Do not retry it.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
