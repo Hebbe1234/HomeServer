@@ -1,6 +1,7 @@
 import type { Library } from "../api/library";
 import { formatAge } from "../age";
-import { formatDayMonth } from "../format";
+import { formatDayMonth, isoDate } from "../format";
+import { isDueSoon } from "../libraryDue";
 
 interface Props {
   library: Library;
@@ -18,6 +19,7 @@ export function LibraryNote({ library, now }: Props) {
   const loans = [...library.loans].sort((a, b) => a.due.localeCompare(b.due));
   const shown = loans.slice(0, MAX_LOANS);
   const more = loans.length - shown.length;
+  const today = isoDate(now);
   const ready = library.reservations.filter((r) => r.state === "ready");
 
   return (
@@ -37,7 +39,13 @@ export function LibraryNote({ library, now }: Props) {
       ) : (
         <ul className="library-loans">
           {shown.map((loan) => (
-            <li key={loan.id} className={loan.overdue ? "library-loan library-late" : "library-loan"}>
+            <li key={loan.id} className={
+                loan.overdue
+                  ? "library-loan library-late"
+                  : isDueSoon(loan.due, today)
+                    ? "library-loan library-soon"
+                    : "library-loan"
+              }>
               <span className="library-due">{formatDayMonth(loan.due)}</span>{" "}
               <span className="library-title">{titleOf(loan.title)}</span>
             </li>
