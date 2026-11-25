@@ -75,8 +75,8 @@ def _router(login_status: str = "1", seen: list[str] | None = None) -> RouterCli
             payload = FIXTURE
         elif "req=log_out" in body:
             payload = {"resp_t": "logout_ok"}
-        else:
-            payload = {"logged": "0"}
+        else:  # the real router answers an unauthenticated ping with error 2301
+            payload = {"logged": "0", "resp_t": "error", "resp_body": {"errcode": "2301"}}
         return httpx.Response(200, json=payload, headers=headers)
 
     return RouterClient("http://router.test", "reader", SECRET, httpx.MockTransport(handler))
