@@ -214,3 +214,12 @@ issue, before more screens are built.
 Risks to watch: first Node toolchain in this repo (CI and Docker build time, the
 Dockerfile's `python:3.15-slim` stage), and the Todoist write API behaviour for recurring tasks
 (completing one should advance it, not delete it; verify against the real API).
+
+## Source pages and the Sources row
+
+Later addition: the Day screen ends with a quiet Sources row of pills, one per enabled source page
+(`#/s/<id>`), fed by `GET /sources/badges` (issues #341, #356 to #359). Pills are links on a paper
+background with a hairline border; stale ones are dashed and muted, failing ones carry an accent dot.
+The row is hidden when no badge is enabled or the request fails. How to add a page:
+[web/README.md](../../../web/README.md#add-a-source-page).
+
