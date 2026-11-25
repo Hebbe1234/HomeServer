@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     ynab_budget_id: str | None = None
     ynab_interval_minutes: int = Field(default=30, gt=0)
     ynab_max_age_minutes: int = Field(default=360, gt=0)
+    # What's on in Aalborg (public event feeds, no credentials). Set false to switch it off.
+    whats_on_enabled: bool = True
+    whats_on_interval_minutes: int = Field(default=360, gt=0)
+    whats_on_max_age_minutes: int = Field(default=1440, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)

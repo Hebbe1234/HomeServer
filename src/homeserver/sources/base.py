@@ -80,6 +80,11 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None
         for record in records:
             repo.upsert_record(record)
         repo.mark_success(source.name, clock.now())
+        # A source that served part of its data may report what failed; it shows as last_error
+        # while last_success stays current.
+        partial = getattr(source, "partial_error", None)
+        if isinstance(partial, str) and partial:
+            repo.mark_error(source.name, clock.now(), error_text(RuntimeError(partial)))
         session.commit()
 
     def store_error(exc: Exception) -> None:

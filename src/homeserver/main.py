@@ -56,6 +56,8 @@ from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.sources.whats_on.skraaen import SkraaenAdapter
+from homeserver.sources.whats_on.source import WhatsOnSource
 from homeserver.sources.ynab.client import YnabClient
 from homeserver.sources.ynab.source import YnabSource
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
@@ -170,6 +172,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 YnabClient(settings.ynab_access_token.get_secret_value(), settings.ynab_budget_id),
                 settings.ynab_interval_minutes,
                 settings.ynab_max_age_minutes,
+            )
+        )
+    if settings.whats_on_enabled:
+        registry.register(
+            WhatsOnSource(
+                [SkraaenAdapter(ZoneInfo(settings.timezone))],
+                settings.whats_on_interval_minutes,
+                settings.whats_on_max_age_minutes,
             )
         )
     library_client = build_library_client(settings)

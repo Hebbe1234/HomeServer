@@ -117,3 +117,15 @@ async def test_successful_run_logs_info_line(
 
     infos = [r for r in caplog.records if r.levelno == logging.INFO]
     assert any("fake" in r.getMessage() and "2" in r.getMessage() for r in infos)
+
+
+async def test_run_source_reports_partial_error_but_keeps_success(session: Session) -> None:
+    source = FakeSource([rec("a", 1)])
+    source.partial_error = "adapter x: down"  # type: ignore[attr-defined]
+    await run_source(source, Repository(session), FixedClock(T0))
+
+    assert count(session) == 1
+    status = Repository(session).get_status("fake")
+    assert status is not None
+    assert status.last_success == T0
+    assert status.last_error == "adapter x: down"
