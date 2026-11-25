@@ -129,3 +129,164 @@ def test_failing_adapter_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_no_raw_payload_fields() -> None:
     assert set(TimelineEvent.__dataclass_fields__) == {"time", "source", "kind", "title", "summary"}
+
+
+# ---- adapters: todoist, garmin, library, github ----
+
+D14 = datetime(2026, 1, 14, 9, 0, tzinfo=UTC)
+
+
+def rec(source: str, kind: str, ext: str, payload: dict, at: datetime) -> Record:
+    return Record(source, kind, ext, payload, at)
+
+
+def one(records: list[Record], source: str) -> list[TimelineEvent]:
+    return run(records, sources=[source])
+
+
+@pytest.mark.parametrize("source", ["todoist", "garmin", "library", "github"])
+def test_adapters_registered_and_empty_without_data(source: str) -> None:
+    assert source in timeline.ADAPTERS
+    assert one([], source) == []
+
+
+def test_todoist_completion_titles_only() -> None:
+    explicit = rec(
+        "todoist",
+        "task_completed",
+        "1@x",
+        {"id": "1", "content": "Buy milk", "project_id": "p", "labels": ["secret"]},
+        D14,
+    )
+    [e] = one([explicit], "todoist")
+    assert (e.source, e.kind, e.title) == ("todoist", "task_completed", "Buy milk")
+    assert "secret" not in e.summary and e.summary != "p"
+    outside = rec(
+        "todoist", "task_completed", "2@x", {"id": "2", "content": "Old"}, D14 - timedelta(days=9)
+    )
+    assert one([outside], "todoist") == []
+
+
+def test_todoist_derived_from_snapshots_and_dedup() -> None:
+    t = lambda i, c: {"id": i, "content": c, "project_id": "p", "labels": []}  # noqa: E731
+    s1 = rec("todoist", "task_snapshot", "a", {"tasks": [t("1", "Gone"), t("2", "Dup")]}, D14)
+    s2 = rec("todoist", "task_snapshot", "b", {"tasks": []}, D14 + timedelta(hours=2))
+    dup = rec(
+        "todoist", "task_completed", "2@x", {"id": "2", "content": "Dup"}, D14 + timedelta(hours=2)
+    )
+    assert sorted(e.title for e in one([s1, s2, dup], "todoist")) == ["Dup", "Gone"]
+
+
+def test_garmin_activity_and_daily() -> None:
+    act = rec(
+        "garmin",
+        "activity",
+        "9",
+        {"id": 9, "name": "Morning Run", "type": "running", "distance_m": 5200, "duration_s": 1800},
+        D14,
+    )
+    daily = rec(
+        "garmin",
+        "daily_summary",
+        "2026-01-14",
+        {"day": "2026-01-14", "steps": 8123, "resting_hr": 52, "sleep_seconds": 20000},
+        datetime(2026, 1, 13, 23, 0, tzinfo=UTC),
+    )
+    events = one([act, daily], "garmin")
+    kinds = {e.kind: e for e in events}
+    assert set(kinds) == {"activity", "daily_summary"}
+    assert kinds["activity"].title == "Morning Run"
+    assert "5.2 km" in kinds["activity"].summary and "30 min" in kinds["activity"].summary
+    assert "8123" in kinds["daily_summary"].summary and "52" in kinds["daily_summary"].summary
+    assert "sleep" not in kinds["daily_summary"].summary
+
+
+def test_garmin_daily_with_missing_values() -> None:
+    daily = rec(
+        "garmin",
+        "daily_summary",
+        "2026-01-14",
+        {"day": "2026-01-14", "steps": None, "resting_hr": None, "sleep_seconds": None},
+        datetime(2026, 1, 13, 23, 0, tzinfo=UTC),
+    )
+    assert one([daily], "garmin") == []
+
+
+def loan(i: str, title: str, due: str, loan_date: str | None = None) -> dict:
+    return {"id": i, "title": title, "due": due, "loan_date": loan_date, "author": "Hidden Author"}
+
+
+def snap(at: datetime, *loans: dict) -> Record:
+    return rec("library", "library_snapshot", at.isoformat(), {"loans": list(loans)}, at)
+
+
+def test_library_loan_return_and_due() -> None:
+    s1 = snap(
+        D14,
+        loan("1", "Book A", "2026-01-15", "2026-01-14"),
+        loan("2", "Book B", "2026-01-20", "2025-12-30"),
+    )
+    s2 = snap(D14 + timedelta(days=1), loan("2", "Book B", "2026-01-20", "2025-12-30"))
+    events = {(e.kind, e.title): e for e in one([s1, s2], "library")}
+    assert set(events) == {("loan", "Book A"), ("return", "Book A"), ("due", "Book A")}
+    assert events[("loan", "Book A")].time.date() == date(2026, 1, 14)
+    assert events[("return", "Book A")].time.date() == date(2026, 1, 15)
+    assert events[("due", "Book A")].time.date() == date(2026, 1, 15)
+    assert all("Hidden Author" not in e.summary for e in events.values())
+
+
+def test_library_future_due_is_not_an_event() -> None:
+    s = snap(D14, loan("2", "Book B", "2026-02-20", "2025-12-30"))
+    assert one([s], "library") == []
+
+
+def test_github_merged_prs_per_day() -> None:
+    a = rec("github", "dev_activity", "a", {"backlog": 3, "ideas": 1, "merged_24h": 2}, D14)
+    b = rec(
+        "github",
+        "dev_activity",
+        "b",
+        {"backlog": 3, "ideas": 1, "merged_24h": 4},
+        D14 + timedelta(hours=5),
+    )
+    z = rec(
+        "github",
+        "dev_activity",
+        "c",
+        {"backlog": 3, "ideas": 1, "merged_24h": 0},
+        D14 + timedelta(days=1),
+    )
+    [e] = one([a, b, z], "github")
+    assert e.kind == "merged_prs" and "4" in e.title and e.time.date() == date(2026, 1, 14)
+
+
+def test_new_adapters_leak_no_private_fields() -> None:
+    recs = [
+        rec(
+            "todoist",
+            "task_completed",
+            "1@x",
+            {"id": "1", "content": "T", "labels": ["l1"], "project_id": "pp"},
+            D14,
+        ),
+        rec(
+            "garmin",
+            "activity",
+            "9",
+            {
+                "id": 9,
+                "name": "Run",
+                "type": "running",
+                "distance_m": 1000,
+                "duration_s": 600,
+                "avg_hr": 151,
+                "calories": 777,
+            },
+            D14,
+        ),
+        snap(D14, loan("1", "Book", "2026-01-14", "2026-01-14")),
+    ]
+    for e in run(recs):
+        text = f"{e.title} {e.summary}"
+        for private in ("l1", "pp", "151", "777", "Hidden Author"):
+            assert private not in text

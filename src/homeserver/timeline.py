@@ -6,12 +6,13 @@ Only titles and short summaries leave an adapter, never raw payloads.
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import _day_bounds, _start_instant, list_events
+from homeserver.history import completions_from_snapshots
+from homeserver.queries import DEDUP_WINDOW, _day_bounds, _start_instant, list_events
 from homeserver.store.repo import Repository
 
 logger = logging.getLogger(__name__)
@@ -130,7 +131,148 @@ def _end_time(end: str, tz: ZoneInfo) -> str:
     return f"{moment.astimezone(tz):%H:%M}"
 
 
-ADAPTERS: dict[str, Adapter] = {"weather": weather_adapter, "calendar": calendar_adapter}
+def todoist_adapter(
+    repo: Repository, settings: Settings, clock: Clock, start: datetime, end: datetime
+) -> list[TimelineEvent]:
+    """One event per completed task (title only), recorded or derived from snapshot changes."""
+    tz = ZoneInfo(settings.timezone)
+    done: list[tuple[str, datetime, str]] = []
+    for r in repo.list_records_between("todoist", "task_completed", start, end):
+        done.append((str(r.payload["id"]), r.observed_at, str(r.payload.get("content") or "")))
+    seen: dict[str, list[datetime]] = {}
+    for task_id, at, _ in done:
+        seen.setdefault(task_id, []).append(at)
+    snapshots = [
+        (r.observed_at, list(r.payload["tasks"]))
+        for r in repo.list_records_between(
+            "todoist", "task_snapshot", start - timedelta(days=1), end + timedelta(days=1)
+        )
+    ]
+    for c in completions_from_snapshots(snapshots):
+        if not start <= c.completed_at < end:
+            continue
+        if not any(abs(c.completed_at - at) <= DEDUP_WINDOW for at in seen.get(c.task_id, [])):
+            done.append((c.task_id, c.completed_at, c.content))
+    return [
+        TimelineEvent(
+            time=at.astimezone(tz),
+            source="todoist",
+            kind="task_completed",
+            title=content or "Task completed",
+            summary="completed",
+        )
+        for _, at, content in done
+        if start <= at < end
+    ]
+
+
+def garmin_adapter(
+    repo: Repository, settings: Settings, clock: Clock, start: datetime, end: datetime
+) -> list[TimelineEvent]:
+    """Activities (name, type, distance, duration) and a daily summary of steps and resting HR."""
+    tz = ZoneInfo(settings.timezone)
+    events = []
+    for r in repo.list_records_between("garmin", "activity", start, end):
+        p = r.payload
+        km = float(p.get("distance_m") or 0) / 1000
+        minutes = round(float(p.get("duration_s") or 0) / 60)
+        events.append(
+            TimelineEvent(
+                time=r.observed_at.astimezone(tz),
+                source="garmin",
+                kind="activity",
+                title=str(p.get("name") or p.get("type") or "Activity"),
+                summary=f"{p.get('type', 'activity')}, {km:.1f} km, {minutes} min",
+            )
+        )
+    for r in repo.list_records_between("garmin", "daily_summary", start, end):
+        steps, hr = r.payload.get("steps"), r.payload.get("resting_hr")
+        parts = ([f"{int(steps)} steps"] if steps is not None else []) + (
+            [f"resting HR {int(hr)}"] if hr is not None else []
+        )
+        if not parts:
+            continue
+        events.append(
+            TimelineEvent(
+                time=_day_bounds(date.fromisoformat(str(r.payload["day"])), tz)[0],
+                source="garmin",
+                kind="daily_summary",
+                title="Daily summary",
+                summary=", ".join(parts),
+            )
+        )
+    return events
+
+
+def library_adapter(
+    repo: Repository, settings: Settings, clock: Clock, start: datetime, end: datetime
+) -> list[TimelineEvent]:
+    """Loans (by loan date), returns (gone between snapshots) and due dates up to today."""
+    tz = ZoneInfo(settings.timezone)
+    today = clock.now().astimezone(tz).date()
+    snapshots = repo.list_records_between(
+        "library", "library_snapshot", start - timedelta(days=90), end
+    )
+    loans: dict[str, dict[str, object]] = {}
+    events = []
+    previous: dict[str, str] = {}
+    for s in snapshots:
+        current = {str(x["id"]): str(x["title"]) for x in s.payload.get("loans", [])}
+        if previous and start <= s.observed_at < end:
+            for loan_id, title in previous.items():
+                if loan_id not in current:
+                    events.append(
+                        TimelineEvent(
+                            s.observed_at.astimezone(tz), "library", "return", title, "returned"
+                        )
+                    )
+        previous = current
+        for x in s.payload.get("loans", []):
+            loans[str(x["id"])] = x
+    for x in loans.values():
+        title = str(x["title"])
+        for kind, label, raw in (
+            ("loan", "borrowed", x.get("loan_date")),
+            ("due", "due", x.get("due")),
+        ):
+            if not raw:
+                continue
+            day = date.fromisoformat(str(raw))
+            at = _day_bounds(day, tz)[0]
+            if start <= at < end and (kind == "loan" or day <= today):
+                events.append(TimelineEvent(at, "library", kind, title, label))
+    return events
+
+
+def github_adapter(
+    repo: Repository, settings: Settings, clock: Clock, start: datetime, end: datetime
+) -> list[TimelineEvent]:
+    """Merged PRs per local day: the 24h count of the day's last fetch."""
+    tz = ZoneInfo(settings.timezone)
+    per_day: dict[date, int] = {}
+    for r in repo.list_records_between("github", "dev_activity", start, end):
+        per_day[r.observed_at.astimezone(tz).date()] = int(r.payload.get("merged_24h") or 0)
+    return [
+        TimelineEvent(
+            time=_day_bounds(day, tz)[0],
+            source="github",
+            kind="merged_prs",
+            title=f"{n} PR{'s' if n != 1 else ''} merged",
+            summary=f"{n} merged in the last 24h",
+        )
+        for day, n in sorted(per_day.items())
+        if n > 0
+    ]
+
+
+ADAPTERS: dict[str, Adapter] = {
+    "weather": weather_adapter,
+    "calendar": calendar_adapter,
+    "todoist": todoist_adapter,
+    "garmin": garmin_adapter,
+    "library": library_adapter,
+    "github": github_adapter,
+}
 
 
 def get_timeline(
