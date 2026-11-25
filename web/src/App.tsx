@@ -5,6 +5,8 @@ import type { DayItem } from "./api/today";
 import { BriefCard } from "./components/BriefCard";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
+import { saveCheckin } from "./api/checkin";
+import { CheckinNote } from "./components/CheckinNote";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { PriceCard } from "./components/PriceCard";
@@ -22,6 +24,7 @@ import { useAutoReload } from "./hooks/useAutoReload";
 import { getSourcePage } from "./pages/registry";
 import { useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
+import { useCheckins } from "./hooks/useCheckins";
 import { useBrief } from "./hooks/useBrief";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
@@ -49,6 +52,7 @@ function DayScreen() {
   );
   const library = useLibrary();
   const garmin = useGarmin();
+  const checkins = useCheckins();
   const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
   const prices = usePrices();
@@ -152,6 +156,11 @@ function DayScreen() {
           <div className="slot" data-slot="garmin">
             {garmin && <GarminNote garmin={garmin} now={now} />}
           </div>
+          {checkins && isToday && offset === 0 && (
+            <div className="slot" data-slot="checkin">
+              <CheckinNote today={checkins.today} save={saveCheckin} />
+            </div>
+          )}
           {birthdays && birthdays.length > 0 && (
             <div className="slot" data-slot="birthdays">
               <BirthdayNote birthdays={birthdays} />
