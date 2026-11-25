@@ -1,0 +1,36 @@
+{
+  "timestamp": "1700000000",
+  "magic": "3500",
+  "trlock": "0",
+  "block": "0",
+  "curpg": "STATUS/CONNECTED_DEVICES",
+  "logged": "1",
+  "changes": "0",
+  "dbsync": "1",
+  "authtype": "0",
+  "idx_lang": "0",
+  "resp_t": "connected_devices_resp",
+  "resp_body": {
+    "connDevices": [
+      {
+        "bridge_name": "br0",
+        "bridge_idx": 0,
+        "devices": [
+          {
+            "port": "eth1",
+            "device_list": [
+              {"ipv4_addr": "192.0.2.10", "mac_addr": "02:00:00:00:00:01", "hostname": "example-desktop", "dhcp": "1"}
+            ]
+          },
+          {
+            "port": "wifi0",
+            "device_list": [
+              {"ipv4_addr": "192.0.2.21", "mac_addr": "02:00:00:00:00:02", "hostname": "example-phone", "dhcp": "1"},
+              {"ipv4_addr": "192.0.2.22", "mac_addr": "02:00:00:00:00:03", "hostname": "", "dhcp": "0"}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
