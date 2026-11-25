@@ -370,6 +370,15 @@ unless you enable it; no port forwarding is needed or wanted, the hub stays off 
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
 
+## Weekly review
+
+`GET /weekly-review?week_start=YYYY-MM-DD` (a Monday not in the future, default the last full
+week; otherwise 422) returns the week's aggregates against the week before, per section, plus
+`sources_missing`. The MCP tool `get_weekly_review(week_start=None)` returns the same data plus a
+`guidance` text for Claude (fixed section template, about 300 words, plain, pattern-oriented,
+ending with reflection questions); the hub itself never calls an LLM. Delivery v1 is on demand
+through MCP. A web screen and a scheduled Sunday run are out of scope here (separate later issues).
+
 ## MCP
 
 Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library`, `get_commute` and `list_films`. Connect

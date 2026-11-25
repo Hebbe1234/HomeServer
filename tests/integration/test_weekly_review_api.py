@@ -1,0 +1,66 @@
+from collections.abc import Iterator
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.orm import Session
+
+from homeserver.api.weather import get_repo
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+from homeserver.sources.base import Record
+from homeserver.store.repo import Repository
+from tests.helpers import FixedClock
+
+NOW = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)  # Wednesday; last full week starts 2026-11-16
+
+
+@pytest.fixture
+def app(database_url: str, session: Session) -> Iterator[FastAPI]:
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    app = create_app(settings, clock=FixedClock(NOW))
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    yield app
+    app.state.engine.dispose()
+
+
+async def get(app: FastAPI, params: dict[str, str] | None = None) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get("/weekly-review", params=params)
+
+
+async def test_empty_review_defaults_to_last_full_week(app: FastAPI) -> None:
+    response = await get(app)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["week_start"] == "2026-11-16"
+    assert body["week_end"] == "2026-11-22"
+    assert body["sections"] == {}
+    assert "garmin" in body["sources_missing"]
+
+
+async def test_review_with_data_and_explicit_week(app: FastAPI, session: Session) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "garmin",
+            "activity",
+            "a1",
+            {"distance_m": 5000, "duration_s": 1800},
+            datetime(2026, 11, 17, 8, 0, tzinfo=UTC),
+        )
+    )
+
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    count = body["sections"]["activities"]["count"]
+    assert count == {"this_week": 1.0, "previous_week": 0.0, "delta": 1.0}
+
+
+@pytest.mark.parametrize("value", ["nonsense", "2026-11-17", "2030-01-07"])
+async def test_invalid_week_start_is_422(app: FastAPI, value: str) -> None:
+    response = await get(app, {"week_start": value})
+
+    assert response.status_code == 422
