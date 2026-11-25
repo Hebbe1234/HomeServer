@@ -52,6 +52,7 @@ def app(database_url: str, session: Session, clock: FixedClock) -> Iterator[Fast
     badges.register_badge("disabled", "Disabled", lambda repo, s, c: 9)
     badges.register_badge("zero", "Zero", lambda repo, s, c: 0)
     badges.register_badge("raises", "Raises", boom)
+    badges.register_badge("local", "Local", lambda repo, s, c: 2, sourceless=True)
     app.state.badges = badges
     app.dependency_overrides[get_repo] = lambda: Repository(session)
     repo = Repository(session)
@@ -77,7 +78,16 @@ async def test_badges_map_all_states_in_registration_order(app: FastAPI) -> None
 
     assert response.status_code == 200
     by_id = {b["id"]: b for b in response.json()}
-    assert list(by_id) == ["counted", "plain", "stale", "failing", "disabled", "zero", "raises"]
+    assert list(by_id) == [
+        "counted",
+        "plain",
+        "stale",
+        "failing",
+        "disabled",
+        "zero",
+        "raises",
+        "local",
+    ]
     assert by_id["counted"] == {
         "id": "counted",
         "label": "Counted",
@@ -109,3 +119,17 @@ async def test_disallowed_host_still_rejected(app: FastAPI) -> None:
         response = await client.get("/sources/badges")
 
     assert response.status_code == 400
+
+
+async def test_sourceless_badge_is_enabled_without_a_source(app: FastAPI) -> None:
+    response = await get_badges(app)
+
+    by_id = {b["id"]: b for b in response.json()}
+    assert by_id["local"] == {
+        "id": "local",
+        "label": "Local",
+        "count": 2,
+        "stale": False,
+        "error": None,
+        "enabled": True,
+    }

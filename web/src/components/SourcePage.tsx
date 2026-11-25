@@ -20,11 +20,13 @@ interface Props {
   /** The source could not be reached; the content slot is replaced by the error state. */
   error?: boolean;
   empty?: boolean;
+  /** Wording for the empty state. */
+  emptyText?: string;
   children?: ReactNode;
 }
 
 /** Shared template for every source page: header, updated line, stale banner, content, empty and error states. */
-export function SourcePage({ label, updatedAt, now, stale, error, empty, children }: Props) {
+export function SourcePage({ label, updatedAt, now, stale, error, empty, emptyText, children }: Props) {
   const age = updatedAt ? formatAge(updatedAt, now) : null;
   return (
     <div className="source-page">
@@ -44,7 +46,7 @@ export function SourcePage({ label, updatedAt, now, stale, error, empty, childre
           {updatedAt ? `, showing the last data from ${formatClock(new Date(updatedAt))}` : ""}
         </p>
       ) : empty ? (
-        <p className="empty">Nothing here yet</p>
+        <p className="empty">{emptyText ?? "Nothing here yet"}</p>
       ) : (
         children
       )}

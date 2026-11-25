@@ -950,3 +950,71 @@ body {
 .dc-legend .dc-backlog { color: var(--ink); }
 .dc-legend .dc-ideas { color: var(--muted); }
 .dc-legend .dc-merged { color: var(--accent); }
+
+/* Goals page: one row per goal, a thin bar with a tick for where you should be today */
+.goals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.goal {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.goal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.goal-name {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+}
+
+.goal-status,
+.goal-projection {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.goal-behind .goal-status {
+  color: var(--accent);
+}
+
+.goal-numbers {
+  margin: 0.2rem 0 0.5rem;
+}
+
+.goal-projection {
+  margin: 0.4rem 0 0;
+}
+
+.goal-bar {
+  position: relative;
+  height: 6px;
+  background: var(--rule);
+  border-radius: 3px;
+}
+
+.goal-fill {
+  height: 100%;
+  background: var(--ink);
+  border-radius: 3px;
+}
+
+.goal-behind .goal-fill {
+  background: var(--accent);
+}
+
+.goal-tick {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 14px;
+  background: var(--muted);
+  transform: translateX(-1px);
+}
