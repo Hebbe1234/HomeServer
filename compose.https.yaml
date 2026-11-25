@@ -1,0 +1,38 @@
+# Optional HTTPS front for the hub on the LAN (Caddy, certificate from Let's Encrypt via the DNS challenge).
+# Not part of the default stack. Enable it by adding this file in .env:
+#   COMPOSE_FILE=compose.yaml:compose.https.yaml
+# and set HOMESERVER_PUBLIC_HOST (e.g. hub.example.com) and CADDY_DNS_API_TOKEN (deploy/set-secret.sh).
+# Roll back by removing the file from COMPOSE_FILE; see "HTTPS on the LAN" in the README.
+services:
+  caddy:
+    build: ./deploy/caddy
+    environment:
+      HOMESERVER_PUBLIC_HOST: ${HOMESERVER_PUBLIC_HOST:?set in .env}
+      CADDY_DNS_API_TOKEN: ${CADDY_DNS_API_TOKEN:?set in .env}
+    ports:
+      # Bound to HOMESERVER_HOST (the LAN IP, default loopback), never 0.0.0.0. No port forwarding needed.
+      - "${HOMESERVER_HOST:-127.0.0.1}:80:80"
+      - "${HOMESERVER_HOST:-127.0.0.1}:443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  # Same value as in compose.yaml plus the public name, so the hub accepts the Host header Caddy passes on.
+  app:
+    environment:
+      HOMESERVER_ALLOWED_HOSTS: localhost,127.0.0.1,app,${HOMESERVER_HOST:-127.0.0.1},${HOMESERVER_PUBLIC_HOST:?set in .env},${HOMESERVER_ALLOWED_HOSTS:-}
+
+volumes:
+  caddydata:
+  caddyconfig:

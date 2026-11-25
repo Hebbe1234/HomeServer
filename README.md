@@ -347,6 +347,25 @@ to Claude, for example "set a goal to read 12 books in 2027": `add_goal(name="Re
 target=12, unit="books", period_start="2027-01-01", period_end="2027-12-31")`, then "I finished a
 book": `add_goal_entry(goal_id=1, amount=1)`.
 
+## HTTPS on the LAN (needed for Cast)
+
+Cast needs an HTTPS receiver URL, and an HTTPS page cannot frame plain HTTP, so the hub needs a trusted
+HTTPS name on the LAN (epic #450; the domain choice is a human decision, see the linked issue there).
+`compose.https.yaml` is an optional overlay with a Caddy proxy in front of the hub. Nothing changes
+unless you enable it; no port forwarding is needed or wanted, the hub stays off the internet.
+
+- DNS: create a record `hub.<domain>` -> `10.0.0.183` (the server's LAN IP) at your DNS provider.
+  Let's Encrypt validates the name through the DNS challenge (the DNS API token), not through the
+  internet, so the record may point to a private address.
+- Secrets: `sudo bash /opt/homeserver/deploy/set-secret.sh CADDY_DNS_API_TOKEN`. Set
+  `HOMESERVER_PUBLIC_HOST=hub.<domain>` in `.env`, and `HOMESERVER_HOST=10.0.0.183` so Caddy listens on
+  the LAN IP only (80 redirects to 443). The default DNS plugin is Cloudflare; for another provider
+  change `CADDY_DNS_PLUGIN` in `deploy/caddy/Dockerfile` and the `dns` line in `deploy/caddy/Caddyfile`.
+- Enable: add `COMPOSE_FILE=compose.yaml:compose.https.yaml` to `.env`, then `docker compose up -d --build`.
+  The overlay also adds the name to `HOMESERVER_ALLOWED_HOSTS`. Check `https://hub.<domain>/health`.
+- Renewal: automatic, Caddy renews the certificate before it expires (state in the `caddydata` volume).
+- Roll back: remove the overlay from `COMPOSE_FILE` and run `docker compose up -d --remove-orphans`.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
