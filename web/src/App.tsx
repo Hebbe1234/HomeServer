@@ -12,6 +12,7 @@ import { BirthdayNote } from "./components/BirthdayNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
+import { SourcesRow } from "./components/SourcesRow";
 import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
@@ -24,6 +25,7 @@ import { useBrief } from "./hooks/useBrief";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
 import { useLibrary } from "./hooks/useLibrary";
+import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useNow } from "./hooks/useNow";
@@ -49,6 +51,7 @@ function DayScreen() {
   const prices = usePrices();
   const fuel = useFuel();
   const brief = useBrief();
+  const badges = useSourceBadges();
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
@@ -196,6 +199,7 @@ function DayScreen() {
             )}
           </div>
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
+          <SourcesRow badges={badges} />
           {data && <SourceNotes sources={data.sources} now={now} />}
         </main>
       </div>

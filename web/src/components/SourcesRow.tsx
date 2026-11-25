@@ -1,0 +1,32 @@
+import type { SourceBadge } from "../api/sourceBadges";
+import { getSourcePage } from "../pages/registry";
+import { sourceHref } from "../route";
+
+/** A quiet row of pills, one per enabled source page. Hidden when there is nothing to show. */
+export function SourcesRow({ badges }: { badges: SourceBadge[] | null }) {
+  const shown = (badges ?? []).filter((b) => b.enabled && getSourcePage(b.id)?.entry !== "card");
+  if (shown.length === 0) return null;
+  return (
+    <nav className="sources-row" aria-label="Sources">
+      <h2 className="sources-heading">Sources</h2>
+      <ul className="sources-pills">
+        {shown.map((b) => {
+          const classes = ["source-pill"];
+          if (b.stale) classes.push("source-pill-stale");
+          if (b.error) classes.push("source-pill-error");
+          return (
+            <li key={b.id}>
+              <a className={classes.join(" ")} href={sourceHref(b.id)}>
+                {b.label}
+                {b.count !== null && " "}
+                {b.count !== null && <span className="source-pill-count">{b.count}</span>}
+                {b.stale && <span className="source-pill-age">old</span>}
+                {b.error && <span className="source-pill-dot" role="img" aria-label="error" />}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

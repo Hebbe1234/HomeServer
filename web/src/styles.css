@@ -806,3 +806,71 @@ body {
   margin: 1.5em 0;
   color: var(--accent);
 }
+
+/* Sources row: quiet pills linking to the source pages */
+.sources-row {
+  margin: 1.5em 0 0.5em;
+}
+
+.sources-heading {
+  margin: 0 0 0.4em;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.8em;
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sources-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: var(--touch);
+  padding: 0 1em;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 0.9em;
+  text-decoration: none;
+}
+
+.source-pill:active {
+  border-color: var(--ink);
+}
+
+.source-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.source-pill-count {
+  font-family: var(--serif);
+}
+
+.source-pill-stale {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.source-pill-age {
+  font-size: 0.8em;
+}
+
+.source-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
