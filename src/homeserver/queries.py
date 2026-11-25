@@ -1398,6 +1398,33 @@ LIBRARY_DUE_SOON_DAYS = 3
 class BriefWeather:
     temperature_c: float
     weather_code: int
+    wind_kmh: float | None = None
+    high_c: float | None = None  # from today's stored observations (home-zone day)
+    low_c: float | None = None
+    hint: Literal["umbrella", "warm"] | None = None
+
+
+RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
+RAIN_RECENT_HOURS = 3
+
+
+@dataclass(frozen=True)
+class BriefPower:
+    cheapest_start: str  # local HH:MM
+    cheapest_end: str
+    expensive_now: bool  # now is in the most expensive quartile of today's hours
+
+
+@dataclass(frozen=True)
+class BriefCommute:
+    minutes: int
+    before: str  # local HH:MM of the first timed event
+
+
+@dataclass(frozen=True)
+class BriefBirthday:
+    name: str
+    days_until: int
 
 
 @dataclass(frozen=True)
@@ -1422,6 +1449,77 @@ class BriefResult:
     tasks_overdue_count: int
     library_due_soon: list[BriefLoan]  # loans due within 3 days, overdue ones included
     sections_missing: list[str]  # sources without data or with stale data
+    power: BriefPower | None = None
+    commute: BriefCommute | None = None
+    birthdays: list[BriefBirthday] = field(default_factory=list)  # today and the next 3 days
+
+
+BIRTHDAY_BRIEF_DAYS = 3
+
+
+def _brief_weather(
+    repo: Repository, tz: ZoneInfo, now: datetime, current: WeatherResult
+) -> BriefWeather:
+    """Current observation plus today's high/low, wind and a rain/cold hint."""
+    day_start, day_end = _day_bounds(now.astimezone(tz).date(), tz)
+    temps = [current.temperature_c]
+    codes = [current.weather_code]
+    try:
+        for r in repo.list_records_between(
+            "weather", "current", day_start.astimezone(UTC), day_end.astimezone(UTC)
+        ):
+            temps.append(float(r.payload["temperature_c"]))
+            if r.observed_at >= now - timedelta(hours=RAIN_RECENT_HOURS):
+                codes.append(int(r.payload["weather_code"]))
+    except Exception:
+        logger.warning("brief: weather history failed", exc_info=True)
+    hint: Literal["umbrella", "warm"] | None = None
+    if any(c in RAIN_CODES for c in codes):
+        hint = "umbrella"
+    elif current.temperature_c < 0:
+        hint = "warm"
+    return BriefWeather(
+        current.temperature_c,
+        current.weather_code,
+        wind_kmh=current.wind_kmh,
+        high_c=max(temps),
+        low_c=min(temps),
+        hint=hint,
+    )
+
+
+def _brief_power(repo: Repository, settings: Settings, clock: Clock) -> BriefPower | None:
+    prices = get_prices(repo, settings, clock, None, 2)
+    if prices is None or prices.stale or prices.cheapest_window is None:
+        return None
+    window = prices.cheapest_window
+    expensive = False
+    if prices.current is not None and len(prices.hours) >= 4:
+        top = sorted((h.dkk_per_kwh for h in prices.hours), reverse=True)[: len(prices.hours) // 4]
+        expensive = prices.current.dkk_per_kwh >= top[-1]
+    return BriefPower(window.start.strftime("%H:%M"), window.end.strftime("%H:%M"), expensive)
+
+
+def _brief_commute(
+    repo: Repository, settings: Settings, clock: Clock, first_timed: str | None
+) -> BriefCommute | None:
+    if first_timed is None:
+        return None
+    result = get_commute(repo, settings, clock)
+    if result is None or result.stale:
+        return None
+    direction = next((d for d in result.directions if d.direction == "home_to_work"), None)
+    if direction is None:
+        return None
+    now = clock.now().astimezone(ZoneInfo(settings.timezone))
+    if direction.latest.observed_at.astimezone(now.tzinfo).date() == now.date():
+        seconds = float(direction.latest.travel_seconds)
+    else:
+        typical = [b.median_travel_seconds for b in direction.typical if b.weekday == now.weekday()]
+        if not typical:
+            return None
+        seconds = float(statistics.median(typical))
+    return BriefCommute(round(seconds / 60), first_timed)
 
 
 def _brief_time(item: DayItem) -> str | None:
@@ -1436,10 +1534,35 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
     today = clock.now().astimezone(tz).date()
     day = get_day(repo, settings, clock, today)
     library = get_library(repo, settings, clock)
+    failed: list[str] = []
 
     weather = day.weather
     events = [BriefItem(_brief_time(i), i.title) for i in day.items if i.kind == "event"]
     tasks = [i for i in day.items if i.kind == "task"]
+    timed = sorted(e.time for e in events if e.time is not None)
+    extras: dict[str, Any] = {}
+    for name, label, fn in (
+        ("power", "electricity", lambda: _brief_power(repo, settings, clock)),
+        (
+            "commute",
+            "commute",
+            lambda: _brief_commute(repo, settings, clock, timed[0] if timed else None),
+        ),
+        (
+            "birthdays",
+            "birthdays",
+            lambda: [
+                BriefBirthday(b.name, b.days_until)
+                for b in upcoming_birthdays(repo, settings, clock, BIRTHDAY_BRIEF_DAYS)
+            ],
+        ),
+    ):
+        try:
+            extras[name] = fn()
+        except Exception:
+            logger.warning("brief: %s failed", name, exc_info=True)
+            extras[name] = None
+            failed.append(label)
     missing = [
         name
         for name, info in (
@@ -1452,7 +1575,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
     ]
     return BriefResult(
         date=today,
-        weather=BriefWeather(weather.temperature_c, weather.weather_code) if weather else None,
+        weather=_brief_weather(repo, tz, clock.now(), weather) if weather else None,
         events=events,
         tasks_due=[BriefItem(_brief_time(i), i.title) for i in tasks if i.group != "overdue"],
         tasks_overdue_count=sum(1 for i in tasks if i.group == "overdue"),
@@ -1461,7 +1584,10 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
             for x in (library.loans if library else [])
             if (x.due - today).days <= LIBRARY_DUE_SOON_DAYS
         ],
-        sections_missing=missing,
+        sections_missing=missing + failed,
+        power=extras["power"],
+        commute=extras["commute"],
+        birthdays=extras["birthdays"] or [],
     )
 
 

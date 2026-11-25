@@ -66,5 +66,5 @@ async def test_brief_with_only_weather(app: FastAPI, session: Session) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["weather"] == {"temperature_c": 7.4, "weather_code": 61}
-    assert "7 C, light rain." in body["text"]
+    assert "7 C (high 7, low 7), light rain, wind 13 km/h. Take an umbrella." in body["text"]
     assert "weather" not in body["sections_missing"]
