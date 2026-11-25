@@ -28,13 +28,14 @@ body {
   font-family: var(--sans);
   font-size: clamp(16px, 1.6vw, 22px);
   line-height: 1.4;
-  overflow-x: hidden;
+  overflow-x: clip; /* not a scroll container: hidden makes mobile Chrome repaint while scrolling */
   -webkit-text-size-adjust: 100%;
 }
 
 .screen {
   min-height: 100vh;
-  min-height: 100dvh; /* Safari 15.4+, Chrome 108+; older browsers use the line above */
+  /* svh stays put while the mobile URL bar collapses; dvh resized the grid on every scroll (#430) */
+  min-height: 100svh;
   display: grid;
   grid-template-columns: minmax(13rem, 1fr) 2.1fr;
   gap: 4vw;
