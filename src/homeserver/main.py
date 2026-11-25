@@ -32,6 +32,7 @@ from homeserver.api.tasks import router as tasks_router
 from homeserver.api.today import router as today_router
 from homeserver.api.weather import router as weather_router
 from homeserver.api.what_next import router as what_next_router
+from homeserver.api.whats_on import router as whats_on_router
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
 from homeserver.core.health import router as health_router
@@ -317,6 +318,7 @@ def create_app(
     app.include_router(prices_router)
     app.include_router(commute_router)
     app.include_router(films_router)
+    app.include_router(whats_on_router)
     app.include_router(reading_list_router)
     app.include_router(books_router)
     app.include_router(what_next_router)

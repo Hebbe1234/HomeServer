@@ -27,6 +27,7 @@ from homeserver.api.tasks import DayHistory, TaskList, TaskOut
 from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
 from homeserver.api.what_next import build_what_next
+from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import (
@@ -49,6 +50,9 @@ from homeserver.queries import (
 )
 from homeserver.queries import (
     get_reading_list as _get_reading_list,
+)
+from homeserver.queries import (
+    get_whats_on as _get_whats_on,
 )
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
@@ -250,6 +254,44 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 unavailable["last_error"] = last_error
             return unavailable
         data = Films.from_result(result).model_dump(mode="json")
+        if last_error:
+            data["last_error"] = last_error
+        return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_whats_on(
+        date: str | None = None,
+        kind: str | None = None,
+        venue: str | None = None,
+        include_past: bool = False,
+    ) -> dict[str, Any]:
+        """What's on in Aalborg (concerts, and films when a cinema source exists), soonest first
+        (kind, title, venue, start, end, url, price, language, three_d, seen). Filters combine:
+        `date` (ISO date at home), `kind` (film, theatre, concert, exhibition, festival, market,
+        sport, other) and `venue` (part of the name). Past events are left out unless
+        `include_past`. `seen` is true only for films matched in the Letterboxd diary."""
+        try:
+            check_kind(kind)
+            day = datetime.date.fromisoformat(date) if date else None
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+
+        def load() -> tuple[Any, str | None]:
+            with deps.open_repo() as repo:
+                status = repo.get_status("whats_on")
+                error = status.last_error if status else None
+                result = _get_whats_on(
+                    repo, deps.settings, deps.clock, day, kind, venue, include_past
+                )
+                return result, error
+
+        result, last_error = await asyncio.to_thread(load)
+        if result is None:
+            unavailable: dict[str, Any] = {"available": False, "reason": "no events yet"}
+            if last_error:
+                unavailable["last_error"] = last_error
+            return unavailable
+        data = WhatsOn.from_result(result).model_dump(mode="json")
         if last_error:
             data["last_error"] = last_error
         return data
