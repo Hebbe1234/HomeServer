@@ -3,6 +3,7 @@
 # an argument (so not in shell history or `ps`), never printed. Run it on the server:
 #   sudo bash /opt/homeserver/deploy/set-secret.sh [--no-apply] KEY [KEY...]
 #   sudo bash /opt/homeserver/deploy/set-secret.sh --list     # names only, never values
+#   sudo bash /opt/homeserver/deploy/set-secret.sh [--no-apply] --unset KEY [KEY...]   # remove keys
 # An existing assignment of KEY is replaced (no duplicates); other lines, comments and the file's
 # owner and mode are kept. --apply then runs `docker compose up -d` so the app picks the change up
 # (compose reads .env only when the stack is brought up).
@@ -15,16 +16,17 @@ DEPLOY_DIR=${DEPLOY_DIR:-/opt/homeserver}
 ENV_FILE="$DEPLOY_DIR/.env"
 
 usage() {
-  echo "usage: set-secret.sh [--no-apply] KEY [KEY...] | --list" >&2
+  echo "usage: set-secret.sh [--no-apply] KEY [KEY...] | [--no-apply] --unset KEY [KEY...] | --list" >&2
   exit 2
 }
 
-apply=1 list=0 keys=()
+apply=1 list=0 unset=0 keys=()
 for arg in "$@"; do
   case "$arg" in
     --apply) apply=1 ;;
     --no-apply) apply=0 ;;
     --list) list=1 ;;
+    --unset) unset=1 ;;
     -*) usage ;;
     *) keys+=("$arg") ;;
   esac
@@ -53,9 +55,10 @@ for k in "${keys[@]}"; do
   [[ $k =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "invalid variable name: $k" >&2; exit 2; }
 done
 
-# Ask for every value first, so a bad one changes nothing.
+# Ask for every value first, so a bad one changes nothing. (--unset asks for nothing.)
 declare -A rendered=()
 for k in "${keys[@]}"; do
+  [ "$unset" -eq 0 ] || break
   if [ -t 0 ]; then
     IFS= read -rsp "Value for $k (hidden): " v && echo >&2
     IFS= read -rsp "Again to confirm: " v2 && echo >&2
@@ -77,25 +80,38 @@ done
 
 # Rewrite without the old assignments of these keys, append the new ones, then replace the file in
 # one step. Pure bash: the values are never an argument of any other program.
+declare -A found=()
 tmp=$(mktemp "$DEPLOY_DIR/.env.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 while IFS= read -r line || [ -n "$line" ]; do
   drop=0
   for k in "${keys[@]}"; do
     re="^[[:space:]]*(export[[:space:]]+)?${k}[[:space:]]*="
-    if [[ $line =~ $re ]]; then drop=1; break; fi
+    if [[ $line =~ $re ]]; then
+      drop=1
+      found[$k]=1
+      break
+    fi
   done
   [ "$drop" -eq 1 ] || printf '%s\n' "$line" >>"$tmp"
 done <"$ENV_FILE"
-for k in "${keys[@]}"; do
-  printf '%s=%s\n' "$k" "${rendered[$k]}" >>"$tmp"
-done
+if [ "$unset" -eq 0 ]; then
+  for k in "${keys[@]}"; do
+    printf '%s=%s\n' "$k" "${rendered[$k]}" >>"$tmp"
+  done
+fi
 chmod --reference="$ENV_FILE" "$tmp"
 chown --reference="$ENV_FILE" "$tmp" 2>/dev/null || true # only root can; the same owner anyway when not
 mv -f "$tmp" "$ENV_FILE"
 trap - EXIT
 
-for k in "${keys[@]}"; do echo "set $k (value hidden)"; done
+for k in "${keys[@]}"; do
+  if [ "$unset" -eq 1 ]; then
+    if [ -n "${found[$k]:-}" ]; then echo "removed $k"; else echo "not present: $k"; fi
+  else
+    echo "set $k (value hidden)"
+  fi
+done
 
 if [ "$apply" -eq 1 ]; then
   owner=$(stat -c %U "$ENV_FILE")

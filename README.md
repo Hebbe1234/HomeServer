@@ -174,6 +174,7 @@ argument, never printed, so not in shell history or `ps`):
 sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_TODOIST_TOKEN
 sudo bash /opt/homeserver/deploy/set-secret.sh --no-apply HOMESERVER_GOOGLE_CLIENT_ID HOMESERVER_GOOGLE_CLIENT_SECRET
 sudo bash /opt/homeserver/deploy/set-secret.sh --list     # which variables are set, never their values
+sudo bash /opt/homeserver/deploy/set-secret.sh --unset HOMESERVER_STORYGRAPH_EMAIL   # remove a variable
 ```
 
 It replaces an existing assignment (no duplicates), keeps other lines and the file's owner and
