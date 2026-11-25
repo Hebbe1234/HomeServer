@@ -567,6 +567,96 @@
           "placement": "bottom"
         }
       }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Garmin: activity distance (km)",
+      "description": "Distance of each Garmin activity. Freshness of the garmin source is in Source freshness.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 48
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, (payload->>'distance_m')::numeric / 1000 AS \"Distance (km)\"\nFROM grafana_records\nWHERE source = 'garmin' AND kind = 'activity' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Garmin: sleep and resting heart rate",
+      "description": "Daily sleep (hours) and resting heart rate (bpm) from Garmin.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, (payload->>'resting_hr')::int AS \"Resting HR (bpm)\", (payload->>'sleep_seconds')::numeric / 3600 AS \"Sleep (h)\"\nFROM grafana_records\nWHERE source = 'garmin' AND kind = 'daily_summary' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     }
   ]
 }

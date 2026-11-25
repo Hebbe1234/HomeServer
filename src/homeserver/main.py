@@ -39,6 +39,9 @@ from homeserver.sources.base import SourceRegistry
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
+from homeserver.sources.garmin.auth import garmin_enabled
+from homeserver.sources.garmin.client import GarminClient
+from homeserver.sources.garmin.source import GarminSource, Known
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.github.source import GithubSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
@@ -128,6 +131,22 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.github_max_age_minutes,
             )
         )
+    if garmin_enabled(settings):
+        registry.register(
+            GarminSource(
+                GarminClient(
+                    Path(settings.garmin_token_file),
+                    settings.garmin_email,
+                    settings.garmin_password.get_secret_value()
+                    if settings.garmin_password is not None
+                    else None,
+                ),
+                _garmin_known_reader(open_repo),
+                ZoneInfo(settings.timezone),
+                settings.garmin_interval_minutes,
+                settings.garmin_max_age_minutes,
+            )
+        )
     library_client = build_library_client(settings)
     if (
         library_client is not None
@@ -181,6 +200,19 @@ def _database_size_reader(open_repo: OpenRepo | None) -> Callable[[], int | None
             return None
         with open_repo() as repo:
             return repo.database_size()
+
+    return read
+
+
+def _garmin_known_reader(open_repo: OpenRepo | None) -> Callable[[], Known]:
+    def read() -> Known:
+        if open_repo is None:
+            return Known(has_activities=False, days=set())
+        with open_repo() as repo:
+            days = {r.external_id for r in repo.list_records("garmin", "daily_summary")}
+            return Known(
+                has_activities=repo.latest_record("garmin", "activity") is not None, days=days
+            )
 
     return read
 

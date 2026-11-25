@@ -19,11 +19,11 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN uv sync --locked --no-dev --extra garmin --no-install-project
 
 COPY alembic.ini ./
 COPY src ./src
-RUN uv sync --locked --no-dev
+RUN uv sync --locked --no-dev --extra garmin
 
 COPY --from=web /web/dist /app/web-dist
 ENV HOMESERVER_WEB_DIST=/app/web-dist
