@@ -42,6 +42,12 @@ class Category:
 
 
 @dataclass(frozen=True)
+class MonthBudget:
+    month: str  # first day of the month, ISO date
+    categories: list[Category]
+
+
+@dataclass(frozen=True)
 class Account:
     id: str
     name: str
@@ -85,18 +91,26 @@ class YnabClient:
             raise YnabError("ynab settings have no currency")
         return iso
 
-    async def get_month_categories(self, month: str = "current") -> list[Category]:
-        """Categories of one month (`current` or `YYYY-MM-01`), without deleted and hidden."""
+    async def get_month(self, month: str = "current") -> MonthBudget:
+        """One month (`current` or `YYYY-MM-01`) with its categories, without deleted and hidden."""
         data = await self._get(f"months/{month}", {})
         raw = data.get("month")
-        cats = raw.get("categories") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict):
+            raise YnabError("ynab response has no month")
+        cats = raw.get("categories")
         if not isinstance(cats, list):
             raise YnabError("ynab response has no month categories")
-        return [
-            _parse_category(c)
-            for c in cats
-            if isinstance(c, dict) and not c.get("deleted") and not c.get("hidden")
-        ]
+        label = raw.get("month")
+        if not isinstance(label, str):
+            raise YnabError("ynab month has no date")
+        return MonthBudget(
+            label,
+            [
+                _parse_category(c)
+                for c in cats
+                if isinstance(c, dict) and not c.get("deleted") and not c.get("hidden")
+            ],
+        )
 
     async def get_accounts(self, since: int | None = None) -> Delta[Account]:
         data = await self._get("accounts", _delta(since))

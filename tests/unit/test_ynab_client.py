@@ -33,7 +33,7 @@ async def test_currency_from_budget_settings() -> None:
     assert route.calls.last.request.headers["Authorization"] == f"Bearer {TOKEN}"
 
 
-async def test_month_categories_convert_milliunits_and_drop_deleted_and_hidden() -> None:
+async def test_month_converts_milliunits_and_drop_deleted_and_hidden() -> None:
     body = wrap(
         {
             "month": {
@@ -76,7 +76,9 @@ async def test_month_categories_convert_milliunits_and_drop_deleted_and_hidden()
     )
     with respx.mock:
         respx.get(BASE + f"budgets/{BUDGET}/months/current").respond(json=body)
-        cats = await YnabClient(TOKEN, BUDGET).get_month_categories("current")
+        budget_month = await YnabClient(TOKEN, BUDGET).get_month("current")
+    cats = budget_month.categories
+    assert budget_month.month == "2026-11-01"
 
     assert len(cats) == 1
     assert (cats[0].id, cats[0].group, cats[0].name) == ("c1", "Bills", "Rent")
