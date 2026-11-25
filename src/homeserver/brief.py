@@ -61,25 +61,47 @@ def _library_line(loans: list[BriefLoan]) -> str:
     return f"Library: {', '.join(parts)}."
 
 
+MAX_ITEMS = 5
+
+
+def _items(brief: BriefResult) -> list[str]:
+    """Timed events first, then all-day events, then tasks due."""
+    timed = sorted((e for e in brief.events if e.time is not None), key=lambda e: str(e.time))
+    items = [f"{e.time} {e.title}" for e in timed]
+    items += [f"{e.title} (all day)" for e in brief.events if e.time is None]
+    items += [f"{t.title} (due {t.time})" if t.time else t.title for t in brief.tasks_due]
+    return items
+
+
+def _lead(brief: BriefResult) -> str:
+    n = brief.tasks_overdue_count
+    if n:
+        return f"{_count(n, 'task')} overdue."
+    late = [x for x in brief.library_due_soon if x.days_left < 0]
+    today = [x for x in brief.library_due_soon if x.days_left == 0]
+    if late or today:
+        loan = min(late, key=lambda x: x.days_left) if late else today[0]
+        return f"Library: {loan.title} {'overdue' if late else 'due today'}."
+    timed = sorted((e for e in brief.events if e.time is not None), key=lambda e: str(e.time))
+    if timed:
+        return f"First up: {timed[0].time} {timed[0].title}."
+    if brief.tasks_due:
+        return f"{_count(len(brief.tasks_due), 'task')} due today."
+    return "Nothing planned today."
+
+
 def render_brief_text(brief: BriefResult) -> str:
     """A short multi-line English summary (at most six lines); sections without data are omitted."""
-    lines: list[str] = []
-    if not (brief.events or brief.tasks_due or brief.tasks_overdue_count):
-        lines.append("Today: nothing planned.")
-    else:
-        parts = [_count(len(brief.events), "event"), _count(len(brief.tasks_due), "task")]
-        if brief.tasks_overdue_count:
-            parts.append(f"{brief.tasks_overdue_count} overdue")
-        lines.append(f"Today: {', '.join(parts)}.")
+    lines = [_lead(brief)]
     if brief.weather is not None:
         condition = CONDITIONS.get(brief.weather.weather_code, "unknown conditions")
         lines.append(f"{round(brief.weather.temperature_c)} C, {condition}.")
-    timed = [e for e in brief.events if e.time is not None]
-    if timed:
-        lines.append(f"First event {timed[0].time} {timed[0].title}.")
-    all_day = [e.title for e in brief.events if e.time is None]
-    if all_day:
-        lines.append(f"All day: {', '.join(all_day)}.")
+    items = _items(brief)
+    if items:
+        shown = items[:MAX_ITEMS]
+        if len(items) > MAX_ITEMS:
+            shown.append(f"+{len(items) - MAX_ITEMS} more")
+        lines.append(f"Today: {', '.join(shown)}.")
     if brief.library_due_soon:
         lines.append(_library_line(brief.library_due_soon))
     if brief.sections_missing:

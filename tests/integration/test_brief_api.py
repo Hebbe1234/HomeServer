@@ -44,7 +44,7 @@ async def test_empty_brief_is_200_not_404(app: FastAPI) -> None:
     assert body["date"] == "2026-11-22"
     assert body["weather"] is None
     assert body["events"] == [] and body["tasks_due"] == []
-    assert body["text"].startswith("Today: nothing planned.")
+    assert body["text"].startswith("Nothing planned today.")
     assert body["as_of"] == "2026-11-22T10:05:00Z"
     assert "weather" in body["sections_missing"]
 
