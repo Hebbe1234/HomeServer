@@ -28,8 +28,8 @@ from homeserver.api.reading_list import ReadingList
 from homeserver.api.server_health import ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
+from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
-from homeserver.api.timeline import build_timeline
 from homeserver.api.today import Today
 from homeserver.api.weather import CurrentWeather
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
@@ -240,6 +240,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return {**result.model_dump(mode="json", by_alias=True), "guidance": TIMELINE_GUIDANCE}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def find_days(condition: str, activity_type: str | None = None) -> dict[str, Any]:
+        """Days matching a condition, with that day's timeline, newest first (at most 30, from
+        the last year). `condition` is snow, rain, frost, clear (weather), activity (Garmin;
+        optionally only `activity_type`, e.g. running), poor_sleep (under 6 h) or library_due (a
+        loan fell due). Use it for questions like "what did I do the last time it snowed?".
+        Returns days with events, `truncated` and a `guidance` hint."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return build_find_days(repo, deps.settings, deps.clock, condition, activity_type)
+
+        try:
+            result = await asyncio.to_thread(load)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        return {**result.model_dump(mode="json"), "guidance": FIND_DAYS_GUIDANCE}
 
     @mcp.tool(annotations=READ_ONLY, name="get_library")
     async def library_status() -> dict[str, Any]:

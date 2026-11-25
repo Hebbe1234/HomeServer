@@ -403,6 +403,11 @@ last 7 days, at most 92 days; an unknown source or bad range is 422; `limit` is 
 `get_timeline(from_date, to_date, sources, limit)` returns the same plus a `guidance` hint to ask
 for a narrower range when truncated.
 
+`GET /timeline/find-days?condition=&activity_type=` (MCP `find_days`) lists the days of the last
+year matching a condition, newest first, at most 30, each with that day's timeline. Conditions:
+`snow`, `rain`, `frost`, `clear`, `activity` (optionally one `activity_type`), `poor_sleep`
+(under 6 h) and `library_due`; an unknown one is a 422 listing the valid values.
+
 ## MCP
 
 Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library`, `get_commute` and `list_films`. Connect

@@ -333,3 +333,123 @@ def test_page_failing_adapter_is_missing(monkeypatch: pytest.MonkeyPatch) -> Non
 
     monkeypatch.setitem(timeline.ADAPTERS, "weather", boom)
     assert page([], sources=["weather"]).sources_missing == ["weather"]
+
+
+# ---- find_days ----
+
+
+def find(records: list[Record], condition: str, **kw):
+    s = Settings(database_url="postgresql://x", home_lat=1.0, home_lon=2.0)
+    return timeline.find_days(
+        FakeRepo(records),  # type: ignore[arg-type]
+        s,
+        FakeClock(),
+        condition,
+        **kw,
+    )
+
+
+def weather_day(day: int, code: int, temp: float = 2.0) -> Record:
+    return obs(datetime(2026, 1, day, 9, 0, tzinfo=UTC), temp, code)
+
+
+def test_find_days_snow_returns_that_days_events_newest_first() -> None:
+    recs = [
+        weather_day(5, 73),
+        weather_day(9, 61),
+        weather_day(12, 71),
+        cal(ev("a", "Sledding", "2026-01-12T10:00:00+01:00", "2026-01-12T11:00:00+01:00")),
+        rec(
+            "todoist",
+            "task_completed",
+            "1@x",
+            {"id": "1", "content": "Shovel"},
+            datetime(2026, 1, 12, 8, 0, tzinfo=UTC),
+        ),
+        rec(
+            "garmin",
+            "activity",
+            "9",
+            {
+                "id": 9,
+                "name": "Snow walk",
+                "type": "walking",
+                "distance_m": 2000,
+                "duration_s": 1200,
+            },
+            datetime(2026, 1, 12, 14, 0, tzinfo=UTC),
+        ),
+    ]
+    result = find(recs, "snow")
+    assert [d.day for d in result.days] == [date(2026, 1, 12), date(2026, 1, 5)]
+    titles = {e.title for e in result.days[0].events}
+    assert {"Sledding", "Shovel", "Snow walk"} <= titles
+    assert result.truncated is False
+
+
+def test_find_days_other_weather_conditions() -> None:
+    recs = [weather_day(5, 0, 5.0), weather_day(6, 63), weather_day(7, 3, -3.0)]
+    assert [d.day for d in find(recs, "rain").days] == [date(2026, 1, 6)]
+    assert [d.day for d in find(recs, "frost").days] == [date(2026, 1, 7)]
+    assert [d.day for d in find(recs, "clear").days] == [date(2026, 1, 5)]
+
+
+def test_find_days_activity_type() -> None:
+    def act(i: int, kind: str, day: int) -> Record:
+        p = {"id": i, "name": kind, "type": kind, "distance_m": 1000, "duration_s": 600}
+        return rec("garmin", "activity", str(i), p, datetime(2026, 1, day, 9, 0, tzinfo=UTC))
+
+    recs = [act(1, "running", 3), act(2, "cycling", 4), act(3, "running", 8)]
+    assert [d.day for d in find(recs, "activity", activity_type="running").days] == [
+        date(2026, 1, 8),
+        date(2026, 1, 3),
+    ]
+    assert len(find(recs, "activity").days) == 3
+
+
+def test_find_days_poor_sleep_threshold() -> None:
+    def daily(day: int, secs: int | None) -> Record:
+        return rec(
+            "garmin",
+            "daily_summary",
+            f"2026-01-{day:02d}",
+            {"day": f"2026-01-{day:02d}", "sleep_seconds": secs, "steps": 1, "resting_hr": 50},
+            datetime(2026, 1, day, 0, 0, tzinfo=UTC),
+        )
+
+    recs = [daily(3, 5 * 3600), daily(4, 7 * 3600), daily(5, None), daily(6, 6 * 3600 - 1)]
+    assert [d.day for d in find(recs, "poor_sleep").days] == [date(2026, 1, 6), date(2026, 1, 3)]
+
+
+def test_find_days_library_due() -> None:
+    s = snap(
+        datetime(2026, 1, 10, 9, 0, tzinfo=UTC),
+        loan("1", "Book", "2026-01-12"),
+        loan("2", "Future", "2026-02-01"),
+    )
+    result = find([s], "library_due")
+    assert [d.day for d in result.days] == [date(2026, 1, 12)]
+    assert any(e.kind == "due" for e in result.days[0].events)
+
+
+def test_find_days_caps_at_30_and_truncates() -> None:
+    recs = [
+        obs(datetime(2026, 1, 15, 9, 0, tzinfo=UTC) - timedelta(days=n), 0.0, 73)
+        for n in range(1, 40)
+    ]
+    result = find(recs, "snow", lookback_days=60)
+    assert len(result.days) == 30
+    assert result.truncated is True
+    assert result.days[0].day > result.days[-1].day
+
+
+def test_find_days_respects_lookback() -> None:
+    assert find([weather_day(1, 73)], "snow", lookback_days=3).days == []
+
+
+def test_find_days_empty_and_unknown_condition() -> None:
+    assert find([], "snow").days == []
+    with pytest.raises(
+        ValueError, match=r"snow.*rain.*frost.*clear.*activity.*poor_sleep.*library_due"
+    ):
+        find([], "hail")

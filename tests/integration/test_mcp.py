@@ -763,3 +763,29 @@ async def test_get_timeline_rejects_bad_input(app: FastAPI) -> None:
     assert bad_date.is_error is True
     assert bad_source.is_error is True
     assert too_long.is_error is True
+
+
+async def test_find_days_tool_returns_matching_days_and_guidance(
+    app: FastAPI, session: Session
+) -> None:
+    at = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)
+    Repository(session).upsert_record(
+        Record(
+            "weather",
+            "current",
+            at.isoformat(),
+            {"temperature_c": -1.0, "weather_code": 73, "wind_speed_kmh": 2.0},
+            at,
+        )
+    )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("find_days", {"condition": "snow"})
+        bad = await client.call_tool("find_days", {"condition": "hail"})
+
+    body = result.structured_content
+    assert body is not None
+    assert [d["day"] for d in body["days"]] == ["2026-11-14"]
+    assert "truncated" in body and "guidance" in body
+    assert bad.is_error is True
