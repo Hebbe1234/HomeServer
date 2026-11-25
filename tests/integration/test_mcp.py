@@ -90,7 +90,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_server_health_status",
         "get_daily_brief",
     } <= names
-    writes = {"add_birthday", "add_gift_idea"}
+    writes = {"add_birthday", "add_gift_idea", "add_goal", "add_goal_entry"}
     assert writes <= names
     assert "upcoming_birthdays" in names
     assert all(
@@ -617,3 +617,59 @@ async def test_add_birthday_rejects_invalid_input(app: FastAPI) -> None:
 
     assert bad.is_error is True
     assert empty.is_error is True
+
+
+async def test_goals_add_and_log_entries(app: FastAPI) -> None:
+    async with connect(app) as client:
+        added = await client.call_tool(
+            "add_goal",
+            {
+                "name": "Read",
+                "target": 12,
+                "unit": "books",
+                "period_start": "2027-01-01",
+                "period_end": "2027-12-31",
+            },
+        )
+        assert added.structured_content is not None
+        goal_id = added.structured_content["id"]
+        entry = await client.call_tool("add_goal_entry", {"goal_id": goal_id, "amount": 1})
+        films = await client.call_tool(
+            "add_goal",
+            {
+                "name": "Films",
+                "metric": "films_watched",
+                "target": 5,
+                "period_start": "2027-01-01",
+                "period_end": "2027-12-31",
+            },
+        )
+        assert films.structured_content is not None
+        on_films = await client.call_tool(
+            "add_goal_entry", {"goal_id": films.structured_content["id"], "amount": 1}
+        )
+        bad_metric = await client.call_tool(
+            "add_goal",
+            {
+                "name": "X",
+                "metric": "nope",
+                "target": 1,
+                "period_start": "2027-01-01",
+                "period_end": "2027-02-01",
+            },
+        )
+        bad_period = await client.call_tool(
+            "add_goal",
+            {
+                "name": "X",
+                "target": 1,
+                "period_start": "2027-02-01",
+                "period_end": "2027-01-01",
+            },
+        )
+
+    assert added.is_error is False and entry.is_error is False
+    assert entry.structured_content is not None and entry.structured_content["amount"] == 1
+    assert on_films.is_error is True
+    assert bad_metric.is_error is True
+    assert bad_period.is_error is True

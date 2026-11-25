@@ -14,6 +14,7 @@ from homeserver.api.commute import router as commute_router
 from homeserver.api.events import router as events_router
 from homeserver.api.films import router as films_router
 from homeserver.api.fuel import router as fuel_router
+from homeserver.api.goals import router as goals_router
 from homeserver.api.library import router as library_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
@@ -231,6 +232,7 @@ def create_app(
     app.include_router(commute_router)
     app.include_router(films_router)
     app.include_router(birthdays_router)
+    app.include_router(goals_router)
     app.include_router(fuel_router)
     app.include_router(tasks_router)
     app.include_router(library_router)

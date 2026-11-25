@@ -356,6 +356,55 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         return await asyncio.to_thread(save)
 
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_goal(
+        name: str,
+        target: float,
+        period_start: datetime.date,
+        period_end: datetime.date,
+        metric: str = "manual",
+        unit: str | None = None,
+    ) -> dict[str, Any]:
+        """WRITE: set a goal for a period (ISO dates, period_end after period_start, target > 0).
+        `metric` is `manual` (progress is logged with add_goal_entry), `films_watched` or
+        `library_loans`. Not read-only, but it only adds a row."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                try:
+                    goal = repo.add_goal(
+                        name, metric, target, unit, period_start, period_end, deps.clock.now()
+                    )
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                repo.session.commit()
+                return {"id": goal.id, "name": goal.name, "metric": goal.metric}
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_goal_entry(
+        goal_id: int,
+        amount: float,
+        entry_date: datetime.date | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """WRITE: log progress on a `manual` goal (amount to add, date defaults to today).
+        Entries on goals with a built-in metric are an error. Not read-only, but it only adds
+        a row."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                when = entry_date or deps.clock.now().date()
+                try:
+                    entry = repo.add_goal_entry(goal_id, amount, when, note)
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                repo.session.commit()
+                return {"id": entry.id, "goal_id": goal_id, "amount": entry.amount}
+
+        return await asyncio.to_thread(save)
+
     return mcp
 
 

@@ -311,6 +311,20 @@ The MCP server has `upcoming_birthdays(within_days=14)` (read-only) and two addi
 matched by name ignoring case, and an unknown or ambiguous name is an error that lists the
 candidates instead of a guess.
 
+## Goals
+
+Goals have a `name`, a `metric`, a positive `target`, an optional `unit` and a period. `metric` is
+`manual` or a built-in key (`films_watched`, `library_loans`); unknown keys give 422.
+`POST /goals` (`name`, `metric`, `target`, `unit?`, `period_start`, `period_end`) creates one
+(`period_end` must be after `period_start`), `GET /goals` lists the active ones,
+`POST /goals/{id}/entries` (`amount`, `entry_date?`, `note?`) logs progress on a `manual` goal
+(422 for other metrics) and `DELETE /goals/{id}` archives the goal (it is kept, not deleted).
+
+The MCP server has the write tools `add_goal` and `add_goal_entry`, so goals can be set by talking
+to Claude, for example "set a goal to read 12 books in 2027": `add_goal(name="Read 12 books",
+target=12, unit="books", period_start="2027-01-01", period_end="2027-12-31")`, then "I finished a
+book": `add_goal_entry(goal_id=1, amount=1)`.
+
 ## Observability
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
