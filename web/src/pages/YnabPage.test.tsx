@@ -60,6 +60,40 @@ describe("YnabPage", () => {
     expect(screen.getByText(/Subscriptions/)).toBeInTheDocument();
   });
 
+  it("shows a hero with the total left to spend", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    const hero = await screen.findByLabelText("Left to spend");
+    expect(hero).toHaveTextContent(formatMoney(400, "DKK").replace(/\s/g, " "));
+  });
+
+  it("shows a per-category progress bar, in the accent colour when overspent", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    const power = (await screen.findByText("Power")).closest("li");
+    expect(power?.querySelector(".goal-bar")).toHaveClass("goal-behind");
+    expect((await screen.findByText("Rent")).closest("li")?.querySelector(".goal-bar")).not.toHaveClass("goal-behind");
+  });
+
+  it("shows the accounts total and styles scheduled money in and out", async () => {
+    serve(
+      budget({
+        accounts: [
+          { name: "Checking", type: "checking", balance: 1000, on_budget: true },
+          { name: "Savings", type: "savings", balance: 500, on_budget: true },
+        ],
+        scheduled: [
+          { date: "2026-11-20", amount: -99, category: "Subscriptions" },
+          { date: "2026-11-25", amount: 2000, category: "Salary" },
+        ],
+      }),
+    );
+    render(<YnabPage />);
+    expect(await screen.findByLabelText("Accounts total")).toHaveTextContent(/1\.500/);
+    expect(screen.getByText(/Subscriptions/).closest("li")).toHaveClass("ynab-out");
+    expect(screen.getByText(/Salary/).closest("li")).toHaveClass("ynab-in");
+  });
+
   it("marks overspent categories only", async () => {
     serve(budget());
     render(<YnabPage />);

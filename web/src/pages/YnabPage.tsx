@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { fetchBudget, formatMoney, type Budget } from "../api/budget";
+import { fetchBudget, formatMoney, type Budget, type BudgetCategory } from "../api/budget";
 import { SourcePage } from "../components/SourcePage";
 import { formatDayMonth } from "../format";
 import { useNow } from "../hooks/useNow";
@@ -13,6 +13,16 @@ function Progress({ label, share, over }: { label: string; share: number; over?:
       <div className={`goal-bar${over ? " goal-behind" : ""}`} role="img" aria-label={`${label} ${Math.round(share * 100)}%`}>
         <div className="goal-fill" style={{ width: `${pct}%` }} />
       </div>
+    </div>
+  );
+}
+
+function CategoryBar({ category: c }: { category: BudgetCategory }) {
+  const share = c.budgeted > 0 ? Math.max(0, -c.activity) / c.budgeted : c.overspent ? 1 : 0;
+  const pct = Math.min(1, share) * 100;
+  return (
+    <div className={`goal-bar ynab-bar${c.overspent ? " goal-behind" : ""}`} role="img" aria-label={`${c.name} ${Math.round(share * 100)}% spent`}>
+      <div className="goal-fill" style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -37,6 +47,8 @@ export default function YnabPage() {
   }, []);
 
   const money = (n: number) => formatMoney(n, data?.currency ?? null);
+  const totalLeft = data?.groups.reduce((sum, g) => sum + g.remaining, 0) ?? 0;
+  const accountsTotal = data?.accounts.reduce((sum, a) => sum + a.balance, 0) ?? 0;
   const empty = data !== null && data.groups.length === 0 && data.accounts.length === 0;
 
   return (
@@ -51,6 +63,11 @@ export default function YnabPage() {
     >
       {data && !empty && (
         <>
+          <section className="ynab-hero" aria-label="Left to spend">
+            <div className="ynab-hero-label">Left to spend</div>
+            <div className={`ynab-hero-amount${totalLeft < 0 ? " ynab-over" : ""}`}>{money(totalLeft)}</div>
+          </section>
+
           <section className="ynab-month" aria-label="Month progress">
             <Progress label={`Day ${data.day_of_month} of ${data.days_in_month}`} share={data.month_share} />
             {data.spent_share !== null && (
@@ -62,25 +79,36 @@ export default function YnabPage() {
             )}
           </section>
 
+          <div className="ynab-grid">
           {data.groups.map((g) => (
-            <section className="ynab-group" key={g.name} aria-label={g.name}>
+            <section className="ynab-group ynab-card" key={g.name} aria-label={g.name}>
               <h2>
                 <span>{g.name}</span>
                 <span className="ynab-amount">{money(g.remaining)}</span>
               </h2>
               <ul>
                 {g.categories.map((c) => (
-                  <li key={c.name} className={c.overspent ? "ynab-over" : undefined}>
-                    <span>{c.name}</span>
-                    <span className="ynab-amount">{money(c.remaining)}</span>
+                  <li key={c.name} className={c.overspent ? "ynab-cat ynab-over" : "ynab-cat"}>
+                    <span className="ynab-row">
+                      <span>{c.name}</span>
+                      <span className="ynab-amount">{money(c.remaining)}</span>
+                    </span>
+                    <CategoryBar category={c} />
                   </li>
                 ))}
               </ul>
             </section>
           ))}
+          </div>
 
-          <section className="ynab-group" aria-label="Accounts">
-            <h2>Accounts</h2>
+          <div className="ynab-grid">
+          <section className="ynab-group ynab-card" aria-label="Accounts">
+            <h2>
+              <span>Accounts</span>
+              <span className="ynab-amount" aria-label="Accounts total">
+                {money(accountsTotal)}
+              </span>
+            </h2>
             {data.accounts.length === 0 ? (
               <p className="ynab-none">No accounts</p>
             ) : (
@@ -95,14 +123,14 @@ export default function YnabPage() {
             )}
           </section>
 
-          <section className="ynab-group" aria-label="Upcoming">
+          <section className="ynab-group ynab-card" aria-label="Upcoming">
             <h2>Next 14 days</h2>
             {data.scheduled.length === 0 ? (
               <p className="ynab-none">Nothing scheduled</p>
             ) : (
               <ul>
                 {data.scheduled.map((s, i) => (
-                  <li key={`${s.date}-${i}`}>
+                  <li key={`${s.date}-${i}`} className={s.amount >= 0 ? "ynab-in" : "ynab-out"}>
                     <span>
                       {formatDayMonth(s.date)} · {s.category ?? "Uncategorised"}
                     </span>
@@ -112,6 +140,7 @@ export default function YnabPage() {
               </ul>
             )}
           </section>
+          </div>
         </>
       )}
     </SourcePage>
