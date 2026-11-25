@@ -484,6 +484,67 @@ def get_films(
 
 
 @dataclass(frozen=True)
+class BookResult:
+    title: str
+    authors: list[str]
+    rating: float | None  # 0.25-5.0, None when unrated
+    finished: date | None  # last date read; None while still reading
+
+
+@dataclass(frozen=True)
+class BooksResult:
+    currently_reading: list[BookResult]
+    recently_finished: list[BookResult]  # newest first, within the requested window
+    average_rating: float | None  # over the rated books in `recently_finished`
+    as_of: datetime  # last successful StoryGraph import
+
+
+def _book(payload: dict[str, Any]) -> BookResult:
+    rating = payload.get("rating")
+    return BookResult(
+        title=payload["title"],
+        authors=list(payload.get("authors") or []),
+        rating=float(rating) if rating is not None else None,
+        finished=_opt_date(payload.get("last_date_read")),
+    )
+
+
+def get_books(
+    repo: Repository, settings: Settings, clock: Clock, days: int = 90
+) -> BooksResult | None:
+    """StoryGraph books being read and finished within `days` days, or None if never imported."""
+    latest = repo.latest_record("storygraph", "book")
+    if latest is None:
+        return None
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    cutoff = today - timedelta(days=days)
+    reading: list[BookResult] = []
+    finished: list[tuple[date, BookResult]] = []
+    for r in repo.list_records("storygraph", "book"):
+        status = r.payload.get("read_status")
+        book = _book(r.payload)
+        if status == "currently-reading":
+            reading.append(book)
+        elif status == "read" and book.finished is not None and book.finished >= cutoff:
+            finished.append((book.finished, book))
+    finished.sort(key=lambda e: (e[0], e[1].title), reverse=True)
+    books = [b for _, b in finished]
+    ratings = [b.rating for b in books if b.rating is not None]
+    status_row = repo.get_status("storygraph")
+    as_of = (
+        status_row.last_success
+        if status_row is not None and status_row.last_success is not None
+        else latest.observed_at
+    )
+    return BooksResult(
+        currently_reading=sorted(reading, key=lambda b: b.title),
+        recently_finished=books,
+        average_rating=sum(ratings) / len(ratings) if ratings else None,
+        as_of=as_of.astimezone(UTC),
+    )
+
+
+@dataclass(frozen=True)
 class TasteTitle:
     title: str
     year: int | None = None
