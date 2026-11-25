@@ -6,7 +6,7 @@ from typing import Literal
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_goal_progress
+from homeserver.queries import get_goal_progress, get_reading_list
 from homeserver.store.repo import Repository
 
 CountFn = Callable[[Repository, Settings, Clock], int | None]
@@ -50,5 +50,10 @@ def _goals_behind(repo: Repository, settings: Settings, clock: Clock) -> int:
     return sum(1 for g in get_goal_progress(repo, settings, clock) if g.status == "behind")
 
 
+def _unread(repo: Repository, settings: Settings, clock: Clock) -> int:
+    return get_reading_list(repo, settings, clock).unread_total
+
+
 register_badge("github", "Dev")
+register_badge("instapaper", "Instapaper", _unread)
 register_badge("goals", "Goals", _goals_behind, sourceless=True)

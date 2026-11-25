@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
@@ -480,6 +481,114 @@ def get_films(
         average_rating=sum(ratings) / len(ratings) if ratings else None,
         as_of=as_of,
         stale=now - as_of > max_age,
+    )
+
+
+@dataclass(frozen=True)
+class ReadingItem:
+    id: str
+    title: str
+    url: str | None
+    domain: str | None
+    saved_at: datetime
+    progress: float
+    liked: bool
+    archived: bool
+    tags: list[str]
+    folder: str  # folder slug
+
+
+@dataclass(frozen=True)
+class ReadingFolder:
+    slug: str
+    title: str
+    count: int  # saved items in the folder
+    unread: int  # of those, not archived
+
+
+@dataclass(frozen=True)
+class ReadingListResult:
+    folders: list[ReadingFolder]
+    items: list[ReadingItem]  # newest saved first, after the folder / unread filters
+    unread_total: int  # all unread items, regardless of filters
+    oldest_unread: datetime | None
+    as_of: datetime | None  # None when nothing was ever fetched
+    stale: bool
+
+
+def _is_unread(payload: dict[str, Any]) -> bool:
+    return not payload.get("archived") and payload.get("folder") != "archive"
+
+
+def _domain(url: str | None) -> str | None:
+    host = urlsplit(url).hostname if url else None
+    return host.removeprefix("www.") if host else None
+
+
+def get_reading_list(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    folder: str | None = None,
+    unread_only: bool = False,
+) -> ReadingListResult:
+    """Saved Instapaper bookmarks (gone ones hidden), optionally of one folder / unread only."""
+    records = [r for r in repo.list_records("instapaper", "bookmark") if not r.payload.get("gone")]
+    titles: dict[str, str] = {}
+    counts: dict[str, list[int]] = {}
+    items: list[ReadingItem] = []
+    unread_dates: list[datetime] = []
+    for r in records:
+        p = r.payload
+        slug = p.get("folder", "")
+        titles[slug] = p.get("folder_title") or slug
+        unread = _is_unread(p)
+        c = counts.setdefault(slug, [0, 0])
+        c[0] += 1
+        saved = datetime.fromisoformat(p["saved_at"])
+        if unread:
+            c[1] += 1
+            unread_dates.append(saved)
+        if (folder is not None and slug != folder) or (unread_only and not unread):
+            continue
+        items.append(
+            ReadingItem(
+                id=r.external_id,
+                title=p.get("title") or p.get("url") or "(untitled)",
+                url=p.get("url"),
+                domain=_domain(p.get("url")),
+                saved_at=saved,
+                progress=float(p.get("progress") or 0.0),
+                liked=bool(p.get("liked")),
+                archived=bool(p.get("archived")),
+                tags=list(p.get("tags") or []),
+                folder=slug,
+            )
+        )
+    items.sort(key=lambda i: (i.saved_at, i.id), reverse=True)
+
+    def folder_order(slug: str) -> tuple[int, str]:
+        return (0 if slug == "unread" else 2 if slug == "archive" else 1, titles[slug].lower())
+
+    folders = [
+        ReadingFolder(slug, titles[slug], counts[slug][0], counts[slug][1])
+        for slug in sorted(counts, key=folder_order)
+    ]
+    as_of: datetime | None = None
+    if records:
+        status = repo.get_status("instapaper")
+        as_of = (
+            status.last_success if status is not None and status.last_success is not None else None
+        ) or max(r.observed_at for r in records)
+        as_of = as_of.astimezone(UTC)
+    max_age = timedelta(minutes=settings.instapaper_max_age_minutes)
+    return ReadingListResult(
+        folders=folders,
+        items=items,
+        unread_total=len(unread_dates),
+        oldest_unread=min(unread_dates) if unread_dates else None,
+        as_of=as_of,
+        stale=as_of is not None and clock.now() - as_of > max_age,
     )
 
 

@@ -19,6 +19,7 @@ from homeserver.api.films import Films
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.prices import Prices
+from homeserver.api.reading_list import ReadingList
 from homeserver.api.server_health import ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut
@@ -43,6 +44,9 @@ from homeserver.queries import (
     get_taste_profile,
     list_events,
     upcoming_birthdays,
+)
+from homeserver.queries import (
+    get_reading_list as _get_reading_list,
 )
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
@@ -244,6 +248,29 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 unavailable["last_error"] = last_error
             return unavailable
         data = Films.from_result(result).model_dump(mode="json")
+        if last_error:
+            data["last_error"] = last_error
+        return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_reading_list(
+        folder: str | None = None, unread_only: bool = False
+    ) -> dict[str, Any]:
+        """Instapaper reading list: folders with counts and the saved items (title, url, domain,
+        saved_at, progress, liked, archived, tags, folder), newest first, plus the oldest unread
+        item date, as_of and a stale flag. `folder` is a folder slug (an unknown one gives no
+        items), `unread_only` leaves out archived items."""
+
+        def load() -> tuple[Any, str | None]:
+            with deps.open_repo() as repo:
+                status = repo.get_status("instapaper")
+                error = status.last_error if status else None
+                return _get_reading_list(
+                    repo, deps.settings, deps.clock, folder, unread_only
+                ), error
+
+        result, last_error = await asyncio.to_thread(load)
+        data = ReadingList.from_result(result).model_dump(mode="json")
         if last_error:
             data["last_error"] = last_error
         return data
