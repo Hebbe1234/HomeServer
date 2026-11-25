@@ -220,8 +220,8 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         (completed task titles), garmin (activities, steps), library (loans, returns, due dates)
         and github (merged PRs), oldest first. `from_date` and `to_date` are ISO local days
         (default the last 7 days up to today, at most 92 days); `sources` limits the sources;
-        `limit` is clamped to 1-500. Returns events, `truncated` and `sources_missing` plus a `guidance`
-        hint: when truncated, ask again with a narrower range."""
+        `limit` is clamped to 1-500. Returns events, `truncated` and `sources_missing` plus a
+        `guidance` hint: when truncated, ask again with a narrower range."""
         try:
             start = datetime.date.fromisoformat(from_date) if from_date else None
             end = datetime.date.fromisoformat(to_date) if to_date else None
