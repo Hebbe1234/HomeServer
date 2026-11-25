@@ -170,3 +170,16 @@ def test_backup_dir_defaults_to_backups_and_blank_means_skip(
     assert Settings(_env_file=None).backup_dir == "/backups"  # type: ignore[call-arg]
     monkeypatch.setenv("HOMESERVER_BACKUP_DIR", "")
     assert Settings(_env_file=None).backup_dir is None  # type: ignore[call-arg]
+
+
+def test_ynab_settings_defaults_and_blank_is_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOMESERVER_DATABASE_URL", "postgresql://u@h/db")
+    monkeypatch.setenv("HOMESERVER_HOME_LAT", "1")
+    monkeypatch.setenv("HOMESERVER_HOME_LON", "1")
+    monkeypatch.setenv("HOMESERVER_YNAB_ACCESS_TOKEN", "")
+    monkeypatch.setenv("HOMESERVER_YNAB_BUDGET_ID", " ")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.ynab_access_token is None
+    assert settings.ynab_budget_id is None
+    assert settings.ynab_interval_minutes == 30
+    assert settings.ynab_max_age_minutes == 360

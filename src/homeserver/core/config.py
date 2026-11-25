@@ -68,6 +68,12 @@ class Settings(BaseSettings):
     instapaper_access_token: SecretStr | None = None
     instapaper_interval_minutes: int = Field(default=120, gt=0)
     instapaper_max_age_minutes: int = Field(default=720, gt=0)
+    # YNAB budget (official API, personal access token). Enabled only when both the token and the
+    # budget id are set; the budget is never guessed.
+    ynab_access_token: SecretStr | None = None
+    ynab_budget_id: str | None = None
+    ynab_interval_minutes: int = Field(default=30, gt=0)
+    ynab_max_age_minutes: int = Field(default=360, gt=0)
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -94,6 +100,8 @@ class Settings(BaseSettings):
         "garmin_email",
         "garmin_password",
         "instapaper_access_token",
+        "ynab_access_token",
+        "ynab_budget_id",
         "tomtom_api_key",
         "commute_home",
         "commute_work",
