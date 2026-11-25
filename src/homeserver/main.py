@@ -23,6 +23,7 @@ from homeserver.api.library import router as library_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.prices import router as prices_router
+from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.server_health import router as server_health_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
@@ -295,6 +296,7 @@ def create_app(
     app.include_router(prices_router)
     app.include_router(commute_router)
     app.include_router(films_router)
+    app.include_router(reading_list_router)
     app.include_router(books_router)
     app.include_router(what_next_router)
 
