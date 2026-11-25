@@ -745,6 +745,50 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'ynab'"
         }
       ]
+    },
+    {
+      "id": 18,
+      "type": "table",
+      "title": "What's on: source health",
+      "description": "Source health only: how many event records What's on stores and when it last succeeded or failed (a failing adapter shows as last_error).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS records,\n       max(observed_at) AS last_seen\nFROM grafana_records\nWHERE source = 'whats_on'"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'whats_on'"
+        }
+      ]
     }
   ]
 }
