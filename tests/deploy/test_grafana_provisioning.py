@@ -158,6 +158,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Library: books on loan and reserved",
         "Dev activity: open issues and ideas",
         "Dev activity: PRs merged per 24 h",
+        "Garmin: activity distance (km)",
+        "Garmin: sleep and resting heart rate",
     }
 
 
@@ -214,6 +216,15 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     dev_merged = by_title["Dev activity: PRs merged per 24 h"]
     assert "source = 'github'" in dev_merged
     assert "payload->>'merged_24h'" in dev_merged
+    garmin_dist = by_title["Garmin: activity distance (km)"]
+    assert "source = 'garmin'" in garmin_dist
+    assert "kind = 'activity'" in garmin_dist
+    assert "payload->>'distance_m'" in garmin_dist
+    garmin_daily = by_title["Garmin: sleep and resting heart rate"]
+    assert "source = 'garmin'" in garmin_daily
+    assert "kind = 'daily_summary'" in garmin_daily
+    assert "payload->>'resting_hr'" in garmin_daily
+    assert "payload->>'sleep_seconds'" in garmin_daily
     cheapest = by_title["Cheapest hours (electricity)"]
     assert "source = 'electricity'" in cheapest
     assert "observed_at >= date_trunc('hour', now())" in cheapest  # only hours still ahead
