@@ -108,7 +108,7 @@ class RouterClient:
         ) as http:
             token = ""
             try:
-                _, token = await self._post(http, "", "req=ping", "")
+                _, token = await self._post(http, "", "req=ping", "", check_session=False)
                 login, token = await self._post(
                     http,
                     "",
@@ -133,7 +133,12 @@ class RouterClient:
             logging.getLogger(__name__).warning("router logout failed")
 
     async def _post(
-        self, http: httpx.AsyncClient, prefix: str, req: str, token: str
+        self,
+        http: httpx.AsyncClient,
+        prefix: str,
+        req: str,
+        token: str,
+        check_session: bool = True,
     ) -> tuple[dict[str, Any], str]:
         headers = {
             "X-CSRF-Token": token,
@@ -153,6 +158,7 @@ class RouterClient:
             raise RouterShapeError("router returned an unexpected body (firmware change?)")
         body_obj = data.get("resp_body")
         code = body_obj.get("errcode") if isinstance(body_obj, dict) else data.get("errcode")
-        if code in FORCE_LOGOUT_CODES:
+        # The unauthenticated ping always answers 2301 ("only authorized user"): not a logout.
+        if check_session and code in FORCE_LOGOUT_CODES:
             raise RouterBusyError(f"router ended the session (error {code})")
         return data, new_token
