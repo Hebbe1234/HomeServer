@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { fetchDevActivity, type DevActivity } from "../api/devActivity";
+import { ClaudeUsageSection } from "../components/ClaudeUsageSection";
 import { DevChart } from "../components/DevChart";
 import { SourcePage } from "../components/SourcePage";
 import { useNow } from "../hooks/useNow";
@@ -49,6 +50,7 @@ export function DevPage() {
             <Numeral label="Merged, 24 h" value={data.merged_24h} />
           </section>
           <DevChart history={data.history} />
+          <ClaudeUsageSection />
         </>
       )}
     </SourcePage>
