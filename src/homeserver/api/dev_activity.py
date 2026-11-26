@@ -18,12 +18,14 @@ class DevActivityDayOut(BaseModel):
     backlog: int
     ideas: int
     merged_24h: int
+    merged_total: int | None
 
 
 class DevActivity(BaseModel):
     backlog: int | None
     ideas: int | None
     merged_24h: int | None
+    merged_total: int | None
     as_of: datetime | None
     stale: bool
     history: list[DevActivityDayOut]
@@ -34,6 +36,7 @@ class DevActivity(BaseModel):
             backlog=result.backlog,
             ideas=result.ideas,
             merged_24h=result.merged_24h,
+            merged_total=result.merged_total,
             as_of=result.as_of,
             stale=result.stale,
             history=[DevActivityDayOut(**vars(d)) for d in result.history],

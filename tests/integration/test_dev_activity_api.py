@@ -44,16 +44,18 @@ def app(settings: Settings, session: Session, clock: FixedClock) -> Iterator[Fas
     app.state.engine.dispose()
 
 
-def snap(session: Session, at: datetime, backlog: int, ideas: int, merged: int) -> None:
-    Repository(session).upsert_record(
-        Record(
-            "github",
-            "dev_activity",
-            at.isoformat(),
-            {"backlog": backlog, "ideas": ideas, "merged_24h": merged},
-            at,
-        )
-    )
+def snap(
+    session: Session,
+    at: datetime,
+    backlog: int,
+    ideas: int,
+    merged: int,
+    total: int | None = None,
+) -> None:
+    payload: dict[str, int] = {"backlog": backlog, "ideas": ideas, "merged_24h": merged}
+    if total is not None:  # older snapshots were stored before the running total existed
+        payload["merged_total"] = total
+    Repository(session).upsert_record(Record("github", "dev_activity", at.isoformat(), payload, at))
 
 
 def seed(session: Session) -> None:
@@ -130,6 +132,7 @@ async def test_rest_empty(app: FastAPI) -> None:
         "backlog": None,
         "ideas": None,
         "merged_24h": None,
+        "merged_total": None,
         "as_of": None,
         "stale": True,
         "history": [],
@@ -145,7 +148,13 @@ async def test_rest_returns_data(app: FastAPI, session: Session) -> None:
     body = response.json()
     assert (body["backlog"], body["ideas"], body["merged_24h"]) == (24, 7, 5)
     assert body["stale"] is False
-    assert body["history"][0] == {"day": "2026-11-22", "backlog": 31, "ideas": 5, "merged_24h": 2}
+    assert body["history"][0] == {
+        "day": "2026-11-22",
+        "backlog": 31,
+        "ideas": 5,
+        "merged_24h": 2,
+        "merged_total": None,
+    }
     assert len(body["history"]) == 3
 
 
@@ -193,3 +202,28 @@ async def test_mcp_tool_is_read_only(app: FastAPI) -> None:
 
     assert tools["get_dev_activity"].annotations is not None
     assert tools["get_dev_activity"].annotations.read_only_hint is True
+
+
+def test_query_running_total_latest_and_per_day(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    snap(session, NOW - timedelta(days=2, hours=1), 31, 5, 2)  # no total stored yet
+    snap(session, NOW - timedelta(days=1), 28, 6, 4, total=120)
+    snap(session, NOW - timedelta(minutes=10), 24, 7, 5, total=125)
+    Repository(session).mark_success("github", NOW - timedelta(minutes=10))
+    session.flush()
+
+    result = get_dev_activity(Repository(session), settings, clock)
+
+    assert result.merged_total == 125
+    assert [h.merged_total for h in result.history] == [None, 120, 125]
+
+
+def test_query_running_total_none_for_old_snapshots_only(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    seed(session)
+
+    result = get_dev_activity(Repository(session), settings, clock)
+
+    assert result.merged_total is None

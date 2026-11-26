@@ -5,9 +5,9 @@ import type { DevActivityDay } from "../api/devActivity";
 import { DevChart } from "./DevChart";
 
 const history: DevActivityDay[] = [
-  { day: "2026-11-20", backlog: 10, ideas: 5, merged_24h: 1 },
-  { day: "2026-11-21", backlog: 12, ideas: 6, merged_24h: 3 },
-  { day: "2026-11-22", backlog: 14, ideas: 7, merged_24h: 0 },
+  { day: "2026-11-20", backlog: 10, ideas: 5, merged_24h: 1, merged_total: null },
+  { day: "2026-11-21", backlog: 12, ideas: 6, merged_24h: 3, merged_total: null },
+  { day: "2026-11-22", backlog: 14, ideas: 7, merged_24h: 0, merged_total: null },
 ];
 
 function setup() {

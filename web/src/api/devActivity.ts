@@ -5,12 +5,14 @@ export interface DevActivityDay {
   backlog: number;
   ideas: number;
   merged_24h: number;
+  merged_total: number | null; // running total of all merged PRs; null for old snapshots
 }
 
 export interface DevActivity {
   backlog: number | null;
   ideas: number | null;
   merged_24h: number | null;
+  merged_total: number | null;
   as_of: string | null;
   stale: boolean;
   history: DevActivityDay[];
@@ -28,7 +30,8 @@ function isDay(value: unknown): value is DevActivityDay {
     typeof v.day === "string" &&
     typeof v.backlog === "number" &&
     typeof v.ideas === "number" &&
-    typeof v.merged_24h === "number"
+    typeof v.merged_24h === "number" &&
+    isNumOrNull(v.merged_total)
   );
 }
 
@@ -39,6 +42,7 @@ function isDevActivity(value: unknown): value is DevActivity {
     isNumOrNull(v.backlog) &&
     isNumOrNull(v.ideas) &&
     isNumOrNull(v.merged_24h) &&
+    isNumOrNull(v.merged_total) &&
     (v.as_of === null || typeof v.as_of === "string") &&
     typeof v.stale === "boolean" &&
     Array.isArray(v.history) &&
