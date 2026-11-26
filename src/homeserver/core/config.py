@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     github_repo: str = "Hebbe1234/HomeServer"
     github_interval_minutes: int = Field(default=30, gt=0)
     github_max_age_minutes: int = Field(default=120, gt=0)
+    # Admin page (backlog ideas). Both must be set to enable it: a separate GitHub token used
+    # only server-side, and a shared guard secret sent as the X-Admin-Token header.
+    github_admin_token: SecretStr | None = None
+    admin_token: SecretStr | None = None
     # Garmin Connect (unofficial). Enabled when the token file exists (made by
     # `python -m homeserver.sources.garmin.login`, mode 600) or when email and password are set.
     garmin_email: str | None = None
@@ -138,6 +142,8 @@ class Settings(BaseSettings):
     @field_validator(
         "todoist_token",
         "github_token",
+        "github_admin_token",
+        "admin_token",
         "garmin_email",
         "garmin_password",
         "claude_usage_dir",
