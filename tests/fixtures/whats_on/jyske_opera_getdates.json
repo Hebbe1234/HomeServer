@@ -1,0 +1,41 @@
+[
+  {
+    "dates": [
+      {
+        "id": 9001,
+        "name": "12. januar Testhuset",
+        "title": "Testoperaen",
+        "ticketurl": "https://billet.example.invalid/tickets/1/",
+        "url": "/forestillinger/testoperaen/",
+        "datetime": "2030-01-12T19:30:00",
+        "clock": "19.30",
+        "location": {"name": "Testhuset Aarhus", "zip": 8000, "id": 1},
+        "arrangement": "show",
+        "text": "Testorkestret"
+      },
+      {
+        "id": 9002,
+        "name": "13. januar Testhuset",
+        "title": "Testoperaen",
+        "ticketurl": "",
+        "url": "/forestillinger/testoperaen/",
+        "datetime": "2030-01-13T15:00:00",
+        "location": {"name": "Testhuset Aarhus", "zip": 8000, "id": 1},
+        "arrangement": "show"
+      },
+      {
+        "id": 9003,
+        "name": "Opgavernes Bogklub laeser Testoperaen",
+        "title": "Testoperaen",
+        "ticketurl": "https://billet.example.invalid/special/2",
+        "url": "/forestillinger/testoperaen/",
+        "datetime": "2030-01-14T16:00:00",
+        "location": {"name": "Testhuset Aarhus", "zip": 8000, "id": 1},
+        "arrangement": "event"
+      },
+      {"id": 9004, "title": "Uden tid", "datetime": "", "location": {"name": "X"}}
+    ],
+    "showfilters": ["Testoperaen"],
+    "locationfilters": []
+  }
+]
