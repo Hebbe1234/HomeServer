@@ -73,6 +73,7 @@ from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.sources.whats_on.nordisk_film import NordiskFilmAdapter
 from homeserver.sources.whats_on.skraaen import SkraaenAdapter
 from homeserver.sources.whats_on.source import WhatsOnSource
 from homeserver.sources.ynab.client import YnabClient
@@ -204,7 +205,10 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
     if settings.whats_on_enabled:
         registry.register(
             WhatsOnSource(
-                [SkraaenAdapter(ZoneInfo(settings.timezone))],
+                [
+                    SkraaenAdapter(ZoneInfo(settings.timezone)),
+                    NordiskFilmAdapter(ZoneInfo(settings.timezone)),
+                ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
                 last_runs=_whats_on_last_runs_reader(open_repo),
