@@ -20,6 +20,7 @@ class GithubCounts:
     backlog: int  # open issues, without PRs and without the `idea` label
     ideas: int  # open issues labelled `idea`
     merged_24h: int  # PRs merged in the 24 hours before `now`
+    merged_total: int  # all PRs ever merged (running total)
 
 
 async def _total(client: httpx.AsyncClient, query: str) -> int:
@@ -46,4 +47,7 @@ async def fetch_counts(client: httpx.AsyncClient, repo: str, now: datetime) -> G
     backlog = await _total(client, f"repo:{repo} is:issue is:open -label:idea")
     ideas = await _total(client, f"repo:{repo} is:issue is:open label:idea")
     merged = await _total(client, f"repo:{repo} is:pr is:merged merged:>={since}")
-    return GithubCounts(backlog=backlog, ideas=ideas, merged_24h=merged)
+    merged_total = await _total(client, f"repo:{repo} is:pr is:merged")
+    return GithubCounts(
+        backlog=backlog, ideas=ideas, merged_24h=merged, merged_total=merged_total
+    )

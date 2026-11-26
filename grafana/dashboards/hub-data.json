@@ -555,8 +555,8 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Dev activity: PRs merged per 24 h",
-      "description": "Pull requests merged in the 24 hours before each snapshot.",
+      "title": "Dev activity: PRs merged (total)",
+      "description": "Accumulated number of pull requests merged, as of each snapshot.",
       "datasource": {
         "type": "postgres",
         "uid": "hub-postgres"
@@ -587,7 +587,7 @@
           "format": "time_series",
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT observed_at AS time, (payload->>'merged_24h')::int AS \"Merged (24 h)\"\nFROM grafana_records\nWHERE source = 'github' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+          "rawSql": "SELECT observed_at AS time, (payload->>'merged_total')::int AS \"PRs merged (total)\"\nFROM grafana_records\nWHERE source = 'github' AND $__timeFilter(observed_at)\nORDER BY observed_at"
         }
       ],
       "options": {

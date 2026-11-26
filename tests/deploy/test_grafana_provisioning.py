@@ -157,7 +157,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Library loans (due soonest first)",
         "Library: books on loan and reserved",
         "Dev activity: open issues and ideas",
-        "Dev activity: PRs merged per 24 h",
+        "Dev activity: PRs merged (total)",
         "Garmin: activity distance (km)",
         "Garmin: sleep and resting heart rate",
         "Instapaper: bookmarks and source health",
@@ -223,9 +223,9 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "source = 'github'" in dev_issues
     assert "payload->>'backlog'" in dev_issues
     assert "payload->>'ideas'" in dev_issues
-    dev_merged = by_title["Dev activity: PRs merged per 24 h"]
+    dev_merged = by_title["Dev activity: PRs merged (total)"]
     assert "source = 'github'" in dev_merged
-    assert "payload->>'merged_24h'" in dev_merged
+    assert "payload->>'merged_total'" in dev_merged
     garmin_dist = by_title["Garmin: activity distance (km)"]
     assert "source = 'garmin'" in garmin_dist
     assert "kind = 'activity'" in garmin_dist
