@@ -1,0 +1,6 @@
+{"events":[
+{"title":"Testholdet vs. Gæsterne","url":"https://example.invalid/event/testholdet-vs-gaesterne/","all_day":false,"start_date":"2030-12-30 19:30:00","end_date":"2030-12-30 22:00:00","cost":"","categories":[{"slug":"andet"}]},
+{"title":"Testkoncert &#8211; Julen","url":"https://example.invalid/event/testkoncert/","all_day":false,"start_date":"2031-01-02 20:00:00","end_date":"2031-01-02 20:00:00","cost":"250 kr.","categories":[{"slug":"storhallen"}]},
+{"title":"Saunagus","url":"https://example.invalid/event/saunagus/","all_day":false,"start_date":"2030-12-30 11:00:00","end_date":"2030-12-30 12:00:00","cost":"","categories":[{"slug":"wellness"}]},
+{"title":"Babysvømning","url":"https://example.invalid/event/baby/","all_day":false,"start_date":"2030-12-30 13:00:00","end_date":"2030-12-30 14:00:00","cost":"","categories":[]}
+],"total":4}
