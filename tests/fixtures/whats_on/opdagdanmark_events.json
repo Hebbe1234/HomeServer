@@ -1,0 +1,16 @@
+{
+  "items": [
+    {"id": "t-1", "title": "Testkoncert med Eksempelbandet", "start": "2030-12-04", "end": "2030-12-04",
+     "time": "20:00", "endTime": "22:00", "venue": "Testhuset", "cats": ["Musik", "Jul"],
+     "url": "https://example.invalid/event/testkoncert/", "ticket": "https://tickets.example.invalid/1"},
+    {"id": "t-2", "title": "Testmarked", "start": "2030-12-01", "end": "2030-12-20",
+     "time": "13:00", "endTime": "17:00", "venue": "Testtorvet", "cats": ["Jul", "Markeder"],
+     "url": "https://example.invalid/marked/", "ticket": ""},
+    {"id": "t-3", "title": "Ukendt slags dag", "start": "2030-12-05", "end": "2030-12-05",
+     "time": "", "endTime": "", "venue": "Et sted", "cats": [],
+     "url": "", "ticket": ""}
+  ],
+  "total": 4,
+  "page": 1,
+  "totalPages": 2
+}
