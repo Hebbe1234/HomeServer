@@ -530,8 +530,11 @@ def build_mcp(deps: McpDeps) -> MCPServer:
     async def get_commute_tool(days: int = 14) -> dict[str, Any]:
         """Drive times between home and work from the last `days` days (1-90, default 14), per
         direction (home_to_work, work_to_home): the latest sample, the typical (median) travel
-        seconds per weekday (0 = Monday) and hour of day, and the slowest sample, with as_of and
-        a stale flag."""
+        seconds per weekday (0 = Monday) and hour of day (typical) and per 30-minute slot
+        (typical_slots), and the slowest sample, plus typical_now, delta_seconds, age_minutes,
+        live (latest sample under 20 minutes old), verdict (learning, normal, slower,
+        much_slower, lighter; null when not live) and next_typical (what the next commute window
+        usually takes and its worst half hour), with as_of and a stale flag."""
         if not 1 <= days <= 90:
             raise ValueError("days must be between 1 and 90")
 

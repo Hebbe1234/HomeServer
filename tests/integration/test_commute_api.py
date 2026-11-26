@@ -139,6 +139,11 @@ async def test_rest_returns_data(app: FastAPI, session: Session) -> None:
         {"weekday": 1, "hour": 15, "median_travel_seconds": 1500.0, "samples": 3}
     ]
     assert w2h["worst"]["travel_seconds"] == 1800
+    assert w2h["live"] is True and w2h["age_minutes"] == 10
+    assert w2h["verdict"] == "learning"
+    assert w2h["typical_slots"] == [
+        {"weekday": 1, "slot": 31, "median_travel_seconds": 1500.0, "samples": 3}
+    ]
 
 
 async def test_rest_rejects_bad_days(app: FastAPI) -> None:
@@ -175,3 +180,61 @@ async def test_mcp_unavailable_when_empty(app: FastAPI) -> None:
         result = await client.call_tool("get_commute", {})
 
     assert result.structured_content == {"available": False, "reason": "no commute data yet"}
+
+
+def _verdict_session(session: Session, count: int, latest: int, latest_age_min: int = 5) -> None:
+    # Tuesdays 15:30-15:59 Copenhagen (slot 31), work -> home: `count - 1` samples of 1200 s on
+    # earlier Tuesdays, then the latest one.
+    for i in range(1, count):
+        drive(session, NOW - timedelta(days=7 * i, minutes=10), "work_to_home", 1200)
+    drive(session, NOW - timedelta(minutes=latest_age_min), "work_to_home", latest)
+    Repository(session).mark_success("commute", NOW - timedelta(minutes=latest_age_min))
+    session.flush()
+
+
+def test_verdict_learning_with_four_samples(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    _verdict_session(session, 4, 1800)
+    result = get_commute(Repository(session), settings, clock, 60)
+    assert result is not None
+    d = result.directions[0]
+    assert (d.verdict, d.live, d.age_minutes) == ("learning", True, 5)
+
+
+def test_verdict_much_slower_with_five_samples(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    _verdict_session(session, 5, 1800)  # median of 1200 x4 and 1800 is 1200: +10 min, +50 %
+    result = get_commute(Repository(session), settings, clock, 60)
+    assert result is not None
+    d = result.directions[0]
+    assert d.verdict == "much_slower"
+    assert d.typical_now == 1200.0
+    assert d.typical_now_samples == 5
+    assert d.delta_seconds == 600.0
+
+
+def test_old_sample_is_not_live(settings: Settings, session: Session, clock: FixedClock) -> None:
+    _verdict_session(session, 5, 1800, latest_age_min=25)
+    result = get_commute(Repository(session), settings, clock, 60)
+    assert result is not None
+    d = result.directions[0]
+    assert (d.live, d.age_minutes, d.verdict) == (False, 25, None)
+
+
+def test_slots_and_next_typical(settings: Settings, session: Session, clock: FixedClock) -> None:
+    seed(session)  # Tuesdays 15:50 local (slot 31) work -> home: 1200, 1800, 1500
+    result = get_commute(Repository(session), settings, clock, 15)
+    assert result is not None
+    w2h = result.directions[1]
+    assert [(b.weekday, b.slot, b.median_travel_seconds, b.samples) for b in w2h.typical_slots] == [
+        (1, 31, 1500.0, 3)
+    ]
+    # NOW is Tuesday 16:00 local, inside the 15:00-17:30 window, which has not ended: that is next.
+    assert w2h.next_typical is not None
+    assert w2h.next_typical.worst_slot_start == "15:30"
+    assert w2h.next_typical.median_travel_seconds == 1500.0
+    # The morning direction's next window is tomorrow (Wednesday) 06:30, with a Wednesday 09:xx
+    # sample outside it, so nothing typical yet.
+    assert result.directions[0].next_typical is None
