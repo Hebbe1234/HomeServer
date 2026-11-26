@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchDevActivity, type DevActivity } from "../api/devActivity";
 import { ClaudeUsageSection } from "../components/ClaudeUsageSection";
 import { DevChart } from "../components/DevChart";
+import { MergedTotalChart } from "../components/MergedTotalChart";
 import { SourcePage } from "../components/SourcePage";
 import { useNow } from "../hooks/useNow";
 
@@ -48,8 +49,10 @@ export function DevPage() {
             <Numeral label="Backlog" value={data.backlog} />
             <Numeral label="Ideas" value={data.ideas} />
             <Numeral label="Merged, 24 h" value={data.merged_24h} />
+            <Numeral label="Merged, total" value={data.merged_total} />
           </section>
           <DevChart history={data.history} />
+          <MergedTotalChart history={data.history} />
           <ClaudeUsageSection />
         </>
       )}

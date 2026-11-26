@@ -891,6 +891,7 @@ class DevActivityDay:
     backlog: int
     ideas: int
     merged_24h: int
+    merged_total: int | None  # None for snapshots stored before the running total existed
 
 
 @dataclass(frozen=True)
@@ -898,9 +899,15 @@ class DevActivityResult:
     backlog: int | None  # None while no data has been stored
     ideas: int | None
     merged_24h: int | None
+    merged_total: int | None  # all PRs ever merged (running total); None until stored
     as_of: datetime | None
     stale: bool
     history: list[DevActivityDay]  # last value per local day, oldest first
+
+
+def _merged_total(payload: dict[str, object]) -> int | None:
+    value = payload.get("merged_total")
+    return int(value) if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def get_dev_activity(
@@ -909,7 +916,7 @@ def get_dev_activity(
     """Latest GitHub dev activity counts plus one point per local day for the last `days` days."""
     latest = repo.latest_record("github", "dev_activity")
     if latest is None:
-        return DevActivityResult(None, None, None, None, True, [])
+        return DevActivityResult(None, None, None, None, None, True, [])
     tz = ZoneInfo(settings.timezone)
     now = clock.now()
     today = now.astimezone(tz).date()
@@ -919,7 +926,11 @@ def get_dev_activity(
     for r in repo.list_records("github", "dev_activity", since=since):  # oldest first
         day = r.observed_at.astimezone(tz).date()
         per_day[day] = DevActivityDay(
-            day, int(r.payload["backlog"]), int(r.payload["ideas"]), int(r.payload["merged_24h"])
+            day,
+            int(r.payload["backlog"]),
+            int(r.payload["ideas"]),
+            int(r.payload["merged_24h"]),
+            _merged_total(r.payload),
         )
     status = repo.get_status("github")
     as_of = (
@@ -931,6 +942,7 @@ def get_dev_activity(
         backlog=int(latest.payload["backlog"]),
         ideas=int(latest.payload["ideas"]),
         merged_24h=int(latest.payload["merged_24h"]),
+        merged_total=_merged_total(latest.payload),
         as_of=as_of,
         stale=now - as_of > max_age,
         history=[per_day[d] for d in sorted(per_day)],

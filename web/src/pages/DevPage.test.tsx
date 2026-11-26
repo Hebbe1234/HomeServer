@@ -12,6 +12,7 @@ const day = (n: number): DevActivityDay => ({
   backlog: 10 + n,
   ideas: 5,
   merged_24h: n % 4,
+  merged_total: 400 + n,
 });
 
 function activity(over: Partial<DevActivity> = {}): DevActivity {
@@ -19,6 +20,7 @@ function activity(over: Partial<DevActivity> = {}): DevActivity {
     backlog: 23,
     ideas: 7,
     merged_24h: 4,
+    merged_total: 422,
     as_of: new Date().toISOString(),
     stale: false,
     history: [day(20), day(21), day(22)],
@@ -27,7 +29,10 @@ function activity(over: Partial<DevActivity> = {}): DevActivity {
 }
 
 function serve(body: unknown, status = 200) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(body), { status })),
+  );
 }
 
 afterEach(() => {
@@ -44,6 +49,34 @@ describe("DevPage", () => {
     expect(screen.getByText("4")).toBeInTheDocument();
     expect(screen.getAllByText("Backlog")[0]).toBeInTheDocument();
     expect(screen.getByText("Merged, 24 h")).toBeInTheDocument();
+    expect(container.querySelectorAll("polyline")).toHaveLength(4);
+  });
+
+  it("shows the running total of merged PRs and its growth", async () => {
+    serve(activity());
+    render(<DevPage />);
+    expect(await screen.findByText("422")).toBeInTheDocument();
+    expect(screen.getByText("Merged, total")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: /merged.*total.*2026-11-20 to 2026-11-22/i,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("skips the total chart until two days carry a total", async () => {
+    serve(
+      activity({
+        merged_total: null,
+        history: [
+          { ...day(20), merged_total: null },
+          { ...day(21), merged_total: null },
+          day(22),
+        ],
+      }),
+    );
+    const { container } = render(<DevPage />);
+    expect(await screen.findByText("23")).toBeInTheDocument();
     expect(container.querySelectorAll("polyline")).toHaveLength(3);
   });
 
@@ -56,10 +89,19 @@ describe("DevPage", () => {
   });
 
   it("says it is collecting data with no history and dashes for missing counts", async () => {
-    serve(activity({ backlog: null, ideas: null, merged_24h: null, as_of: null, history: [] }));
+    serve(
+      activity({
+        backlog: null,
+        ideas: null,
+        merged_24h: null,
+        merged_total: null,
+        as_of: null,
+        history: [],
+      }),
+    );
     render(<DevPage />);
     expect(await screen.findByText("Collecting data")).toBeInTheDocument();
-    expect(screen.getAllByText("–")).toHaveLength(3);
+    expect(screen.getAllByText("–")).toHaveLength(4);
   });
 
   it("warns when the data is stale", async () => {
@@ -72,19 +114,31 @@ describe("DevPage", () => {
   it("shows an error when the hub cannot be reached", async () => {
     serve({}, 500);
     render(<DevPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Dev");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not reach Dev",
+    );
   });
 });
 
 describe("Dev badge", () => {
   const badge = (enabled: boolean) => [
-    { id: "github", label: "Dev", enabled, count: null, stale: false, error: null },
+    {
+      id: "github",
+      label: "Dev",
+      enabled,
+      count: null,
+      stale: false,
+      error: null,
+    },
   ];
 
   it("appears only when the source is enabled", () => {
     registerSourcePages();
     const { rerender } = render(<SourcesRow badges={badge(true)} />);
-    expect(screen.getByRole("link", { name: "Dev" })).toHaveAttribute("href", "#/s/github");
+    expect(screen.getByRole("link", { name: "Dev" })).toHaveAttribute(
+      "href",
+      "#/s/github",
+    );
     rerender(<SourcesRow badges={badge(false)} />);
     expect(screen.queryByRole("link", { name: "Dev" })).toBeNull();
   });
