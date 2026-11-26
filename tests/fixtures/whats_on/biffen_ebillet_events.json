@@ -1,0 +1,108 @@
+{
+  "organizers": [
+    {
+      "_no": 168,
+      "name": "Biffen",
+      "city": "Aalborg",
+      "URL": "biffen.eu"
+    },
+    {
+      "_no": 999,
+      "name": "Another Cinema",
+      "city": "Nowhere",
+      "URL": "example.test"
+    }
+  ],
+  "locations": [
+    {
+      "_no": 1,
+      "_organizerNo": 168,
+      "name": "Sal A"
+    }
+  ],
+  "movies": [
+    {
+      "_no": 9001,
+      "name": "Testfilmen",
+      "originalName": "The Test Film",
+      "dimension": "2",
+      "length": "01:50"
+    },
+    {
+      "_no": 9002,
+      "name": "Dybden",
+      "originalName": "The Deep",
+      "dimension": "3",
+      "length": "02:05"
+    },
+    {
+      "_no": 9003,
+      "name": "Skjult",
+      "originalName": "",
+      "dimension": "2",
+      "length": "01:30"
+    }
+  ],
+  "events": [
+    {
+      "_no": 1,
+      "_movieNo": 9001,
+      "_organizerNo": 168,
+      "_locationNo": 1,
+      "_eventTypeNo": 0,
+      "dateTime": "2030-01-10T18:15:00+01:00",
+      "duration": "01:50:00",
+      "webEnable": {
+        "_show": 1,
+        "_buy": 1
+      },
+      "minPrice": 100.0,
+      "maxPrice": 110.0
+    },
+    {
+      "_no": 2,
+      "_movieNo": 9002,
+      "_organizerNo": 168,
+      "_locationNo": 1,
+      "_eventTypeNo": 0,
+      "dateTime": "2030-01-10T20:30:00+01:00",
+      "duration": "02:05:00",
+      "webEnable": {
+        "_show": 1,
+        "_buy": 1
+      },
+      "minPrice": 120.0,
+      "maxPrice": 120.0
+    },
+    {
+      "_no": 3,
+      "_movieNo": 9003,
+      "_organizerNo": 168,
+      "_locationNo": 1,
+      "_eventTypeNo": 0,
+      "dateTime": "2030-01-11T12:00:00+01:00",
+      "duration": "01:30:00",
+      "webEnable": {
+        "_show": 0,
+        "_buy": 1
+      },
+      "minPrice": 90.0,
+      "maxPrice": 90.0
+    },
+    {
+      "_no": 4,
+      "_movieNo": 9001,
+      "_organizerNo": 999,
+      "_locationNo": 7,
+      "_eventTypeNo": 0,
+      "dateTime": "2030-01-12T18:15:00+01:00",
+      "duration": "01:50:00",
+      "webEnable": {
+        "_show": 1,
+        "_buy": 1
+      },
+      "minPrice": 0.0,
+      "maxPrice": 0.0
+    }
+  ]
+}
