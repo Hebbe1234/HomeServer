@@ -74,7 +74,9 @@ from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.sources.whats_on.akkc import AkkcAdapter
 from homeserver.sources.whats_on.biffen import BiffenAdapter
+from homeserver.sources.whats_on.gigantium import GigantiumAdapter
 from homeserver.sources.whats_on.jyske_opera import JyskeOperaAdapter
 from homeserver.sources.whats_on.kunsten import KunstenAdapter
 from homeserver.sources.whats_on.musikkens_hus import MusikkensHusAdapter
@@ -225,6 +227,8 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                     NordkraftAdapter(ZoneInfo(settings.timezone)),
                     VendelbohusAdapter(ZoneInfo(settings.timezone)),
                     OpdagDanmarkAdapter(ZoneInfo(settings.timezone)),
+                    AkkcAdapter(ZoneInfo(settings.timezone)),
+                    GigantiumAdapter(ZoneInfo(settings.timezone)),
                 ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,

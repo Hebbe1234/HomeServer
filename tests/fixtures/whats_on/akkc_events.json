@@ -1,0 +1,6 @@
+{"success":true,"data":{"events":[
+{"id":1,"title":"Testkomikeren &amp; Co","url":"https://example.invalid/event/testkomikeren/","next_ts":1893524400,"has_more_dates":true,"day_month":"1/1","year":"2030","venue":"Testhallen","price_min":289,"price_max":320,"genres":["Comedy","StudyTickets"]},
+{"id":2,"title":"Julekoncerten","url":"https://example.invalid/event/julekoncerten/","next_ts":1906650000,"has_more_dates":false,"day_month":"2/6","year":"2030","venue":"","price_min":0,"price_max":0,"genres":["Jul","Julekoncert"]},
+{"id":3,"title":"Boligmessen","url":"https://example.invalid/event/boligmessen/","next_ts":1909000000,"has_more_dates":false,"day_month":"1/7","year":"2030","venue":"Testhallen","price_min":0,"price_max":0,"genres":["Messe"]},
+{"id":4,"title":"Testmusicalen","url":"https://example.invalid/event/testmusicalen/","next_ts":1909100000,"has_more_dates":false,"day_month":"1/7","year":"2030","venue":"Scenen","price_min":150,"price_max":0,"genres":["Musical","Koncert"]}
+],"total":4,"has_more":false,"layout":"grid"}}
