@@ -12,6 +12,7 @@ import { HubBanner } from "./components/HubBanner";
 import { PriceCard } from "./components/PriceCard";
 import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
+import { CommuteNote } from "./components/CommuteNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -26,6 +27,7 @@ import { useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
 import { useBrief } from "./hooks/useBrief";
+import { useCommute } from "./hooks/useCommute";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
 import { useGarmin } from "./hooks/useGarmin";
@@ -57,6 +59,7 @@ function DayScreen() {
   const serverHealth = useServerHealth();
   const prices = usePrices();
   const fuel = useFuel();
+  const commute = useCommute();
   const brief = useBrief();
   const badges = useSourceBadges();
   const liveWeather = useWeather();
@@ -148,6 +151,11 @@ function DayScreen() {
           {(prices || fuel) && (
             <div className="slot" data-slot="prices">
               <PriceCard prices={prices} fuel={fuel} now={now} />
+            </div>
+          )}
+          {commute && commute.directions.length > 0 && (
+            <div className="slot" data-slot="commute">
+              <CommuteNote commute={commute} now={now} />
             </div>
           )}
           <div className="slot" data-slot="library">
