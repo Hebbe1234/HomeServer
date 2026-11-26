@@ -80,6 +80,7 @@ from homeserver.sources.whats_on.kunsten import KunstenAdapter
 from homeserver.sources.whats_on.musikkens_hus import MusikkensHusAdapter
 from homeserver.sources.whats_on.nordisk_film import NordiskFilmAdapter
 from homeserver.sources.whats_on.nordkraft import NordkraftAdapter
+from homeserver.sources.whats_on.opdagdanmark import OpdagDanmarkAdapter
 from homeserver.sources.whats_on.skraaen import SkraaenAdapter
 from homeserver.sources.whats_on.source import WhatsOnSource
 from homeserver.sources.whats_on.vendelbohus import VendelbohusAdapter
@@ -223,6 +224,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                     KunstenAdapter(ZoneInfo(settings.timezone)),
                     NordkraftAdapter(ZoneInfo(settings.timezone)),
                     VendelbohusAdapter(ZoneInfo(settings.timezone)),
+                    OpdagDanmarkAdapter(ZoneInfo(settings.timezone)),
                 ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,

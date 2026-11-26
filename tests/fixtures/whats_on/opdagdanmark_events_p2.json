@@ -1,0 +1,10 @@
+{
+  "items": [
+    {"id": "t-4", "title": "Testteater", "start": "2030-12-10", "end": "2030-12-10",
+     "time": "19:30", "endTime": "19:30", "venue": "Testteatret", "cats": ["Teater"],
+     "url": "https://example.invalid/teater/", "ticket": ""}
+  ],
+  "total": 4,
+  "page": 2,
+  "totalPages": 2
+}
