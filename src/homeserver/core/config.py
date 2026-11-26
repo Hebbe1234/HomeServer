@@ -4,6 +4,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from homeserver.sources.commute.windows import DEFAULT_WINDOWS_SPEC, parse_windows
+
 
 class ModelPrice(BaseModel):
     """USD per million tokens, for each token kind."""
@@ -49,13 +51,15 @@ class Settings(BaseSettings):
     fuel_interval_minutes: int = Field(default=360, gt=0)
     fuel_max_age_minutes: int = Field(default=1440, gt=0)
     # Commute drive times from TomTom (key needed; the source also needs both coordinates, given
-    # as "lat,lon"). It only calls TomTom on weekdays 06:30-08:30 (home to work) and 15:00-17:30
-    # (work to home) local time. Data is legitimately old outside those windows, so the max age
-    # is a full day rather than a few intervals.
+    # as "lat,lon"). Inside the weekday rush windows (default 06:30-08:30 home to work and
+    # 15:00-17:30 work to home, local time) it calls TomTom every commute_interval_minutes (5);
+    # at all other times every commute_idle_interval_minutes (10), direction by time of day.
     tomtom_api_key: SecretStr | None = None
     commute_home: str | None = None
     commute_work: str | None = None
-    commute_interval_minutes: int = Field(default=10, gt=0)
+    commute_interval_minutes: int = Field(default=5, gt=0)
+    commute_idle_interval_minutes: int = Field(default=10, gt=0)
+    commute_windows: str = DEFAULT_WINDOWS_SPEC
     commute_max_age_minutes: int = Field(default=1440, gt=0)
     # Letterboxd film diary via the user's public RSS feed (a public handle, no login). Blank: off.
     letterboxd_user: str | None = None
@@ -162,6 +166,19 @@ class Settings(BaseSettings):
         # compose passes an empty string when the variable is not set in .env
         if isinstance(value, str) and not value.strip():
             return None
+        return value
+
+    @field_validator("commute_windows", mode="before")
+    @classmethod
+    def _windows_valid(cls, value: object) -> object:
+        # compose passes an empty string when unset: use the default windows then
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return DEFAULT_WINDOWS_SPEC
+        if isinstance(value, str):
+            try:
+                parse_windows(value)
+            except ValueError as exc:
+                raise ValueError(str(exc)) from None
         return value
 
     @field_validator("commute_home", "commute_work")
