@@ -1256,6 +1256,7 @@ body {
 }
 
 .ip-chips,
+.wo-chips,
 .ip-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1263,7 +1264,8 @@ body {
   margin-top: 0.8em;
 }
 
-.ip-chip {
+.ip-chip,
+.wo-chip {
   min-height: 44px;
   padding: 0 1em;
   border: 1px solid var(--rule);
@@ -1275,7 +1277,8 @@ body {
   cursor: pointer;
 }
 
-.ip-chip[aria-pressed="true"] {
+.ip-chip[aria-pressed="true"],
+.wo-chip[aria-pressed="true"] {
   background: var(--ink);
   color: var(--paper, #fff);
 }
@@ -1710,4 +1713,91 @@ body {
 
 .commute-old .commute-value {
   color: var(--muted);
+}
+
+/* What's on page */
+.wo-group {
+  margin: 1.6em 0 0.2em;
+  font-family: var(--serif);
+  font-weight: normal;
+  font-style: italic;
+  border-top: 2px solid var(--ink);
+  padding-top: 0.4em;
+}
+
+.wo-day {
+  margin-top: 1.2em;
+}
+
+.wo-day-title {
+  margin: 0 0 0.3em;
+  font-family: var(--sans);
+  font-size: 0.85em;
+  font-weight: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.wo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wo-entry {
+  padding: 0.6em 0;
+  border-top: 1px solid var(--rule);
+}
+
+.wo-entry a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.wo-title {
+  font-family: var(--serif);
+  font-size: 1.2em;
+}
+
+.wo-seen {
+  margin-left: 0.7em;
+  padding: 0.05em 0.5em;
+  border: 1px solid var(--rule);
+  border-radius: 1em;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.6em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.wo-venue-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3em 1em;
+  margin-top: 0.15em;
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.wo-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 0.9em;
+}
+
+.wo-time {
+  display: inline-block;
+  min-height: 24px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.wo-detail {
+  color: var(--muted);
+  font-size: 0.85em;
 }
