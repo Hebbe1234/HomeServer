@@ -1,0 +1,389 @@
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  addIdea,
+  AdminError,
+  clearAdminToken,
+  editIdea,
+  fetchChildren,
+  fetchIdeas,
+  getAdminToken,
+  runAction,
+  runBulk,
+  setAdminToken,
+  undoLast,
+  type Children,
+  type Idea,
+  type IdeaAction,
+} from "../api/admin";
+import { applyFilters, NO_FILTERS, toggleSelected, type Filters } from "../adminState";
+import { BackLink } from "../components/SourcePage";
+
+const POLL_MS = 60_000;
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : "Something went wrong";
+}
+
+function TokenForm({ notice, onSaved }: { notice: string | null; onSaved: () => void }) {
+  const [draft, setDraft] = useState("");
+  return (
+    <form
+      className="adm-token"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!draft.trim()) return;
+        setAdminToken(draft);
+        onSaved();
+      }}
+    >
+      <p>{notice ?? "Enter the admin token to manage ideas. It is kept on this device."}</p>
+      <label>
+        Admin token
+        <input className="net-input" type="password" value={draft} onChange={(e) => setDraft(e.target.value)} />
+      </label>
+      <button className="adm-btn" type="submit">
+        Save token
+      </button>
+    </form>
+  );
+}
+
+function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T | null;
+  options: T[];
+  onChange: (v: T | null) => void;
+}) {
+  return (
+    <label className="adm-filter">
+      {label}
+      <select className="net-input" value={value ?? ""} onChange={(e) => onChange((e.target.value || null) as T | null)}>
+        <option value="">Any</option>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function triState(label: string, value: boolean | null, onChange: (v: boolean | null) => void) {
+  return (
+    <Select
+      label={label}
+      value={value === null ? null : value ? "yes" : "no"}
+      options={["yes", "no"]}
+      onChange={(v) => onChange(v === null ? null : v === "yes")}
+    />
+  );
+}
+
+function ChildList({ epic }: { epic: number }) {
+  const [data, setData] = useState<Children | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const c = new AbortController();
+    fetchChildren(epic, c.signal).then(setData, (e: unknown) => {
+      if (!c.signal.aborted) setError(message(e));
+    });
+    return () => c.abort();
+  }, [epic]);
+  if (error) return <p className="net-error" role="alert">{error}</p>;
+  if (!data) return <p className="adm-sub">Loading children…</p>;
+  return (
+    <div className="adm-children">
+      <p className="adm-sub">
+        {data.closed} of {data.total} done
+      </p>
+      <ul>
+        {data.children.map((c) => (
+          <li key={c.number}>
+            <a href={c.url}>#{c.number}</a> {c.title} <span className="net-tag">{c.state}</span>
+            {c.pr_url && (
+              <>
+                {" "}
+                <a href={c.pr_url}>PR</a>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: () => void; onError: (m: string) => void }) {
+  const [title, setTitle] = useState(idea.title);
+  const [epic, setEpic] = useState(idea.epic);
+  const [needsHuman, setNeedsHuman] = useState(idea.needs_human);
+  return (
+    <form
+      className="net-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        editIdea(idea.number, { title: title.trim(), epic, needs_human: needsHuman }).then(onDone, (err: unknown) =>
+          onError(message(err)),
+        );
+      }}
+    >
+      <input className="net-input" aria-label={`Title for #${idea.number}`} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <label className="adm-check">
+        <input type="checkbox" checked={epic} onChange={(e) => setEpic(e.target.checked)} /> Epic
+      </label>
+      <label className="adm-check">
+        <input type="checkbox" checked={needsHuman} onChange={(e) => setNeedsHuman(e.target.checked)} /> Needs human
+      </label>
+      <button className="adm-btn" type="submit">
+        Save edit
+      </button>
+    </form>
+  );
+}
+
+function AddForm({ onDone, onError }: { onDone: () => void; onError: (m: string) => void }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [auto, setAuto] = useState(false);
+  return (
+    <form
+      className="adm-add"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!title.trim()) return;
+        addIdea({ title: title.trim(), body, auto_breakdown: auto }).then(() => {
+          setTitle("");
+          setBody("");
+          setAuto(false);
+          onDone();
+        }, (err: unknown) => onError(message(err)));
+      }}
+    >
+      <input className="net-input" aria-label="New idea title" placeholder="New idea" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <textarea className="net-input" aria-label="New idea details" placeholder="Details (optional)" value={body} onChange={(e) => setBody(e.target.value)} />
+      <label className="adm-check">
+        <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-breakdown
+      </label>
+      <button className="adm-btn" type="submit">
+        Add idea
+      </button>
+    </form>
+  );
+}
+
+export default function AdminPage() {
+  const [hasToken, setHasToken] = useState(() => getAdminToken() !== null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [ideas, setIdeas] = useState<Idea[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
+  const [editing, setEditing] = useState<number | null>(null);
+  const [rejecting, setRejecting] = useState<number[] | null>(null);
+  const [reason, setReason] = useState("");
+  const [last, setLast] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  const fail = useCallback((e: unknown) => {
+    if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
+      clearAdminToken();
+      setNotice(e.kind === "rejected-token" ? "The hub rejected that token. Enter it again." : null);
+      setHasToken(false);
+      return;
+    }
+    setError(message(e));
+  }, []);
+
+  useEffect(() => {
+    if (!hasToken) return;
+    const c = new AbortController();
+    const run = () =>
+      fetchIdeas(c.signal).then(
+        (list) => {
+          if (c.signal.aborted) return;
+          setIdeas(list);
+          setError(null);
+        },
+        (e: unknown) => {
+          if (!c.signal.aborted) fail(e);
+        },
+      );
+    void run();
+    const timer = setInterval(() => void run(), POLL_MS);
+    return () => {
+      c.abort();
+      clearInterval(timer);
+    };
+  }, [hasToken, tick, fail]);
+
+  if (!hasToken) {
+    return (
+      <div className="source-page adm">
+        <header className="source-head">
+          <BackLink />
+          <h1 className="source-title">Admin</h1>
+        </header>
+        <TokenForm
+          notice={notice}
+          onSaved={() => {
+            setNotice(null);
+            setHasToken(true);
+            setTick((t) => t + 1);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const act = (numbers: number[], action: IdeaAction, options: { enabled?: boolean; comment?: string } = {}) => {
+    setError(null);
+    setStatus(null);
+    const done = (text: string) => {
+      setLast(text);
+      setSelected(new Set());
+      setRejecting(null);
+      setReason("");
+      refresh();
+    };
+    if (numbers.length === 1 && numbers[0] !== undefined) {
+      const n = numbers[0];
+      runAction(n, action, options).then(() => done(`${action} #${n}`), fail);
+    } else {
+      runBulk(numbers, action, options).then((r) => {
+        const failed = r.results.filter((x) => !x.ok);
+        if (failed.length > 0) {
+          setError(failed.map((x) => `#${x.number}: ${x.error ?? "failed"}`).join("; "));
+        }
+        done(`${action} on ${r.succeeded} ideas`);
+      }, fail);
+    }
+  };
+
+  const undo = () => {
+    undoLast().then(
+      (r) => {
+        setLast(null);
+        setStatus(`Undid ${r.action} on #${r.number}`);
+        refresh();
+      },
+      fail,
+    );
+  };
+
+  const shown = ideas ? applyFilters(ideas, filters) : [];
+  const picked = [...selected];
+  const inbox = ideas ? ideas.filter((i) => i.status === "inbox").length : 0;
+
+  return (
+    <div className="source-page adm">
+      <header className="source-head">
+        <BackLink />
+        <h1 className="source-title">Admin</h1>
+        <p className="source-updated">Inbox: {inbox}</p>
+      </header>
+      <div className="adm-bar">
+        <button className="adm-btn" type="button" onClick={undo} disabled={last === null}>
+          Undo last
+        </button>
+        {last && <span className="adm-sub">Last: {last}</span>}
+        {status && <span className="adm-sub" role="status">{status}</span>}
+        <button
+          className="adm-btn"
+          type="button"
+          onClick={() => {
+            clearAdminToken();
+            setNotice(null);
+            setIdeas(null);
+            setHasToken(false);
+          }}
+        >
+          Forget token
+        </button>
+      </div>
+      {error && <p className="net-error" role="alert">{error}</p>}
+      <AddForm onDone={refresh} onError={setError} />
+      <div className="adm-filters">
+        <Select label="Origin" value={filters.origin} options={["agent", "owner"]} onChange={(origin) => setFilters({ ...filters, origin })} />
+        <Select label="Status" value={filters.status} options={["inbox", "breakdown", "parked", "ready"]} onChange={(s) => setFilters({ ...filters, status: s })} />
+        {triState("Epic", filters.epic, (epic) => setFilters({ ...filters, epic }))}
+        {triState("Needs human", filters.needsHuman, (needsHuman) => setFilters({ ...filters, needsHuman }))}
+      </div>
+      {picked.length > 0 && (
+        <div className="adm-bulk" role="group" aria-label="Bulk actions">
+          <span>{picked.length} selected</span>
+          <button className="adm-btn" type="button" onClick={() => act(picked, "approve")}>Approve selected</button>
+          <button className="adm-btn" type="button" onClick={() => act(picked, "park", { enabled: true })}>Park selected</button>
+          <button className="adm-btn" type="button" onClick={() => act(picked, "auto-breakdown", { enabled: true })}>Breakdown selected</button>
+          <button className="adm-btn" type="button" onClick={() => setRejecting(picked)}>Reject selected</button>
+        </div>
+      )}
+      {rejecting && (
+        <form
+          className="net-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act(rejecting, "reject", reason.trim() ? { comment: reason.trim() } : {});
+          }}
+        >
+          <input className="net-input" aria-label="Reason for rejecting" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <button className="adm-btn" type="submit">Confirm reject</button>
+          <button className="adm-btn" type="button" onClick={() => setRejecting(null)}>Cancel</button>
+        </form>
+      )}
+      {ideas === null && !error && <p className="empty">Loading…</p>}
+      {ideas !== null && shown.length === 0 && <p className="empty">No ideas match</p>}
+      <ul className="net-list">
+        {shown.map((i) => (
+          <li key={i.number} className="net-item" data-status={i.status}>
+            <label className="adm-check">
+              <input type="checkbox" aria-label={`Select #${i.number}`} checked={selected.has(i.number)} onChange={() => setSelected(toggleSelected(selected, i.number))} />
+              <a href={i.url}>#{i.number}</a> {i.title}
+            </label>
+            <p>
+              {[i.origin, i.status, i.epic && "epic", i.needs_human && "needs human"].filter(Boolean).join(", ")}
+            </p>
+            <div className="net-actions">
+              <button className="adm-btn" type="button" onClick={() => act([i.number], "approve")}>Approve</button>
+              <button className="adm-btn" type="button" onClick={() => setRejecting([i.number])}>Reject</button>
+              <button className="adm-btn" type="button" onClick={() => act([i.number], "park")}>Park</button>
+              <button className="adm-btn" type="button" onClick={() => act([i.number], "auto-breakdown")}>Auto-breakdown</button>
+              <button className="adm-btn" type="button" onClick={() => setEditing(editing === i.number ? null : i.number)}>Edit</button>
+              {i.epic && (
+                <button
+                  className="adm-btn"
+                  type="button"
+                  aria-expanded={expanded.has(i.number)}
+                  onClick={() => setExpanded(toggleSelected(expanded, i.number))}
+                >
+                  Children
+                </button>
+              )}
+            </div>
+            {editing === i.number && (
+              <EditForm
+                idea={i}
+                onDone={() => {
+                  setEditing(null);
+                  setLast(`edit #${i.number}`);
+                  refresh();
+                }}
+                onError={setError}
+              />
+            )}
+            {expanded.has(i.number) && <ChildList epic={i.number} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

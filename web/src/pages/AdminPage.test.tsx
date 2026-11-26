@@ -1,0 +1,180 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { setAdminToken, type Idea } from "../api/admin";
+import AdminPage from "./AdminPage";
+
+const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
+  number,
+  title: `Idea ${number}`,
+  url: `https://example.test/${number}`,
+  labels: [],
+  origin: "agent",
+  epic: false,
+  needs_human: false,
+  status: "inbox",
+  ...over,
+});
+
+let ideas: Idea[];
+let calls: { url: string; method: string; body: unknown }[];
+
+function install(failWith?: { status: number; detail: string }) {
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push({ url, method, body: init?.body ? JSON.parse(init.body as string) : undefined });
+      if (failWith) return new Response(JSON.stringify({ detail: failWith.detail }), { status: failWith.status });
+      if (url === "/admin/ideas") return new Response(JSON.stringify({ ideas }));
+      if (url.endsWith("/children"))
+        return new Response(
+          JSON.stringify({
+            epic: 2,
+            closed: 1,
+            total: 2,
+            children: [
+              { number: 20, title: "Kid A", url: "u", state: "closed", pr_url: "https://example.test/pr/9" },
+              { number: 21, title: "Kid B", url: "u", state: "open", pr_url: null },
+            ],
+          }),
+        );
+      if (url === "/admin/undo") return new Response(JSON.stringify({ number: 1, action: "approve", labels: [], board_synced: true }));
+      if (url === "/admin/ideas/bulk")
+        return new Response(
+          JSON.stringify({
+            results: [
+              { number: 1, ok: true, error: null, result: null },
+              { number: 3, ok: false, error: "GitHub request failed", result: null },
+            ],
+            succeeded: 1,
+            failed: 1,
+          }),
+        );
+      return new Response(JSON.stringify({ number: 1, action: "x", labels: [], state: "open", board_synced: true }));
+    }),
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  ideas = [idea(1), idea(2, { epic: true, origin: "owner", status: "ready" }), idea(3, { needs_human: true, status: "parked" })];
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("AdminPage", () => {
+  it("asks for the token when missing and keeps it once entered", async () => {
+    install();
+    render(<AdminPage />);
+    expect(screen.getByLabelText("Admin token")).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+    await userEvent.type(screen.getByLabelText("Admin token"), "tok");
+    await userEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect(await screen.findByText("Idea 1")).toBeInTheDocument();
+    expect(localStorage.getItem("homeserver.adminToken")).toBe("tok");
+  });
+
+  it("returns to the token form with a clear message when the token is rejected", async () => {
+    setAdminToken("bad");
+    install({ status: 401, detail: "Invalid or missing admin token" });
+    render(<AdminPage />);
+    expect(await screen.findByText(/rejected that token/)).toBeInTheDocument();
+    expect(localStorage.getItem("homeserver.adminToken")).toBeNull();
+  });
+
+  it("filters the list without reloading", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    await userEvent.selectOptions(screen.getByLabelText("Origin"), "owner");
+    expect(screen.queryByText("Idea 1")).toBeNull();
+    expect(screen.getByText("Idea 2")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Epic"), "no");
+    expect(screen.getByText("No ideas match")).toBeInTheDocument();
+  });
+
+  it("runs a row action then refetches, and undo reverts it", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/approve" && c.method === "POST")).toBe(true));
+    await screen.findByText("Last: approve #1");
+    await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
+    await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
+    expect(await screen.findByText("Undid approve on #1")).toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/admin/undo")).toBe(true);
+  });
+
+  it("rejects with a reason", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
+    await userEvent.type(screen.getByLabelText("Reason for rejecting"), "dup");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.url === "/admin/ideas/1/reject")?.body).toEqual({ comment: "dup" }),
+    );
+  });
+
+  it("bulk acts on the selection and shows per-item errors inline", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    await userEvent.click(screen.getByLabelText("Select #1"));
+    await userEvent.click(screen.getByLabelText("Select #3"));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Park selected" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("#3: GitHub request failed");
+    expect(calls.find((c) => c.url === "/admin/ideas/bulk")?.body).toEqual({
+      numbers: [1, 3],
+      action: "park",
+      enabled: true,
+    });
+    expect(screen.queryByText("2 selected")).toBeNull();
+  });
+
+  it("expands an epic to its children with PR links", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 2");
+    await userEvent.click(screen.getByRole("button", { name: "Children" }));
+    expect(await screen.findByText("Kid A")).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 done")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "PR" })).toHaveAttribute("href", "https://example.test/pr/9");
+  });
+
+  it("edits and adds ideas", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    await userEvent.clear(screen.getByLabelText("Title for #1"));
+    await userEvent.type(screen.getByLabelText("Title for #1"), "Renamed");
+    await userEvent.click(screen.getByRole("button", { name: "Save edit" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ title: "Renamed", epic: false, needs_human: false }),
+    );
+    await userEvent.type(screen.getByLabelText("New idea title"), "Fresh");
+    await userEvent.click(screen.getByRole("button", { name: "Add idea" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.url === "/admin/ideas" && c.method === "POST")?.body).toEqual({
+        title: "Fresh",
+        body: "",
+        auto_breakdown: false,
+      }),
+    );
+  });
+});
