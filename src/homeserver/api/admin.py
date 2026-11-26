@@ -1,10 +1,12 @@
 import hmac
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
+from homeserver.core.clock import Clock
 from homeserver.sources.github.admin import (
     AdminChild,
     AdminIdea,
@@ -12,8 +14,11 @@ from homeserver.sources.github.admin import (
     GithubAdminError,
     GithubRateLimited,
 )
+from homeserver.store.repo import Repository
 
 router = APIRouter(prefix="/admin")
+logger = logging.getLogger(__name__)
+ACTOR = "admin"
 
 
 class IdeaOut(BaseModel):
@@ -129,3 +134,351 @@ async def inbox_count(client: Client) -> InboxCount:
     except GithubAdminError as exc:
         raise _http_error(exc) from None
     return InboxCount(count=sum(1 for i in ideas if i.status == "inbox"))
+
+
+# ---- write actions -------------------------------------------------------
+
+
+def get_repo(request: Request) -> Iterator[Repository]:
+    with request.app.state.open_repo() as repo:
+        yield repo
+
+
+Repo = Annotated[Repository, Depends(get_repo)]
+Action = Literal["auto-breakdown", "approve", "reject", "park"]
+_TOGGLE_LABELS = {"auto-breakdown": "auto-breakdown", "park": "parked"}
+
+
+class ToggleIn(BaseModel):
+    """`enabled` forces the label on/off; omitted means flip it."""
+
+    enabled: bool | None = None
+
+
+class RejectIn(BaseModel):
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class IdeaCreateIn(BaseModel):
+    title: str = Field(min_length=1, max_length=256)
+    body: str = Field(default="", max_length=60000)
+    auto_breakdown: bool = False
+
+
+class IdeaPatchIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=256)
+    body: str | None = Field(default=None, max_length=60000)
+    epic: bool | None = None
+    needs_human: bool | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> "IdeaPatchIn":
+        if all(v is None for v in (self.title, self.body, self.epic, self.needs_human)):
+            raise ValueError("nothing to change")
+        return self
+
+
+class BulkIn(BaseModel):
+    numbers: list[int] = Field(min_length=1, max_length=50)
+    action: Action
+    enabled: bool | None = None
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class ActionOut(BaseModel):
+    number: int
+    action: str
+    labels: list[str]
+    state: str
+    board_synced: bool = True
+
+
+class CreatedOut(BaseModel):
+    number: int
+    url: str
+    labels: list[str]
+    board_synced: bool
+
+
+class BulkItem(BaseModel):
+    number: int
+    ok: bool
+    error: str | None = None
+    result: ActionOut | None = None
+
+
+class BulkOut(BaseModel):
+    results: list[BulkItem]
+    succeeded: int
+    failed: int
+
+
+class UndoOut(BaseModel):
+    undone_audit_id: int
+    action: str
+    number: int
+    labels: list[str]
+    board_synced: bool
+
+
+class AuditOut(BaseModel):
+    id: int
+    at: str
+    actor: str
+    action: str
+    number: int
+    previous_labels: list[str]
+    undone: bool
+
+
+class AuditListOut(BaseModel):
+    entries: list[AuditOut]
+
+
+def _with_label(labels: list[str], label: str, on: bool | None) -> list[str]:
+    present = label in labels
+    want = (not present) if on is None else on
+    if want and not present:
+        return [*labels, label]
+    if not want and present:
+        return [x for x in labels if x != label]
+    return list(labels)
+
+
+async def _board(client: GithubAdminClient, number: int, status: Literal["todo", "done"]) -> bool:
+    """Board sync is best effort: the issue change already happened, so only report it."""
+    try:
+        await client.set_board_status(number, status)
+    except GithubAdminError:
+        logger.warning("board status sync failed for #%s", number)
+        return False
+    return True
+
+
+async def _perform(
+    client: GithubAdminClient,
+    repo: Repository,
+    clock: Clock,
+    action: Action,
+    number: int,
+    enabled: bool | None,
+    comment: str | None,
+) -> ActionOut:
+    """One action on one issue. The audit row is only committed once GitHub accepted the change."""
+    try:
+        before = await client.get_issue(number)
+        repo.add_audit(
+            at=clock.now(),
+            actor=ACTOR,
+            action=action,
+            issue_number=number,
+            previous_labels=before.labels,
+            previous_state=before.state,
+        )
+        board = True
+        state = before.state
+        if action == "reject":
+            if comment:
+                await client.comment(number, comment)
+            labels = _with_label(before.labels, "wontfix", True)
+            await client.set_labels(number, labels)
+            await client.update_issue(number, {"state": "closed", "state_reason": "not_planned"})
+            state = "closed"
+            board = await _board(client, number, "done")
+        else:
+            if action == "approve":
+                labels = _with_label(before.labels, "agent-generated", False)
+            else:
+                labels = _with_label(before.labels, _TOGGLE_LABELS[action], enabled)
+            if labels != before.labels:
+                await client.set_labels(number, labels)
+        repo.session.commit()
+    except BaseException:
+        repo.session.rollback()
+        raise
+    return ActionOut(number=number, action=action, labels=labels, state=state, board_synced=board)
+
+
+def _clock(request: Request) -> Clock:
+    clock: Clock = request.app.state.clock
+    return clock
+
+
+@router.post("/ideas/bulk", response_model=BulkOut)
+async def bulk(body: BulkIn, request: Request, client: Client, repo: Repo) -> BulkOut:
+    results: list[BulkItem] = []
+    for number in dict.fromkeys(body.numbers):
+        try:
+            out = await _perform(
+                client, repo, _clock(request), body.action, number, body.enabled, body.comment
+            )
+        except GithubAdminError as exc:
+            results.append(BulkItem(number=number, ok=False, error=_http_error(exc).detail))
+        else:
+            results.append(BulkItem(number=number, ok=True, result=out))
+    ok = sum(1 for r in results if r.ok)
+    return BulkOut(results=results, succeeded=ok, failed=len(results) - ok)
+
+
+async def _single(
+    request: Request,
+    client: GithubAdminClient,
+    repo: Repository,
+    action: Action,
+    number: int,
+    enabled: bool | None = None,
+    comment: str | None = None,
+) -> ActionOut:
+    try:
+        return await _perform(client, repo, _clock(request), action, number, enabled, comment)
+    except GithubAdminError as exc:
+        raise _http_error(exc) from None
+
+
+@router.post("/ideas/{number}/auto-breakdown", response_model=ActionOut)
+async def auto_breakdown(
+    number: int, request: Request, client: Client, repo: Repo, body: ToggleIn | None = None
+) -> ActionOut:
+    enabled = body.enabled if body else None
+    return await _single(request, client, repo, "auto-breakdown", number, enabled)
+
+
+@router.post("/ideas/{number}/park", response_model=ActionOut)
+async def park(
+    number: int, request: Request, client: Client, repo: Repo, body: ToggleIn | None = None
+) -> ActionOut:
+    enabled = body.enabled if body else None
+    return await _single(request, client, repo, "park", number, enabled)
+
+
+@router.post("/ideas/{number}/approve", response_model=ActionOut)
+async def approve(number: int, request: Request, client: Client, repo: Repo) -> ActionOut:
+    return await _single(request, client, repo, "approve", number)
+
+
+@router.post("/ideas/{number}/reject", response_model=ActionOut)
+async def reject(
+    number: int, request: Request, client: Client, repo: Repo, body: RejectIn | None = None
+) -> ActionOut:
+    return await _single(
+        request, client, repo, "reject", number, comment=body.comment if body else None
+    )
+
+
+@router.post("/ideas", response_model=CreatedOut, status_code=201)
+async def add_idea(body: IdeaCreateIn, request: Request, client: Client, repo: Repo) -> CreatedOut:
+    labels = ["idea", "auto-breakdown"] if body.auto_breakdown else ["idea"]
+    try:
+        created = await client.create_issue(body.title, body.body, labels)
+        repo.add_audit(
+            at=_clock(request).now(),
+            actor=ACTOR,
+            action="add",
+            issue_number=created.number,
+            previous_labels=[],
+            previous_state="none",
+        )
+        repo.session.commit()
+    except GithubAdminError as exc:
+        repo.session.rollback()
+        raise _http_error(exc) from None
+    except BaseException:
+        repo.session.rollback()
+        raise
+    board = await _board(client, created.number, "todo")
+    return CreatedOut(
+        number=created.number, url=created.url, labels=created.labels, board_synced=board
+    )
+
+
+@router.patch("/ideas/{number}", response_model=ActionOut)
+async def edit_idea(
+    number: int, body: IdeaPatchIn, request: Request, client: Client, repo: Repo
+) -> ActionOut:
+    try:
+        before = await client.get_issue(number)
+        repo.add_audit(
+            at=_clock(request).now(),
+            actor=ACTOR,
+            action="edit",
+            issue_number=number,
+            previous_labels=before.labels,
+            previous_state=before.state,
+        )
+        labels = list(before.labels)
+        if body.epic is not None:
+            labels = _with_label(labels, "epic", body.epic)
+        if body.needs_human is not None:
+            labels = _with_label(labels, "needs-human", body.needs_human)
+        if labels != before.labels:
+            await client.set_labels(number, labels)
+        fields = {k: v for k, v in (("title", body.title), ("body", body.body)) if v is not None}
+        if fields:
+            await client.update_issue(number, fields)
+        repo.session.commit()
+    except GithubAdminError as exc:
+        repo.session.rollback()
+        raise _http_error(exc) from None
+    except BaseException:
+        repo.session.rollback()
+        raise
+    return ActionOut(number=number, action="edit", labels=labels, state=before.state)
+
+
+@router.post("/undo", response_model=UndoOut)
+async def undo(request: Request, client: Client, repo: Repo) -> UndoOut:
+    """Revert the most recent undoable action: restore its previous labels (and reopen)."""
+    entry = repo.latest_undoable_audit()
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Nothing to undo")
+    clock = _clock(request)
+    board = True
+    try:
+        now = await client.get_issue(entry.issue_number)
+        repo.mark_audit_undone(entry.id, clock.now())
+        repo.add_audit(
+            at=clock.now(),
+            actor=ACTOR,
+            action="undo",
+            issue_number=entry.issue_number,
+            previous_labels=now.labels,
+            previous_state=now.state,
+        )
+        await client.set_labels(entry.issue_number, entry.previous_labels)
+        if entry.previous_state == "open" and now.state == "closed":
+            await client.update_issue(entry.issue_number, {"state": "open"})
+        repo.session.commit()
+    except GithubAdminError as exc:
+        repo.session.rollback()
+        raise _http_error(exc) from None
+    except BaseException:
+        repo.session.rollback()
+        raise
+    if entry.action == "reject":
+        board = await _board(client, entry.issue_number, "todo")
+    return UndoOut(
+        undone_audit_id=entry.id,
+        action=entry.action,
+        number=entry.issue_number,
+        labels=entry.previous_labels,
+        board_synced=board,
+    )
+
+
+@router.get("/audit", response_model=AuditListOut)
+async def audit(client: Client, repo: Repo, limit: int = 50) -> AuditListOut:
+    entries = repo.list_audit(max(1, min(limit, 200)))
+    return AuditListOut(
+        entries=[
+            AuditOut(
+                id=e.id,
+                at=e.at.isoformat(),
+                actor=e.actor,
+                action=e.action,
+                number=e.issue_number,
+                previous_labels=e.previous_labels,
+                undone=e.undone_at is not None,
+            )
+            for e in entries
+        ]
+    )
