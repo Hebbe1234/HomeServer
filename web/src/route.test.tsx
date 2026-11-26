@@ -18,6 +18,7 @@ describe("parseRoute", () => {
   it("maps hashes to routes", () => {
     expect(parseRoute("")).toEqual({ kind: "day" });
     expect(parseRoute("#/")).toEqual({ kind: "day" });
+    expect(parseRoute("#/admin")).toEqual({ kind: "admin" });
     expect(parseRoute("#/s/instapaper")).toEqual({ kind: "source", id: "instapaper" });
     expect(parseRoute("#/s/a%20b")).toEqual({ kind: "source", id: "a b" });
     expect(parseRoute("#/garbage")).toEqual({ kind: "day" });

@@ -22,6 +22,8 @@ import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import AdminPage from "./pages/AdminPage";
+import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
 import { useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
@@ -223,6 +225,7 @@ function DayScreen() {
           </div>
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
           <SourcesRow badges={badges} />
+          <AdminLink />
           {data && <SourceNotes sources={data.sources} now={now} />}
         </main>
       </div>
@@ -234,8 +237,9 @@ function DayScreen() {
 export default function App() {
   const route = useRoute();
   useAutoReload();
-  useEscapeToDay(route.kind === "source");
+  useEscapeToDay(route.kind !== "day");
   if (route.kind === "day") return <DayScreen />;
+  if (route.kind === "admin") return <AdminPage />;
   const page = getSourcePage(route.id);
   if (!page) return <NotFoundPage />;
   return <page.Page />;

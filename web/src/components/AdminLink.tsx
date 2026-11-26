@@ -1,0 +1,26 @@
+import { useAdminInbox } from "../hooks/useAdminInbox";
+import { ADMIN_HREF } from "../route";
+
+/** Nav entry to the admin page, with the inbox count once a token is set. */
+export function AdminLink() {
+  const inbox = useAdminInbox();
+  return (
+    <nav className="sources-row" aria-label="Admin">
+      <ul className="sources-pills">
+        <li>
+          <a className="source-pill" href={ADMIN_HREF}>
+            Admin
+            {inbox !== null && inbox > 0 && (
+              <>
+                {" "}
+                <span className="source-pill-count" aria-label={`${inbox} in inbox`}>
+                  {inbox}
+                </span>
+              </>
+            )}
+          </a>
+        </li>
+      </ul>
+    </nav>
+  );
+}
