@@ -1672,3 +1672,42 @@ body {
 .cu-key { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cu-num { font-variant-numeric: tabular-nums; text-align: right; min-width: 5em; }
 @media (max-width: 480px) { .cu-num { min-width: 4em; } }
+
+.commute {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.commute-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.commute-label,
+.commute-unit,
+.commute-age,
+.commute-next {
+  color: var(--muted);
+}
+
+.commute-value {
+  font-size: 2em;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.commute-verdict {
+  margin-top: 0.1em;
+}
+
+.commute-next {
+  margin-top: 0.2em;
+  font-size: 0.85em;
+}
+
+.commute-old .commute-value {
+  color: var(--muted);
+}
