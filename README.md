@@ -285,8 +285,8 @@ to the hook script (the installed copy is not updated by deploys).
 
 ## Commute
 
-With a TomTom key and home/work coordinates set, the hub samples the drive time in the commute
-windows (see `.env.example`). `GET /commute?days=14` (1-90 days; 404 until the first sample) and the
+With a TomTom key and home/work coordinates set, the hub samples the drive time every 5 minutes in the
+commute windows and every 10 minutes at all other times (see `.env.example`). `GET /commute?days=14` (1-90 days; 404 until the first sample) and the
 MCP tool `get_commute(days=14)` return, per direction (`home_to_work`, `work_to_home`), the latest
 sample, the typical (median) travel seconds per weekday (0 = Monday) and hour of day in the home
 time zone, and the slowest sample, plus `as_of` and a `stale` flag.

@@ -56,6 +56,7 @@ from homeserver.sources.claude_usage.source import (
     Stored,
 )
 from homeserver.sources.commute.source import CommuteSource
+from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.garmin.auth import garmin_enabled
@@ -140,6 +141,8 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 ZoneInfo(settings.timezone),
                 settings.commute_interval_minutes,
                 settings.commute_max_age_minutes,
+                windows=parse_windows(settings.commute_windows),
+                idle_interval_minutes=settings.commute_idle_interval_minutes,
             )
         )
     if settings.letterboxd_user is not None:

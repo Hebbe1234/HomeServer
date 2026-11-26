@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -8,6 +8,7 @@ from homeserver.core.config import Settings
 from homeserver.main import default_registry
 from homeserver.sources.commute.client import CommuteFetchError, DriveTime
 from homeserver.sources.commute.source import CommuteSource, commute_direction
+from homeserver.sources.commute.windows import DEFAULT_WINDOWS_SPEC, parse_windows
 from tests.helpers import FixedClock
 
 TZ = ZoneInfo("Europe/Copenhagen")
@@ -61,14 +62,79 @@ class FakeFetch:
 
 
 def _source(now: datetime, fetch: FakeFetch) -> CommuteSource:
-    return CommuteSource("key", HOME, WORK, TZ, 10, 1440, FixedClock(now), fetch)
+    return CommuteSource("key", HOME, WORK, TZ, 5, 1440, FixedClock(now), fetch)
 
 
-async def test_outside_window_makes_no_call() -> None:
+async def test_weekday_rush_fetches_every_run() -> None:
+    for minute in (0, 5, 10, 15):
+        fetch = FakeFetch()
+        [record] = await _source(local(2026, 11, 23, 7, minute), fetch).fetch()
+        assert record.payload["in_window"] is True
+
+
+@pytest.mark.parametrize(
+    ("when", "fetches", "direction"),
+    [
+        (local(2026, 11, 28, 12, 0), True, "work_to_home"),  # Saturday
+        (local(2026, 11, 28, 12, 5), False, None),
+        (local(2026, 11, 28, 12, 10), True, "work_to_home"),
+        (local(2026, 11, 23, 11, 0), True, "home_to_work"),  # weekday, before 12:00
+        (local(2026, 11, 23, 11, 5), False, None),
+        (local(2026, 11, 23, 11, 10), True, "home_to_work"),
+        (local(2026, 11, 23, 11, 15), False, None),
+        (local(2026, 11, 23, 12, 0), True, "work_to_home"),  # from 12:00
+        (local(2026, 11, 23, 23, 50), True, "work_to_home"),
+        (local(2026, 11, 24, 3, 0), True, "home_to_work"),
+        # Runs are not aligned to the clock: one run per 10-minute block still fetches.
+        (local(2026, 11, 28, 12, 3), True, "work_to_home"),
+        (local(2026, 11, 28, 12, 8), False, None),
+    ],
+)
+async def test_outside_window_every_ten_minutes(
+    when: datetime, fetches: bool, direction: str | None
+) -> None:
     fetch = FakeFetch()
-    for when in (local(2026, 11, 23, 12, 0), local(2026, 11, 28, 7, 30)):
-        assert await _source(when, fetch).fetch() == []
-    assert fetch.calls == []
+    records = await _source(when, fetch).fetch()
+    assert len(records) == (1 if fetches else 0)
+    assert len(fetch.calls) == (1 if fetches else 0)
+    if fetches:
+        assert records[0].payload["direction"] == direction
+        assert records[0].payload["in_window"] is False
+
+
+def test_parse_windows_default_and_errors() -> None:
+    assert parse_windows(DEFAULT_WINDOWS_SPEC) == (
+        (time(6, 30), time(8, 30), "home_to_work"),
+        (time(15, 0), time(17, 30), "work_to_home"),
+    )
+    assert parse_windows("") == ()
+    for bad in (
+        "06:30-08:30",
+        "25:00-08:00=home_to_work",
+        "09:00-08:00=home_to_work",
+        "06:30-08:30=sideways",
+    ):
+        with pytest.raises(ValueError):
+            parse_windows(bad)
+
+
+async def test_custom_windows_are_used() -> None:
+    fetch = FakeFetch()
+    windows = parse_windows("10:00-11:00=work_to_home")
+    src = CommuteSource(
+        "key",
+        HOME,
+        WORK,
+        TZ,
+        5,
+        1440,
+        FixedClock(local(2026, 11, 23, 10, 5)),
+        fetch,
+        windows=windows,
+    )
+    [record] = await src.fetch()
+    assert record.payload["direction"] == "work_to_home"
+    assert record.payload["in_window"] is True
 
 
 async def test_morning_goes_home_to_work() -> None:
@@ -84,6 +150,7 @@ async def test_morning_goes_home_to_work() -> None:
         "travel_seconds": 1260,
         "no_traffic_seconds": 1080,
         "delay_seconds": 180,
+        "in_window": True,
     }
 
 
@@ -137,7 +204,9 @@ def test_registry_skips_commute_when_incomplete(extra: dict[str, object]) -> Non
 def test_defaults_and_blank_is_unset() -> None:
     s = _settings(tomtom_api_key="", commute_home="", commute_work="")
     assert (s.tomtom_api_key, s.commute_home, s.commute_work) == (None, None, None)
-    assert (s.commute_interval_minutes, s.commute_max_age_minutes) == (10, 1440)
+    assert (s.commute_interval_minutes, s.commute_max_age_minutes) == (5, 1440)
+    assert s.commute_idle_interval_minutes == 10
+    assert s.commute_windows == DEFAULT_WINDOWS_SPEC
 
 
 @pytest.mark.parametrize("bad", ["abc", "57.0", "91,10", "57,181", "57,10,3", "nan,10"])
@@ -149,3 +218,8 @@ def test_bad_coordinates_rejected(bad: str) -> None:
 
 def test_coordinates_normalised() -> None:
     assert _settings(commute_home=" 57.0488 , 9.9217 ").commute_home == "57.0488,9.9217"
+
+
+def test_bad_windows_rejected() -> None:
+    with pytest.raises(ValidationError):
+        _settings(commute_windows="nonsense")
