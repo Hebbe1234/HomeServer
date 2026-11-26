@@ -1,0 +1,40 @@
+{
+ "results": [
+  {
+   "PageItemType": "Event",
+   "Event_Name": "Testkoncerten",
+   "Event_SearchFriendlyUrl": "/testkoncerten",
+   "Event_BookingLink": "https://tickets.example/book?id=1 ",
+   "Event_DateJson": "[{\"CustomEventDate\": \"2030-02-01T19:30:00\", \"CustomTicketLink\": \"https://tickets.example/book?id=1 \"}, {\"CustomEventDate\": \"2030-02-02T16:00:00\", \"CustomTicketLink\": \"\"}]",
+   "Event_PricesJson": "[{\"CustomEventPriceType\": \"standard\", \"CustomEventPriceStandardType\": \"categoryprice\", \"CustomEventPriceAPrice\": \"450\", \"CustomEventPriceBPrice\": \"320\", \"CustomEventPriceCPrice\": \"\", \"CustomEventPriceStudenPrice\": \"100\"}]",
+   "Event_Duration": "2 timer"
+  },
+  {
+   "PageItemType": "Event",
+   "Event_Name": "Gratis Prøvespil",
+   "Event_SearchFriendlyUrl": "/proevespil",
+   "Event_DateJson": "[{\"CustomEventDate\": \"2030-03-05T12:00:00\", \"CustomTicketLink\": \"\"}]",
+   "Event_PricesJson": "[{\"CustomEventPriceType\": \"standard\", \"CustomEventPriceStandardType\": \"unitprice\", \"CustomEventPriceUnitPrice\": \"75\"}]"
+  },
+  {
+   "PageItemType": "Event",
+   "Event_Name": "Uden dato",
+   "Event_SearchFriendlyUrl": "/uden",
+   "Event_DateJson": "[]",
+   "Event_PricesJson": "[]"
+  },
+  {
+   "PageItemType": "Event",
+   "Event_Name": "",
+   "Event_DateJson": "[{\"CustomEventDate\": \"2030-04-01T10:00:00\", \"CustomTicketLink\": \"\"}]",
+   "Event_PricesJson": "[]"
+  },
+  {
+   "PageItemType": "Event",
+   "Event_Name": "Ugyldig tid",
+   "Event_DateJson": "[{\"CustomEventDate\": \"snart\", \"CustomTicketLink\": \"\"}]",
+   "Event_PricesJson": "[]"
+  }
+ ],
+ "totalCount": 5
+}
