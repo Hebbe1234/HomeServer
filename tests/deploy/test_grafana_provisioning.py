@@ -170,6 +170,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Commute: delay (min)",
         "Claude usage: tokens per day",
         "Claude usage: tokens per day by model",
+        "StoryGraph: books and source health",
     }
 
 
@@ -247,6 +248,9 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     whats_on = by_title["What's on: source health"]
     assert "source = 'whats_on'" in whats_on
     assert "payload" not in whats_on  # health only
+    storygraph = by_title["StoryGraph: books and source health"]
+    assert "source = 'storygraph'" in storygraph
+    assert "title" not in storygraph.lower().replace("last_attempt", "")
     network = by_title["Network: source health"]
     assert "source = 'network'" in network
     assert "online" in network

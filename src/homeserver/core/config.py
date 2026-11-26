@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     library_pin: SecretStr | None = None
     library_interval_minutes: int = Field(default=360, gt=0)
     library_max_age_minutes: int = Field(default=1440, gt=0)
+    # StoryGraph list pages read with the long-lived `remember_user_token` cookie (no export, no
+    # login). Both the cookie and the username are needed; blank means unset. Refreshed at least
+    # every 12 hours (interval never above 720); two missed runs make it stale.
+    storygraph_cookie: SecretStr | None = None
+    storygraph_username: str | None = None
+    storygraph_interval_minutes: int = Field(default=360, gt=0, le=720)
+    storygraph_max_age_minutes: int = Field(default=1440, gt=0)
     # Petrol (Blyfri 95) from OK's open feed. The station is an OK station in Aalborg
     # (Ny Kærvej); OK charges one price nationwide, so any station gives the same number.
     fuel_station_id: int = 394
@@ -160,6 +167,8 @@ class Settings(BaseSettings):
         "letterboxd_user",
         "library_card",
         "library_pin",
+        "storygraph_cookie",
+        "storygraph_username",
         "google_client_id",
         "google_client_secret",
         "google_redirect_uri",

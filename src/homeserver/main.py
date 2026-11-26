@@ -73,6 +73,8 @@ from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.server.source import ServerHealthSource
+from homeserver.sources.storygraph import build_storygraph_client
+from homeserver.sources.storygraph.source import StoryGraphSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.sources.whats_on.aalborg_teater import AalborgTeaterAdapter
@@ -269,6 +271,16 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 [settings.library_card.get_secret_value(), settings.library_pin.get_secret_value()],
                 settings.library_interval_minutes,
                 settings.library_max_age_minutes,
+            )
+        )
+    storygraph_client = build_storygraph_client(settings)
+    if storygraph_client is not None and settings.storygraph_cookie is not None:
+        registry.register(
+            StoryGraphSource(
+                storygraph_client,
+                [settings.storygraph_cookie.get_secret_value()],
+                settings.storygraph_interval_minutes,
+                settings.storygraph_max_age_minutes,
             )
         )
     if settings.google_client_id is not None and settings.google_client_secret is not None:
