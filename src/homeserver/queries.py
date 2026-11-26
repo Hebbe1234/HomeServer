@@ -14,6 +14,7 @@ from homeserver.core.config import ModelPrice, Settings
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.sources.base import Record, Source
+from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.whats_on.seen import SeenFilms
 from homeserver.store.repo import Repository
 
@@ -345,11 +346,38 @@ class CommuteBucket:
 
 
 @dataclass(frozen=True)
+class CommuteSlot:
+    weekday: int  # 0 = Monday, home zone
+    slot: int  # 30-minute slot of the day, 0 = 00:00-00:30 ... 47 = 23:30-24:00, home zone
+    median_travel_seconds: float
+    samples: int
+
+
+@dataclass(frozen=True)
+class CommuteNextTypical:
+    """What the next commute window of this direction usually looks like."""
+
+    starts_at: datetime  # timezone-aware UTC, start of the window
+    median_travel_seconds: float  # median over all samples in the window's slots
+    worst_slot_start: str  # "HH:MM" home zone, the slot with the highest median
+    worst_slot_travel_seconds: float
+    samples: int
+
+
+@dataclass(frozen=True)
 class CommuteDirection:
     direction: str
     latest: CommuteSample
     typical: list[CommuteBucket]
     worst: CommuteSample
+    typical_slots: list[CommuteSlot]
+    typical_now: float | None  # median for the weekday-slot of the latest sample (or now)
+    typical_now_samples: int
+    delta_seconds: float | None  # latest minus typical_now
+    age_minutes: int  # age of the latest sample
+    live: bool  # latest sample is younger than COMMUTE_LIVE_MINUTES
+    verdict: str | None  # learning/normal/slower/much_slower/lighter; None when not live
+    next_typical: CommuteNextTypical | None
 
 
 @dataclass(frozen=True)
@@ -359,18 +387,89 @@ class CommuteResult:
     stale: bool
 
 
+COMMUTE_LIVE_MINUTES = 20
+COMMUTE_MIN_SLOT_SAMPLES = 5
+COMMUTE_SLOWER_SECONDS = 3 * 60
+COMMUTE_SLOWER_RATIO = 0.20
+COMMUTE_MUCH_SLOWER_SECONDS = 8 * 60
+COMMUTE_MUCH_SLOWER_RATIO = 0.40
+COMMUTE_LIGHTER_SECONDS = -3 * 60
+
+
+def commute_slot(local: datetime) -> int:
+    return local.hour * 2 + local.minute // 30
+
+
+def commute_verdict(latest_seconds: float, typical_seconds: float | None, samples: int) -> str:
+    """How the drive compares with the usual one for this weekday and half hour."""
+    if typical_seconds is None or samples < COMMUTE_MIN_SLOT_SAMPLES:
+        return "learning"
+    delta = latest_seconds - typical_seconds
+    ratio = delta / typical_seconds if typical_seconds > 0 else 0.0
+    if delta >= COMMUTE_MUCH_SLOWER_SECONDS and ratio >= COMMUTE_MUCH_SLOWER_RATIO:
+        return "much_slower"
+    if delta >= COMMUTE_SLOWER_SECONDS and ratio >= COMMUTE_SLOWER_RATIO:
+        return "slower"
+    if delta <= COMMUTE_LIGHTER_SECONDS:
+        return "lighter"
+    return "normal"
+
+
+def _next_typical(
+    direction: str,
+    windows: tuple[tuple[time, time, str], ...],
+    slots: dict[tuple[int, int], list[int]],
+    now: datetime,
+    tz: ZoneInfo,
+) -> CommuteNextTypical | None:
+    local_now = now.astimezone(tz)
+    candidates = []
+    for offset in range(8):
+        day = local_now.date() + timedelta(days=offset)
+        if day.weekday() >= 5:
+            continue
+        for start, end, d in windows:
+            if d == direction and datetime.combine(day, end, tzinfo=tz) > local_now:
+                candidates.append((datetime.combine(day, start, tzinfo=tz), start, end, day))
+    if not candidates:
+        return None
+    starts, start, end, day = min(candidates, key=lambda c: c[0])
+    in_window: dict[int, list[int]] = {}
+    for slot_index in range(commute_slot(datetime.combine(day, start)), 48):
+        if time(slot_index // 2, slot_index % 2 * 30) >= end:
+            break
+        values = slots.get((day.weekday(), slot_index))
+        if values:
+            in_window[slot_index] = values
+    if not in_window:
+        return None
+    worst_index, worst_values = max(
+        in_window.items(), key=lambda kv: (statistics.median(kv[1]), -kv[0])
+    )
+    everything = [v for values in in_window.values() for v in values]
+    return CommuteNextTypical(
+        starts_at=starts.astimezone(UTC),
+        median_travel_seconds=float(statistics.median(everything)),
+        worst_slot_start=f"{worst_index // 2:02d}:{worst_index % 2 * 30:02d}",
+        worst_slot_travel_seconds=float(statistics.median(worst_values)),
+        samples=len(everything),
+    )
+
+
 def get_commute(
     repo: Repository, settings: Settings, clock: Clock, days: int = 14
 ) -> CommuteResult | None:
     """Drive times of the last `days` days per direction, or None if none was ever stored.
 
-    Per direction: the latest sample, the median travel time per weekday and hour of day (home
-    zone) and the slowest sample.
+    Per direction: the latest sample, the median travel time per weekday and hour of day and per
+    weekday and 30-minute slot (home zone), the slowest sample, the verdict against the usual
+    time for the latest sample's slot and the usual time of the next commute window.
     """
     latest = repo.latest_record("commute", "drive_time")
     if latest is None:
         return None
     tz = ZoneInfo(settings.timezone)
+    windows = parse_windows(settings.commute_windows)
     now = clock.now()
     samples: dict[str, list[tuple[datetime, CommuteSample]]] = {}
     for r in repo.list_records("commute", "drive_time", since=now - timedelta(days=days)):
@@ -382,12 +481,20 @@ def get_commute(
     directions = []
     for direction, items in sorted(samples.items()):
         buckets: dict[tuple[int, int], list[int]] = {}
+        slots: dict[tuple[int, int], list[int]] = {}
         for local, s in items:
             buckets.setdefault((local.weekday(), local.hour), []).append(s.travel_seconds)
+            slots.setdefault((local.weekday(), commute_slot(local)), []).append(s.travel_seconds)
+        newest = max((s for _, s in items), key=lambda s: s.observed_at)
+        age_minutes = max(0, int((now - newest.observed_at).total_seconds() // 60))
+        live = age_minutes < COMMUTE_LIVE_MINUTES
+        ref = (newest.observed_at if live else now).astimezone(tz)
+        in_slot = slots.get((ref.weekday(), commute_slot(ref)), [])
+        typical_now = float(statistics.median(in_slot)) if in_slot else None
         directions.append(
             CommuteDirection(
                 direction=direction,
-                latest=max((s for _, s in items), key=lambda s: s.observed_at),
+                latest=newest,
                 typical=[
                     CommuteBucket(wd, h, float(statistics.median(v)), len(v))
                     for (wd, h), v in sorted(buckets.items())
@@ -396,6 +503,23 @@ def get_commute(
                     (s for _, s in items),
                     key=lambda s: (s.travel_seconds, -s.observed_at.timestamp()),
                 ),
+                typical_slots=[
+                    CommuteSlot(wd, sl, float(statistics.median(v)), len(v))
+                    for (wd, sl), v in sorted(slots.items())
+                ],
+                typical_now=typical_now,
+                typical_now_samples=len(in_slot),
+                delta_seconds=(
+                    newest.travel_seconds - typical_now if typical_now is not None else None
+                ),
+                age_minutes=age_minutes,
+                live=live,
+                verdict=(
+                    commute_verdict(newest.travel_seconds, typical_now, len(in_slot))
+                    if live
+                    else None
+                ),
+                next_typical=_next_typical(direction, windows, slots, now, tz),
             )
         )
     status = repo.get_status("commute")
