@@ -73,6 +73,7 @@ from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.sources.whats_on.biffen import BiffenAdapter
 from homeserver.sources.whats_on.nordisk_film import NordiskFilmAdapter
 from homeserver.sources.whats_on.skraaen import SkraaenAdapter
 from homeserver.sources.whats_on.source import WhatsOnSource
@@ -208,6 +209,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 [
                     SkraaenAdapter(ZoneInfo(settings.timezone)),
                     NordiskFilmAdapter(ZoneInfo(settings.timezone)),
+                    BiffenAdapter(ZoneInfo(settings.timezone)),
                 ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
