@@ -1230,6 +1230,50 @@
           "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       payload->>'model' AS metric,\n       SUM(((payload->>'input_tokens')::bigint + (payload->>'output_tokens')::bigint + (payload->>'cache_read_tokens')::bigint + (payload->>'cache_write_tokens')::bigint)) AS \"tokens\"\nFROM grafana_records\nWHERE source = 'claude_usage' AND kind = 'usage_hour' AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 27,
+      "type": "table",
+      "title": "StoryGraph: books and source health",
+      "description": "Books read per status and when the source last succeeded or failed (an expired cookie shows as last_error). Titles are not charted.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 72
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'read_status' AS status,\n       count(*) AS books,\n       max(observed_at) AS last_seen\nFROM grafana_records\nWHERE source = 'storygraph' AND kind = 'book'\nGROUP BY 1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'storygraph'"
+        }
+      ]
     }
   ]
 }

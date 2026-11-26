@@ -69,7 +69,7 @@ The dashboard picks the new `job` up automatically.
 
 Grafana can also chart the data the hub itself stores. It never gets the application's database login; it
 uses a separate role `grafana_ro` that can only read the view `grafana_records` (the `records` of the sources
-`weather`, `todoist`, `electricity`, `server`, `fuel`, `library`, `github`, `garmin`, `instapaper`, `ynab`, `whats_on`, `checkin` (without its note text), `commute` and `claude_usage`) and the table `source_status`. It has no access to `records`
+`weather`, `todoist`, `electricity`, `server`, `fuel`, `library`, `github`, `garmin`, `instapaper`, `ynab`, `whats_on`, `checkin` (without its note text), `commute`, `claude_usage` and `storygraph` (books, no review text)) and the table `source_status`. It has no access to `records`
 itself, `oauth_token` or anything else. Create or update the role on the server (safe to run again; running it
 with a new password changes the password):
 

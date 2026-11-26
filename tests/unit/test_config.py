@@ -197,3 +197,17 @@ def test_router_settings_defaults_and_blank_is_unset(monkeypatch: pytest.MonkeyP
     assert settings.router_password is None
     assert settings.router_interval_minutes == 5
     assert settings.router_max_age_minutes == 30
+
+
+def test_storygraph_defaults_blank_and_interval_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv("HOMESERVER_STORYGRAPH_COOKIE", "")
+    monkeypatch.setenv("HOMESERVER_STORYGRAPH_USERNAME", " ")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.storygraph_cookie is None
+    assert settings.storygraph_username is None
+    assert settings.storygraph_interval_minutes == 360
+    assert settings.storygraph_max_age_minutes == 1440
+    monkeypatch.setenv("HOMESERVER_STORYGRAPH_INTERVAL_MINUTES", "721")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
