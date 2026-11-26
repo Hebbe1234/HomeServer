@@ -82,6 +82,7 @@ from homeserver.sources.whats_on.nordisk_film import NordiskFilmAdapter
 from homeserver.sources.whats_on.nordkraft import NordkraftAdapter
 from homeserver.sources.whats_on.skraaen import SkraaenAdapter
 from homeserver.sources.whats_on.source import WhatsOnSource
+from homeserver.sources.whats_on.vendelbohus import VendelbohusAdapter
 from homeserver.sources.ynab.client import YnabClient
 from homeserver.sources.ynab.source import YnabSource
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
@@ -221,6 +222,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                     JyskeOperaAdapter(ZoneInfo(settings.timezone)),
                     KunstenAdapter(ZoneInfo(settings.timezone)),
                     NordkraftAdapter(ZoneInfo(settings.timezone)),
+                    VendelbohusAdapter(ZoneInfo(settings.timezone)),
                 ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
