@@ -1,6 +1,7 @@
-"""Read-only GitHub client for the Admin page: ideas, flags and epic children.
+"""GitHub client for the Admin page: ideas, flags, epic children and the write actions.
 
 The token stays server-side. Errors never include the token or response bodies.
+The only destructive write is closing an issue; nothing is ever deleted.
 """
 
 import re
@@ -14,6 +15,12 @@ API_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 15.0
 MAX_PAGES = 5
 _TASK_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+#(\d+)\b", re.MULTILINE)
+
+BOARD_PROJECT_NUMBER = 7
+BOARD_PROJECT_ID = "PVT_kwHOAINLJc4Bsw_b"
+BOARD_STATUS_FIELD_ID = "PVTSSF_lAHOAINLJc4Bsw_bzhq9i_k"
+BOARD_STATUS_OPTIONS = {"todo": "f75ad846", "in_progress": "47fc9ee4", "done": "98236657"}
+BoardStatus = Literal["todo", "in_progress", "done"]
 
 Origin = Literal["agent", "owner"]
 IdeaStatus = Literal["inbox", "breakdown", "parked", "ready"]
@@ -46,6 +53,27 @@ class AdminChild:
     url: str
     state: str
     pr_url: str | None
+
+
+@dataclass(frozen=True)
+class IssueState:
+    number: int
+    title: str
+    url: str
+    state: str
+    labels: list[str]
+
+
+def _to_state(raw: Any) -> IssueState:
+    if not isinstance(raw, dict) or "number" not in raw:
+        raise GithubAdminError("github returned an unexpected response")
+    return IssueState(
+        number=int(raw["number"]),
+        title=str(raw.get("title", "")),
+        url=str(raw.get("html_url", "")),
+        state=str(raw.get("state", "open")),
+        labels=[str(label["name"]) for label in raw.get("labels", []) if "name" in label],
+    )
 
 
 def parse_children(body: str | None) -> list[int]:
@@ -103,9 +131,16 @@ class GithubAdminClient:
     ) -> None:
         await self._client.aclose()
 
-    async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+    ) -> Any:
         try:
-            response = await self._client.get(path, params=params)
+            response = await self._client.request(method, path, params=params, json=json)
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as exc:
@@ -119,6 +154,9 @@ class GithubAdminClient:
             raise GithubAdminError(f"github request failed: {type(exc).__name__}") from None
         except ValueError:
             raise GithubAdminError("github returned a non-JSON body") from None
+
+    async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
+        return await self._request("GET", path, params=params)
 
     async def _issue_pages(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -168,3 +206,83 @@ class GithubAdminClient:
                 )
             )
         return out
+
+    # ---- write actions -------------------------------------------------
+
+    async def get_issue(self, number: int) -> IssueState:
+        return _to_state(await self._get(f"/repos/{self._repo}/issues/{number}"))
+
+    async def set_labels(self, number: int, labels: list[str]) -> list[str]:
+        """Replace the full label set of an issue."""
+        data = await self._request(
+            "PUT", f"/repos/{self._repo}/issues/{number}/labels", json={"labels": labels}
+        )
+        if not isinstance(data, list):
+            raise GithubAdminError("github returned an unexpected response")
+        return [str(d["name"]) for d in data if isinstance(d, dict) and "name" in d]
+
+    async def update_issue(self, number: int, fields: dict[str, Any]) -> IssueState:
+        return _to_state(
+            await self._request("PATCH", f"/repos/{self._repo}/issues/{number}", json=fields)
+        )
+
+    async def comment(self, number: int, body: str) -> None:
+        await self._request(
+            "POST", f"/repos/{self._repo}/issues/{number}/comments", json={"body": body}
+        )
+
+    async def create_issue(self, title: str, body: str, labels: list[str]) -> IssueState:
+        return _to_state(
+            await self._request(
+                "POST",
+                f"/repos/{self._repo}/issues",
+                json={"title": title, "body": body, "labels": labels},
+            )
+        )
+
+    async def _graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        data = await self._request(
+            "POST", "/graphql", json={"query": query, "variables": variables}
+        )
+        if (
+            not isinstance(data, dict)
+            or data.get("errors")
+            or not isinstance(data.get("data"), dict)
+        ):
+            raise GithubAdminError("github graphql request failed")
+        return dict(data["data"])
+
+    async def set_board_status(self, number: int, status: BoardStatus) -> None:
+        """Set the Status of the issue's item on Project #7, adding the item if missing."""
+        owner, _, name = self._repo.partition("/")
+        found = await self._graphql(
+            "query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i)"
+            "{id projectItems(first:20){nodes{id project{number}}}}}}",
+            {"o": owner, "n": name, "i": number},
+        )
+        issue = (found.get("repository") or {}).get("issue") or {}
+        if "id" not in issue:
+            raise GithubAdminError("github graphql request failed")
+        item_id: str | None = None
+        for node in (issue.get("projectItems") or {}).get("nodes") or []:
+            if (node.get("project") or {}).get("number") == BOARD_PROJECT_NUMBER:
+                item_id = str(node["id"])
+                break
+        if item_id is None:
+            added = await self._graphql(
+                "mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c})"
+                "{item{id}}}",
+                {"p": BOARD_PROJECT_ID, "c": issue["id"]},
+            )
+            item_id = str(((added.get("addProjectV2ItemById") or {}).get("item") or {}).get("id"))
+        await self._graphql(
+            "mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:"
+            "{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}})"
+            "{projectV2Item{id}}}",
+            {
+                "p": BOARD_PROJECT_ID,
+                "i": item_id,
+                "f": BOARD_STATUS_FIELD_ID,
+                "o": BOARD_STATUS_OPTIONS[status],
+            },
+        )

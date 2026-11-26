@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
+    AdminAuditRow,
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
@@ -123,6 +124,35 @@ def _goal(row: GoalRow) -> Goal:
 
 def _goal_entry(row: GoalEntryRow) -> GoalEntry:
     return GoalEntry(row.id, row.goal_id, row.amount, row.entry_date, row.note)
+
+
+@dataclass(frozen=True)
+class AuditEntry:
+    id: int
+    at: datetime
+    actor: str
+    action: str
+    issue_number: int
+    previous_labels: list[str]
+    previous_state: str
+    undone_at: datetime | None
+
+
+# Actions that `POST /admin/undo` can revert (they restore labels, and reopen after a reject).
+UNDOABLE_ACTIONS = ("auto-breakdown", "approve", "reject", "park", "edit")
+
+
+def _audit(row: AdminAuditRow) -> AuditEntry:
+    return AuditEntry(
+        row.id,
+        row.at,
+        row.actor,
+        row.action,
+        row.issue_number,
+        list(row.previous_labels),
+        row.previous_state,
+        row.undone_at,
+    )
 
 
 class Repository:
@@ -417,3 +447,46 @@ class Repository:
         return int(
             self._session.execute(text("SELECT pg_database_size(current_database())")).scalar_one()
         )
+
+    def add_audit(
+        self,
+        *,
+        at: datetime,
+        actor: str,
+        action: str,
+        issue_number: int,
+        previous_labels: list[str],
+        previous_state: str = "open",
+    ) -> AuditEntry:
+        """Stage an audit row (flushed, not committed: the caller commits once GitHub succeeded)."""
+        row = AdminAuditRow(
+            at=at,
+            actor=actor,
+            action=action,
+            issue_number=issue_number,
+            previous_labels=previous_labels,
+            previous_state=previous_state,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _audit(row)
+
+    def latest_undoable_audit(self) -> AuditEntry | None:
+        row = self._session.scalars(
+            select(AdminAuditRow)
+            .where(AdminAuditRow.undone_at.is_(None), AdminAuditRow.action.in_(UNDOABLE_ACTIONS))
+            .order_by(AdminAuditRow.id.desc())
+            .limit(1)
+        ).first()
+        return None if row is None else _audit(row)
+
+    def mark_audit_undone(self, audit_id: int, at: datetime) -> None:
+        self._session.execute(
+            update(AdminAuditRow).where(AdminAuditRow.id == audit_id).values(undone_at=at)
+        )
+
+    def list_audit(self, limit: int = 50) -> list[AuditEntry]:
+        rows = self._session.scalars(
+            select(AdminAuditRow).order_by(AdminAuditRow.id.desc()).limit(limit)
+        )
+        return [_audit(r) for r in rows]

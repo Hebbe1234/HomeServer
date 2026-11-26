@@ -1,0 +1,412 @@
+import json
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, inspect, text
+
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+from tests.integration.conftest import REPO_ROOT
+
+GH = "https://api.github.com"
+GUARD = "guard-secret"
+HEADERS = {"X-Admin-Token": GUARD}
+ISSUES = f"{GH}/repos/o/r/issues"
+
+
+def _client(database_url: str, *, admin: bool = True, gh: bool = True) -> TestClient:
+    settings = Settings(
+        database_url=database_url,
+        home_lat=55.68,
+        home_lon=12.57,
+        github_repo="o/r",
+        admin_token=GUARD if admin else None,  # type: ignore[arg-type]
+        github_admin_token="ghp_x" if gh else None,  # type: ignore[arg-type]
+        allowed_hosts="testserver",
+    )
+    return TestClient(create_app(settings))
+
+
+def _issue(n: int, labels: list[str], state: str = "open") -> dict[str, Any]:
+    return {
+        "number": n,
+        "title": f"Idea {n}",
+        "state": state,
+        "html_url": f"https://github.com/o/r/issues/{n}",
+        "labels": [{"name": x} for x in labels],
+    }
+
+
+@pytest.fixture(autouse=True)
+def clean_audit(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM admin_audit"))
+
+
+def _audit_rows(engine: Engine) -> list[tuple[str, int, list[str]]]:
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT action, issue_number, previous_labels FROM admin_audit ORDER BY id")
+        )
+        return [(r[0], r[1], r[2]) for r in rows]
+
+
+class Board:
+    """Mocks the GraphQL board calls and records the status option that was set."""
+
+    def __init__(self, *, item: bool = True, fail: bool = False) -> None:
+        self.item = item
+        self.fail = fail
+        self.options: list[str] = []
+        self.added = 0
+        self.route = respx.post(f"{GH}/graphql").mock(side_effect=self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        q = payload["query"]
+        if self.fail:
+            return httpx.Response(200, json={"errors": [{"message": "boom"}]})
+        if "projectItems" in q:
+            nodes = [{"id": "ITEM", "project": {"number": 7}}] if self.item else []
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "repository": {"issue": {"id": "NODE", "projectItems": {"nodes": nodes}}}
+                    }
+                },
+            )
+        if "addProjectV2ItemById" in q:
+            self.added += 1
+            return httpx.Response(
+                200, json={"data": {"addProjectV2ItemById": {"item": {"id": "NEW"}}}}
+            )
+        self.options.append(payload["variables"]["o"])
+        return httpx.Response(200, json={"data": {"updateProjectV2ItemFieldValue": {}}})
+
+
+def _mock_get(n: int, labels: list[str], state: str = "open") -> respx.Route:
+    return respx.get(f"{ISSUES}/{n}").mock(
+        return_value=httpx.Response(200, json=_issue(n, labels, state))
+    )
+
+
+def _mock_put(n: int) -> respx.Route:
+    def reply(request: httpx.Request) -> httpx.Response:
+        names = json.loads(request.content)["labels"]
+        return httpx.Response(200, json=[{"name": x} for x in names])
+
+    return respx.put(f"{ISSUES}/{n}/labels").mock(side_effect=reply)
+
+
+WRITES: list[tuple[str, str]] = [
+    ("post", "/admin/ideas/1/auto-breakdown"),
+    ("post", "/admin/ideas/1/approve"),
+    ("post", "/admin/ideas/1/reject"),
+    ("post", "/admin/ideas/1/park"),
+    ("post", "/admin/ideas"),
+    ("patch", "/admin/ideas/1"),
+    ("post", "/admin/ideas/bulk"),
+    ("post", "/admin/undo"),
+    ("get", "/admin/audit"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), WRITES)
+@respx.mock
+def test_guard_on_every_write_route(database_url: str, method: str, path: str) -> None:
+    body = {"title": "t", "numbers": [1], "action": "approve", "epic": True}
+
+    def call(path: str, *, client: TestClient | None = None, **kw: Any) -> Any:
+        return (client or _client(database_url)).request(method.upper(), path, **kw)
+
+    assert call(path, json=body).status_code == 401
+    assert call(path, json=body, headers={"X-Admin-Token": "bad"}).status_code == 401
+    assert call(path, json=body, headers={"X-Admin-Token": ""}).status_code == 401
+    for kw in ({"admin": False}, {"gh": False}):
+        off = _client(database_url, **kw)
+        assert call(path, client=off, json=body, headers=HEADERS).status_code == 404
+    assert not respx.calls  # nothing reached GitHub
+
+
+@respx.mock
+def test_auto_breakdown_toggles_and_audits(database_url: str, engine: Engine) -> None:
+    _mock_get(1, ["idea"])
+    put = _mock_put(1)
+    client = _client(database_url)
+    r = client.post("/admin/ideas/1/auto-breakdown", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json()["labels"] == ["idea", "auto-breakdown"]
+    assert json.loads(put.calls.last.request.content) == {"labels": ["idea", "auto-breakdown"]}
+    assert _audit_rows(engine) == [("auto-breakdown", 1, ["idea"])]
+
+
+@respx.mock
+def test_auto_breakdown_off_and_forced(database_url: str) -> None:
+    _mock_get(1, ["idea", "auto-breakdown"])
+    _mock_put(1)
+    client = _client(database_url)
+    r = client.post("/admin/ideas/1/auto-breakdown", headers=HEADERS)
+    assert r.json()["labels"] == ["idea"]
+    r = client.post("/admin/ideas/1/auto-breakdown", headers=HEADERS, json={"enabled": True})
+    assert r.json()["labels"] == ["idea", "auto-breakdown"]  # already on: unchanged
+
+
+@respx.mock
+def test_park_toggles_parked_label(database_url: str, engine: Engine) -> None:
+    _mock_get(2, ["idea"])
+    _mock_put(2)
+    r = _client(database_url).post("/admin/ideas/2/park", headers=HEADERS)
+    assert r.json()["labels"] == ["idea", "parked"]
+    assert _audit_rows(engine)[-1] == ("park", 2, ["idea"])
+
+
+@respx.mock
+def test_approve_drops_agent_generated(database_url: str, engine: Engine) -> None:
+    _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    r = _client(database_url).post("/admin/ideas/3/approve", headers=HEADERS)
+    assert r.json()["labels"] == ["idea"]
+    assert _audit_rows(engine) == [("approve", 3, ["idea", "agent-generated"])]
+
+
+@respx.mock
+def test_reject_closes_with_wontfix_comment_and_board_done(
+    database_url: str, engine: Engine
+) -> None:
+    _mock_get(4, ["idea", "agent-generated"])
+    put = _mock_put(4)
+    comment = respx.post(f"{ISSUES}/4/comments").mock(return_value=httpx.Response(201, json={}))
+    patch = respx.patch(f"{ISSUES}/4").mock(
+        return_value=httpx.Response(200, json=_issue(4, ["idea"], "closed"))
+    )
+    board = Board()
+    r = _client(database_url).post(
+        "/admin/ideas/4/reject", headers=HEADERS, json={"comment": "not now"}
+    )
+    body = r.json()
+    assert (r.status_code, body["state"], body["board_synced"]) == (200, "closed", True)
+    assert "wontfix" in json.loads(put.calls.last.request.content)["labels"]
+    assert json.loads(comment.calls.last.request.content) == {"body": "not now"}
+    assert json.loads(patch.calls.last.request.content)["state"] == "closed"
+    assert board.options == ["98236657"]
+    assert len(_audit_rows(engine)) == 1
+
+
+@respx.mock
+def test_reject_without_comment_skips_comment(database_url: str) -> None:
+    _mock_get(4, ["idea"])
+    _mock_put(4)
+    comment = respx.post(f"{ISSUES}/4/comments").mock(return_value=httpx.Response(201, json={}))
+    respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(200, json=_issue(4, [], "closed")))
+    Board()
+    assert _client(database_url).post("/admin/ideas/4/reject", headers=HEADERS).status_code == 200
+    assert not comment.called
+
+
+@respx.mock
+def test_reject_board_failure_is_reported_not_fatal(database_url: str, engine: Engine) -> None:
+    _mock_get(4, ["idea"])
+    _mock_put(4)
+    respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(200, json=_issue(4, [], "closed")))
+    Board(fail=True)
+    r = _client(database_url).post("/admin/ideas/4/reject", headers=HEADERS)
+    assert r.status_code == 200 and r.json()["board_synced"] is False
+    assert len(_audit_rows(engine)) == 1
+
+
+@respx.mock
+def test_add_idea_creates_with_labels_and_board_todo(database_url: str, engine: Engine) -> None:
+    create = respx.post(ISSUES).mock(
+        return_value=httpx.Response(201, json=_issue(77, ["idea", "auto-breakdown"]))
+    )
+    board = Board(item=False)
+    r = _client(database_url).post(
+        "/admin/ideas",
+        headers=HEADERS,
+        json={"title": "New", "body": "b", "auto_breakdown": True},
+    )
+    assert r.status_code == 201
+    assert r.json()["number"] == 77
+    assert json.loads(create.calls.last.request.content) == {
+        "title": "New",
+        "body": "b",
+        "labels": ["idea", "auto-breakdown"],
+    }
+    assert board.added == 1 and board.options == ["f75ad846"]
+    assert _audit_rows(engine) == [("add", 77, [])]
+
+
+@respx.mock
+def test_add_idea_plain_and_validation(database_url: str) -> None:
+    create = respx.post(ISSUES).mock(return_value=httpx.Response(201, json=_issue(78, ["idea"])))
+    Board()
+    client = _client(database_url)
+    assert client.post("/admin/ideas", headers=HEADERS, json={"title": ""}).status_code == 422
+    assert client.post("/admin/ideas", headers=HEADERS, json={"title": "x"}).status_code == 201
+    assert json.loads(create.calls.last.request.content)["labels"] == ["idea"]
+
+
+@respx.mock
+def test_edit_title_body_and_flags(database_url: str, engine: Engine) -> None:
+    _mock_get(5, ["idea", "needs-human"])
+    put = _mock_put(5)
+    patch = respx.patch(f"{ISSUES}/5").mock(return_value=httpx.Response(200, json=_issue(5, [])))
+    r = _client(database_url).patch(
+        "/admin/ideas/5",
+        headers=HEADERS,
+        json={"title": "T", "body": "B", "epic": True, "needs_human": False},
+    )
+    assert r.status_code == 200
+    assert json.loads(put.calls.last.request.content)["labels"] == ["idea", "epic"]
+    assert json.loads(patch.calls.last.request.content) == {"title": "T", "body": "B"}
+    assert _audit_rows(engine) == [("edit", 5, ["idea", "needs-human"])]
+
+
+@respx.mock
+def test_edit_requires_a_change(database_url: str) -> None:
+    assert (
+        _client(database_url).patch("/admin/ideas/5", headers=HEADERS, json={}).status_code == 422
+    )
+
+
+@respx.mock
+def test_bulk_reports_partial_failure_and_audits_only_successes(
+    database_url: str, engine: Engine
+) -> None:
+    _mock_get(1, ["idea", "agent-generated"])
+    _mock_put(1)
+    respx.get(f"{ISSUES}/2").mock(return_value=httpx.Response(404, json={"message": "Not Found"}))
+    _mock_get(3, ["idea", "agent-generated"])
+    respx.put(f"{ISSUES}/3/labels").mock(return_value=httpx.Response(500))
+    _mock_get(4, ["idea", "agent-generated"])
+    _mock_put(4)
+    r = _client(database_url).post(
+        "/admin/ideas/bulk",
+        headers=HEADERS,
+        json={"numbers": [1, 2, 3, 4, 1], "action": "approve"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert [(x["number"], x["ok"]) for x in body["results"]] == [
+        (1, True),
+        (2, False),
+        (3, False),
+        (4, True),
+    ]
+    assert (body["succeeded"], body["failed"]) == (2, 2)
+    assert "500" in body["results"][2]["error"] or body["results"][2]["error"]
+    assert [row[1] for row in _audit_rows(engine)] == [1, 4]
+
+
+@respx.mock
+def test_bulk_validation(database_url: str) -> None:
+    client = _client(database_url)
+    assert (
+        client.post(
+            "/admin/ideas/bulk", headers=HEADERS, json={"numbers": [], "action": "approve"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/admin/ideas/bulk", headers=HEADERS, json={"numbers": [1], "action": "nuke"}
+        ).status_code
+        == 422
+    )
+
+
+@respx.mock
+def test_failed_single_action_leaves_no_audit_row(database_url: str, engine: Engine) -> None:
+    _mock_get(1, ["idea", "agent-generated"])
+    respx.put(f"{ISSUES}/1/labels").mock(return_value=httpx.Response(403, json={"message": "x"}))
+    r = _client(database_url).post("/admin/ideas/1/approve", headers=HEADERS)
+    assert r.status_code == 502
+    assert _audit_rows(engine) == []
+
+
+@respx.mock
+def test_rate_limit_maps_to_429(database_url: str) -> None:
+    respx.get(f"{ISSUES}/1").mock(return_value=httpx.Response(429))
+    assert _client(database_url).post("/admin/ideas/1/approve", headers=HEADERS).status_code == 429
+
+
+@respx.mock
+def test_undo_restores_previous_labels(database_url: str, engine: Engine) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    put = _mock_put(3)
+    client.post("/admin/ideas/3/approve", headers=HEADERS)
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea"])))
+    r = client.post("/admin/undo", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json()["labels"] == ["idea", "agent-generated"]
+    assert json.loads(put.calls.last.request.content)["labels"] == ["idea", "agent-generated"]
+    assert [a[0] for a in _audit_rows(engine)] == ["approve", "undo"]
+    # the undone row is not undone twice
+    assert client.post("/admin/undo", headers=HEADERS).status_code == 404
+    entries = client.get("/admin/audit", headers=HEADERS).json()["entries"]
+    assert [(e["action"], e["undone"]) for e in entries] == [("undo", False), ("approve", True)]
+
+
+@respx.mock
+def test_undo_reject_reopens_and_sets_board_todo(database_url: str) -> None:
+    client = _client(database_url)
+    get = _mock_get(4, ["idea", "agent-generated"])
+    _mock_put(4)
+    patch = respx.patch(f"{ISSUES}/4").mock(
+        return_value=httpx.Response(200, json=_issue(4, [], "closed"))
+    )
+    board = Board()
+    client.post("/admin/ideas/4/reject", headers=HEADERS)
+    get.mock(return_value=httpx.Response(200, json=_issue(4, ["idea", "wontfix"], "closed")))
+    r = client.post("/admin/undo", headers=HEADERS)
+    assert r.status_code == 200 and r.json()["labels"] == ["idea", "agent-generated"]
+    assert json.loads(patch.calls.last.request.content) == {"state": "open"}
+    assert board.options == ["98236657", "f75ad846"]
+
+
+@respx.mock
+def test_undo_skips_add_and_handles_empty(database_url: str) -> None:
+    client = _client(database_url)
+    assert client.post("/admin/undo", headers=HEADERS).status_code == 404
+    respx.post(ISSUES).mock(return_value=httpx.Response(201, json=_issue(9, ["idea"])))
+    Board()
+    client.post("/admin/ideas", headers=HEADERS, json={"title": "x"})
+    assert client.post("/admin/undo", headers=HEADERS).status_code == 404
+
+
+@respx.mock
+def test_failed_undo_keeps_audit_consistent(database_url: str, engine: Engine) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    client.post("/admin/ideas/3/approve", headers=HEADERS)
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea"])))
+    respx.put(f"{ISSUES}/3/labels").mock(return_value=httpx.Response(500))
+    assert client.post("/admin/undo", headers=HEADERS).status_code == 502
+    assert [a[0] for a in _audit_rows(engine)] == ["approve"]
+    assert client.get("/admin/audit", headers=HEADERS).json()["entries"][0]["undone"] is False
+
+
+@pytest.fixture
+def alembic_config(database_url: str) -> Config:
+    config = Config(str(REPO_ROOT / "alembic.ini"))
+    config.set_main_option("sqlalchemy.url", database_url)
+    return config
+
+
+def test_migration_up_down(engine: Engine, alembic_config: Config) -> None:
+    assert "admin_audit" in inspect(engine).get_table_names()
+    try:
+        command.downgrade(alembic_config, "0005")
+        assert "admin_audit" not in inspect(engine).get_table_names()
+    finally:
+        command.upgrade(alembic_config, "head")
+    cols = {c["name"] for c in inspect(engine).get_columns("admin_audit")}
+    assert {"at", "actor", "action", "issue_number", "previous_labels", "undone_at"} <= cols

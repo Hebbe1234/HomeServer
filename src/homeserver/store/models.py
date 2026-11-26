@@ -110,3 +110,18 @@ class NetworkDeviceLabelRow(Base):
     name: Mapped[str | None] = mapped_column(String(100))
     known: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AdminAuditRow(Base):
+    """One row per successful admin write action; `previous_labels` powers undo."""
+
+    __tablename__ = "admin_audit"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actor: Mapped[str] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(32))
+    issue_number: Mapped[int] = mapped_column(index=True)
+    previous_labels: Mapped[list[str]] = mapped_column(JSONB)
+    previous_state: Mapped[str] = mapped_column(String(16), default="open")
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
