@@ -11,6 +11,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.activities import router as activities_router
+from homeserver.api.admin import router as admin_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
 from homeserver.api.brief import router as brief_router
@@ -461,6 +462,7 @@ def create_app(
     app.include_router(sources_router)
     app.include_router(server_health_router)
     app.include_router(oauth_google_router)
+    app.include_router(admin_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are
     # configured with) is served directly: a Mount alone would answer it with a redirect.
