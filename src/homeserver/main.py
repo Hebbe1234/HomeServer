@@ -76,6 +76,7 @@ from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.sources.whats_on.biffen import BiffenAdapter
 from homeserver.sources.whats_on.jyske_opera import JyskeOperaAdapter
+from homeserver.sources.whats_on.kunsten import KunstenAdapter
 from homeserver.sources.whats_on.musikkens_hus import MusikkensHusAdapter
 from homeserver.sources.whats_on.nordisk_film import NordiskFilmAdapter
 from homeserver.sources.whats_on.skraaen import SkraaenAdapter
@@ -217,6 +218,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                     BiffenAdapter(ZoneInfo(settings.timezone)),
                     MusikkensHusAdapter(ZoneInfo(settings.timezone)),
                     JyskeOperaAdapter(ZoneInfo(settings.timezone)),
+                    KunstenAdapter(ZoneInfo(settings.timezone)),
                 ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
