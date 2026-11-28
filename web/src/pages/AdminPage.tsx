@@ -188,8 +188,6 @@ export default function AdminPage() {
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
-  const [rejecting, setRejecting] = useState<number[] | null>(null);
-  const [reason, setReason] = useState("");
   const [last, setLast] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -264,8 +262,6 @@ export default function AdminPage() {
     // Show the result now; GitHub needs a few seconds. A poll that started earlier is ignored.
     epoch.current += 1;
     setIdeas((list) => (list ? applyOptimistic(list, numbers, action, options.enabled) : list));
-    setRejecting(null);
-    setReason("");
     setSelected(new Set());
     const setBusyFor = (on: boolean) =>
       setBusy((prev) => {
@@ -376,21 +372,8 @@ export default function AdminPage() {
           <button className="adm-btn" type="button" onClick={() => act(picked, "approve")}>Approve selected</button>
           <button className="adm-btn" type="button" onClick={() => act(picked, "park", { enabled: true })}>Park selected</button>
           <button className="adm-btn" type="button" onClick={() => act(picked, "auto-breakdown", { enabled: true })}>Breakdown selected</button>
-          <button className="adm-btn" type="button" onClick={() => setRejecting(picked)}>Reject selected</button>
+          <button className="adm-btn" type="button" onClick={() => act(picked, "reject")}>Reject selected</button>
         </div>
-      )}
-      {rejecting && (
-        <form
-          className="net-edit"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act(rejecting, "reject", reason.trim() ? { comment: reason.trim() } : {});
-          }}
-        >
-          <input className="net-input" aria-label="Reason for rejecting" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button className="adm-btn" type="submit">Confirm reject</button>
-          <button className="adm-btn" type="button" onClick={() => setRejecting(null)}>Cancel</button>
-        </form>
       )}
       {ideas === null && !error && <p className="empty">Loading…</p>}
       {ideas !== null && shown.length === 0 && <p className="empty">No ideas match</p>}
@@ -415,7 +398,7 @@ export default function AdminPage() {
             </p>
             <div className="net-actions">
               <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "approve")}>Approve</button>
-              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => setRejecting([i.number])}>Reject</button>
+              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "reject")}>Reject</button>
               <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "park", { enabled: !i.labels.includes("parked") })}>Park</button>
               <button
                 className="adm-btn"
