@@ -1096,7 +1096,9 @@
           "unit": "m",
           "color": {
             "mode": "palette-classic"
-          }
+          },
+          "softMin": 0,
+          "softMax": 5
         },
         "overrides": []
       },
