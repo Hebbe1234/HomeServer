@@ -187,6 +187,7 @@ export default function AdminPage() {
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
   const [rejecting, setRejecting] = useState<number[] | null>(null);
   const [reason, setReason] = useState("");
   const [last, setLast] = useState<string | null>(null);
@@ -266,6 +267,16 @@ export default function AdminPage() {
     setRejecting(null);
     setReason("");
     setSelected(new Set());
+    const setBusyFor = (on: boolean) =>
+      setBusy((prev) => {
+        const next = new Set(prev);
+        for (const n of numbers) {
+          if (on) next.add(n);
+          else next.delete(n);
+        }
+        return next;
+      });
+    setBusyFor(true);
     const restore = (back: ReadonlySet<number>) => {
       if (!snapshot) return;
       setIdeas((list) => {
@@ -274,10 +285,14 @@ export default function AdminPage() {
       });
     };
     const failed = (e: unknown) => {
+      setBusyFor(false);
       restore(new Set(numbers)); // the server did not do it: put the old state back
       fail(e);
     };
-    const done = (text: string) => setLast(text); // the screen is already right; polling reconciles
+    const done = (text: string) => {
+      setBusyFor(false);
+      setLast(text);
+    }; // the screen is already right; polling reconciles
     if (numbers.length === 1 && numbers[0] !== undefined) {
       const n = numbers[0];
       runAction(n, action, options).then(() => done(`${action} #${n}`), failed);
@@ -387,13 +402,30 @@ export default function AdminPage() {
               <a href={i.url}>#{i.number}</a> {i.title}
             </label>
             <p>
-              {[i.origin, i.status, i.epic && "epic", i.needs_human && "needs human"].filter(Boolean).join(", ")}
+              {[
+                i.origin,
+                i.status,
+                i.labels.includes("auto-breakdown") && "auto-breakdown",
+                i.labels.includes("parked") && i.status !== "parked" && "parked",
+                i.epic && "epic",
+                i.needs_human && "needs human",
+              ]
+                .filter(Boolean)
+                .join(", ")}
             </p>
             <div className="net-actions">
-              <button className="adm-btn" type="button" onClick={() => act([i.number], "approve")}>Approve</button>
-              <button className="adm-btn" type="button" onClick={() => setRejecting([i.number])}>Reject</button>
-              <button className="adm-btn" type="button" onClick={() => act([i.number], "park")}>Park</button>
-              <button className="adm-btn" type="button" onClick={() => act([i.number], "auto-breakdown")}>Auto-breakdown</button>
+              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "approve")}>Approve</button>
+              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => setRejecting([i.number])}>Reject</button>
+              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "park", { enabled: !i.labels.includes("parked") })}>Park</button>
+              <button
+                className="adm-btn"
+                type="button"
+                aria-pressed={i.labels.includes("auto-breakdown")}
+                disabled={busy.has(i.number)}
+                onClick={() => act([i.number], "auto-breakdown", { enabled: !i.labels.includes("auto-breakdown") })}
+              >
+                Auto-breakdown
+              </button>
               <button className="adm-btn" type="button" onClick={() => setEditing(editing === i.number ? null : i.number)}>Edit</button>
               {i.epic && (
                 <button
