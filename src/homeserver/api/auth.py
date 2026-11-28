@@ -1,0 +1,264 @@
+"""Browser sign-in with Google (OIDC authorization code + PKCE) and the session endpoints.
+
+No passwords exist in the hub: Google (with the owner's MFA/passkey) proves who is signing in and
+only the configured owner is let in. The ID token is read from the token endpoint over TLS (the
+OIDC spec allows skipping the signature check then) and its issuer, audience, expiry, nonce and
+subject are still validated. Sessions: docs/superpowers/specs/2026-11-26-remote-access-design.md.
+"""
+
+import base64
+import hashlib
+import json
+import logging
+import secrets
+from datetime import datetime, timedelta
+from typing import Any
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+
+from homeserver.core import sessions
+from homeserver.core.auth import Principal, client_key
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.core.ratelimit import FailureLimiter
+
+router = APIRouter(prefix="/auth")
+log = logging.getLogger("homeserver.auth")
+
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105 - public endpoint, not a secret
+ISSUERS = ("https://accounts.google.com", "accounts.google.com")
+FLOW_TTL = timedelta(minutes=10)
+MAX_PENDING_FLOWS = 20
+TIMEOUT_SECONDS = 10.0
+
+
+def _configured(settings: Settings) -> bool:
+    return (
+        settings.google_client_id is not None
+        and settings.google_client_secret is not None
+        and settings.auth_redirect_uri is not None
+        and bool(settings.owner_sub or settings.owner_email_list)
+    )
+
+
+def _flows(request: Request) -> dict[str, tuple[str, str, datetime]]:
+    # state -> (nonce, PKCE verifier, born). In memory: a restart mid sign-in just starts over.
+    if not hasattr(request.app.state, "auth_flows"):
+        request.app.state.auth_flows = {}
+    flows: dict[str, tuple[str, str, datetime]] = request.app.state.auth_flows
+    return flows
+
+
+def _page(message: str, status: int) -> HTMLResponse:
+    safe = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return HTMLResponse(
+        f'<!doctype html><title>Sign in</title><p>{safe}</p><p><a href="/">Back</a></p>',
+        status_code=status,
+    )
+
+
+def _claims(id_token: str) -> dict[str, Any]:
+    payload = id_token.split(".")[1]
+    padded = payload + "=" * (-len(payload) % 4)
+    data = json.loads(base64.urlsafe_b64decode(padded))
+    if not isinstance(data, dict):
+        raise ValueError("claims are not an object")
+    return data
+
+
+def _is_owner(settings: Settings, claims: dict[str, Any]) -> bool:
+    if settings.owner_sub:
+        return claims.get("sub") == settings.owner_sub
+    email = claims.get("email")
+    return (
+        claims.get("email_verified") is True
+        and isinstance(email, str)
+        and email.lower() in settings.owner_email_list
+    )
+
+
+def _validate(settings: Settings, claims: dict[str, Any], nonce: str, now: datetime) -> str | None:
+    """A reason when the ID token must be refused, else None."""
+    exp = claims.get("exp")
+    if claims.get("iss") not in ISSUERS:
+        return "wrong issuer"
+    if claims.get("aud") != settings.google_client_id:
+        return "wrong audience"
+    if not isinstance(exp, int | float) or exp <= now.timestamp():
+        return "expired id token"
+    if not secrets.compare_digest(str(claims.get("nonce", "")), nonce):
+        return "wrong nonce"
+    if not isinstance(claims.get("sub"), str) or not claims["sub"]:
+        return "no subject"
+    if not _is_owner(settings, claims):
+        return "not the owner"
+    return None
+
+
+@router.get("/session")
+def session_info(request: Request) -> JSONResponse:
+    principal: Principal | None = request.scope.get("homeserver_principal")
+    settings: Settings = request.app.state.settings
+    body = {
+        "authenticated": principal is not None,
+        "via": principal.kind if principal else None,
+        "user": principal.name if principal and principal.kind == "session" else None,
+        "can_sign_in": _configured(settings),
+        "enforced": settings.auth_enforce,
+    }
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/login")
+def login(request: Request) -> RedirectResponse:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    if not _configured(settings):
+        raise HTTPException(status_code=503, detail="sign-in is not configured")
+    now = clock.now()
+    flows = _flows(request)
+    for key in [k for k, (_, _, born) in flows.items() if now - born > FLOW_TTL]:
+        del flows[key]
+    if len(flows) >= MAX_PENDING_FLOWS:
+        raise HTTPException(status_code=429, detail="too many sign-ins in progress")
+    state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+    flows[state] = (nonce, verifier, now)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
+    query = urlencode(
+        {
+            "client_id": settings.google_client_id,
+            "redirect_uri": settings.auth_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": state,
+            "nonce": nonce,
+            "code_challenge": challenge.decode(),
+            "code_challenge_method": "S256",
+            "prompt": "select_account",
+        }
+    )
+    return RedirectResponse(f"{AUTH_URL}?{query}", status_code=303)
+
+
+@router.get("/callback")
+async def callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> Response:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    limiter: FailureLimiter = request.app.state.auth_limiter
+    client = client_key(request.scope)
+    now = clock.now()
+    if not _configured(settings):
+        return _page("Sign-in is not configured.", 503)
+    wait = limiter.locked_for(client, now)
+    if wait is not None:
+        log.warning("auth_rate_limited client=%s", client)
+        return _page("Too many failed attempts. Try again later.", 429)
+
+    def fail(reason: str, status: int = 400) -> HTMLResponse:
+        limiter.record_failure(client, now)
+        log.warning("auth_login_failed client=%s reason=%s", client, reason)
+        return _page("Sign-in failed.", status)
+
+    flow = _flows(request).pop(state, None) if state else None
+    if flow is None or now - flow[2] > FLOW_TTL:
+        return fail("unknown or expired state")
+    if error is not None or not code:
+        return fail("refused or no code")
+    nonce, verifier, _ = flow
+    secret = (
+        settings.google_client_secret.get_secret_value() if settings.google_client_secret else ""
+    )
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as http:
+            response = await http.post(
+                TOKEN_URL,
+                data={
+                    "code": code,
+                    "client_id": settings.google_client_id,
+                    "client_secret": secret,
+                    "redirect_uri": settings.auth_redirect_uri,
+                    "grant_type": "authorization_code",
+                    "code_verifier": verifier,
+                },
+            )
+        body = response.json()
+        claims = _claims(body["id_token"]) if response.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        return fail("token exchange failed", 502)
+    if response.status_code != 200:
+        return fail("token endpoint refused the code", 502)
+    reason = _validate(settings, claims, nonce, now)
+    if reason is not None:
+        return fail(reason, 403)
+
+    value, session_hash = sessions.new_cookie_value()
+    email = claims.get("email")
+    with request.app.state.open_repo() as repo:
+        repo.create_auth_session(
+            session_hash=session_hash,
+            subject=claims["sub"],
+            email=email if isinstance(email, str) else None,
+            now=now,
+            expires_at=now + sessions.ABSOLUTE_LIFETIME,
+        )
+        repo.session.commit()
+    limiter.reset(client)
+    # The subject is an identifier, not a secret: logged so the owner can pin HOMESERVER_OWNER_SUB.
+    log.info("auth_login_ok client=%s sub=%s", client, claims["sub"])
+    redirect = RedirectResponse("/", status_code=303)
+    redirect.set_cookie(
+        sessions.COOKIE,
+        value,
+        max_age=int(sessions.ABSOLUTE_LIFETIME.total_seconds()),
+        path="/",
+        secure=True,
+        httponly=True,
+        samesite="lax",
+    )
+    return redirect
+
+
+def _require_session(request: Request) -> Principal:
+    principal: Principal | None = request.scope.get("homeserver_principal")
+    if principal is None or principal.kind != "session" or principal.session_id is None:
+        raise HTTPException(status_code=401, detail="no browser session")
+    if request.headers.get(sessions.CSRF_HEADER) != sessions.CSRF_VALUE:
+        raise HTTPException(status_code=403, detail="missing CSRF header")
+    return principal
+
+
+def _signed_out() -> Response:
+    response = Response(status_code=204)
+    response.delete_cookie(sessions.COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
+
+
+@router.post("/logout")
+def logout(request: Request) -> Response:
+    principal = _require_session(request)
+    clock: Clock = request.app.state.clock
+    with request.app.state.open_repo() as repo:
+        repo.revoke_auth_session(str(principal.session_id), clock.now())
+        repo.session.commit()
+    log.info("auth_logout client=%s", client_key(request.scope))
+    return _signed_out()
+
+
+@router.post("/logout-all")
+def logout_all(request: Request) -> Response:
+    _require_session(request)
+    clock: Clock = request.app.state.clock
+    with request.app.state.open_repo() as repo:
+        count = repo.revoke_all_auth_sessions(clock.now())
+        repo.session.commit()
+    log.info("auth_logout_all client=%s sessions=%d", client_key(request.scope), count)
+    return _signed_out()

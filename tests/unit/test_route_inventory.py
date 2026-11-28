@@ -18,8 +18,17 @@ from homeserver.main import create_app
 from homeserver.sources.base import SourceRegistry
 from tests.unit.auth_helpers import FakeRepo, open_repo_for
 
-# The reviewed public surface: liveness only. (The web shell and /auth/* are covered separately.)
-PUBLIC = {("GET", "/health"), ("HEAD", "/health")}
+# The reviewed public surface: liveness and the sign-in endpoints (the web shell is covered
+# separately). Everything under /auth/ is public by prefix, so every route there is listed here.
+PUBLIC = {
+    ("GET", "/health"),
+    ("HEAD", "/health"),
+    ("GET", "/auth/login"),
+    ("GET", "/auth/callback"),
+    ("GET", "/auth/session"),
+    ("POST", "/auth/logout"),
+    ("POST", "/auth/logout-all"),
+}
 CATCH_ALL = "/{path:path}"
 OUTSIDE = ("203.0.113.9", 5000)
 
@@ -104,6 +113,11 @@ async def test_every_route_rejects_anonymous_requests_unless_public(app: FastAPI
     assert open_routes == [], "routes reachable without credentials:\n" + "\n".join(open_routes)
 
 
+def test_every_route_under_auth_is_on_the_reviewed_list(app: FastAPI) -> None:
+    under_auth = {(m, p) for m, p in inventory(app) if p.startswith("/auth/")}
+    assert under_auth <= PUBLIC, sorted(under_auth - PUBLIC)
+
+
 async def test_bare_mcp_and_openapi_are_closed(app: FastAPI) -> None:
     async with anonymous(app) as c:
         for method, path in [
@@ -123,7 +137,11 @@ async def test_bare_mcp_and_openapi_are_closed(app: FastAPI) -> None:
 async def test_public_routes_are_reachable_anonymously(app: FastAPI) -> None:
     async with anonymous(app) as c:
         for method, path in PUBLIC:
-            assert (await c.request(method, path)).status_code not in (401, 403)
+            response = await c.request(method, path)
+            if method == "POST":  # the handlers refuse a request without a session themselves
+                assert response.json()["detail"] == "no browser session"
+            else:
+                assert response.status_code not in (401, 403)
         shell = await c.get("/")
         assert shell.status_code == 200 and "shell" in shell.text
         assert (await c.get("/some/client/route")).status_code == 200
