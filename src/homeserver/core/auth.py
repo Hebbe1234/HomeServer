@@ -10,6 +10,8 @@ import asyncio
 import ipaddress
 import json
 import logging
+import socket
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
@@ -145,17 +147,79 @@ def client_address(scope: Scope) -> ipaddress.IPv4Address | ipaddress.IPv6Addres
     return address
 
 
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+# Headers the trusted reverse proxy (Caddy) adds itself; anything else proxy-like is a red flag.
+CADDY_HEADERS = frozenset({"x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"})
+
+
+class ProxyResolver:
+    """Addresses of the configured trusted proxy hosts, re-resolved at most every `ttl` seconds."""
+
+    def __init__(self, hosts: list[str], ttl: float = 60.0) -> None:
+        self._hosts = hosts
+        self._ttl = ttl
+        self._until = 0.0
+        self._addresses: frozenset[Address] = frozenset()
+
+    def addresses(self) -> frozenset[Address]:
+        if not self._hosts:
+            return self._addresses
+        now = time.monotonic()
+        if now >= self._until:
+            found: set[Address] = set()
+            for host in self._hosts:
+                try:
+                    found.add(ipaddress.ip_address(host))
+                    continue
+                except ValueError:
+                    pass
+                try:
+                    for info in socket.getaddrinfo(host, None):
+                        found.add(ipaddress.ip_address(info[4][0]))
+                except (OSError, ValueError):
+                    log.warning("auth_proxy_unresolved host=%s", host)
+            self._addresses = frozenset(found)
+            self._until = now + self._ttl
+        return self._addresses
+
+
+def forwarded_client(headers: Headers) -> Address | None:
+    """The single X-Forwarded-For client of a request from the trusted proxy, else None."""
+    for name in headers:
+        lowered = name.lower()
+        if lowered in CADDY_HEADERS:
+            continue
+        if lowered in PROXY_HEADERS or lowered.startswith(PROXY_HEADER_PREFIXES):
+            return None
+    values = headers.getlist("x-forwarded-for")
+    if len(values) != 1 or "," in values[0]:
+        return None
+    try:
+        address = ipaddress.ip_address(values[0].strip())
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return address
+
+
 def is_trusted_lan(
     scope: Scope,
     headers: Headers,
     networks: Iterable[ipaddress.IPv4Network | ipaddress.IPv6Network],
     excluded: Iterable[ipaddress.IPv4Network | ipaddress.IPv6Network] = (),
+    proxies: Iterable[Address] = (),
 ) -> bool:
-    """Direct request from a configured network, never loopback, never through a proxy."""
+    """Direct request from a trusted network (or via a trusted proxy), never loopback."""
     address = client_address(scope)
     if address is None or address.is_loopback or address.is_unspecified:
         return False
-    if has_proxy_headers(headers):
+    if address in set(proxies):
+        address = forwarded_client(headers)
+        if address is None or address.is_loopback or address.is_unspecified:
+            return False
+    elif has_proxy_headers(headers):
         return False
     if any(address in net for net in excluded if net.version == address.version):
         return False
@@ -213,6 +277,7 @@ class AuthMiddleware:
         self._settings = settings
         self._networks = settings.trusted_network_list
         self._excluded = settings.untrusted_address_list
+        self._proxies = ProxyResolver(settings.trusted_proxy_host_list)
         self._clock = clock
         self._open_repo = open_repo
         self._routes = routes
@@ -323,7 +388,9 @@ class AuthMiddleware:
             principal = await asyncio.to_thread(self._check_session, cookie)
             if principal is not None:
                 return Identity(principal)  # an unknown or stale cookie is not a failure to count
-        if is_trusted_lan(scope, headers, self._networks, self._excluded):
+        if is_trusted_lan(
+            scope, headers, self._networks, self._excluded, self._proxies.addresses()
+        ):
             return Identity(Principal("lan", "trusted-lan", AuthScope.WRITE_ADDITIVE))
         return Identity()
 

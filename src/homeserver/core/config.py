@@ -122,6 +122,13 @@ class Settings(BaseSettings):
     # Addresses inside the trusted networks that are NEVER trusted by address (the server's own
     # LAN IP, so a local proxy or process cannot borrow the LAN's trust). They need a token.
     untrusted_addresses: str = ""
+    # Comma separated host names or IPs of the reverse proxy in front of the app on the LAN (the
+    # `caddy` service of compose.https.yaml). A request from exactly one of these carrying a single
+    # X-Forwarded-For address (which Caddy sets itself, overwriting any client value) is judged by
+    # that address, so Cast displays behind the HTTPS overlay keep the LAN's trust. Any other proxy
+    # hint (Tailscale-*, Via, Forwarded, ...) or a client outside the trusted networks still needs
+    # a token. Empty = forwarded requests are never trusted.
+    trusted_proxy_hosts: str = ""
     # Instapaper bookmarks (API v2, personal access token). Only enabled when a token is set.
     instapaper_access_token: SecretStr | None = None
     instapaper_interval_minutes: int = Field(default=120, gt=0)
@@ -188,6 +195,10 @@ class Settings(BaseSettings):
     @property
     def untrusted_address_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
         return parse_networks(self.untrusted_addresses)
+
+    @property
+    def trusted_proxy_host_list(self) -> list[str]:
+        return [h.strip() for h in self.trusted_proxy_hosts.split(",") if h.strip()]
 
     @property
     def trusted_network_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
