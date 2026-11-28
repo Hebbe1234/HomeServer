@@ -144,6 +144,19 @@ describe("AdminPage", () => {
     expect(screen.getByText("Idea 2")).toBeInTheDocument();
   });
 
+  it("does not reload the list after a reject, so the idea cannot flash back", async () => {
+    setAdminToken("tok");
+    install(); // the stub keeps returning idea 1, as a not-yet-updated server would
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    await screen.findByText("Last: reject #1");
+    expect(screen.queryByText("Idea 1")).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.url === "/admin/ideas")).toHaveLength(1);
+  });
+
   it("brings a rejected idea back when the reject fails", async () => {
     setAdminToken("tok");
     install();

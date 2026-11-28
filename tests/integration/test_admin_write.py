@@ -225,12 +225,50 @@ def test_reject_does_not_mark_board_done_when_close_fails(
 
 
 @respx.mock
-def test_reject_board_failure_is_reported_not_fatal(database_url: str, engine: Engine) -> None:
+def test_reject_board_failure_does_not_fail_the_reject(database_url: str, engine: Engine) -> None:
     _mock_get(4, ["idea"])
     respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(200, json=_issue(4, [], "closed")))
     Board(fail=True)
     r = _client(database_url).post("/admin/ideas/4/reject", headers=HEADERS)
-    assert r.status_code == 200 and r.json()["board_synced"] is False
+    # The board sync runs after the response, so it can no longer be reported here.
+    assert r.status_code == 200 and r.json()["state"] == "closed"
+    assert len(_audit_rows(engine)) == 1
+
+
+@respx.mock
+def test_reject_answers_before_the_board_sync_finishes(database_url: str) -> None:
+    import asyncio
+    import time
+
+    _mock_get(4, ["idea"])
+    respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(200, json=_issue(4, [], "closed")))
+    seen: dict[str, float] = {}
+
+    async def slow_graphql(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.6)
+        seen["graphql"] = time.monotonic()
+        return httpx.Response(200, json={"errors": [{"message": "x"}]})
+
+    respx.post(f"{GH}/graphql").mock(side_effect=slow_graphql)
+    client = _client(database_url)
+    started = time.monotonic()
+    r = client.post("/admin/ideas/4/reject", headers=HEADERS)
+    assert r.status_code == 200
+    assert time.monotonic() - started < 1.5  # board lookup + write would be 1.2s on their own
+
+
+@respx.mock
+def test_reject_still_closes_when_the_comment_fails(database_url: str, engine: Engine) -> None:
+    _mock_get(4, ["idea"])
+    respx.post(f"{ISSUES}/4/comments").mock(return_value=httpx.Response(500))
+    patch = respx.patch(f"{ISSUES}/4").mock(
+        return_value=httpx.Response(200, json=_issue(4, [], "closed"))
+    )
+    Board()
+    r = _client(database_url).post(
+        "/admin/ideas/4/reject", headers=HEADERS, json={"comment": "why"}
+    )
+    assert r.status_code == 200 and patch.called
     assert len(_audit_rows(engine)) == 1
 
 

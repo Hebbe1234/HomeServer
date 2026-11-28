@@ -5,10 +5,11 @@ from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field, model_validator
 
 from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
 from homeserver.sources.github.admin import (
     AdminChild,
     AdminIdea,
@@ -288,31 +289,36 @@ async def _apply(
 
     labels = _with_label(before.labels, "wontfix", True)
 
-    async def close() -> None:
-        if comment:
+    async def post_comment() -> None:
+        if not comment:
+            return
+        try:
             await client.comment(number, comment)
-        # Labels, state and reason in one call.
-        await client.update_issue(
+        except GithubAdminError:
+            logger.warning("reject reason comment failed for #%s", number)
+
+    # Labels, state and reason in one call; the comment goes out at the same time.
+    # The board is synced after the response (see _sync_board_done).
+    await asyncio.gather(
+        client.update_issue(
             number, {"labels": labels, "state": "closed", "state_reason": "not_planned"}
-        )
+        ),
+        post_comment(),
+    )
+    return _Done(before, labels, "closed", True)
 
-    async def board_lookup() -> str | None:
-        # Independent of the close, so it overlaps with it; the Done write waits for it.
-        try:
-            return await client.board_item(number)
-        except GithubAdminError:
-            logger.warning("board lookup failed for #%s", number)
-            return None
 
-    _, item = await asyncio.gather(close(), board_lookup())
-    board = False
-    if item is not None:
-        try:
-            await client.set_board_status(number, "done", item_id=item)
-            board = True
-        except GithubAdminError:
-            logger.warning("board status sync failed for #%s", number)
-    return _Done(before, labels, "closed", board)
+async def _sync_board_done(settings: Settings, number: int) -> None:
+    """Best effort, after the response: a rejected idea moves to Done on the board."""
+    if settings.github_admin_token is None:
+        return
+    try:
+        async with GithubAdminClient(
+            settings.github_admin_token.get_secret_value(), settings.github_repo
+        ) as client:
+            await client.set_board_status(number, "done")
+    except GithubAdminError:
+        logger.warning("board status sync failed for #%s", number)
 
 
 def _record(repo: Repository, clock: Clock, action: Action, number: int, done: _Done) -> ActionOut:
@@ -362,7 +368,9 @@ BULK_CONCURRENCY = 4
 
 
 @router.post("/ideas/bulk", response_model=BulkOut)
-async def bulk(body: BulkIn, request: Request, client: Client, repo: Repo) -> BulkOut:
+async def bulk(
+    body: BulkIn, request: Request, client: Client, repo: Repo, tasks: BackgroundTasks
+) -> BulkOut:
     numbers = list(dict.fromkeys(body.numbers))
     gate = asyncio.Semaphore(BULK_CONCURRENCY)
 
@@ -380,6 +388,8 @@ async def bulk(body: BulkIn, request: Request, client: Client, repo: Repo) -> Bu
             results.append(BulkItem(number=number, ok=False, error=_http_error(outcome).detail))
         else:
             out = _record(repo, _clock(request), body.action, number, outcome)
+            if body.action == "reject":
+                tasks.add_task(_sync_board_done, request.app.state.settings, number)
             results.append(BulkItem(number=number, ok=True, result=out))
     ok = sum(1 for r in results if r.ok)
     return BulkOut(results=results, succeeded=ok, failed=len(results) - ok)
@@ -389,44 +399,65 @@ async def _single(
     request: Request,
     client: GithubAdminClient,
     repo: Repository,
+    tasks: BackgroundTasks,
     action: Action,
     number: int,
     enabled: bool | None = None,
     comment: str | None = None,
 ) -> ActionOut:
     try:
-        return await _perform(client, repo, _clock(request), action, number, enabled, comment)
+        out = await _perform(client, repo, _clock(request), action, number, enabled, comment)
     except GithubAdminError as exc:
         raise _http_error(exc) from None
+    if action == "reject":
+        tasks.add_task(_sync_board_done, request.app.state.settings, number)
+    return out
 
 
 @router.post("/ideas/{number}/auto-breakdown", response_model=ActionOut)
 async def auto_breakdown(
-    number: int, request: Request, client: Client, repo: Repo, body: ToggleIn | None = None
+    number: int,
+    request: Request,
+    client: Client,
+    repo: Repo,
+    tasks: BackgroundTasks,
+    body: ToggleIn | None = None,
 ) -> ActionOut:
     enabled = body.enabled if body else None
-    return await _single(request, client, repo, "auto-breakdown", number, enabled)
+    return await _single(request, client, repo, tasks, "auto-breakdown", number, enabled)
 
 
 @router.post("/ideas/{number}/park", response_model=ActionOut)
 async def park(
-    number: int, request: Request, client: Client, repo: Repo, body: ToggleIn | None = None
+    number: int,
+    request: Request,
+    client: Client,
+    repo: Repo,
+    tasks: BackgroundTasks,
+    body: ToggleIn | None = None,
 ) -> ActionOut:
     enabled = body.enabled if body else None
-    return await _single(request, client, repo, "park", number, enabled)
+    return await _single(request, client, repo, tasks, "park", number, enabled)
 
 
 @router.post("/ideas/{number}/approve", response_model=ActionOut)
-async def approve(number: int, request: Request, client: Client, repo: Repo) -> ActionOut:
-    return await _single(request, client, repo, "approve", number)
+async def approve(
+    number: int, request: Request, client: Client, repo: Repo, tasks: BackgroundTasks
+) -> ActionOut:
+    return await _single(request, client, repo, tasks, "approve", number)
 
 
 @router.post("/ideas/{number}/reject", response_model=ActionOut)
 async def reject(
-    number: int, request: Request, client: Client, repo: Repo, body: RejectIn | None = None
+    number: int,
+    request: Request,
+    client: Client,
+    repo: Repo,
+    tasks: BackgroundTasks,
+    body: RejectIn | None = None,
 ) -> ActionOut:
     return await _single(
-        request, client, repo, "reject", number, comment=body.comment if body else None
+        request, client, repo, tasks, "reject", number, comment=body.comment if body else None
     )
 
 
