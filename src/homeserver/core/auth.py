@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum
+from http.cookies import CookieError, SimpleCookie
 from typing import Any
 
 from starlette.datastructures import Headers
@@ -21,9 +22,10 @@ from starlette.responses import JSONResponse
 from starlette.routing import Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from homeserver.core import tokens
+from homeserver.core import sessions, tokens
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.core.ratelimit import FailureLimiter
 from homeserver.store.db import OpenRepo
 
 log = logging.getLogger("homeserver.auth")
@@ -92,13 +94,21 @@ class Decision:
     receive: Receive | None = None
     reason: str = ""
     status: int = 401
+    retry_after: int | None = None
+
+
+@dataclass(frozen=True)
+class Identity:
+    principal: "Principal | None" = None
+    bad_token: bool = False
 
 
 @dataclass(frozen=True)
 class Principal:
-    kind: str  # "token" | "lan"
+    kind: str  # "token" | "session" | "lan"
     name: str
     scope: AuthScope
+    session_id: str | None = None  # the stored hash of the session cookie
 
 
 def required_scope(method: str, path: str) -> AuthScope:
@@ -152,6 +162,27 @@ def is_trusted_lan(
     return any(address in net for net in networks if net.version == address.version)
 
 
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def client_key(scope: Scope) -> str:
+    client = scope.get("client")
+    return str(client[0]) if client else "-"
+
+
+def session_cookie(headers: Headers) -> str | None:
+    raw = headers.get("cookie")
+    if not raw:
+        return None
+    jar: SimpleCookie = SimpleCookie()
+    try:
+        jar.load(raw)
+    except CookieError:
+        return None
+    morsel = jar.get(sessions.COOKIE)
+    return morsel.value if morsel is not None and morsel.value else None
+
+
 def bearer(headers: Headers) -> str | None:
     value = headers.get("authorization")
     if value is None:
@@ -175,7 +206,9 @@ class AuthMiddleware:
         routes: Callable[[], list[Any]],
         web_mounted: Callable[[], bool],
         mcp_tools: Callable[[], Any],
+        limiter: FailureLimiter | None = None,
     ) -> None:
+        self._limiter = limiter or FailureLimiter()
         self._app = app
         self._settings = settings
         self._networks = settings.trusted_network_list
@@ -195,6 +228,11 @@ class AuthMiddleware:
         path: str = scope["path"]
         headers = Headers(scope=scope)
         if self._is_public(scope, method, path):
+            if path.startswith(PUBLIC_PREFIXES):
+                # Sign-in endpoints protect themselves but need to know who is asking.
+                found = await self._identify(scope, headers)
+                if found.principal is not None:
+                    scope["homeserver_principal"] = found.principal
             await self._app(scope, receive, send)
             return
         decision = await self._decide(scope, headers, method, path, receive)
@@ -211,6 +249,8 @@ class AuthMiddleware:
             await send({"type": "websocket.close", "code": 1008})
             return
         extra = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
+        if decision.retry_after is not None:
+            extra["Retry-After"] = str(decision.retry_after)
         response = JSONResponse({"detail": reason}, status_code=status, headers=extra)
         await response(scope, receive, send)
 
@@ -240,16 +280,30 @@ class AuthMiddleware:
         path: str,
         receive: Receive,
     ) -> Decision:
-        presented = bearer(headers)
-        principal: Principal | None
-        if presented is not None:
-            principal = await asyncio.to_thread(self._check_token, presented)
-            if principal is None:
-                return Decision(reason="invalid, expired or revoked token")
-        elif is_trusted_lan(scope, headers, self._networks, self._excluded):
-            principal = Principal("lan", "trusted-lan", AuthScope.WRITE_ADDITIVE)
-        else:
+        client = client_key(scope)
+        now = self._clock.now()
+        if bearer(headers) is not None:
+            wait = self._limiter.locked_for(client, now)
+            if wait is not None:
+                return Decision(
+                    reason="too many failed attempts",
+                    status=429,
+                    retry_after=int(wait.total_seconds()) + 1,
+                )
+        found = await self._identify(scope, headers)
+        principal = found.principal
+        if found.bad_token:
+            if self._limiter.record_failure(client, now):
+                log.warning("auth_locked_out client=%s", client)
+            return Decision(reason="invalid, expired or revoked token")
+        if principal is None:
             return Decision(reason="authentication required")
+        if (
+            principal.kind == "session"
+            and method not in SAFE_METHODS
+            and headers.get(sessions.CSRF_HEADER) != sessions.CSRF_VALUE
+        ):
+            return Decision(reason="missing CSRF header", status=403)
         need = required_scope(method, path)
         replay = receive
         if path == "/mcp" or path.startswith("/mcp/"):
@@ -257,6 +311,38 @@ class AuthMiddleware:
         if principal.scope < need:
             return Decision(reason=f"requires scope {need.label}", status=403)
         return Decision(principal=principal, receive=replay)
+
+    async def _identify(self, scope: Scope, headers: Headers) -> Identity:
+        """Who is asking: bearer token, then session cookie, then the trusted LAN."""
+        presented = bearer(headers)
+        if presented is not None:
+            principal = await asyncio.to_thread(self._check_token, presented)
+            return Identity(principal, bad_token=principal is None)
+        cookie = session_cookie(headers)
+        if cookie is not None:
+            principal = await asyncio.to_thread(self._check_session, cookie)
+            if principal is not None:
+                return Identity(principal)  # an unknown or stale cookie is not a failure to count
+        if is_trusted_lan(scope, headers, self._networks, self._excluded):
+            return Identity(Principal("lan", "trusted-lan", AuthScope.WRITE_ADDITIVE))
+        return Identity()
+
+    def _check_session(self, cookie: str) -> Principal | None:
+        now: datetime = self._clock.now()
+        session_hash = tokens.hash_secret(cookie)
+        with self._open_repo()() as repo:
+            row = repo.get_auth_session(session_hash)
+            if row is None or row.revoked_at is not None or row.expires_at <= now:
+                return None
+            idle = (now - row.last_seen_at).total_seconds()
+            if idle >= sessions.IDLE_TIMEOUT.total_seconds():
+                return None
+            if idle >= TOUCH_EVERY_SECONDS:
+                repo.touch_auth_session(session_hash, now)
+                repo.session.commit()
+            return Principal(
+                "session", row.email or row.subject, AuthScope.WRITE_DESTRUCTIVE, session_hash
+            )
 
     def _check_token(self, presented: str) -> Principal | None:
         parsed = tokens.parse(presented)

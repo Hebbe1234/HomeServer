@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     # Loopback, 0.0.0.0/0 and ranges overlapping loopback are rejected. Requests carrying proxy
     # headers (X-Forwarded-For, Tailscale-*, ...) are never trusted, whatever their address.
     trusted_networks: str = ""
+    # Browser sign-in with Google (OIDC authorization code + PKCE, reuses the Google client id and
+    # secret of the Calendar source). The redirect URI must be registered with the Google client,
+    # e.g. https://<tailnet-name>/auth/callback. Allowed: the email list (verified emails) and/or
+    # the immutable `sub`; with neither set sign-in stays off. Prefer pinning `sub` once known.
+    auth_redirect_uri: str | None = None
+    owner_emails: str = ""
+    owner_sub: str | None = None
     # Addresses inside the trusted networks that are NEVER trusted by address (the server's own
     # LAN IP, so a local proxy or process cannot borrow the LAN's trust). They need a token.
     untrusted_addresses: str = ""
@@ -175,6 +182,10 @@ class Settings(BaseSettings):
         return value
 
     @property
+    def owner_email_list(self) -> list[str]:
+        return [e.strip().lower() for e in self.owner_emails.split(",") if e.strip()]
+
+    @property
     def untrusted_address_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
         return parse_networks(self.untrusted_addresses)
 
@@ -208,6 +219,8 @@ class Settings(BaseSettings):
         "google_client_id",
         "google_client_secret",
         "google_redirect_uri",
+        "auth_redirect_uri",
+        "owner_sub",
         "web_dist",
         "backup_dir",
         mode="before",

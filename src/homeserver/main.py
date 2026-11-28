@@ -12,6 +12,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
+from homeserver.api.auth import router as auth_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
 from homeserver.api.brief import router as brief_router
@@ -44,8 +45,10 @@ from homeserver.api.whats_on import router as whats_on_router
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
+from homeserver.core.headers import SecurityHeadersMiddleware
 from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
+from homeserver.core.ratelimit import FailureLimiter
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.source_pages import default_badges
@@ -440,6 +443,7 @@ def create_app(
             engine.dispose()
 
     app = FastAPI(title="HomeServer", lifespan=lifespan)
+    limiter = FailureLimiter()
     # Added first so it runs after TrustedHostMiddleware (the last added is the outermost).
     app.add_middleware(
         AuthMiddleware,
@@ -449,7 +453,9 @@ def create_app(
         routes=lambda: app.router.routes,
         web_mounted=lambda: bool(getattr(app.state, "web_mounted", False)),
         mcp_tools=lambda: mcp,
+        limiter=limiter,
     )
+    app.add_middleware(SecurityHeadersMiddleware)  # outermost: also on 401/403/429 and 400s
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=resolved.allowed_host_list)
     app.state.settings = resolved
     app.state.engine = engine
@@ -458,6 +464,7 @@ def create_app(
     app.state.badges = default_badges
     app.state.open_repo = open_repo
     app.state.mcp = mcp
+    app.state.auth_limiter = limiter
     app.include_router(health_router)
     app.include_router(weather_router)
     app.include_router(prices_router)
@@ -489,6 +496,7 @@ def create_app(
     app.include_router(sources_router)
     app.include_router(server_health_router)
     app.include_router(oauth_google_router)
+    app.include_router(auth_router)
     app.include_router(admin_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are

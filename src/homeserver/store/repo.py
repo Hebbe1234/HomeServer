@@ -12,6 +12,7 @@ from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
     ApiTokenRow,
+    AuthSessionRow,
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
@@ -45,6 +46,29 @@ class ApiToken:
     expires_at: datetime | None
     last_used_at: datetime | None
     revoked_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AuthSession:
+    id: str = field(repr=False)  # the hash of the cookie value; kept out of logs anyway
+    subject: str
+    email: str | None
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+
+
+def _auth_session(row: AuthSessionRow) -> AuthSession:
+    return AuthSession(
+        row.id,
+        row.subject,
+        row.email,
+        row.created_at,
+        row.last_seen_at,
+        row.expires_at,
+        row.revoked_at,
+    )
 
 
 def _api_token(row: ApiTokenRow) -> ApiToken:
@@ -565,3 +589,46 @@ class Repository:
         self._session.execute(
             update(ApiTokenRow).where(ApiTokenRow.id == token_id).values(last_used_at=at)
         )
+
+    def create_auth_session(
+        self,
+        *,
+        session_hash: str,
+        subject: str,
+        email: str | None,
+        now: datetime,
+        expires_at: datetime,
+    ) -> AuthSession:
+        row = AuthSessionRow(
+            id=session_hash,
+            subject=subject,
+            email=email,
+            created_at=now,
+            last_seen_at=now,
+            expires_at=expires_at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _auth_session(row)
+
+    def get_auth_session(self, session_hash: str) -> AuthSession | None:
+        row = self._session.get(AuthSessionRow, session_hash)
+        return None if row is None else _auth_session(row)
+
+    def touch_auth_session(self, session_hash: str, now: datetime) -> None:
+        self._session.execute(
+            update(AuthSessionRow).where(AuthSessionRow.id == session_hash).values(last_seen_at=now)
+        )
+
+    def revoke_auth_session(self, session_hash: str, at: datetime) -> None:
+        self._session.execute(
+            update(AuthSessionRow)
+            .where(AuthSessionRow.id == session_hash, AuthSessionRow.revoked_at.is_(None))
+            .values(revoked_at=at)
+        )
+
+    def revoke_all_auth_sessions(self, at: datetime) -> int:
+        result = self._session.execute(
+            update(AuthSessionRow).where(AuthSessionRow.revoked_at.is_(None)).values(revoked_at=at)
+        )
+        return int(getattr(result, "rowcount", 0) or 0)

@@ -459,10 +459,32 @@ Claude Code over the tailnet or LAN with a token:
    machine outside the trusted range (expect 401).
 4. Roll back by setting `HOMESERVER_AUTH_ENFORCE=false` again.
 
-Known limits until #547: the browser app has no sign-in yet, so a phone on the tailnet can load the page but
-not its data (use a token with Claude Code/curl meanwhile); and the Cast displays, which load the page through
-the HTTPS overlay (Caddy adds `X-Forwarded-For`), are not trusted once enforcement is on. Tracked in #547.
-Scripts on the server that call the API need a token as well.
+### Browser sign-in (Google)
+
+Outside the trusted LAN the web app shows a "Sign in with Google" screen. There are no passwords in the
+hub: Google (with the owner's passkey/MFA) proves who it is, and only the configured owner gets in.
+
+- Reuses the Google OAuth client of the Calendar source (`HOMESERVER_GOOGLE_CLIENT_ID/SECRET`). In the Google
+  Cloud console add `https://<tailnet-name>/auth/callback` to that client's authorized redirect URIs
+  (scopes `openid email` need no verification; keep yourself as a test user).
+- Settings (`sudo bash /opt/homeserver/deploy/set-secret.sh <NAME>`): `HOMESERVER_AUTH_REDIRECT_URI` (the same
+  URL), `HOMESERVER_OWNER_EMAILS` (your Google address; verified emails only) and, once known,
+  `HOMESERVER_OWNER_SUB` (after the first sign-in the log line `auth_login_ok ... sub=<id>` shows it; pinning
+  it is stricter than the email). Sign-in stays off until one of them and the redirect URI are set.
+- Session: random id in an `__Host-` cookie (Secure, HttpOnly, SameSite=Lax), only its hash is stored; 12 hours
+  idle, 14 days at most; the session may use every scope up to `write:destructive`. Every write needs the
+  `X-Requested-With: homeserver` header (the web app adds it), which a malicious page cannot send. There is no
+  CORS. `POST /auth/logout` ends this session, `POST /auth/logout-all` every session.
+- Abuse: 10 bad tokens or failed sign-ins within 5 minutes lock that client address out for 15 minutes
+  (`429` with `Retry-After`; the log says `auth_locked_out`/`auth_rate_limited`). Responses carry
+  `X-Content-Type-Options`, `Referrer-Policy: no-referrer`, a CSP for `base-uri`/`object-src`/`form-action`,
+  `Cache-Control: no-store` on API answers and HSTS when the request came over HTTPS.
+- Sign-in events are logged without secrets: `auth_login_ok`, `auth_login_failed`, `auth_logout`,
+  `auth_locked_out`, `auth_denied`.
+
+Known limits: the Cast displays load the page through the HTTPS overlay (Caddy adds `X-Forwarded-For`), so they
+are not trusted once enforcement is on (they cannot sign in either). Scripts on the server that call the API
+need a token. The token list/revoke page in Settings is not built; use `homeserver token`.
 
 ## MCP
 

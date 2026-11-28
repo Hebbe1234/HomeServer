@@ -1,12 +1,13 @@
 """Fakes for the auth tests: an in-memory token store behind the same repo interface."""
 
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
 from homeserver.core import tokens
-from homeserver.store.repo import ApiToken
+from homeserver.store.repo import ApiToken, AuthSession
 from tests.helpers import T0
 
 
@@ -14,6 +15,7 @@ class FakeRepo:
     def __init__(self) -> None:
         self.rows: dict[str, ApiToken] = {}
         self.commits = 0
+        self.sessions: dict[str, AuthSession] = {}
         self.session = SimpleNamespace(commit=self._commit)
 
     def _commit(self) -> None:
@@ -55,6 +57,38 @@ class FakeRepo:
             at,
             row.revoked_at,
         )
+
+    def create_auth_session(
+        self,
+        *,
+        session_hash: str,
+        subject: str,
+        email: str | None,
+        now: datetime,
+        expires_at: datetime,
+    ) -> AuthSession:
+        row = AuthSession(session_hash, subject, email, now, now, expires_at, None)
+        self.sessions[session_hash] = row
+        return row
+
+    def get_auth_session(self, session_hash: str) -> AuthSession | None:
+        return self.sessions.get(session_hash)
+
+    def touch_auth_session(self, session_hash: str, now: datetime) -> None:
+        row = self.sessions[session_hash]
+        self.sessions[session_hash] = replace(row, last_seen_at=now)
+
+    def revoke_auth_session(self, session_hash: str, at: datetime) -> None:
+        row = self.sessions[session_hash]
+        self.sessions[session_hash] = replace(row, revoked_at=row.revoked_at or at)
+
+    def revoke_all_auth_sessions(self, at: datetime) -> int:
+        count = 0
+        for key, row in list(self.sessions.items()):
+            if row.revoked_at is None:
+                self.sessions[key] = replace(row, revoked_at=at)
+                count += 1
+        return count
 
     def ping(self) -> bool:
         return True

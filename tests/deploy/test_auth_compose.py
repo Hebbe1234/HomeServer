@@ -19,3 +19,9 @@ def test_trusted_networks_default_to_nobody() -> None:
     env = _env()
     assert env["HOMESERVER_TRUSTED_NETWORKS"] == "${HOMESERVER_TRUSTED_NETWORKS:-}"
     assert env["HOMESERVER_UNTRUSTED_ADDRESSES"] == "${HOMESERVER_UNTRUSTED_ADDRESSES:-}"
+
+
+def test_sign_in_settings_are_passed_through_and_empty_by_default() -> None:
+    env = _env()
+    for name in ("AUTH_REDIRECT_URI", "OWNER_EMAILS", "OWNER_SUB"):
+        assert env[f"HOMESERVER_{name}"] == f"${{HOMESERVER_{name}:-}}"

@@ -2,12 +2,15 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import App from "./App";
+import { installAuthFetch } from "./auth";
+import { AuthGate } from "./components/AuthGate";
 import "./pages/LibraryPage";
 import { registerE2eFixtures } from "./e2eFixtures";
 import { registerSourcePages } from "./pages";
 import "./styles.css";
 
 registerSourcePages();
+installAuthFetch();
 
 // The browser tests need one registered source page; the real build has none of this.
 if (import.meta.env.VITE_E2E_FIXTURES) registerE2eFixtures();
@@ -16,6 +19,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root element");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <AuthGate>
+      <App />
+    </AuthGate>
   </StrictMode>,
 );
