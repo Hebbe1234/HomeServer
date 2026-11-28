@@ -60,7 +60,7 @@ function install(failWith?: { status: number; detail: string }) {
 
 beforeEach(() => {
   localStorage.clear();
-  ideas = [idea(1), idea(2, { epic: true, origin: "owner", status: "ready" }), idea(3, { needs_human: true, status: "parked" })];
+  ideas = [idea(1, { labels: ["idea", "agent-generated"] }), idea(2, { epic: true, origin: "owner", status: "ready" }), idea(3, { needs_human: true, status: "parked" })];
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -150,7 +150,7 @@ describe("AdminPage", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string, init?: RequestInit) =>
-        /\/admin\/ideas\/\d+\/(approve|park)$/.test(url) ? new Promise<Response>(() => {}) : base(url, init),
+        /\/admin\/ideas\/\d+\/park$/.test(url) ? new Promise<Response>(() => {}) : base(url, init),
       ),
     );
     render(<AdminPage />);
@@ -159,6 +159,7 @@ describe("AdminPage", () => {
     expect(one()).toHaveTextContent("agent, inbox");
     await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(one()).toHaveTextContent("owner, ready"));
+    await screen.findByText("Last: approve #1");
     await userEvent.click(within(one()).getByRole("button", { name: "Park" }));
     await waitFor(() => expect(one()).toHaveTextContent("owner, parked"));
   });
@@ -181,6 +182,47 @@ describe("AdminPage", () => {
     await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/GitHub request failed/)).toBeInTheDocument();
     expect(one()).toHaveTextContent("agent, inbox");
+  });
+
+  it("shows auto-breakdown on an inbox idea and a click turns it on, the next one off", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    const btn = () => within(one()).getByRole("button", { name: /Auto-breakdown/ });
+    expect(btn()).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(btn());
+    await waitFor(() => expect(one()).toHaveTextContent("agent, inbox, auto-breakdown"));
+    expect(btn()).toHaveAttribute("aria-pressed", "true");
+    await screen.findByText("Last: auto-breakdown #1");
+    await userEvent.click(btn());
+    await waitFor(() => expect(btn()).toHaveAttribute("aria-pressed", "false"));
+    const bodies = calls.filter((c) => c.url === "/admin/ideas/1/auto-breakdown").map((c) => c.body);
+    expect(bodies).toEqual([{ enabled: true }, { enabled: false }]);
+  });
+
+  it("ignores more clicks on an idea while its action is still running", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        url === "/admin/ideas/1/auto-breakdown"
+          ? new Promise<Response>(() => calls.push({ url, method: "POST", body: undefined }))
+          : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    const btn = () => within(one()).getByRole("button", { name: /Auto-breakdown/ });
+    await userEvent.click(btn());
+    await waitFor(() => expect(btn()).toBeDisabled());
+    await userEvent.click(btn());
+    await userEvent.click(btn());
+    expect(calls.filter((c) => c.url === "/admin/ideas/1/auto-breakdown")).toHaveLength(1);
   });
 
   it("does not reload the list after an action finishes (the screen is already right)", async () => {
