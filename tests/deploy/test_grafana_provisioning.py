@@ -366,3 +366,21 @@ def test_claude_usage_panels_chart_tokens_per_day_without_project_names() -> Non
     for field in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"):
         assert f"payload->>'{field}'" in per_day
     assert "payload->>'model'" in by_model
+
+
+VIEW_SQL = ROOT / "deploy" / "grafana-view.sql"
+
+
+def _whitelisted_sources() -> set[str]:
+    match = re.search(r"source IN \(([^)]*)\)", VIEW_SQL.read_text())
+    assert match, "grafana-view.sql has no source whitelist"
+    return set(re.findall(r"'([a-z_]+)'", match.group(1)))
+
+
+def test_every_source_a_hub_panel_queries_is_in_the_view_whitelist() -> None:
+    queried = set()
+    for panel in _hub_panels():
+        for target in panel["targets"]:
+            queried |= set(re.findall(r"source\s*=\s*'([a-z_]+)'", target["rawSql"]))
+    assert queried
+    assert queried <= _whitelisted_sources(), queried - _whitelisted_sources()

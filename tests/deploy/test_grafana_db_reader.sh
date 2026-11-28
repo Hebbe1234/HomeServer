@@ -54,6 +54,24 @@ test_creates_role_view_and_grants() {
   ! grep -qE "GRANT .*(records|oauth_token)" <(grep -v grafana_records "$SQL_FILE") || fail "grants on a base table" || return 1
 }
 
+test_view_comes_from_the_shared_sql_file() {
+  export GRAFANA_DB_PASSWORD="$PW"
+  run_reader
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  # deploy.sh refreshes the view from the same file, so the two can never drift apart
+  grep -qF -- "$(grep -v '^--' "$REPO_ROOT/deploy/grafana-view.sql" | sed '/^$/d' | head -1)" "$SQL_FILE" || fail "reader does not embed grafana-view.sql" || return 1
+  ! grep -q "CREATE OR REPLACE VIEW" "$REPO_ROOT/deploy/grafana-db-reader.sh" || fail "view still duplicated in the reader script" || return 1
+}
+
+test_missing_view_file_fails_before_touching_the_database() {
+  export GRAFANA_DB_PASSWORD="$PW"
+  rm "$DEPLOY_DIR/deploy/grafana-view.sql"
+  run_reader
+  [ "$RC" -ne 0 ] || fail "expected a non-zero exit" || return 1
+  grep -q "grafana-view.sql" "$TMP/err" || fail "error should name the file" || return 1
+  assert_log_lacks 'docker' || return 1
+}
+
 test_password_never_in_arguments_or_output() {
   export GRAFANA_DB_PASSWORD="$PW"
   run_reader

@@ -158,7 +158,20 @@ pull_images() {
   docker compose build --pull
 }
 
+# Keep the Grafana view's source whitelist in step with the deployed code: it lives in the database,
+# so a new source's panels would otherwise show "No data" until someone re-ran the reader script.
+# Skipped when the view does not exist (observability never set up). Never fails a healthy deploy.
+apply_grafana_view() {
+  local sql=deploy/grafana-view.sql exists
+  [ -f "$sql" ] || return 0
+  exists=$(docker compose exec -T db sh -c 'psql -At -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT to_regclass('"'"'public.grafana_records'"'"') IS NOT NULL"' 2>/dev/null) || return 0
+  [ "$exists" = t ] || return 0
+  docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <"$sql" >/dev/null ||
+    echo "warning: grafana view refresh failed (panels for new sources may show No data; run deploy/grafana-db-reader.sh)" >&2
+}
+
 if git checkout --detach "$sha" && pull_images && compose_up && healthy; then
+  apply_grafana_view
   echo "deployed $sha"
   # Reclaim the dangling image the rebuild left behind; never fails a good deploy.
   docker image prune -f >/dev/null || echo "warning: docker image prune failed (disk is not reclaimed)" >&2
