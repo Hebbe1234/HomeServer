@@ -110,18 +110,17 @@ describe("AdminPage", () => {
     expect(calls.some((c) => c.url === "/admin/undo")).toBe(true);
   });
 
-  it("rejects with a reason", async () => {
+  it("rejects with one click: no confirm step and no reason box", async () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
     await screen.findByText("Idea 1");
     const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await userEvent.type(screen.getByLabelText("Reason for rejecting"), "dup");
-    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
-    await waitFor(() =>
-      expect(calls.find((c) => c.url === "/admin/ideas/1/reject")?.body).toEqual({ comment: "dup" }),
-    );
+    expect(screen.queryByRole("button", { name: "Confirm reject" })).toBeNull();
+    expect(screen.queryByLabelText("Reason for rejecting")).toBeNull();
+    await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/reject" && c.method === "POST")).toBe(true));
+    expect(await screen.findByText("Last: reject #1")).toBeInTheDocument();
   });
 
   it("removes a rejected idea at once, before the server answers", async () => {
@@ -138,7 +137,6 @@ describe("AdminPage", () => {
     await screen.findByText("Idea 1");
     const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
     await waitFor(() => expect(screen.queryByText("Idea 1")).not.toBeInTheDocument());
     expect(screen.getByText("Idea 2")).toBeInTheDocument();
   });
@@ -262,7 +260,6 @@ describe("AdminPage", () => {
     await screen.findByText("Idea 1");
     const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
     await screen.findByText("Last: reject #1");
     expect(screen.queryByText("Idea 1")).not.toBeInTheDocument();
     expect(calls.filter((c) => c.url === "/admin/ideas")).toHaveLength(1);
@@ -284,7 +281,6 @@ describe("AdminPage", () => {
     await screen.findByText("Idea 1");
     const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
     expect(await screen.findByText(/GitHub request failed/)).toBeInTheDocument();
     expect(await screen.findByText("Idea 1")).toBeInTheDocument();
   });
