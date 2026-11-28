@@ -29,6 +29,14 @@ PUBLIC = {
     ("POST", "/auth/logout"),
     ("POST", "/auth/logout-all"),
 }
+# Under /auth/ too (public by prefix) but they answer 401 "no browser session" to anyone who is not
+# signed in with Google: the Access page's token and session management.
+SESSION_ONLY = {
+    ("GET", "/auth/tokens"),
+    ("DELETE", "/auth/tokens/1"),
+    ("GET", "/auth/sessions"),
+    ("DELETE", "/auth/sessions/1"),
+}
 CATCH_ALL = "/{path:path}"
 OUTSIDE = ("203.0.113.9", 5000)
 
@@ -115,7 +123,16 @@ async def test_every_route_rejects_anonymous_requests_unless_public(app: FastAPI
 
 def test_every_route_under_auth_is_on_the_reviewed_list(app: FastAPI) -> None:
     under_auth = {(m, p) for m, p in inventory(app) if p.startswith("/auth/")}
-    assert under_auth <= PUBLIC, sorted(under_auth - PUBLIC)
+    assert under_auth <= PUBLIC | SESSION_ONLY, sorted(under_auth - PUBLIC - SESSION_ONLY)
+    assert under_auth >= SESSION_ONLY
+
+
+async def test_session_only_routes_refuse_anyone_without_a_browser_session(app: FastAPI) -> None:
+    async with anonymous(app) as c:
+        for method, path in SESSION_ONLY:
+            response = await c.request(method, path)
+            assert response.status_code == 401, (method, path)
+            assert response.json()["detail"] == "no browser session"
 
 
 async def test_bare_mcp_and_openapi_are_closed(app: FastAPI) -> None:

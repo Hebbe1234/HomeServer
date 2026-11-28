@@ -45,3 +45,27 @@ def test_revoke_one_and_all(session: Session) -> None:
     assert first is not None and first.revoked_at == T0  # not overwritten by revoke-all
     last = repo.get_auth_session("c")
     assert last is not None and last.revoked_at == T0 + timedelta(hours=1)
+
+
+def test_list_active_sessions_and_revoke_by_reference(session: Session) -> None:
+    repo = Repository(session)
+    make(repo, "aaaaaaaaaaaaXXXX")
+    make(repo, "bbbbbbbbbbbbYYYY")
+    repo.create_auth_session(
+        session_hash="cccccccccccc", subject="1", email=None, now=T0, expires_at=T0
+    )  # already expired
+    active = repo.list_auth_sessions(T0 + timedelta(hours=1))
+    assert sorted(s.id for s in active) == ["aaaaaaaaaaaaXXXX", "bbbbbbbbbbbbYYYY"]
+    assert repo.revoke_auth_session_ref("aaaaaaaaaaaa", T0) is True
+    assert repo.revoke_auth_session_ref("aaaaaaaaaaaa", T0) is False  # already revoked
+    assert repo.revoke_auth_session_ref("zzzzzzzzzzzz", T0) is False
+    assert [s.id for s in repo.list_auth_sessions(T0 + timedelta(hours=1))] == ["bbbbbbbbbbbbYYYY"]
+
+
+def test_a_reference_matching_several_sessions_revokes_nothing(session: Session) -> None:
+    repo = Repository(session)
+    make(repo, "abcabcabcabc1")
+    make(repo, "abcabcabcabc2")
+    assert repo.revoke_auth_session_ref("abcabcabcabc", T0) is False
+    assert len(repo.list_auth_sessions(T0 + timedelta(hours=1))) == 2
+    assert repo.revoke_auth_session_ref("abcabcabcab_", T0) is False  # `_` is not a wildcard

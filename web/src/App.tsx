@@ -22,6 +22,7 @@ import { TomorrowPreview } from "./components/TomorrowPreview";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import AccessPage from "./pages/AccessPage";
 import AdminPage from "./pages/AdminPage";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
@@ -240,6 +241,7 @@ export default function App() {
   useEscapeToDay(route.kind !== "day");
   if (route.kind === "day") return <DayScreen />;
   if (route.kind === "admin") return <AdminPage />;
+  if (route.kind === "access") return <AccessPage />;
   const page = getSourcePage(route.id);
   if (!page) return <NotFoundPage />;
   return <page.Page />;
