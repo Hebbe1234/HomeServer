@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
+    ApiTokenRow,
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
@@ -30,6 +31,33 @@ class OAuthToken:
     refresh_token: str = field(repr=False)
     scope: str
     updated_at: datetime
+
+
+@dataclass(frozen=True)
+class ApiToken:
+    """A machine token's metadata; the hash is kept out of repr so logs cannot leak it."""
+
+    id: str
+    name: str
+    scope: str
+    secret_hash: str = field(repr=False)
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+def _api_token(row: ApiTokenRow) -> ApiToken:
+    return ApiToken(
+        row.id,
+        row.name,
+        row.scope,
+        row.secret_hash,
+        row.created_at,
+        row.expires_at,
+        row.last_used_at,
+        row.revoked_at,
+    )
 
 
 @dataclass(frozen=True)
@@ -490,3 +518,50 @@ class Repository:
             select(AdminAuditRow).order_by(AdminAuditRow.id.desc()).limit(limit)
         )
         return [_audit(r) for r in rows]
+
+    def create_api_token(
+        self,
+        *,
+        token_id: str,
+        name: str,
+        scope: str,
+        secret_hash: str,
+        created_at: datetime,
+        expires_at: datetime | None,
+    ) -> ApiToken:
+        row = ApiTokenRow(
+            id=token_id,
+            name=name,
+            scope=scope,
+            secret_hash=secret_hash,
+            created_at=created_at,
+            expires_at=expires_at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _api_token(row)
+
+    def get_api_token(self, token_id: str) -> ApiToken | None:
+        row = self._session.get(ApiTokenRow, token_id)
+        return None if row is None else _api_token(row)
+
+    def list_api_tokens(self) -> list[ApiToken]:
+        rows = self._session.scalars(select(ApiTokenRow).order_by(ApiTokenRow.created_at))
+        return [_api_token(r) for r in rows]
+
+    def revoke_api_token(self, name_or_id: str, at: datetime) -> bool:
+        """Revoke by name or id; False when nothing active matched."""
+        result = self._session.execute(
+            update(ApiTokenRow)
+            .where(
+                (ApiTokenRow.id == name_or_id) | (ApiTokenRow.name == name_or_id),
+                ApiTokenRow.revoked_at.is_(None),
+            )
+            .values(revoked_at=at)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
+    def touch_api_token(self, token_id: str, at: datetime) -> None:
+        self._session.execute(
+            update(ApiTokenRow).where(ApiTokenRow.id == token_id).values(last_used_at=at)
+        )

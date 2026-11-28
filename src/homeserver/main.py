@@ -41,6 +41,7 @@ from homeserver.api.weather import router as weather_router
 from homeserver.api.weekly_review import router as weekly_review_router
 from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
+from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
 from homeserver.core.health import router as health_router
@@ -439,6 +440,16 @@ def create_app(
             engine.dispose()
 
     app = FastAPI(title="HomeServer", lifespan=lifespan)
+    # Added first so it runs after TrustedHostMiddleware (the last added is the outermost).
+    app.add_middleware(
+        AuthMiddleware,
+        settings=resolved,
+        clock=app_clock,
+        open_repo=lambda: app.state.open_repo,
+        routes=lambda: app.router.routes,
+        web_mounted=lambda: bool(getattr(app.state, "web_mounted", False)),
+        mcp_tools=lambda: mcp,
+    )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=resolved.allowed_host_list)
     app.state.settings = resolved
     app.state.engine = engine
@@ -486,4 +497,5 @@ def create_app(
     app.mount("/mcp", mcp_app)
     if resolved.web_dist and (Path(resolved.web_dist) / "index.html").is_file():
         mount_web(app, Path(resolved.web_dist))  # last: its catch-all must not shadow any route
+        app.state.web_mounted = True
     return app

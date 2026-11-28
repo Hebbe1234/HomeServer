@@ -1,0 +1,343 @@
+"""Default-deny authentication for every HTTP request (REST, MCP mount and web catch-all).
+
+A request is allowed when it is on the small public list, carries a valid machine token with a
+sufficient scope, or arrives DIRECTLY from a trusted network (the kitchen tablets). Anything
+that passed through a proxy (forwarding or Tailscale headers) is never trusted by address.
+Design: docs/superpowers/specs/2026-11-26-remote-access-design.md.
+"""
+
+import asyncio
+import ipaddress
+import json
+import logging
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from enum import IntEnum
+from typing import Any
+
+from starlette.datastructures import Headers
+from starlette.responses import JSONResponse
+from starlette.routing import Match
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from homeserver.core import tokens
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.store.db import OpenRepo
+
+log = logging.getLogger("homeserver.auth")
+
+
+class AuthScope(IntEnum):
+    """Ordered: a higher scope includes every lower one."""
+
+    READ = 1
+    WRITE_ADDITIVE = 2
+    WRITE_DESTRUCTIVE = 3
+    ADMIN = 4
+
+    @property
+    def label(self) -> str:
+        return SCOPE_LABELS[self]
+
+    @classmethod
+    def parse(cls, label: str) -> "AuthScope":
+        for scope, name in SCOPE_LABELS.items():
+            if name == label:
+                return scope
+        raise ValueError(f"unknown scope {label!r}; use one of {', '.join(SCOPE_LABELS.values())}")
+
+
+SCOPE_LABELS = {
+    AuthScope.READ: "read",
+    AuthScope.WRITE_ADDITIVE: "write:additive",
+    AuthScope.WRITE_DESTRUCTIVE: "write:destructive",
+    AuthScope.ADMIN: "admin",
+}
+
+# Exact public paths and public prefixes (the sign-in endpoints of #547 live under /auth/).
+PUBLIC_PATHS = frozenset({"/health"})
+PUBLIC_PREFIXES = ("/auth/",)
+# First path segments that belong to the API: they never fall back to the public web shell.
+API_SEGMENTS = frozenset(
+    {"health", "weather", "tasks", "events", "sources", "oauth", "mcp", "today", "api", "admin"}
+)
+CATCH_ALL_PATH = "/{path:path}"
+# Path overrides on top of the method rule (tokens/sessions management will live here).
+PATH_SCOPES: dict[str, AuthScope] = {
+    "/admin/undo": AuthScope.WRITE_DESTRUCTIVE,
+    "/auth/tokens": AuthScope.ADMIN,
+}
+PROXY_HEADERS = frozenset(
+    {
+        "forwarded",
+        "via",
+        "x-real-ip",
+        "true-client-ip",
+        "x-client-ip",
+        "x-original-forwarded-for",
+    }
+)
+PROXY_HEADER_PREFIXES = ("x-forwarded-", "tailscale-", "cf-", "x-envoy-", "x-amzn-")
+MAX_MCP_BODY = 1_000_000
+TOUCH_EVERY_SECONDS = 60
+
+
+@dataclass(frozen=True)
+class Decision:
+    """Either a principal plus the (replayed) receive channel, or a denial."""
+
+    principal: "Principal | None" = None
+    receive: Receive | None = None
+    reason: str = ""
+    status: int = 401
+
+
+@dataclass(frozen=True)
+class Principal:
+    kind: str  # "token" | "lan"
+    name: str
+    scope: AuthScope
+
+
+def required_scope(method: str, path: str) -> AuthScope:
+    """The scope a request needs. Unknown verbs need the destructive scope (fail closed)."""
+    override = PATH_SCOPES.get(path.rstrip("/") or "/")
+    base = {
+        "GET": AuthScope.READ,
+        "HEAD": AuthScope.READ,
+        "OPTIONS": AuthScope.READ,
+        "POST": AuthScope.WRITE_ADDITIVE,
+        "PUT": AuthScope.WRITE_ADDITIVE,
+    }.get(method.upper(), AuthScope.WRITE_DESTRUCTIVE)
+    return max(base, override) if override is not None else base
+
+
+def has_proxy_headers(headers: Headers) -> bool:
+    for name in headers:
+        lowered = name.lower()
+        if lowered in PROXY_HEADERS or lowered.startswith(PROXY_HEADER_PREFIXES):
+            return True
+    return False
+
+
+def client_address(scope: Scope) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    client = scope.get("client")
+    if not client:
+        return None
+    try:
+        address = ipaddress.ip_address(client[0])
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return address
+
+
+def is_trusted_lan(
+    scope: Scope,
+    headers: Headers,
+    networks: Iterable[ipaddress.IPv4Network | ipaddress.IPv6Network],
+    excluded: Iterable[ipaddress.IPv4Network | ipaddress.IPv6Network] = (),
+) -> bool:
+    """Direct request from a configured network, never loopback, never through a proxy."""
+    address = client_address(scope)
+    if address is None or address.is_loopback or address.is_unspecified:
+        return False
+    if has_proxy_headers(headers):
+        return False
+    if any(address in net for net in excluded if net.version == address.version):
+        return False
+    return any(address in net for net in networks if net.version == address.version)
+
+
+def bearer(headers: Headers) -> str | None:
+    value = headers.get("authorization")
+    if value is None:
+        return None
+    scheme, _, credentials = value.partition(" ")
+    if scheme.lower() != "bearer" or not credentials.strip():
+        return ""  # present but malformed: must not fall back to the LAN rule
+    return credentials.strip()
+
+
+class AuthMiddleware:
+    """Pure ASGI middleware so it also guards the mounted MCP app and the web catch-all."""
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        settings: Settings,
+        clock: Clock,
+        open_repo: Callable[[], OpenRepo],
+        routes: Callable[[], list[Any]],
+        web_mounted: Callable[[], bool],
+        mcp_tools: Callable[[], Any],
+    ) -> None:
+        self._app = app
+        self._settings = settings
+        self._networks = settings.trusted_network_list
+        self._excluded = settings.untrusted_address_list
+        self._clock = clock
+        self._open_repo = open_repo
+        self._routes = routes
+        self._web_mounted = web_mounted
+        self._mcp_tools = mcp_tools
+        self._mcp_read_only: set[str] | None = None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self._app(scope, receive, send)
+            return
+        method = "GET" if scope["type"] == "websocket" else scope["method"]
+        path: str = scope["path"]
+        headers = Headers(scope=scope)
+        if self._is_public(scope, method, path):
+            await self._app(scope, receive, send)
+            return
+        decision = await self._decide(scope, headers, method, path, receive)
+        if decision.principal is not None and decision.receive is not None:
+            scope["homeserver_principal"] = decision.principal
+            await self._app(scope, decision.receive, send)
+            return
+        reason, status = decision.reason, decision.status
+        self._log_denied(scope, method, path, reason)
+        if not self._settings.auth_enforce:
+            await self._app(scope, receive, send)
+            return
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        extra = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
+        response = JSONResponse({"detail": reason}, status_code=status, headers=extra)
+        await response(scope, receive, send)
+
+    def _is_public(self, scope: Scope, method: str, path: str) -> bool:
+        if method in ("GET", "HEAD") and (path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)):
+            return True
+        if path.startswith(PUBLIC_PREFIXES):
+            return True  # sign-in endpoints take POSTs too; they protect themselves
+        if method not in ("GET", "HEAD") or not self._web_mounted():
+            return False
+        first = path.lstrip("/").split("/")[0]
+        if first in API_SEGMENTS:
+            return False
+        for route in self._routes():
+            if getattr(route, "path", None) == CATCH_ALL_PATH:
+                continue
+            match, _ = route.matches(scope)
+            if match != Match.NONE:
+                return False
+        return True  # only the web catch-all would serve it: static files of the web shell
+
+    async def _decide(
+        self,
+        scope: Scope,
+        headers: Headers,
+        method: str,
+        path: str,
+        receive: Receive,
+    ) -> Decision:
+        presented = bearer(headers)
+        principal: Principal | None
+        if presented is not None:
+            principal = await asyncio.to_thread(self._check_token, presented)
+            if principal is None:
+                return Decision(reason="invalid, expired or revoked token")
+        elif is_trusted_lan(scope, headers, self._networks, self._excluded):
+            principal = Principal("lan", "trusted-lan", AuthScope.WRITE_ADDITIVE)
+        else:
+            return Decision(reason="authentication required")
+        need = required_scope(method, path)
+        replay = receive
+        if path == "/mcp" or path.startswith("/mcp/"):
+            need, replay = await self._mcp_need(method, receive, need)
+        if principal.scope < need:
+            return Decision(reason=f"requires scope {need.label}", status=403)
+        return Decision(principal=principal, receive=replay)
+
+    def _check_token(self, presented: str) -> Principal | None:
+        parsed = tokens.parse(presented)
+        if parsed is None:
+            return None
+        token_id, secret = parsed
+        now: datetime = self._clock.now()
+        with self._open_repo()() as repo:
+            row = repo.get_api_token(token_id)
+            stored = row.secret_hash if row is not None else tokens.hash_secret("x")
+            ok = tokens.matches(secret, stored)  # compared even for unknown ids
+            if row is None or not ok:
+                return None
+            if row.revoked_at is not None or (row.expires_at is not None and row.expires_at <= now):
+                return None
+            try:
+                scope = AuthScope.parse(row.scope)
+            except ValueError:
+                return None
+            if (
+                row.last_used_at is None
+                or (now - row.last_used_at).total_seconds() >= TOUCH_EVERY_SECONDS
+            ):
+                repo.touch_api_token(token_id, now)
+                repo.session.commit()
+            return Principal("token", row.name, scope)
+
+    async def _mcp_need(
+        self, method: str, receive: Receive, base: AuthScope
+    ) -> tuple[AuthScope, Receive]:
+        """MCP tools/call maps to a scope by tool annotation; unknown tools need additive."""
+        if method != "POST":
+            return AuthScope.READ, receive
+        body = b""
+        more = True
+        while more:
+            message = await receive()
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_MCP_BODY:
+                break
+
+        async def replay() -> Message:
+            nonlocal body
+            chunk, body = body, b""
+            return {"type": "http.request", "body": chunk, "more_body": False}
+
+        if len(body) > MAX_MCP_BODY:
+            return AuthScope.WRITE_DESTRUCTIVE, replay
+        try:
+            payload = json.loads(body or b"null")
+        except ValueError:
+            return AuthScope.READ, replay  # the MCP app rejects malformed JSON itself
+        calls = payload if isinstance(payload, list) else [payload]
+        need = AuthScope.READ
+        read_only = await self._read_only_tools()
+        for call in calls:
+            if isinstance(call, dict) and call.get("method") == "tools/call":
+                params = call.get("params")
+                name = params.get("name") if isinstance(params, dict) else None
+                if name not in read_only:
+                    need = max(need, AuthScope.WRITE_ADDITIVE)
+        return need, replay
+
+    async def _read_only_tools(self) -> set[str]:
+        if self._mcp_read_only is None:
+            listed = await self._mcp_tools().list_tools()
+            self._mcp_read_only = {
+                t.name for t in listed if t.annotations is not None and t.annotations.read_only_hint
+            }
+        return self._mcp_read_only
+
+    def _log_denied(self, scope: Scope, method: str, path: str, reason: str) -> None:
+        client = scope.get("client")
+        # Never headers, cookies, query strings or bodies: only who, what and why.
+        log.warning(
+            "auth_denied enforce=%s method=%s path=%s client=%s proxied=%s reason=%s",
+            self._settings.auth_enforce,
+            method,
+            path,
+            client[0] if client else "-",
+            has_proxy_headers(Headers(scope=scope)),
+            reason,
+        )

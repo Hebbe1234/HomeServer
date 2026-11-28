@@ -82,6 +82,11 @@ services:
       HOMESERVER_GOOGLE_CLIENT_SECRET: ${HOMESERVER_GOOGLE_CLIENT_SECRET:-}
       HOMESERVER_GOOGLE_REDIRECT_URI: ${HOMESERVER_GOOGLE_REDIRECT_URI:-}
       HOMESERVER_ALLOWED_HOSTS: localhost,127.0.0.1,app,${HOMESERVER_HOST:-127.0.0.1},${HOMESERVER_ALLOWED_HOSTS:-}
+      # Authentication. Off until the owner follows the rollout in README "Remote access": a
+      # deploy must never lock out the kitchen tablets.
+      HOMESERVER_AUTH_ENFORCE: ${HOMESERVER_AUTH_ENFORCE:-false}
+      HOMESERVER_TRUSTED_NETWORKS: ${HOMESERVER_TRUSTED_NETWORKS:-}
+      HOMESERVER_UNTRUSTED_ADDRESSES: ${HOMESERVER_UNTRUSTED_ADDRESSES:-}
     ports:
       # The container always listens on 0.0.0.0:8000 so the mapping works; the host side of
       # the mapping follows HOMESERVER_HOST/HOMESERVER_PORT (default loopback only).
