@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Idea } from "./api/admin";
-import { applyFilters, NO_FILTERS, toggleSelected } from "./adminState";
+import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected } from "./adminState";
 
 const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
   number,
@@ -41,5 +41,37 @@ describe("toggleSelected", () => {
     expect([...b]).toEqual([4]);
     expect(a.size).toBe(0);
     expect(toggleSelected(b, 4).size).toBe(0);
+  });
+});
+
+describe("applyOptimistic (mirrors what the hub does on GitHub)", () => {
+  const agent = idea(1, { origin: "agent", status: "inbox", labels: ["idea", "agent-generated"] });
+  const owner = idea(2, { labels: ["idea"] });
+
+  it("approve drops agent-generated, makes it owner-origin and ready", () => {
+    const [a] = applyOptimistic([agent], [1], "approve");
+    expect(a).toMatchObject({ origin: "owner", status: "ready", labels: ["idea"] });
+  });
+
+  it("approve keeps a parked idea parked", () => {
+    const parked = idea(3, { origin: "agent", status: "inbox", labels: ["agent-generated", "parked"] });
+    expect(applyOptimistic([parked], [3], "approve")[0]).toMatchObject({ status: "parked" });
+  });
+
+  it("park sets or clears the label from `enabled`, and toggles when it is omitted", () => {
+    expect(applyOptimistic([owner], [2], "park", true)[0]).toMatchObject({ status: "parked", labels: ["idea", "parked"] });
+    const parked = applyOptimistic([owner], [2], "park", true);
+    expect(applyOptimistic(parked, [2], "park")[0]).toMatchObject({ status: "ready", labels: ["idea"] });
+    expect(applyOptimistic([owner], [2], "park")[0]?.status).toBe("parked");
+  });
+
+  it("auto-breakdown gives status breakdown (park wins, inbox wins over both)", () => {
+    expect(applyOptimistic([owner], [2], "auto-breakdown", true)[0]?.status).toBe("breakdown");
+    expect(applyOptimistic([agent], [1], "auto-breakdown", true)[0]?.status).toBe("inbox");
+  });
+
+  it("reject removes the ideas; others are untouched", () => {
+    expect(applyOptimistic([agent, owner], [1], "reject").map((i) => i.number)).toEqual([2]);
+    expect(applyOptimistic([agent, owner], [1], "park", true)[1]).toBe(owner);
   });
 });
