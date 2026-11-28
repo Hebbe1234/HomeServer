@@ -1074,7 +1074,7 @@
       "id": 24,
       "type": "timeseries",
       "title": "Commute: delay (min)",
-      "description": "Delay versus free-flowing traffic per direction; jams stand out.",
+      "description": "Delay versus free-flowing traffic per direction; jams stand out. The axis spans at least 0-5 min and grows with the data (a hidden 5 min floor series, because Grafana ignores soft limits on flat data).",
       "datasource": {
         "type": "postgres",
         "uid": "hub-postgres"
@@ -1096,11 +1096,38 @@
           "unit": "m",
           "color": {
             "mode": "palette-classic"
-          },
-          "softMin": 0,
-          "softMax": 5
+          }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -1119,6 +1146,17 @@
           "editorMode": "code",
           "rawQuery": true,
           "rawSql": "SELECT observed_at AS time,\n       payload->>'direction' AS metric,\n       ((payload->>'delay_seconds')::float / 60) AS \"minutes\"\nFROM grafana_records\nWHERE source = 'commute' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time, 'floor' AS metric, 5::float AS \"minutes\"\nFROM grafana_records\nWHERE source = 'commute' AND $__timeFilter(observed_at)\nORDER BY observed_at"
         }
       ]
     },
