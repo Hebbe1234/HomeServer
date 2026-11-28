@@ -298,9 +298,10 @@ Only counts, model, project and hour are stored, never prompt or response text. 
 `HOMESERVER_CLAUDE_USAGE_DIR` in `/opt/homeserver/.env` and deploy: compose mounts it read-only at
 `/claude-projects` and the source `claude_usage` appears in `GET /sources`. The app runs as uid 10001 and
 cannot read `~/.claude/projects` (mode 600 files in a private home), so point it at a readable copy kept
-up to date by `deploy/claude-usage-sync.sh` (`sudo install -d -o "$USER" -m 755 /var/lib/claude-usage`, then
-cron `*/5 * * * * /opt/homeserver/deploy/claude-usage-sync.sh`, and
-`HOMESERVER_CLAUDE_USAGE_DIR=/var/lib/claude-usage`). The copy is world-readable and holds prompt text. Unset (the default) it
+up to date by `deploy/claude-usage-sync.sh` (`sudo install -d -o 10001 -g 10001 -m 700 /var/lib/claude-usage`, then
+cron `*/5 * * * * sudo -n env CLAUDE_USAGE_SRC=$HOME/.claude/projects /opt/homeserver/deploy/claude-usage-sync.sh`, and
+`HOMESERVER_CLAUDE_USAGE_DIR=/var/lib/claude-usage`). The copy is owned by the app uid with mode 600/700, so no
+other local user can read the prompt text in it. Unset (the default) it
 is off. Hourly records (kind `usage_hour`, one per hour, model and project) are updated every 10
 minutes from remembered file offsets (kind `usage_offset`).
 
