@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   addIdea,
@@ -194,6 +194,8 @@ export default function AdminPage() {
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
+  const fetchFailed = useRef(false);
+
   const fail = useCallback((e: unknown) => {
     if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
       clearAdminToken();
@@ -212,10 +214,15 @@ export default function AdminPage() {
         (list) => {
           if (c.signal.aborted) return;
           setIdeas(list);
-          setError(null);
+          if (fetchFailed.current) {
+            fetchFailed.current = false; // only clear an error a failed fetch put there
+            setError(null);
+          }
         },
         (e: unknown) => {
-          if (!c.signal.aborted) fail(e);
+          if (c.signal.aborted) return;
+          fetchFailed.current = true;
+          fail(e);
         },
       );
     void run();
@@ -265,16 +272,24 @@ export default function AdminPage() {
       setSelected(new Set());
       setRejecting(null);
       setReason("");
-      refresh();
+      // A reject already updated the list; reloading now could bring the idea back for a moment.
+      if (action !== "reject") refresh();
     };
     if (numbers.length === 1 && numbers[0] !== undefined) {
       const n = numbers[0];
       runAction(n, action, options).then(() => done(`${action} #${n}`), failed);
     } else {
       runBulk(numbers, action, options).then((r) => {
-        const failed = r.results.filter((x) => !x.ok);
-        if (failed.length > 0) {
-          setError(failed.map((x) => `#${x.number}: ${x.error ?? "failed"}`).join("; "));
+        const bad = r.results.filter((x) => !x.ok);
+        if (bad.length > 0) {
+          setError(bad.map((x) => `#${x.number}: ${x.error ?? "failed"}`).join("; "));
+          if (action === "reject" && snapshot) {
+            const back = new Set(bad.map((x) => x.number));
+            setIdeas((list) => {
+              const have = new Set((list ?? []).map((i) => i.number));
+              return snapshot.filter((i) => have.has(i.number) || back.has(i.number));
+            });
+          }
         }
         done(`${action} on ${r.succeeded} ideas`);
       }, failed);
