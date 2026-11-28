@@ -1,6 +1,8 @@
+import asyncio
 import hmac
 import logging
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -13,6 +15,7 @@ from homeserver.sources.github.admin import (
     GithubAdminClient,
     GithubAdminError,
     GithubRateLimited,
+    IssueState,
 )
 from homeserver.store.repo import Repository
 
@@ -255,6 +258,87 @@ async def _board(client: GithubAdminClient, number: int, status: Literal["todo",
     return True
 
 
+@dataclass
+class _Done:
+    """The GitHub side of one action; the audit row is written only after it succeeded."""
+
+    before: IssueState
+    labels: list[str]
+    state: str
+    board: bool
+
+
+async def _apply(
+    client: GithubAdminClient,
+    action: Action,
+    number: int,
+    enabled: bool | None,
+    comment: str | None,
+) -> _Done:
+    """Change one issue on GitHub. Safe to run for several issues at once (no database)."""
+    before = await client.get_issue(number)
+    if action != "reject":
+        if action == "approve":
+            labels = _with_label(before.labels, "agent-generated", False)
+        else:
+            labels = _with_label(before.labels, _TOGGLE_LABELS[action], enabled)
+        if labels != before.labels:
+            await client.set_labels(number, labels)
+        return _Done(before, labels, before.state, True)
+
+    labels = _with_label(before.labels, "wontfix", True)
+
+    async def close() -> None:
+        if comment:
+            await client.comment(number, comment)
+        # Labels, state and reason in one call.
+        await client.update_issue(
+            number, {"labels": labels, "state": "closed", "state_reason": "not_planned"}
+        )
+
+    async def board_lookup() -> str | None:
+        # Independent of the close, so it overlaps with it; the Done write waits for it.
+        try:
+            return await client.board_item(number)
+        except GithubAdminError:
+            logger.warning("board lookup failed for #%s", number)
+            return None
+
+    _, item = await asyncio.gather(close(), board_lookup())
+    board = False
+    if item is not None:
+        try:
+            await client.set_board_status(number, "done", item_id=item)
+            board = True
+        except GithubAdminError:
+            logger.warning("board status sync failed for #%s", number)
+    return _Done(before, labels, "closed", board)
+
+
+def _record(repo: Repository, clock: Clock, action: Action, number: int, done: _Done) -> ActionOut:
+    """Write the audit row; called only once GitHub accepted the change."""
+    try:
+        repo.add_audit(
+            at=clock.now(),
+            actor=ACTOR,
+            action=action,
+            issue_number=number,
+            previous_labels=done.before.labels,
+            previous_state=done.before.state,
+        )
+        repo.session.commit()
+    except BaseException:
+        repo.session.rollback()
+        raise
+    return ActionOut(
+        number=number,
+        action=action,
+        labels=done.labels,
+        state=done.state,
+        board_synced=done.board,
+    )
+
+
 async def _perform(
     client: GithubAdminClient,
     repo: Repository,
@@ -264,39 +348,9 @@ async def _perform(
     enabled: bool | None,
     comment: str | None,
 ) -> ActionOut:
-    """One action on one issue. The audit row is only committed once GitHub accepted the change."""
-    try:
-        before = await client.get_issue(number)
-        repo.add_audit(
-            at=clock.now(),
-            actor=ACTOR,
-            action=action,
-            issue_number=number,
-            previous_labels=before.labels,
-            previous_state=before.state,
-        )
-        board = True
-        state = before.state
-        if action == "reject":
-            if comment:
-                await client.comment(number, comment)
-            labels = _with_label(before.labels, "wontfix", True)
-            await client.set_labels(number, labels)
-            await client.update_issue(number, {"state": "closed", "state_reason": "not_planned"})
-            state = "closed"
-            board = await _board(client, number, "done")
-        else:
-            if action == "approve":
-                labels = _with_label(before.labels, "agent-generated", False)
-            else:
-                labels = _with_label(before.labels, _TOGGLE_LABELS[action], enabled)
-            if labels != before.labels:
-                await client.set_labels(number, labels)
-        repo.session.commit()
-    except BaseException:
-        repo.session.rollback()
-        raise
-    return ActionOut(number=number, action=action, labels=labels, state=state, board_synced=board)
+    return _record(
+        repo, clock, action, number, await _apply(client, action, number, enabled, comment)
+    )
 
 
 def _clock(request: Request) -> Clock:
@@ -304,17 +358,28 @@ def _clock(request: Request) -> Clock:
     return clock
 
 
+BULK_CONCURRENCY = 4
+
+
 @router.post("/ideas/bulk", response_model=BulkOut)
 async def bulk(body: BulkIn, request: Request, client: Client, repo: Repo) -> BulkOut:
+    numbers = list(dict.fromkeys(body.numbers))
+    gate = asyncio.Semaphore(BULK_CONCURRENCY)
+
+    async def one(number: int) -> _Done | GithubAdminError:
+        async with gate:
+            try:
+                return await _apply(client, body.action, number, body.enabled, body.comment)
+            except GithubAdminError as exc:
+                return exc
+
+    outcomes = await asyncio.gather(*(one(n) for n in numbers))
     results: list[BulkItem] = []
-    for number in dict.fromkeys(body.numbers):
-        try:
-            out = await _perform(
-                client, repo, _clock(request), body.action, number, body.enabled, body.comment
-            )
-        except GithubAdminError as exc:
-            results.append(BulkItem(number=number, ok=False, error=_http_error(exc).detail))
+    for number, outcome in zip(numbers, outcomes, strict=True):
+        if isinstance(outcome, GithubAdminError):
+            results.append(BulkItem(number=number, ok=False, error=_http_error(outcome).detail))
         else:
+            out = _record(repo, _clock(request), body.action, number, outcome)
             results.append(BulkItem(number=number, ok=True, result=out))
     ok = sum(1 for r in results if r.ok)
     return BulkOut(results=results, succeeded=ok, failed=len(results) - ok)

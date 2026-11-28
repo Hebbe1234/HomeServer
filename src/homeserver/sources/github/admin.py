@@ -252,8 +252,8 @@ class GithubAdminClient:
             raise GithubAdminError("github graphql request failed")
         return dict(data["data"])
 
-    async def set_board_status(self, number: int, status: BoardStatus) -> None:
-        """Set the Status of the issue's item on Project #7, adding the item if missing."""
+    async def board_item(self, number: int) -> str:
+        """Id of the issue's item on Project #7, adding the item if it is missing."""
         owner, _, name = self._repo.partition("/")
         found = await self._graphql(
             "query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i)"
@@ -275,6 +275,14 @@ class GithubAdminClient:
                 {"p": BOARD_PROJECT_ID, "c": issue["id"]},
             )
             item_id = str(((added.get("addProjectV2ItemById") or {}).get("item") or {}).get("id"))
+        return item_id
+
+    async def set_board_status(
+        self, number: int, status: BoardStatus, item_id: str | None = None
+    ) -> None:
+        """Set the Status of the issue's item on Project #7 (look the item up unless given)."""
+        if item_id is None:
+            item_id = await self.board_item(number)
         await self._graphql(
             "mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:"
             "{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}})"
