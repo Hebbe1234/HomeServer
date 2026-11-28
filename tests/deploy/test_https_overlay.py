@@ -51,3 +51,8 @@ def test_default_compose_is_untouched() -> None:
 def test_readme_section_and_env_example() -> None:
     assert "## HTTPS on the LAN (needed for Cast)" in (ROOT / "README.md").read_text()
     assert "compose.https.yaml" in (ROOT / ".env.example").read_text()
+
+
+def test_overlay_trusts_only_the_caddy_service_as_proxy() -> None:
+    env = _overlay()["services"]["app"]["environment"]
+    assert env["HOMESERVER_TRUSTED_PROXY_HOSTS"] == "caddy"

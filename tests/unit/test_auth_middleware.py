@@ -313,3 +313,62 @@ async def test_mcp_tool_calls_map_to_scopes_and_the_body_still_reaches_the_app()
 )
 def test_required_scope(method: str, path: str, scope: AuthScope) -> None:
     assert required_scope(method, path) == scope
+
+
+# --- Caddy overlay: a LAN request through the trusted proxy keeps the LAN's trust (#623) ---
+
+CADDY = ("172.18.0.5", 40000)
+CADDY_PROXY = {
+    "X-Forwarded-For": "10.0.0.60",
+    "X-Forwarded-Proto": "https",
+    "X-Forwarded-Host": "hub.lan",
+}
+
+
+async def test_lan_client_through_the_trusted_proxy_is_trusted() -> None:
+    cfg = settings(trusted_proxy_hosts="172.18.0.5")
+    async with client(build(FakeRepo(), cfg), CADDY) as c:
+        assert (await c.get("/ping", headers=CADDY_PROXY)).status_code == 200
+        assert (await c.post("/do", headers=CADDY_PROXY)).status_code == 200
+        assert (await c.delete("/rm", headers=CADDY_PROXY)).status_code == 403
+
+
+async def test_outside_client_through_the_trusted_proxy_must_authenticate() -> None:
+    cfg = settings(trusted_proxy_hosts="172.18.0.5")
+    headers = {**CADDY_PROXY, "X-Forwarded-For": "203.0.113.9"}
+    async with client(build(FakeRepo(), cfg), CADDY) as c:
+        assert (await c.get("/ping", headers=headers)).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"X-Forwarded-For": "10.0.0.60, 10.0.0.61"},  # a chain, not set by Caddy
+        {"X-Forwarded-For": "not-an-ip"},
+        {"Tailscale-User-Login": "owner@example.com"},
+        {"Forwarded": "for=10.0.0.60"},
+        {"X-Real-IP": "10.0.0.60"},
+        {"Via": "1.1 proxy"},
+        {"CF-Connecting-IP": "10.0.0.60"},
+        {"X-Forwarded-For": "10.0.0.50"},  # the server's own address is excluded
+    ],
+)
+async def test_proxied_requests_with_extra_hints_or_excluded_clients_are_untrusted(
+    extra: dict[str, str],
+) -> None:
+    cfg = settings(trusted_proxy_hosts="172.18.0.5", untrusted_addresses="10.0.0.50")
+    async with client(build(FakeRepo(), cfg), CADDY) as c:
+        assert (await c.get("/ping", headers={**CADDY_PROXY, **extra})).status_code == 401
+
+
+async def test_forwarded_headers_from_anyone_but_the_trusted_proxy_are_ignored() -> None:
+    cfg = settings(trusted_proxy_hosts="172.18.0.5")
+    async with client(build(FakeRepo(), cfg), ("172.18.0.99", 1)) as c:
+        assert (await c.get("/ping", headers=CADDY_PROXY)).status_code == 401
+    async with client(build(FakeRepo(), cfg), LAN) as c:  # direct LAN peer with a spoofed header
+        assert (await c.get("/ping", headers=CADDY_PROXY)).status_code == 401
+
+
+async def test_no_trusted_proxy_configured_means_forwarded_requests_stay_untrusted() -> None:
+    async with client(build(FakeRepo()), CADDY) as c:
+        assert (await c.get("/ping", headers=CADDY_PROXY)).status_code == 401

@@ -483,9 +483,12 @@ hub: Google (with the owner's passkey/MFA) proves who it is, and only the config
 - Sign-in events are logged without secrets: `auth_login_ok`, `auth_login_failed`, `auth_logout`,
   `auth_locked_out`, `auth_denied`.
 
-Known limits: the Cast displays load the page through the HTTPS overlay (Caddy adds `X-Forwarded-For`), so they
-are not trusted once enforcement is on (they cannot sign in either). Scripts on the server that call the API
-need a token. The token list/revoke page in Settings is not built; use `homeserver token`.
+Known limits: scripts on the server that call the API need a token. Cast displays behind the HTTPS overlay
+keep the trusted-LAN rule: `compose.https.yaml` sets `HOMESERVER_TRUSTED_PROXY_HOSTS=caddy`, so a request from the
+Caddy container with one `X-Forwarded-For` address inside `HOMESERVER_TRUSTED_NETWORKS` (and not in
+`HOMESERVER_UNTRUSTED_ADDRESSES`) is trusted; any extra proxy hint (Tailscale-*, Via, ...) still needs a token.
+Caddy only listens on the LAN IP and overwrites a client-supplied `X-Forwarded-For`. The token list/revoke page in
+Settings is not built yet; use `homeserver token`.
 
 ## MCP
 
