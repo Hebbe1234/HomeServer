@@ -1,0 +1,103 @@
+import { useEffect, useState } from "react";
+
+import { fetchFilms, type Film, type Films } from "../api/films";
+import { SourcePage } from "../components/SourcePage";
+import { formatDate, formatDayMonth } from "../format";
+import { registerSourcePage } from "./registry";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function stars(rating: number): string {
+  const whole = Math.floor(rating);
+  return "★".repeat(whole) + (rating - whole >= 0.5 ? "½" : "");
+}
+
+/** The hub can list one watch twice; keep the first of identical (link, title, watched) entries. */
+export function dedupeFilms(films: Film[]): Film[] {
+  const seen = new Set<string>();
+  return films.filter((f) => {
+    const key = `${f.link}|${f.title}|${f.watched}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function FilmsView({ films, now }: { films: Films; now: Date }) {
+  const entries = dedupeFilms(films.films);
+  const counts = new Map(films.monthly_counts.map((m) => [m.month, m.count]));
+  const max = Math.max(1, ...counts.values());
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  return (
+    <SourcePage label="Films" updatedAt={films.as_of} now={now} stale={films.stale} empty={entries.length === 0}>
+      <p className="lib-summary">
+        {total} film{total === 1 ? "" : "s"} in {films.year}
+        {films.average_rating != null ? `, average ${films.average_rating.toFixed(2)} of 5` : ""}
+      </p>
+      <section className="lib-section" aria-labelledby="films-months">
+        <h2 id="films-months">Per month in {films.year}</h2>
+        <ol className="films-months" aria-label="Films per month">
+          {MONTHS.map((name, i) => {
+            const n = counts.get(i + 1) ?? 0;
+            return (
+              <li key={name} className="films-month">
+                <span className="films-bar" style={{ height: `${(n / max) * 100}%` }} title={`${n}`} />
+                <span className="films-month-name">{name}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      <section className="lib-section" aria-labelledby="films-recent">
+        <h2 id="films-recent">Recently watched</h2>
+        <ul className="lib-list">
+          {entries.map((f) => (
+            <li key={`${f.link}|${f.watched}`} className="lib-item">
+              <h3 className="lib-item-title">
+                {f.link ? (
+                  <a href={f.link} target="_blank" rel="noreferrer">
+                    {f.title}
+                  </a>
+                ) : (
+                  f.title
+                )}
+                {f.year != null && <span className="films-year"> ({f.year})</span>}
+              </h3>
+              <p>
+                {f.rating != null && <span className="lib-accent">{stars(f.rating)}</span>}
+                {f.rating != null && " · "}
+                {formatDate(f.watched).weekdayShort} {formatDayMonth(f.watched)}
+                {f.rewatch && <span className="lib-tag films-rewatch">Rewatch</span>}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </SourcePage>
+  );
+}
+
+export function FilmsPage() {
+  const [films, setFilms] = useState<Films | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [now] = useState(() => new Date());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchFilms(controller.signal).then(
+      (data) => {
+        setFilms(data);
+        setFailed(false);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, []);
+
+  if (films && !failed) return <FilmsView films={films} now={now} />;
+  return <SourcePage label="Films" now={now} error={failed} empty={false} />;
+}
+
+registerSourcePage({ id: "letterboxd", label: "Films", Page: FilmsPage });

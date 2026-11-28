@@ -1,0 +1,43 @@
+// Types mirror the hub's GET /films (src/homeserver/api/films.py). Dates are plain YYYY-MM-DD.
+
+export interface Film {
+  title: string;
+  year: number | null;
+  rating: number | null;
+  rewatch: boolean;
+  watched: string;
+  link: string;
+}
+
+export interface Films {
+  films: Film[];
+  monthly_counts: { month: number; count: number }[];
+  year: number;
+  average_rating: number | null;
+  as_of: string;
+  stale: boolean;
+}
+
+const TIMEOUT_MS = 15_000;
+
+function isFilms(value: unknown): value is Films {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    Array.isArray(v.films) &&
+    Array.isArray(v.monthly_counts) &&
+    typeof v.year === "number" &&
+    typeof v.as_of === "string"
+  );
+}
+
+/** Load the Letterboxd diary. Rejects on any failure (a 404 means no film data yet). */
+export async function fetchFilms(signal?: AbortSignal): Promise<Films> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const response = await fetch("/films?days=365", { signal: combined });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  const body: unknown = await response.json();
+  if (!isFilms(body)) throw new Error("the hub's answer is not a film diary");
+  return body;
+}
