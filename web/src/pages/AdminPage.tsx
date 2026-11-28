@@ -248,6 +248,18 @@ export default function AdminPage() {
   const act = (numbers: number[], action: IdeaAction, options: { enabled?: boolean; comment?: string } = {}) => {
     setError(null);
     setStatus(null);
+    const snapshot = ideas;
+    if (action === "reject") {
+      // A rejected idea leaves the list now; the server answer (a few GitHub calls) follows.
+      const gone = new Set(numbers);
+      setIdeas((list) => (list ? list.filter((i) => !gone.has(i.number)) : list));
+      setRejecting(null);
+      setReason("");
+    }
+    const failed = (e: unknown) => {
+      if (snapshot) setIdeas(snapshot); // the server did not reject them: put them back
+      fail(e);
+    };
     const done = (text: string) => {
       setLast(text);
       setSelected(new Set());
@@ -257,7 +269,7 @@ export default function AdminPage() {
     };
     if (numbers.length === 1 && numbers[0] !== undefined) {
       const n = numbers[0];
-      runAction(n, action, options).then(() => done(`${action} #${n}`), fail);
+      runAction(n, action, options).then(() => done(`${action} #${n}`), failed);
     } else {
       runBulk(numbers, action, options).then((r) => {
         const failed = r.results.filter((x) => !x.ok);
@@ -265,7 +277,7 @@ export default function AdminPage() {
           setError(failed.map((x) => `#${x.number}: ${x.error ?? "failed"}`).join("; "));
         }
         done(`${action} on ${r.succeeded} ideas`);
-      }, fail);
+      }, failed);
     }
   };
 

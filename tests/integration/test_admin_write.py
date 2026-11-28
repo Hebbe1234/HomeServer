@@ -191,9 +191,12 @@ def test_reject_closes_with_wontfix_comment_and_board_done(
     )
     body = r.json()
     assert (r.status_code, body["state"], body["board_synced"]) == (200, "closed", True)
-    assert "wontfix" in json.loads(put.calls.last.request.content)["labels"]
+    # One PATCH carries labels, state and reason: no separate label PUT call.
+    assert not put.called
+    sent = json.loads(patch.calls.last.request.content)
+    assert "wontfix" in sent["labels"] and sent["state"] == "closed"
+    assert sent["state_reason"] == "not_planned"
     assert json.loads(comment.calls.last.request.content) == {"body": "not now"}
-    assert json.loads(patch.calls.last.request.content)["state"] == "closed"
     assert board.options == ["98236657"]
     assert len(_audit_rows(engine)) == 1
 
@@ -201,7 +204,6 @@ def test_reject_closes_with_wontfix_comment_and_board_done(
 @respx.mock
 def test_reject_without_comment_skips_comment(database_url: str) -> None:
     _mock_get(4, ["idea"])
-    _mock_put(4)
     comment = respx.post(f"{ISSUES}/4/comments").mock(return_value=httpx.Response(201, json={}))
     respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(200, json=_issue(4, [], "closed")))
     Board()
@@ -210,9 +212,21 @@ def test_reject_without_comment_skips_comment(database_url: str) -> None:
 
 
 @respx.mock
+def test_reject_does_not_mark_board_done_when_close_fails(
+    database_url: str, engine: Engine
+) -> None:
+    _mock_get(4, ["idea"])
+    respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(500))
+    board = Board()
+    r = _client(database_url).post("/admin/ideas/4/reject", headers=HEADERS)
+    assert r.status_code == 502
+    assert board.options == []
+    assert _audit_rows(engine) == []
+
+
+@respx.mock
 def test_reject_board_failure_is_reported_not_fatal(database_url: str, engine: Engine) -> None:
     _mock_get(4, ["idea"])
-    _mock_put(4)
     respx.patch(f"{ISSUES}/4").mock(return_value=httpx.Response(200, json=_issue(4, [], "closed")))
     Board(fail=True)
     r = _client(database_url).post("/admin/ideas/4/reject", headers=HEADERS)
@@ -302,6 +316,39 @@ def test_bulk_reports_partial_failure_and_audits_only_successes(
     assert (body["succeeded"], body["failed"]) == (2, 2)
     assert "500" in body["results"][2]["error"] or body["results"][2]["error"]
     assert [row[1] for row in _audit_rows(engine)] == [1, 4]
+
+
+@respx.mock
+def test_bulk_runs_items_concurrently_and_audits_in_input_order(
+    database_url: str, engine: Engine
+) -> None:
+    import time
+
+    delay = 0.25
+    numbers = [1, 2, 3, 4, 5, 6]
+
+    async def slow_get(request: httpx.Request) -> httpx.Response:
+        import asyncio
+
+        await asyncio.sleep(delay)
+        n = int(request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(200, json=_issue(n, ["idea", "agent-generated"]))
+
+    for n in numbers:
+        respx.get(f"{ISSUES}/{n}").mock(side_effect=slow_get)
+        _mock_put(n)
+    started = time.monotonic()
+    r = _client(database_url).post(
+        "/admin/ideas/bulk",
+        headers=HEADERS,
+        json={"numbers": numbers, "action": "approve"},
+    )
+    elapsed = time.monotonic() - started
+    assert r.status_code == 200 and r.json()["succeeded"] == 6
+    assert [x["number"] for x in r.json()["results"]] == numbers
+    assert [row[1] for row in _audit_rows(engine)] == numbers
+    # Sequential would take 6 * 0.25 = 1.5s.
+    assert elapsed < 1.1
 
 
 @respx.mock

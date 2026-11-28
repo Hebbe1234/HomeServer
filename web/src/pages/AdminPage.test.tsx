@@ -125,6 +125,46 @@ describe("AdminPage", () => {
     );
   });
 
+  it("removes a rejected idea at once, before the server answers", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        url === "/admin/ideas/1/reject" ? new Promise<Response>(() => {}) : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() => expect(screen.queryByText("Idea 1")).not.toBeInTheDocument());
+    expect(screen.getByText("Idea 2")).toBeInTheDocument();
+  });
+
+  it("brings a rejected idea back when the reject fails", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        url === "/admin/ideas/1/reject"
+          ? Promise.resolve(new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 }))
+          : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
+    expect(await screen.findByText(/GitHub request failed/)).toBeInTheDocument();
+    expect(await screen.findByText("Idea 1")).toBeInTheDocument();
+  });
+
   it("bulk acts on the selection and shows per-item errors inline", async () => {
     setAdminToken("tok");
     install();
