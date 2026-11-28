@@ -171,6 +171,10 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Claude usage: tokens per day",
         "Claude usage: tokens per day by model",
         "StoryGraph: books and source health",
+        "Letterboxd: films watched per month",
+        "Letterboxd: recent films",
+        "Letterboxd: average rating",
+        "Letterboxd: source health",
         "Auth: failures in the last 10 minutes",
         "Auth: active sessions and machine tokens",
         "Auth: denied requests and failed sign-ins per hour",
@@ -268,6 +272,16 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     storygraph = by_title["StoryGraph: books and source health"]
     assert "source = 'storygraph'" in storygraph
     assert "title" not in storygraph.lower().replace("last_attempt", "")
+    films = by_title["Letterboxd: films watched per month"]
+    assert "source = 'letterboxd'" in films
+    assert "kind = 'film_watch'" in films
+    assert "count(DISTINCT external_id)" in films
+    recent = by_title["Letterboxd: recent films"]
+    assert "DISTINCT ON (external_id)" in recent
+    assert "payload->>'title'" in recent
+    assert "review" not in recent.lower()
+    assert "payload->>'rating'" in by_title["Letterboxd: average rating"]
+    assert "source = 'letterboxd'" in by_title["Letterboxd: source health"]
     network = by_title["Network: source health"]
     assert "source = 'network'" in network
     assert "online" in network

@@ -1561,6 +1561,185 @@
           "rawSql": "SELECT name, scope, created_at AS created, last_used_at AS \"last used\", expires_at AS expires, revoked_at AS revoked\nFROM grafana_auth_tokens\nORDER BY last_used_at DESC NULLS LAST"
         }
       ]
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Letterboxd: films watched per month",
+      "description": "Distinct diary entries per month (rewatches count).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 128
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false
+          },
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('month', observed_at) AS time,\n       count(DISTINCT external_id) AS films\nFROM grafana_records\nWHERE source = 'letterboxd' AND kind = 'film_watch' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "type": "stat",
+      "title": "Letterboxd: average rating",
+      "description": "Average star rating of the rated diary entries in the selected range.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 128
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT avg((payload->>'rating')::numeric) AS rating\nFROM (SELECT DISTINCT ON (external_id) payload\n      FROM grafana_records\n      WHERE source = 'letterboxd' AND kind = 'film_watch' AND $__timeFilter(observed_at)\n        AND payload->>'rating' IS NOT NULL) f"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "table",
+      "title": "Letterboxd: source health",
+      "description": "When the Letterboxd source last succeeded or failed.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 128
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'letterboxd'"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "type": "table",
+      "title": "Letterboxd: recent films",
+      "description": "Latest diary entries (no review text).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 136
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT * FROM (\n  SELECT DISTINCT ON (external_id)\n         payload->>'title' AS title, payload->>'year' AS year,\n         payload->>'rating' AS rating, payload->>'rewatch' AS rewatch,\n         observed_at::date AS watched\n  FROM grafana_records\n  WHERE source = 'letterboxd' AND kind = 'film_watch'\n  ORDER BY external_id\n) f\nORDER BY watched DESC\nLIMIT 20"
+        }
+      ]
     }
   ]
 }
