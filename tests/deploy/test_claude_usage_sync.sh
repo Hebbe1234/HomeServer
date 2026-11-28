@@ -16,7 +16,7 @@ setup_sync() {
   printf 'secret' >"$SRC/-home-x/notes.txt"
   chmod 600 "$SRC"/-home-x/s1.jsonl "$SRC"/-home-x/sub/s2.jsonl
   chmod 700 "$SRC/-home-x"
-  export CLAUDE_USAGE_SRC="$SRC" CLAUDE_USAGE_DEST="$DST"
+  export CLAUDE_USAGE_SRC="$SRC" CLAUDE_USAGE_DEST="$DST" CLAUDE_USAGE_OWNER="$(id -u):$(id -g)"
 }
 
 run_sync() {
@@ -27,14 +27,21 @@ run_sync() {
   set -e
 }
 
-test_copies_only_jsonl_and_makes_them_world_readable() {
+test_copies_only_jsonl_and_keeps_them_private() {
   setup_sync
   run_sync
   [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
   [ -f "$DST/-home-x/s1.jsonl" ] && [ -f "$DST/-home-x/sub/s2.jsonl" ] || fail "transcripts not copied" || return 1
   [ ! -e "$DST/-home-x/notes.txt" ] || fail "non-transcript file copied" || return 1
-  [ "$(stat -c %a "$DST/-home-x/s1.jsonl")" = 644 ] || fail "file mode should be 644" || return 1
-  [ "$(stat -c %a "$DST/-home-x")" = 755 ] || fail "dir mode should be 755" || return 1
+  [ "$(stat -c %a "$DST/-home-x/s1.jsonl")" = 600 ] || fail "file mode should be 600" || return 1
+  [ "$(stat -c %a "$DST/-home-x")" = 700 ] || fail "dir mode should be 700" || return 1
+}
+
+test_copy_is_chowned_to_the_app_uid() {
+  setup_sync
+  run_sync
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(stat -c %u:%g "$DST/-home-x/s1.jsonl")" = "$CLAUDE_USAGE_OWNER" ] || fail "wrong owner" || return 1
 }
 
 test_removed_transcripts_disappear_from_the_copy() {
