@@ -359,3 +359,22 @@ async def test_sign_in_logs_contain_no_secrets(env: Env, caplog: pytest.LogCaptu
     assert "auth_login_ok" in text and "sub=1234567890" in text
     for leaked in (cookie_value, "secretcode", "shh", "owner@example.com"):
         assert leaked not in text
+
+
+async def test_sign_in_events_are_stored_for_the_monitoring_panel(env: Env) -> None:
+    async with env.client() as c:
+        await c.get("/auth/callback", params={"code": "x", "state": "bad"})
+        await sign_in(env, c)
+        await c.post("/auth/logout", headers=CSRF)
+    names = [e["event"] for e in env.repo.events]
+    assert "login_failed" in names
+    assert "login_ok" in names
+    assert "logout" in names
+    assert all("code" not in repr(e) for e in env.repo.events)
+
+
+async def test_lockout_is_stored_as_rate_limited(env: Env) -> None:
+    async with env.client() as c:
+        for _ in range(11):
+            await c.get("/auth/callback", params={"code": "x", "state": "bad"})
+    assert "rate_limited" in [e["event"] for e in env.repo.events]

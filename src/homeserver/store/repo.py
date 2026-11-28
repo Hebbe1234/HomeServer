@@ -12,6 +12,7 @@ from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
     ApiTokenRow,
+    AuthEventRow,
     AuthSessionRow,
     GiftIdeaRow,
     GoalEntryRow,
@@ -589,6 +590,34 @@ class Repository:
         self._session.execute(
             update(ApiTokenRow).where(ApiTokenRow.id == token_id).values(last_used_at=at)
         )
+
+    def add_auth_event(
+        self,
+        *,
+        at: datetime,
+        event: str,
+        client: str,
+        path: str | None,
+        reason: str | None,
+        status: int | None,
+        proxied: bool,
+    ) -> None:
+        self._session.add(
+            AuthEventRow(
+                at=at,
+                event=event,
+                client=client[:64],
+                path=path[:128] if path else None,
+                reason=reason[:128] if reason else None,
+                status=status,
+                proxied=proxied,
+            )
+        )
+        self._session.flush()
+
+    def prune_auth_events(self, before: datetime) -> int:
+        result = self._session.execute(delete(AuthEventRow).where(AuthEventRow.at < before))
+        return int(getattr(result, "rowcount", 0) or 0)
 
     def create_auth_session(
         self,

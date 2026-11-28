@@ -154,3 +154,18 @@ class AuthSessionRow(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuthEventRow(Base):
+    """One auth event (denied request, sign-in, ...). Never secrets or headers."""
+
+    __tablename__ = "auth_event"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    event: Mapped[str] = mapped_column(String(24))
+    client: Mapped[str] = mapped_column(String(64))
+    path: Mapped[str | None] = mapped_column(String(128))
+    reason: Mapped[str | None] = mapped_column(String(128))
+    status: Mapped[int | None] = mapped_column()
+    proxied: Mapped[bool] = mapped_column(default=False)
