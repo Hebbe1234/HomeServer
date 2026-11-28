@@ -1863,6 +1863,20 @@ body {
   height: 22px;
 }
 
+.adm-list {
+  list-style: none;
+  padding: 0;
+}
+
+.adm-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.5em 0;
+  border-bottom: 1px solid var(--rule, rgba(0, 0, 0, 0.15));
+}
+
 .adm-sub {
   color: var(--muted);
   font-size: 0.9em;

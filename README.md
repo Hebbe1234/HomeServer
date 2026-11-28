@@ -487,8 +487,9 @@ Known limits: scripts on the server that call the API need a token. Cast display
 keep the trusted-LAN rule: `compose.https.yaml` sets `HOMESERVER_TRUSTED_PROXY_HOSTS=caddy`, so a request from the
 Caddy container with one `X-Forwarded-For` address inside `HOMESERVER_TRUSTED_NETWORKS` (and not in
 `HOMESERVER_UNTRUSTED_ADDRESSES`) is trusted; any extra proxy hint (Tailscale-*, Via, ...) still needs a token.
-Caddy only listens on the LAN IP and overwrites a client-supplied `X-Forwarded-For`. The token list/revoke page in
-Settings is not built yet; use `homeserver token`.
+Caddy only listens on the LAN IP and overwrites a client-supplied `X-Forwarded-For`. Tokens and browser sessions are listed and
+revoked on the **Access** page (`#/access`, only from a browser signed in with Google); new tokens are made on the
+server with `homeserver token create` because the secret is shown once.
 
 Monitoring: auth events (denied requests, failed/successful sign-ins, rate limits) are stored without secrets in
 `auth_event` (kept 90 days) and charted in the "Auth:" panels of the Hub data dashboard. After exposing the hub, run

@@ -92,6 +92,26 @@ class FakeRepo:
                 count += 1
         return count
 
+    def list_api_tokens(self) -> list[ApiToken]:
+        return sorted(self.rows.values(), key=lambda r: r.created_at)
+
+    def revoke_api_token(self, name_or_id: str, at: datetime) -> bool:
+        for key, row in self.rows.items():
+            if name_or_id in (row.id, row.name) and row.revoked_at is None:
+                self.rows[key] = replace(row, revoked_at=at)
+                return True
+        return False
+
+    def list_auth_sessions(self, now: datetime) -> list[AuthSession]:
+        return [s for s in self.sessions.values() if s.revoked_at is None and s.expires_at > now]
+
+    def revoke_auth_session_ref(self, ref: str, at: datetime) -> bool:
+        hits = [k for k, s in self.sessions.items() if k.startswith(ref) and s.revoked_at is None]
+        if len(hits) != 1:
+            return False
+        self.revoke_auth_session(hits[0], at)
+        return True
+
     def add_auth_event(self, **fields: Any) -> None:
         self.events.append(fields)
 

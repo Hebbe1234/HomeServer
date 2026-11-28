@@ -619,6 +619,31 @@ class Repository:
         result = self._session.execute(delete(AuthEventRow).where(AuthEventRow.at < before))
         return int(getattr(result, "rowcount", 0) or 0)
 
+    def list_auth_sessions(self, now: datetime) -> list[AuthSession]:
+        """Sessions that are neither revoked nor expired, newest first."""
+        rows = self._session.scalars(
+            select(AuthSessionRow)
+            .where(AuthSessionRow.revoked_at.is_(None), AuthSessionRow.expires_at > now)
+            .order_by(AuthSessionRow.created_at.desc())
+        )
+        return [_auth_session(r) for r in rows]
+
+    def revoke_auth_session_ref(self, ref: str, at: datetime) -> bool:
+        """Revoke the one active session whose id starts with `ref`; False if none or several."""
+        hits = list(
+            self._session.scalars(
+                select(AuthSessionRow).where(
+                    AuthSessionRow.id.startswith(ref, autoescape=True),
+                    AuthSessionRow.revoked_at.is_(None),
+                )
+            )
+        )
+        if len(hits) != 1:
+            return False
+        hits[0].revoked_at = at
+        self._session.flush()
+        return True
+
     def create_auth_session(
         self,
         *,

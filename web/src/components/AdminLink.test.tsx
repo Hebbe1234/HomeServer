@@ -15,6 +15,12 @@ describe("AdminLink", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("links to the access page for tokens and sessions", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    render(<AdminLink />);
+    expect(screen.getByRole("link", { name: "Access" })).toHaveAttribute("href", "#/access");
+  });
+
   it("shows the inbox count badge", async () => {
     setAdminToken("tok");
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ count: 4 }))));
