@@ -96,7 +96,7 @@ describe("AdminPage", () => {
     expect(screen.getByText("No ideas match")).toBeInTheDocument();
   });
 
-  it("runs a row action then refetches, and undo reverts it", async () => {
+  it("runs a row action (screen updates at once, no refetch), and undo reverts it", async () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
@@ -105,7 +105,6 @@ describe("AdminPage", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/approve" && c.method === "POST")).toBe(true));
     await screen.findByText("Last: approve #1");
-    await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
     await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
     expect(await screen.findByText("Undid approve on #1")).toBeInTheDocument();
     expect(calls.some((c) => c.url === "/admin/undo")).toBe(true);
@@ -142,6 +141,76 @@ describe("AdminPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm reject" }));
     await waitFor(() => expect(screen.queryByText("Idea 1")).not.toBeInTheDocument());
     expect(screen.getByText("Idea 2")).toBeInTheDocument();
+  });
+
+  it("shows approve and park at once, before the server answers", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        /\/admin\/ideas\/\d+\/(approve|park)$/.test(url) ? new Promise<Response>(() => {}) : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    expect(one()).toHaveTextContent("agent, inbox");
+    await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(one()).toHaveTextContent("owner, ready"));
+    await userEvent.click(within(one()).getByRole("button", { name: "Park" }));
+    await waitFor(() => expect(one()).toHaveTextContent("owner, parked"));
+  });
+
+  it("puts the old state back when an approve fails", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        url === "/admin/ideas/1/approve"
+          ? Promise.resolve(new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 }))
+          : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/GitHub request failed/)).toBeInTheDocument();
+    expect(one()).toHaveTextContent("agent, inbox");
+  });
+
+  it("does not reload the list after an action finishes (the screen is already right)", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
+    await screen.findByText("Last: approve #1");
+    expect(one()).toHaveTextContent("owner, ready"); // the stub list still says inbox
+    expect(calls.filter((c) => c.url === "/admin/ideas")).toHaveLength(1);
+  });
+
+  it("shows undo as pending at once", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => (url === "/admin/undo" ? new Promise<Response>(() => {}) : base(url, init))),
+    );
+    render(<AdminPage />);
+    await screen.findByText("Idea 1");
+    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Approve" }));
+    await screen.findByText("Last: approve #1");
+    await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
+    expect(await screen.findByText("Undoing…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo last" })).toBeDisabled();
   });
 
   it("does not reload the list after a reject, so the idea cannot flash back", async () => {

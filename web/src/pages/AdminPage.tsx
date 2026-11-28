@@ -16,7 +16,7 @@ import {
   type Idea,
   type IdeaAction,
 } from "../api/admin";
-import { applyFilters, NO_FILTERS, toggleSelected, type Filters } from "../adminState";
+import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
 import { BackLink } from "../components/SourcePage";
 
 const POLL_MS = 60_000;
@@ -195,6 +195,8 @@ export default function AdminPage() {
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
   const fetchFailed = useRef(false);
+  const epoch = useRef(0); // bumped by every action; older list loads are then stale
+  const [undoing, setUndoing] = useState(false);
 
   const fail = useCallback((e: unknown) => {
     if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
@@ -209,10 +211,11 @@ export default function AdminPage() {
   useEffect(() => {
     if (!hasToken) return;
     const c = new AbortController();
-    const run = () =>
-      fetchIdeas(c.signal).then(
+    const run = () => {
+      const started = epoch.current;
+      return fetchIdeas(c.signal).then(
         (list) => {
-          if (c.signal.aborted) return;
+          if (c.signal.aborted || started !== epoch.current) return;
           setIdeas(list);
           if (fetchFailed.current) {
             fetchFailed.current = false; // only clear an error a failed fetch put there
@@ -225,6 +228,7 @@ export default function AdminPage() {
           fail(e);
         },
       );
+    };
     void run();
     const timer = setInterval(() => void run(), POLL_MS);
     return () => {
@@ -256,25 +260,24 @@ export default function AdminPage() {
     setError(null);
     setStatus(null);
     const snapshot = ideas;
-    if (action === "reject") {
-      // A rejected idea leaves the list now; the server answer (a few GitHub calls) follows.
-      const gone = new Set(numbers);
-      setIdeas((list) => (list ? list.filter((i) => !gone.has(i.number)) : list));
-      setRejecting(null);
-      setReason("");
-    }
+    // Show the result now; GitHub needs a few seconds. A poll that started earlier is ignored.
+    epoch.current += 1;
+    setIdeas((list) => (list ? applyOptimistic(list, numbers, action, options.enabled) : list));
+    setRejecting(null);
+    setReason("");
+    setSelected(new Set());
+    const restore = (back: ReadonlySet<number>) => {
+      if (!snapshot) return;
+      setIdeas((list) => {
+        const cur = new Map((list ?? []).map((i) => [i.number, i]));
+        return snapshot.flatMap((i) => (back.has(i.number) ? [i] : cur.has(i.number) ? [cur.get(i.number) as Idea] : []));
+      });
+    };
     const failed = (e: unknown) => {
-      if (snapshot) setIdeas(snapshot); // the server did not reject them: put them back
+      restore(new Set(numbers)); // the server did not do it: put the old state back
       fail(e);
     };
-    const done = (text: string) => {
-      setLast(text);
-      setSelected(new Set());
-      setRejecting(null);
-      setReason("");
-      // A reject already updated the list; reloading now could bring the idea back for a moment.
-      if (action !== "reject") refresh();
-    };
+    const done = (text: string) => setLast(text); // the screen is already right; polling reconciles
     if (numbers.length === 1 && numbers[0] !== undefined) {
       const n = numbers[0];
       runAction(n, action, options).then(() => done(`${action} #${n}`), failed);
@@ -283,13 +286,7 @@ export default function AdminPage() {
         const bad = r.results.filter((x) => !x.ok);
         if (bad.length > 0) {
           setError(bad.map((x) => `#${x.number}: ${x.error ?? "failed"}`).join("; "));
-          if (action === "reject" && snapshot) {
-            const back = new Set(bad.map((x) => x.number));
-            setIdeas((list) => {
-              const have = new Set((list ?? []).map((i) => i.number));
-              return snapshot.filter((i) => have.has(i.number) || back.has(i.number));
-            });
-          }
+          restore(new Set(bad.map((x) => x.number)));
         }
         done(`${action} on ${r.succeeded} ideas`);
       }, failed);
@@ -297,13 +294,26 @@ export default function AdminPage() {
   };
 
   const undo = () => {
+    setUndoing(true);
+    setStatus("Undoing…");
     undoLast().then(
       (r) => {
+        setUndoing(false);
         setLast(null);
         setStatus(`Undid ${r.action} on #${r.number}`);
-        refresh();
+        epoch.current += 1;
+        const present = ideas?.some((i) => i.number === r.number);
+        if (present) {
+          setIdeas((list) => (list ? list.map((i) => (i.number === r.number ? withLabels(i, r.labels) : i)) : list));
+        } else {
+          refresh(); // e.g. an undone reject: the idea has to come back from the server
+        }
       },
-      fail,
+      (e: unknown) => {
+        setUndoing(false);
+        setStatus(null);
+        fail(e);
+      },
     );
   };
 
@@ -319,7 +329,7 @@ export default function AdminPage() {
         <p className="source-updated">Inbox: {inbox}</p>
       </header>
       <div className="adm-bar">
-        <button className="adm-btn" type="button" onClick={undo} disabled={last === null}>
+        <button className="adm-btn" type="button" onClick={undo} disabled={last === null || undoing}>
           Undo last
         </button>
         {last && <span className="adm-sub">Last: {last}</span>}

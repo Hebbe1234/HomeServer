@@ -24,3 +24,47 @@ export function toggleSelected(selected: ReadonlySet<number>, number: number): R
   if (!next.delete(number)) next.add(number);
   return next;
 }
+
+function statusOf(labels: string[]): Idea["status"] {
+  if (labels.includes("agent-generated")) return "inbox";
+  if (labels.includes("parked")) return "parked";
+  if (labels.includes("auto-breakdown")) return "breakdown";
+  return "ready";
+}
+
+function withLabel(labels: string[], label: string, on: boolean | undefined): string[] {
+  const present = labels.includes(label);
+  const want = on === undefined ? !present : on;
+  if (want && !present) return [...labels, label];
+  if (!want && present) return labels.filter((l) => l !== label);
+  return labels;
+}
+
+/** What the list will look like once the hub has done `action`; shown before GitHub answers. */
+export function applyOptimistic(
+  ideas: Idea[],
+  numbers: readonly number[],
+  action: "approve" | "reject" | "park" | "auto-breakdown",
+  enabled?: boolean,
+): Idea[] {
+  const hit = new Set(numbers);
+  if (action === "reject") return ideas.filter((i) => !hit.has(i.number));
+  return ideas.map((i) => {
+    if (!hit.has(i.number)) return i;
+    const labels =
+      action === "approve"
+        ? withLabel(i.labels, "agent-generated", false)
+        : withLabel(i.labels, action === "park" ? "parked" : "auto-breakdown", enabled);
+    return withLabels(i, labels);
+  });
+}
+
+/** The idea with its labels replaced; origin and status follow from the labels. */
+export function withLabels(idea: Idea, labels: string[]): Idea {
+  return {
+    ...idea,
+    labels,
+    origin: labels.includes("agent-generated") ? "agent" : "owner",
+    status: statusOf(labels),
+  };
+}
