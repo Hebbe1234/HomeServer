@@ -1313,6 +1313,254 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'storygraph'"
         }
       ]
+    },
+    {
+      "id": 28,
+      "type": "stat",
+      "title": "Auth: failures in the last 10 minutes",
+      "description": "Denied requests plus failed sign-ins in the last 10 minutes. Red from 5: someone is probing or a client has a bad token. See docs/remote-access-verification.md.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 112
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS failures FROM grafana_auth_events WHERE event IN ('denied', 'login_failed', 'rate_limited') AND at > now() - interval '10 minutes'"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "type": "stat",
+      "title": "Auth: active sessions and machine tokens",
+      "description": "Browser sessions not revoked and seen within 12 hours, and machine tokens that are neither revoked nor expired.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 112
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT (SELECT count(*) FROM grafana_auth_sessions WHERE revoked_at IS NULL AND expires_at > now() AND last_seen_at > now() - interval '12 hours') AS \"sessions\",\n       (SELECT count(*) FROM grafana_auth_tokens WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS \"tokens\""
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Auth: denied requests and failed sign-ins per hour",
+      "description": "401 and 403 answers (by the auth layer, also counted when enforcement is off) and failed or rate-limited sign-ins, per hour.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 112
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('hour', at) AS time,\n       count(*) FILTER (WHERE event = 'denied' AND status = 401) AS \"401\",\n       count(*) FILTER (WHERE event = 'denied' AND status = 403) AS \"403\",\n       count(*) FILTER (WHERE event = 'denied' AND status = 429) AS \"429\",\n       count(*) FILTER (WHERE event IN ('login_failed', 'rate_limited')) AS \"failed sign-ins\"\nFROM grafana_auth_events\nWHERE $__timeFilter(at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "type": "table",
+      "title": "Auth: access by origin",
+      "description": "Per client address in the selected range: denied requests, failed sign-ins, successful sign-ins and the last event. `proxied` = the request carried forwarding or Tailscale headers.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 120
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT client, bool_or(proxied) AS proxied,\n       count(*) FILTER (WHERE event = 'denied') AS denied,\n       count(*) FILTER (WHERE event IN ('login_failed', 'rate_limited')) AS \"failed sign-ins\",\n       count(*) FILTER (WHERE event = 'login_ok') AS \"sign-ins\",\n       max(at) AS \"last event\"\nFROM grafana_auth_events\nWHERE $__timeFilter(at)\nGROUP BY client\nORDER BY \"last event\" DESC\nLIMIT 50"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Auth: machine tokens and last use",
+      "description": "Name, scope, expiry and the last time each token was used. A token unused for a long time that suddenly appears, or a revoked one, is worth a look. No secrets or hashes.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 120
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT name, scope, created_at AS created, last_used_at AS \"last used\", expires_at AS expires, revoked_at AS revoked\nFROM grafana_auth_tokens\nORDER BY last_used_at DESC NULLS LAST"
+        }
+      ]
     }
   ]
 }

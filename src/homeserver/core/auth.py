@@ -25,6 +25,7 @@ from starlette.routing import Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from homeserver.core import sessions, tokens
+from homeserver.core.auth_events import AuthEventRecorder
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.core.ratelimit import FailureLimiter
@@ -279,6 +280,7 @@ class AuthMiddleware:
         self._excluded = settings.untrusted_address_list
         self._proxies = ProxyResolver(settings.trusted_proxy_host_list)
         self._clock = clock
+        self._events = AuthEventRecorder(open_repo)
         self._open_repo = open_repo
         self._routes = routes
         self._web_mounted = web_mounted
@@ -307,6 +309,16 @@ class AuthMiddleware:
             return
         reason, status = decision.reason, decision.status
         self._log_denied(scope, method, path, reason)
+        await asyncio.to_thread(
+            self._events.record,
+            self._clock.now(),
+            "denied",
+            client_key(scope),
+            path=path,
+            reason=reason,
+            status=status,
+            proxied=has_proxy_headers(Headers(scope=scope)),
+        )
         if not self._settings.auth_enforce:
             await self._app(scope, receive, send)
             return

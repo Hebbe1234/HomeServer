@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from homeserver.core import sessions
 from homeserver.core.auth import Principal, client_key
+from homeserver.core.auth_events import AuthEventRecorder
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.core.ratelimit import FailureLimiter
@@ -34,6 +35,12 @@ ISSUERS = ("https://accounts.google.com", "accounts.google.com")
 FLOW_TTL = timedelta(minutes=10)
 MAX_PENDING_FLOWS = 20
 TIMEOUT_SECONDS = 10.0
+
+
+def _record(request: Request, event: str, *, reason: str | None = None) -> None:
+    open_repo = request.app.state.open_repo
+    recorder = AuthEventRecorder(lambda: open_repo)
+    recorder.record(request.app.state.clock.now(), event, client_key(request.scope), reason=reason)
 
 
 def _configured(settings: Settings) -> bool:
@@ -161,11 +168,13 @@ async def callback(
     wait = limiter.locked_for(client, now)
     if wait is not None:
         log.warning("auth_rate_limited client=%s", client)
+        _record(request, "rate_limited")
         return _page("Too many failed attempts. Try again later.", 429)
 
     def fail(reason: str, status: int = 400) -> HTMLResponse:
         limiter.record_failure(client, now)
         log.warning("auth_login_failed client=%s reason=%s", client, reason)
+        _record(request, "login_failed", reason=reason)
         return _page("Sign-in failed.", status)
 
     flow = _flows(request).pop(state, None) if state else None
@@ -214,6 +223,7 @@ async def callback(
     limiter.reset(client)
     # The subject is an identifier, not a secret: logged so the owner can pin HOMESERVER_OWNER_SUB.
     log.info("auth_login_ok client=%s sub=%s", client, claims["sub"])
+    _record(request, "login_ok")
     redirect = RedirectResponse("/", status_code=303)
     redirect.set_cookie(
         sessions.COOKIE,
@@ -250,6 +260,7 @@ def logout(request: Request) -> Response:
         repo.revoke_auth_session(str(principal.session_id), clock.now())
         repo.session.commit()
     log.info("auth_logout client=%s", client_key(request.scope))
+    _record(request, "logout")
     return _signed_out()
 
 
@@ -261,4 +272,5 @@ def logout_all(request: Request) -> Response:
         count = repo.revoke_all_auth_sessions(clock.now())
         repo.session.commit()
     log.info("auth_logout_all client=%s sessions=%d", client_key(request.scope), count)
+    _record(request, "logout_all")
     return _signed_out()

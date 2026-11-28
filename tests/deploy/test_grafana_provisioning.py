@@ -171,6 +171,11 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Claude usage: tokens per day",
         "Claude usage: tokens per day by model",
         "StoryGraph: books and source health",
+        "Auth: failures in the last 10 minutes",
+        "Auth: active sessions and machine tokens",
+        "Auth: denied requests and failed sign-ins per hour",
+        "Auth: access by origin",
+        "Auth: machine tokens and last use",
     }
 
 
@@ -183,20 +188,32 @@ def test_every_hub_panel_and_target_uses_the_hub_datasource() -> None:
             assert target["format"] in {"time_series", "table"}
 
 
-def test_hub_queries_only_touch_the_two_readable_relations() -> None:
+READABLE = {
+    "grafana_records",
+    "source_status",
+    "grafana_auth_events",
+    "grafana_auth_tokens",
+    "grafana_auth_sessions",
+}
+
+
+def test_hub_queries_only_touch_the_readable_relations() -> None:
     sqls = [t["rawSql"] for p in _hub_panels() for t in p["targets"]]
     assert sqls
     for sql in sqls:
         relations = re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z_\.\"]+)", sql, flags=re.IGNORECASE)
         assert relations, sql
-        assert set(relations) <= {"grafana_records", "source_status"}, sql
+        assert set(relations) <= READABLE, sql
 
 
 def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
     for panel in _hub_panels():
         for target in panel["targets"]:
             if target["format"] == "time_series":
-                assert "$__timeFilter(observed_at)" in target["rawSql"]
+                sql = target["rawSql"]
+                assert "$__timeFilter(observed_at)" in sql or (
+                    panel["title"].startswith("Auth:") and "$__timeFilter(at)" in sql
+                )
                 assert "ORDER BY" in target["rawSql"].upper()
 
 
@@ -384,3 +401,46 @@ def test_every_source_a_hub_panel_queries_is_in_the_view_whitelist() -> None:
             queried |= set(re.findall(r"source\s*=\s*'([a-z_]+)'", target["rawSql"]))
     assert queried
     assert queried <= _whitelisted_sources(), queried - _whitelisted_sources()
+
+
+AUTH_VIEWS = ROOT / "deploy" / "grafana-view.sql"
+
+
+def _auth_panels() -> list[dict]:
+    return [p for p in _hub_panels() if p["title"].startswith("Auth:")]
+
+
+def test_auth_panels_cover_failures_origins_sessions_and_token_use() -> None:
+    titles = " | ".join(p["title"] for p in _auth_panels())
+    for needle in (
+        "failures in the last 10 minutes",
+        "per hour",
+        "by origin",
+        "active sessions",
+        "last use",
+    ):
+        assert needle in titles, needle
+    warning = next(p for p in _auth_panels() if "last 10 minutes" in p["title"])
+    steps = warning["fieldConfig"]["defaults"]["thresholds"]["steps"]
+    assert any(step["color"] == "red" for step in steps)
+
+
+def test_auth_views_expose_metadata_only() -> None:
+    sql = AUTH_VIEWS.read_text()
+    for view in ("grafana_auth_events", "grafana_auth_tokens", "grafana_auth_sessions"):
+        assert f"CREATE OR REPLACE VIEW {view}" in sql
+    forbidden = ("secret_hash", "subject", "email", "SELECT *", "auth_session.id")
+    auth_part = sql[sql.index("grafana_auth_events") :]
+    for word in forbidden:
+        assert word not in auth_part, word
+    # the session view must not expose the (hashed) session id either
+    sessions_view = auth_part[auth_part.index("grafana_auth_sessions") :]
+    assert " id" not in sessions_view.split("FROM")[0].replace("AS grafana_auth_sessions", "")
+
+
+def test_auth_panels_never_query_secret_columns() -> None:
+    for panel in _auth_panels():
+        for target in panel["targets"]:
+            sql = target["rawSql"]
+            for word in ("secret_hash", "email", "subject"):
+                assert word not in sql

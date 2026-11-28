@@ -490,6 +490,10 @@ Caddy container with one `X-Forwarded-For` address inside `HOMESERVER_TRUSTED_NE
 Caddy only listens on the LAN IP and overwrites a client-supplied `X-Forwarded-For`. The token list/revoke page in
 Settings is not built yet; use `homeserver token`.
 
+Monitoring: auth events (denied requests, failed/successful sign-ins, rate limits) are stored without secrets in
+`auth_event` (kept 90 days) and charted in the "Auth:" panels of the Hub data dashboard. After exposing the hub, run
+the checklist in [docs/remote-access-verification.md](docs/remote-access-verification.md).
+
 ## MCP
 
 Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library`, `get_commute` and `list_films`. Connect

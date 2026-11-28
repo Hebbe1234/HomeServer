@@ -16,6 +16,8 @@ class FakeRepo:
         self.rows: dict[str, ApiToken] = {}
         self.commits = 0
         self.sessions: dict[str, AuthSession] = {}
+        self.events: list[dict[str, Any]] = []
+        self.pruned: list[datetime] = []
         self.session = SimpleNamespace(commit=self._commit)
 
     def _commit(self) -> None:
@@ -89,6 +91,13 @@ class FakeRepo:
                 self.sessions[key] = replace(row, revoked_at=at)
                 count += 1
         return count
+
+    def add_auth_event(self, **fields: Any) -> None:
+        self.events.append(fields)
+
+    def prune_auth_events(self, before: datetime) -> int:
+        self.pruned.append(before)
+        return 0
 
     def ping(self) -> bool:
         return True
