@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installAuthFetch } from "./auth";
 import { AuthGate } from "./components/AuthGate";
+import "./pages/FilmsPage";
 import "./pages/LibraryPage";
 import { registerE2eFixtures } from "./e2eFixtures";
 import { registerSourcePages } from "./pages";

@@ -1929,3 +1929,40 @@ body {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Films page */
+.films-months {
+  display: flex;
+  gap: 0.3em;
+  height: 6em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--sans);
+}
+
+.films-month {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  text-align: center;
+  font-size: 0.75em;
+  color: var(--muted);
+}
+
+.films-bar {
+  display: block;
+  background: var(--ink);
+  min-height: 1px;
+}
+
+.films-year {
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.films-rewatch {
+  margin-left: 0.6em;
+}
