@@ -1,3 +1,4 @@
+import ipaddress
 from functools import lru_cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -5,6 +6,11 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from homeserver.sources.commute.windows import DEFAULT_WINDOWS_SPEC, parse_windows
+
+
+def parse_networks(value: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """Parse a comma separated CIDR list; a bare address is a single-host network."""
+    return [ipaddress.ip_network(p.strip()) for p in value.split(",") if p.strip()]
 
 
 class ModelPrice(BaseModel):
@@ -97,6 +103,18 @@ class Settings(BaseSettings):
     # million tokens). A key matches every model name containing it; the longest match wins.
     # Entries are merged over the built-in defaults in `homeserver.queries`.
     claude_usage_prices: dict[str, ModelPrice] = Field(default_factory=dict)
+    # Authentication (docs/superpowers/specs/2026-11-26-remote-access-design.md). Default deny:
+    # every request needs a valid bearer token or must come straight from a trusted network.
+    # Set false only for the audit rollout step (denials are logged, nothing is blocked).
+    auth_enforce: bool = True
+    # Comma separated CIDRs (e.g. "10.0.0.0/24") whose DIRECT requests count as the owner's LAN
+    # (read + additive writes, no login), for the kitchen tablets. Empty = nobody is trusted.
+    # Loopback, 0.0.0.0/0 and ranges overlapping loopback are rejected. Requests carrying proxy
+    # headers (X-Forwarded-For, Tailscale-*, ...) are never trusted, whatever their address.
+    trusted_networks: str = ""
+    # Addresses inside the trusted networks that are NEVER trusted by address (the server's own
+    # LAN IP, so a local proxy or process cannot borrow the LAN's trust). They need a token.
+    untrusted_addresses: str = ""
     # Instapaper bookmarks (API v2, personal access token). Only enabled when a token is set.
     instapaper_access_token: SecretStr | None = None
     instapaper_interval_minutes: int = Field(default=120, gt=0)
@@ -145,6 +163,24 @@ class Settings(BaseSettings):
     def cast_device_hosts(self) -> dict[str, str]:
         pairs = (part.split("=", 1) for part in self.cast_devices.split(",") if "=" in part)
         return {name.strip(): host.strip() for name, host in pairs}
+
+    @field_validator("trusted_networks")
+    @classmethod
+    def _check_trusted_networks(cls, value: str) -> str:
+        for net in parse_networks(value):
+            if net.prefixlen == 0 or net.overlaps(ipaddress.ip_network("127.0.0.0/8")):
+                raise ValueError(f"trusted network {net} is too wide or covers loopback")
+            if net.overlaps(ipaddress.ip_network("::1/128")):
+                raise ValueError(f"trusted network {net} covers loopback")
+        return value
+
+    @property
+    def untrusted_address_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        return parse_networks(self.untrusted_addresses)
+
+    @property
+    def trusted_network_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+        return parse_networks(self.trusted_networks)
 
     @field_validator(
         "todoist_token",

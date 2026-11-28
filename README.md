@@ -411,6 +411,59 @@ year matching a condition, newest first, at most 30, each with that day's timeli
 `snow`, `rain`, `frost`, `clear`, `activity` (optionally one `activity_type`), `poor_sleep`
 (under 6 h) and `library_due`; an unknown one is a 422 listing the valid values.
 
+## Remote access
+
+Design and threat model: `docs/superpowers/specs/2026-11-26-remote-access-design.md` (epic #484).
+Plan: Tailscale first (a private tailnet, nothing public), hub-side authentication underneath it, public
+exposure and claude.ai later. **Nothing in this repo opens a port, changes the router or creates DNS.**
+
+### How requests are authenticated
+
+Every HTTP request (REST, the `/mcp` mount, the web catch-all) is checked before any handler runs. Default
+deny. Allowed are: `GET /health`, the static web shell (non-API paths), the reserved `/auth/*` sign-in
+paths, a valid machine token, or a request that arrives **directly** from a trusted network.
+
+- **Trusted network** (`HOMESERVER_TRUSTED_NETWORKS`, comma separated CIDRs): the kitchen tablets keep working
+  without login with the `read` and `write:additive` scopes. Never trusted, whatever the address: loopback,
+  addresses in `HOMESERVER_UNTRUSTED_ADDRESSES` (put the server's own LAN IP there), and any request carrying
+  `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`, `CF-*` or `Tailscale-*` headers. That is why a
+  `tailscale serve` request (from the server's own IP, with `Tailscale-User-*` headers) must present a token.
+- **Machine token**: `Authorization: Bearer hs_<id>_<secret>`. Stored only as a SHA-256 hash, 90 days by default
+  (max 365), revocable at once. Never accepted in the query string.
+- **Scopes** (each includes the ones above it): `read` (GET, MCP read-only tools), `write:additive` (POST/PUT,
+  MCP add-tools), `write:destructive` (DELETE, PATCH, `POST /admin/undo`), `admin`. Unknown methods and
+  unknown MCP tools need more than read.
+- Denials are logged as `auth_denied ...` (method, path, client address, reason; never headers, cookies, query
+  strings or bodies).
+
+Tokens, on the server (the secret is printed once):
+
+```sh
+cd /opt/homeserver && docker compose exec app homeserver token create claude-code-laptop --scope read
+docker compose exec app homeserver token list
+docker compose exec app homeserver token revoke claude-code-laptop
+```
+
+Claude Code over the tailnet or LAN with a token:
+`claude mcp add --transport http homeserver https://<tailnet-name>/mcp --header "Authorization: Bearer <token>"`.
+
+### Safe rollout (do it in this order, each step reversible)
+
+1. Deploy. `compose.yaml` passes `HOMESERVER_AUTH_ENFORCE` through with the default **false**, so a deploy
+   changes nothing for the tablets.
+2. Set the tablets' range and the server's own address (`sudo bash /opt/homeserver/deploy/set-secret.sh
+   HOMESERVER_TRUSTED_NETWORKS`, then `HOMESERVER_UNTRUSTED_ADDRESSES`). With enforcement still off, watch
+   `docker compose logs app | grep auth_denied`: every line is a client that would be blocked. The tablets must
+   not appear there.
+3. Set `HOMESERVER_AUTH_ENFORCE=true` and restart. Check a tablet, then `curl -i http://<hub>/sources` from a
+   machine outside the trusted range (expect 401).
+4. Roll back by setting `HOMESERVER_AUTH_ENFORCE=false` again.
+
+Known limits until #547: the browser app has no sign-in yet, so a phone on the tailnet can load the page but
+not its data (use a token with Claude Code/curl meanwhile); and the Cast displays, which load the page through
+the HTTPS overlay (Caddy adds `X-Forwarded-For`), are not trusted once enforcement is on. Tracked in #547.
+Scripts on the server that call the API need a token as well.
+
 ## MCP
 
 Read-only MCP server with tools `get_weather`, `source_status`, `list_tasks`, `list_events`, `get_today`, `get_library`, `get_commute` and `list_films`. Connect
@@ -421,7 +474,7 @@ claude mcp add --transport http homeserver http://<HOMESERVER_HOST>:<HOMESERVER_
 ```
 
 Then ask for the current weather. The server is LAN-only: claude.ai in the
-cloud cannot reach it.
+cloud cannot reach it. With authentication enforced, add a token (see Remote access).
 
 ## Local development
 
