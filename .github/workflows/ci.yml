@@ -222,6 +222,8 @@ jobs:
         run: bash tests/deploy/test_backup.sh
       - name: Grafana DB reader script tests
         run: bash tests/deploy/test_grafana_db_reader.sh
+      - name: Claude usage sync script tests
+        run: bash tests/deploy/test_claude_usage_sync.sh
       - name: Set-secret tool tests
         run: bash tests/deploy/test_set_secret.sh
       - name: Bootstrap script tests

@@ -78,6 +78,11 @@ read -rs GRAFANA_DB_PASSWORD && export GRAFANA_DB_PASSWORD
 bash /opt/homeserver/deploy/grafana-db-reader.sh
 ```
 
+The view's source list lives in `deploy/grafana-view.sql`. `deploy/deploy.sh` re-applies that file after every
+healthy deploy (when the view already exists), so a new source's panels never show "No data" because the
+database view was stale; a failure there only prints a warning. Add a new source to that list in the same PR as
+its panel (`tests/deploy/test_grafana_provisioning.py` fails otherwise).
+
 The script fails with a clear message when `GRAFANA_DB_PASSWORD` is empty. The password goes to Postgres through
 stdin only, never as a command-line argument. Store the same value for Grafana with
 `sudo bash /opt/homeserver/deploy/set-secret.sh GRAFANA_DB_PASSWORD`.

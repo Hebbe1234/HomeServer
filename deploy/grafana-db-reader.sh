@@ -3,6 +3,7 @@
 # Env: GRAFANA_DB_PASSWORD (required; the role's password), DEPLOY_DIR (default /opt/homeserver).
 # Run on the server, for example:
 #   read -rs GRAFANA_DB_PASSWORD && export GRAFANA_DB_PASSWORD && bash /opt/homeserver/deploy/grafana-db-reader.sh
+# The view definition lives in deploy/grafana-view.sql (deploy.sh refreshes it on every deploy).
 # The role (grafana_ro) can only read the view grafana_records (sources weather, todoist, electricity,
 # server, ..., checkin without its note text) and the table source_status; everything else (records, oauth_token, ...) is revoked.
 # The password travels through stdin only: never on a command line, never logged. The database
@@ -25,6 +26,11 @@ pw=${GRAFANA_DB_PASSWORD//\'/\'\'}
 
 cd "$DEPLOY_DIR"
 
+if [ ! -f deploy/grafana-view.sql ]; then
+  echo "missing $DEPLOY_DIR/deploy/grafana-view.sql" >&2
+  exit 1
+fi
+
 # shellcheck disable=SC2016 # expanded inside the container on purpose
 docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
 SELECT 'CREATE ROLE grafana_ro LOGIN'
@@ -32,12 +38,7 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana_ro')
 \gexec
 ALTER ROLE grafana_ro WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${pw}';
 
-CREATE OR REPLACE VIEW grafana_records AS
-  SELECT id, source, kind, external_id,
-         CASE WHEN source = 'checkin' THEN payload - 'note' ELSE payload END AS payload,
-         observed_at
-  FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph');
+$(cat deploy/grafana-view.sql)
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;

@@ -350,6 +350,39 @@ test_pull_failure_rolls_back() {
   assert_log_has "^git checkout --detach $PREV_SHA$" || return 1
 }
 
+test_grafana_view_is_refreshed_after_a_healthy_deploy() {
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_has 'compose exec -T db sh -c .*ON_ERROR_STOP' || return 1
+  grep -q "CREATE OR REPLACE VIEW grafana_records" "$TMP/view.sql" || fail "view sql not piped to psql" || return 1
+  local up ex
+  up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
+  ex=$(grep -n 'ON_ERROR_STOP' "$LOG" | head -1 | cut -d: -f1)
+  [ "$up" -lt "$ex" ] || fail "the view must be refreshed after compose up" || return 1
+}
+
+test_grafana_view_is_skipped_when_it_does_not_exist() {
+  export VIEW_ABSENT=1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_log_lacks 'ON_ERROR_STOP' || return 1
+}
+
+test_grafana_view_failure_only_warns() {
+  export VIEW_APPLY_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "a view failure must not fail a healthy deploy" || return 1
+  assert_out_has "deployed $NEW" || return 1
+  assert_err_has "grafana view" || return 1
+  assert_log_lacks "^git checkout --detach $PREV_SHA$" || return 1
+}
+
+test_grafana_view_not_touched_when_deploy_fails() {
+  export HEALTH_BODY='{"status":"ok","db":"down"}'
+  run_deploy "$NEW"
+  assert_log_lacks 'ON_ERROR_STOP' || return 1
+}
+
 failed=0
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   setup_env

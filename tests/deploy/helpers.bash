@@ -18,10 +18,12 @@ setup_env() {
   export HEALTH_BODY='{"status":"ok","db":"up"}'
   export HEALTH_RETRIES=3
   export HEALTH_SLEEP=0
+  mkdir -p "$DEPLOY_DIR/deploy"
+  cp "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/deploy/grafana-view.sql" "$DEPLOY_DIR/deploy/" 2>/dev/null || true
   export BACKUP_SCRIPT="$TMP/backup-stub.sh"
   # shellcheck disable=SC2016 # expanded when the stub runs
   printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
-  unset FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
+  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -74,6 +76,17 @@ fi
 if [ "$1 $2 $3" = "volume ls -q" ]; then
   [ -n "${FRESH_INSTALL:-}" ] || echo "homeserver_pgdata"
   exit 0
+fi
+# Grafana view refresh after a deploy: the existence probe prints t (or f with VIEW_ABSENT=1); the
+# apply call reads the SQL from stdin into $STATE/view.sql and fails with VIEW_APPLY_FAIL=1.
+if [ "$1 $2 $3" = "compose exec -T" ]; then
+  case "$*" in
+    *to_regclass*) [ -n "${VIEW_ABSENT:-}" ] && echo f || echo t; exit 0 ;;
+    *ON_ERROR_STOP*)
+      cat >"$STATE/view.sql"
+      [ -z "${VIEW_APPLY_FAIL:-}" ] || { echo "psql failed (stub)" >&2; exit 1; }
+      exit 0 ;;
+  esac
 fi
 if [ "$1 $2" = "image prune" ] && [ -n "${PRUNE_FAIL:-}" ]; then
   echo "prune failed (stub)" >&2
