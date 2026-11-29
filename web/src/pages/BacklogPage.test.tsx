@@ -18,9 +18,12 @@ const task = (number: number, over: Partial<Task> = {}): Task => ({
 
 let tasks: Task[];
 let posts: unknown[];
+let calls: string[];
+let cancelFails = false;
 
 function install(failWith?: { status: number; detail: string }) {
   posts = [];
+  calls = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -30,6 +33,17 @@ function install(failWith?: { status: number; detail: string }) {
         tasks = [task(80, { title: "Fresh" }), ...tasks];
         return new Response(JSON.stringify({ number: 80, url: "https://example.test/80", labels: [], board_synced: true }), { status: 201 });
       }
+      if (url === "/admin/tasks/1/cancel" && init?.method === "POST") {
+        calls.push(url);
+        if (cancelFails) return new Response(JSON.stringify({ detail: "Task is already being worked on" }), { status: 409 });
+        tasks = tasks.filter((t) => t.number !== 1);
+        return new Response(JSON.stringify({ number: 1, action: "cancel", labels: [], state: "closed", board_synced: true }));
+      }
+      if (url === "/admin/undo" && init?.method === "POST") {
+        calls.push(url);
+        tasks = [task(1), ...tasks];
+        return new Response(JSON.stringify({ undone_audit_id: 1, action: "cancel", number: 1, labels: [], board_synced: true }));
+      }
       if (url === "/admin/tasks") return new Response(JSON.stringify({ tasks }));
       return new Response("{}", { status: 404 });
     }),
@@ -37,6 +51,7 @@ function install(failWith?: { status: number; detail: string }) {
 }
 
 beforeEach(() => {
+  cancelFails = false;
   localStorage.clear();
   tasks = [
     task(1),
@@ -117,5 +132,54 @@ describe("BacklogPage", () => {
     expect(posts).toEqual([{ title: "Fresh", body: "do it", needs_human: true }]);
     await waitFor(() => expect(screen.getByText("Fresh")).toBeInTheDocument());
     expect(screen.getByLabelText("Task title")).toHaveValue("");
+  });
+
+  it("offers Cancel only on queued rows", async () => {
+    setAdminToken("tok");
+    install();
+    render(<BacklogPage />);
+    await screen.findByText("Task 1");
+    expect(screen.getAllByRole("button", { name: /^Cancel #/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Cancel #1" })).toBeInTheDocument();
+  });
+
+  it("asks to confirm, cancels, removes the row, and undoes from the toast", async () => {
+    setAdminToken("tok");
+    install();
+    render(<BacklogPage />);
+    await screen.findByText("Task 1");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    expect(calls).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await waitFor(() => expect(screen.queryByText("Task 1")).not.toBeInTheDocument());
+    expect(calls).toEqual(["/admin/tasks/1/cancel"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Cancelled #1");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Task 1")).toBeInTheDocument();
+    expect(calls).toEqual(["/admin/tasks/1/cancel", "/admin/undo"]);
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the task when the confirmation is dismissed", async () => {
+    setAdminToken("tok");
+    install();
+    render(<BacklogPage />);
+    await screen.findByText("Task 1");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep #1" }));
+    expect(screen.getByRole("button", { name: "Cancel #1" })).toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
+  it("shows the refusal when the task is already being worked on", async () => {
+    setAdminToken("tok");
+    cancelFails = true;
+    install();
+    render(<BacklogPage />);
+    await screen.findByText("Task 1");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already being worked on");
+    expect(screen.getByText("Task 1")).toBeInTheDocument();
   });
 });
