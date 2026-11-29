@@ -123,3 +123,12 @@ async def test_mcp_get_forecast_skill_without_data(app: FastAPI) -> None:
         result = await client.call_tool("get_forecast_skill", {})
     assert result.structured_content is not None
     assert result.structured_content["enough_data"] is False
+
+
+async def test_rest_skill_includes_best_days(app: FastAPI, session: Session) -> None:
+    seed(session, 21)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        body = (await client.get("/weather/skill")).json()
+    temp = next(v for v in body["variables"] if v["variable"] == "temperature")
+    assert temp["best_days"] == {"dmi_seamless": 21, "ecmwf_ifs025": 0}

@@ -73,6 +73,7 @@ def _unknown_online(repo: Repository, settings: Settings, clock: Clock) -> bool:
 register_badge("github", "Dev")
 register_badge("instapaper", "Instapaper", _unread)
 register_badge("ynab", "YNAB")
+register_badge("weather", "Weather")
 register_badge("whats_on", "What's on")
 register_badge("letterboxd", "Films")
 register_badge("goals", "Goals", _goals_behind, sourceless=True)

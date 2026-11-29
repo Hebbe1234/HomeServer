@@ -28,6 +28,8 @@ class VariableSkill:
     metric: str  # "mae" (lower is better) or "hit_rate" (higher is better)
     scores: dict[str, float]  # per model
     best: list[str] = field(default_factory=list)  # more than one entry means a tie
+    # Days each model was among the best of that day (ties count for every tied model).
+    best_days: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -91,7 +93,15 @@ def compute_skill(
         lower_better = var != "rain"
         target = min(scores.values()) if lower_better else max(scores.values())
         best = sorted(m for m, s in scores.items() if s == target)
-        variables.append(VariableSkill(var, "mae" if lower_better else "hit_rate", scores, best))
+        pick = min if lower_better else max
+        best_days = dict.fromkeys(models, 0)
+        for d in common:
+            top = pick(verdicts[m][d][var] for m in models)
+            for m in models:
+                best_days[m] += verdicts[m][d][var] == top
+        variables.append(
+            VariableSkill(var, "mae" if lower_better else "hit_rate", scores, best, best_days)
+        )
     if days < min_days:
         return ForecastSkill(
             False,
@@ -99,7 +109,7 @@ def compute_skill(
             min_days,
             models,
             f"not enough data yet: {days} of {min_days} verified days",
-            [VariableSkill(v.variable, v.metric, v.scores, []) for v in variables],
+            [VariableSkill(v.variable, v.metric, v.scores, [], v.best_days) for v in variables],
         )
     return ForecastSkill(True, days, min_days, models, "ok", variables)
 

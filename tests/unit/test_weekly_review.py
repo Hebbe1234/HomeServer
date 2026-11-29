@@ -415,3 +415,36 @@ def test_graveyard_lists_stuck_tasks_and_the_worst_label() -> None:
 def test_graveyard_is_none_when_nothing_is_stuck() -> None:
     assert _review(_graveyard_snaps()[:2]).graveyard is None
     assert _review([]).graveyard is None
+
+
+def _forecast_records(days: int) -> list[Record]:
+    out: list[Record] = []
+    for i in range(days):
+        day = date(2026, 10, 1) + timedelta(days=i)
+        at = datetime(day.year, day.month, day.day, 6, tzinfo=UTC)
+        hours = [
+            {"time": f"{day.isoformat()}T{h:02d}:00", "temp_c": 10.0, "precip_mm": 0, "wind_kmh": 5}
+            for h in range(24)
+        ]
+        out.append(
+            Record("weather_forecast", "observed_hours", day.isoformat(), {"hours": hours}, at)
+        )
+        for model, off in (("dmi_seamless", 1.0), ("ecmwf_ifs025", 2.0)):
+            fc = [{**h, "temp_c": 10.0 + off} for h in hours]
+            payload = {"day": day.isoformat(), "model": model, "hours": fc}
+            out.append(
+                Record("weather_forecast", "forecast_snapshot", f"{model}-{day}", payload, at)
+            )
+    return out
+
+
+def test_forecast_line_names_the_best_model_once_there_is_enough_data() -> None:
+    line = _review(_forecast_records(25)).forecast_line
+    assert line is not None
+    assert "25 verified days" in line
+    assert "temperature: DMI best on 25 of 25 days" in line
+
+
+def test_forecast_line_absent_before_enough_data() -> None:
+    assert _review(_forecast_records(5)).forecast_line is None
+    assert _review([]).forecast_line is None
