@@ -80,6 +80,7 @@ from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.storygraph import build_storygraph_client
 from homeserver.sources.storygraph.source import StoryGraphSource
 from homeserver.sources.todoist.source import TodoistSource
+from homeserver.sources.weather.forecast import WeatherForecastSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.sources.whats_on.aalborg_teater import AalborgTeaterAdapter
 from homeserver.sources.whats_on.akkc import AkkcAdapter
@@ -120,6 +121,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.home_lon,
             settings.weather_interval_minutes,
             settings.weather_max_age_minutes,
+        )
+    )
+    registry.register(
+        WeatherForecastSource(
+            settings.home_lat,
+            settings.home_lon,
+            settings.weather_forecast_interval_minutes,
+            settings.weather_forecast_max_age_minutes,
         )
     )
     registry.register(

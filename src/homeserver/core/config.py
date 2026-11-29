@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     home_lon: float = Field(ge=-180, le=180)
     weather_interval_minutes: int = Field(default=15, gt=0)
     weather_max_age_minutes: int = Field(default=45, gt=0)
+    # Daily per-model forecast snapshots (one request per model per run).
+    weather_forecast_interval_minutes: int = Field(default=1440, gt=0)
+    weather_forecast_max_age_minutes: int = Field(default=1560, gt=0)
     # Danish day-ahead spot prices (Energi Data Service, no key). Area DK1 = west, DK2 = east.
     electricity_area: str = "DK1"
     electricity_interval_minutes: int = Field(default=60, gt=0)
