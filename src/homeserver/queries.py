@@ -2003,6 +2003,7 @@ class UpcomingBirthday:
     turning: int | None  # None when the birth year is unknown
     notes: str | None
     gift_ideas: list[str]  # open (not done) ideas, oldest first
+    person_id: int | None = None
 
 
 def _birthday_in_year(month: int, day: int, year: int) -> date:
@@ -2035,6 +2036,7 @@ def upcoming_birthdays(
                 turning=when.year - p.birth_year if p.birth_year is not None else None,
                 notes=p.notes,
                 gift_ideas=gifts,
+                person_id=p.id,
             )
         )
     return sorted(found, key=lambda b: (b.days_until, b.name))

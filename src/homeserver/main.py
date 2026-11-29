@@ -22,6 +22,7 @@ from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.events import router as events_router
+from homeserver.api.feed import router as feed_router
 from homeserver.api.films import router as films_router
 from homeserver.api.fuel import router as fuel_router
 from homeserver.api.garmin_sleep import router as garmin_sleep_router
@@ -533,6 +534,7 @@ def create_app(
     app.include_router(events_router)
     app.include_router(today_router)
     app.include_router(brief_router)
+    app.include_router(feed_router)
     app.include_router(timeline_router)
     app.include_router(weekly_review_router)
     app.include_router(source_badges_router)
