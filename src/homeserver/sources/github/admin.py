@@ -14,6 +14,8 @@ import httpx
 API_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 15.0
 MAX_PAGES = 5
+_CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)", re.IGNORECASE)
+_BRANCH_RE = re.compile(r"issue-(\d+)")
 _TASK_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+#(\d+)\b", re.MULTILINE)
 
 BOARD_PROJECT_NUMBER = 7
@@ -24,6 +26,7 @@ BoardStatus = Literal["todo", "in_progress", "done"]
 
 Origin = Literal["agent", "owner"]
 IdeaStatus = Literal["inbox", "breakdown", "parked", "ready"]
+TaskStatus = Literal["queued", "working", "in_review"]
 
 
 class GithubAdminError(Exception):
@@ -44,6 +47,17 @@ class AdminIdea:
     epic: bool
     needs_human: bool
     status: IdeaStatus
+
+
+@dataclass(frozen=True)
+class AdminTask:
+    number: int
+    title: str
+    url: str
+    labels: list[str]
+    needs_human: bool
+    status: TaskStatus
+    pr_url: str | None
 
 
 @dataclass(frozen=True)
@@ -174,6 +188,70 @@ class GithubAdminClient:
             f"/repos/{self._repo}/issues", {"labels": "idea", "state": "open"}
         )
         return [_to_idea(r) for r in raw if "pull_request" not in r]
+
+    async def _board_in_progress(self) -> set[int]:
+        """Numbers of issues whose board Status is In Progress."""
+        out: set[int] = set()
+        cursor: str | None = None
+        for _ in range(MAX_PAGES):
+            data = await self._graphql(
+                "query($p:ID!,$c:String){node(id:$p){... on ProjectV2{items(first:100,after:$c)"
+                "{pageInfo{hasNextPage endCursor} nodes{content{... on Issue{number}} "
+                'fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue'
+                "{optionId}}}}}}}",
+                {"p": BOARD_PROJECT_ID, "c": cursor},
+            )
+            items = (data.get("node") or {}).get("items") or {}
+            for node in items.get("nodes") or []:
+                number = (node.get("content") or {}).get("number")
+                option = (node.get("fieldValueByName") or {}).get("optionId")
+                if number is not None and option == BOARD_STATUS_OPTIONS["in_progress"]:
+                    out.add(int(number))
+            page = items.get("pageInfo") or {}
+            if not page.get("hasNextPage"):
+                break
+            cursor = page.get("endCursor")
+        return out
+
+    async def list_tasks(self) -> list[AdminTask]:
+        """Open issues that are neither ideas nor epics, newest first, with a derived status."""
+        issues = await self._issue_pages(f"/repos/{self._repo}/issues", {"state": "open"})
+        pulls = await self._issue_pages(f"/repos/{self._repo}/pulls", {"state": "open"})
+        pr_for: dict[int, str] = {}
+        for pr in pulls:
+            text = f"{pr.get('body') or ''} {pr.get('title') or ''}"
+            numbers = {int(n) for n in _CLOSES_RE.findall(text)}
+            numbers |= {int(n) for n in _BRANCH_RE.findall(str((pr.get("head") or {}).get("ref")))}
+            for n in numbers:
+                pr_for.setdefault(n, str(pr.get("html_url", "")))
+        try:
+            working = await self._board_in_progress()
+        except GithubAdminError:
+            working = set()  # board is best effort: fall back to PR-based status only
+        out: list[AdminTask] = []
+        for raw in issues:
+            if "pull_request" in raw:
+                continue
+            labels = [str(x["name"]) for x in raw.get("labels", []) if "name" in x]
+            if "idea" in labels or "epic" in labels:
+                continue
+            number = int(raw["number"])
+            pr_url = pr_for.get(number)
+            status: TaskStatus = (
+                "in_review" if pr_url else "working" if number in working else "queued"
+            )
+            out.append(
+                AdminTask(
+                    number=number,
+                    title=str(raw.get("title", "")),
+                    url=str(raw.get("html_url", "")),
+                    labels=labels,
+                    needs_human="needs-human" in labels,
+                    status=status,
+                    pr_url=pr_url,
+                )
+            )
+        return sorted(out, key=lambda t: t.number, reverse=True)
 
     async def _linked_pr(self, number: int) -> str | None:
         events = await self._get(f"/repos/{self._repo}/issues/{number}/timeline", {"per_page": 100})

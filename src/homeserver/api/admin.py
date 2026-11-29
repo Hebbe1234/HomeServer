@@ -13,6 +13,7 @@ from homeserver.core.config import Settings
 from homeserver.sources.github.admin import (
     AdminChild,
     AdminIdea,
+    AdminTask,
     GithubAdminClient,
     GithubAdminError,
     GithubRateLimited,
@@ -195,6 +196,26 @@ class ActionOut(BaseModel):
     labels: list[str]
     state: str
     board_synced: bool = True
+
+
+class TaskCreateIn(BaseModel):
+    title: str = Field(min_length=1, max_length=256)
+    body: str = Field(default="", max_length=60000)
+    needs_human: bool = False
+
+
+class TaskOut(BaseModel):
+    number: int
+    title: str
+    url: str
+    labels: list[str]
+    needs_human: bool
+    status: Literal["queued", "working", "in_review"]
+    pr_url: str | None
+
+
+class TasksOut(BaseModel):
+    tasks: list[TaskOut]
 
 
 class CreatedOut(BaseModel):
@@ -485,6 +506,45 @@ async def add_idea(body: IdeaCreateIn, request: Request, client: Client, repo: R
     return CreatedOut(
         number=created.number, url=created.url, labels=created.labels, board_synced=board
     )
+
+
+@router.post("/tasks", response_model=CreatedOut, status_code=201)
+async def add_task(body: TaskCreateIn, request: Request, client: Client, repo: Repo) -> CreatedOut:
+    labels = ["feature", "needs-human"] if body.needs_human else ["feature"]
+    try:
+        created = await client.create_issue(body.title, body.body, labels)
+        repo.add_audit(
+            at=_clock(request).now(),
+            actor=ACTOR,
+            action="add-task",
+            issue_number=created.number,
+            previous_labels=[],
+            previous_state="none",
+        )
+        repo.session.commit()
+    except GithubAdminError as exc:
+        repo.session.rollback()
+        raise _http_error(exc) from None
+    except BaseException:
+        repo.session.rollback()
+        raise
+    board = await _board(client, created.number, "todo")
+    return CreatedOut(
+        number=created.number, url=created.url, labels=created.labels, board_synced=board
+    )
+
+
+def _task_out(t: AdminTask) -> TaskOut:
+    return TaskOut(**vars(t))
+
+
+@router.get("/tasks", response_model=TasksOut)
+async def list_tasks(client: Client) -> TasksOut:
+    try:
+        tasks = await client.list_tasks()
+    except GithubAdminError as exc:
+        raise _http_error(exc) from None
+    return TasksOut(tasks=[_task_out(t) for t in tasks])
 
 
 @router.patch("/ideas/{number}", response_model=ActionOut)
