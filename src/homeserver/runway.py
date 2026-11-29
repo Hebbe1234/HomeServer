@@ -4,11 +4,13 @@ Each expirable yields a `RunwayItem` with the days left, or `None` plus a reason
 cannot tell. Items are sorted by urgency (fewest days first, unknown last).
 """
 
+import os
 import socket
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -21,6 +23,14 @@ DISK_MIN_SPAN = timedelta(hours=24)
 CERT_HINT = "Check the Caddy container and its DNS challenge token (README: HTTPS on the LAN)"
 DISK_HINT = "Free space (docker system prune, old backups) or grow the disk"
 BACKUP_HINT = "Run deploy/backup.sh and check its cron job"
+
+GOOGLE_HINT = "Re-consent: open /oauth/google/start (wiki: Google Calendar)"
+GARMIN_HINT = "Log in again: python -m homeserver.sources.garmin.login (wiki: Garmin)"
+STORYGRAPH_HINT = (
+    "Copy a fresh remember_user_token cookie into STORYGRAPH_COOKIE and set "
+    "STORYGRAPH_COOKIE_SET_ON (wiki: StoryGraph)"
+)
+GOOGLE_TESTING_DAYS = 7
 
 CertFetcher = Callable[[str, int], datetime]
 
@@ -133,6 +143,47 @@ def backup_item(repo: Repository, settings: Settings) -> RunwayItem:
     return RunwayItem(name, max(0.0, round(limit_days - age / 1440, 1)), BACKUP_HINT)
 
 
+def google_item(repo: Repository, settings: Settings, now: datetime) -> RunwayItem | None:
+    """Google refresh token: 7 days from the last consent while the OAuth app is in Testing."""
+    name = "google"
+    token = repo.get_oauth_token("google")
+    if token is None:
+        return None
+    if not settings.google_oauth_testing:
+        return RunwayItem(name, None, GOOGLE_HINT, "published app: no fixed expiry")
+    left = timedelta(days=GOOGLE_TESTING_DAYS) - (now - token.updated_at)
+    return RunwayItem(
+        name,
+        max(0.0, _days(left)),
+        GOOGLE_HINT + "; Testing-mode tokens last 7 days, publish the app to stop this",
+    )
+
+
+def garmin_item(settings: Settings, now: datetime) -> RunwayItem | None:
+    """Garmin session: age of the token file against the configured lifetime."""
+    try:
+        mtime = os.stat(Path(settings.garmin_token_file)).st_mtime
+    except OSError:
+        return None
+    age = now - datetime.fromtimestamp(mtime, UTC)
+    left = timedelta(days=settings.garmin_session_lifetime_days) - age
+    return RunwayItem("garmin", max(0.0, _days(left)), GARMIN_HINT)
+
+
+def storygraph_item(settings: Settings, now: datetime) -> RunwayItem | None:
+    """StoryGraph cookie: days since it was set against the configured lifetime."""
+    if settings.storygraph_cookie is None or not settings.storygraph_username:
+        return None
+    set_on = settings.storygraph_cookie_set_on
+    if set_on is None:
+        return RunwayItem(
+            "storygraph", None, STORYGRAPH_HINT, "STORYGRAPH_COOKIE_SET_ON is not set"
+        )
+    age = now - datetime.combine(set_on, time(), UTC)
+    left = timedelta(days=settings.storygraph_cookie_lifetime_days) - age
+    return RunwayItem("storygraph", max(0.0, _days(left)), STORYGRAPH_HINT)
+
+
 def runway(
     repo: Repository,
     settings: Settings,
@@ -145,5 +196,14 @@ def runway(
         certificate_item(settings, now, cert_fetcher),
         *disk_items(repo, now),
         backup_item(repo, settings),
+    ]
+    items += [
+        i
+        for i in (
+            google_item(repo, settings, now),
+            garmin_item(settings, now),
+            storygraph_item(settings, now),
+        )
+        if i is not None
     ]
     return sorted(items, key=lambda i: (i.days_left is None, i.days_left or 0.0, i.name))

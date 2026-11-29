@@ -1,3 +1,4 @@
+import os
 import shutil
 import socket
 import ssl
@@ -12,6 +13,7 @@ import pytest
 from homeserver.core.config import Settings
 from homeserver.runway import fetch_cert_not_after, runway
 from homeserver.sources.base import Record
+from homeserver.store.repo import OAuthToken
 from tests.helpers import FixedClock
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
@@ -21,6 +23,10 @@ GB = 1_000_000_000
 class Repo:
     def __init__(self, records: list[Record]) -> None:
         self._records = records
+        self.tokens: dict[str, OAuthToken] = {}
+
+    def get_oauth_token(self, provider: str) -> OAuthToken | None:
+        return self.tokens.get(provider)
 
     def latest_record(self, source: str, kind: str) -> Record | None:
         return self._records[-1] if self._records else None
@@ -49,9 +55,12 @@ def rec(at: datetime, used_gb: float, backup_min: float | None = 60.0) -> Record
 
 
 def run(
-    records: list[Record], settings_: Settings | None = None, cert: Any = None
+    records: list[Record],
+    settings_: Settings | None = None,
+    cert: Any = None,
+    repo: Repo | None = None,
 ) -> dict[str, Any]:
-    items = runway(Repo(records), settings_ or settings(), FixedClock(NOW), cert)
+    items = runway(repo or Repo(records), settings_ or settings(), FixedClock(NOW), cert)
     return {i.name: i for i in items}
 
 
@@ -208,3 +217,99 @@ def test_fetch_cert_not_after_from_local_tls_server(tmp_path: Path) -> None:
 
     delta = not_after - datetime.now(UTC)
     assert timedelta(days=9) < delta <= timedelta(days=10, minutes=1)
+
+
+def google_repo(updated_days_ago: float) -> Repo:
+    repo = Repo([])
+    repo.tokens["google"] = OAuthToken(
+        "google", "secret", "calendar", NOW - timedelta(days=updated_days_ago)
+    )
+    return repo
+
+
+def test_google_not_listed_without_token() -> None:
+    assert "google" not in run([], settings(google_oauth_testing=True))
+
+
+def test_google_testing_mode_counts_down_seven_days() -> None:
+    item = run([], settings(google_oauth_testing=True), repo=google_repo(2.5))["google"]
+
+    assert item.days_left == 4.5
+    assert "7 days" in (item.reason or "") or "Testing" in item.renew_hint
+
+
+def test_google_testing_mode_expired_is_zero_with_hint() -> None:
+    item = run([], settings(google_oauth_testing=True), repo=google_repo(9))["google"]
+
+    assert item.days_left == 0.0
+    assert item.renew_hint
+
+
+def test_google_published_app_has_no_known_expiry() -> None:
+    item = run([], settings(), repo=google_repo(30))["google"]
+
+    assert item.days_left is None
+    assert item.reason is not None
+
+
+def test_garmin_not_listed_without_token_file(tmp_path: Path) -> None:
+    assert "garmin" not in run([], settings(garmin_token_file=str(tmp_path / "none")))
+
+
+def _garmin_file(tmp_path: Path, age_days: float) -> Path:
+    f = tmp_path / "token"
+    f.write_text("t")
+    ts = (NOW - timedelta(days=age_days)).timestamp()
+    os.utime(f, (ts, ts))
+    return f
+
+
+def test_garmin_session_age_against_lifetime(tmp_path: Path) -> None:
+    f = _garmin_file(tmp_path, 100)
+
+    item = run([], settings(garmin_token_file=str(f), garmin_session_lifetime_days=120))["garmin"]
+
+    assert item.days_left == 20.0
+
+
+def test_garmin_expired_is_zero(tmp_path: Path) -> None:
+    f = _garmin_file(tmp_path, 400)
+
+    assert run([], settings(garmin_token_file=str(f)))["garmin"].days_left == 0.0
+
+
+def sg(**over: Any) -> Settings:
+    return settings(storygraph_cookie="c", storygraph_username="u", **over)
+
+
+def test_storygraph_not_listed_without_cookie() -> None:
+    assert "storygraph" not in run([])
+
+
+def test_storygraph_cookie_age_against_lifetime() -> None:
+    s = sg(storygraph_cookie_set_on="2026-11-09", storygraph_cookie_lifetime_days=30)
+
+    assert run([], s)["storygraph"].days_left == 9.5
+
+
+def test_storygraph_expired_is_zero() -> None:
+    s = sg(storygraph_cookie_set_on="2026-01-01")
+
+    assert run([], s)["storygraph"].days_left == 0.0
+
+
+def test_storygraph_unknown_without_set_date() -> None:
+    item = run([], sg())["storygraph"]
+
+    assert item.days_left is None
+    assert item.reason is not None
+
+
+def test_credential_settings_defaults() -> None:
+    s = settings()
+
+    assert s.google_oauth_testing is False
+    assert s.garmin_session_lifetime_days == 365
+    assert s.storygraph_cookie_lifetime_days == 30
+    assert s.storygraph_cookie_set_on is None
+    assert settings(storygraph_cookie_set_on="").storygraph_cookie_set_on is None
