@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { addTask, AdminError, clearAdminToken, fetchTasks, getAdminToken, setAdminToken, type Task } from "../api/admin";
+import { addTask, AdminError, cancelTask, clearAdminToken, fetchTasks, getAdminToken, setAdminToken, type Task, undoLast } from "../api/admin";
 import { BackLink } from "../components/SourcePage";
 
 const POLL_MS = 60_000;
@@ -84,6 +84,9 @@ export default function BacklogPage() {
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<{ number: number; url: string } | null>(null);
   const [tick, setTick] = useState(0);
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [cancelled, setCancelled] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const fetchFailed = useRef(false);
 
   const fail = useCallback((e: unknown) => {
@@ -123,6 +126,39 @@ export default function BacklogPage() {
     };
   }, [hasToken, tick, fail]);
 
+  const cancel = (number: number) => {
+    setBusy(true);
+    setConfirming(null);
+    setError(null);
+    cancelTask(number).then(
+      () => {
+        setBusy(false);
+        setCancelled(number);
+        setTasks((list) => (list ? list.filter((t) => t.number !== number) : list));
+        setTick((t) => t + 1);
+      },
+      (e: unknown) => {
+        setBusy(false);
+        fail(e);
+      },
+    );
+  };
+
+  const undo = () => {
+    setBusy(true);
+    undoLast().then(
+      () => {
+        setBusy(false);
+        setCancelled(null);
+        setTick((t) => t + 1);
+      },
+      (e: unknown) => {
+        setBusy(false);
+        fail(e);
+      },
+    );
+  };
+
   if (!hasToken) {
     return (
       <div className="source-page adm">
@@ -155,6 +191,14 @@ export default function BacklogPage() {
           Added #{added.number} <a href={added.url}>View issue #{added.number}</a>
         </p>
       )}
+      {cancelled !== null && (
+        <p className="adm-sub" role="status">
+          Cancelled #{cancelled}{" "}
+          <button className="adm-btn" type="button" disabled={busy} onClick={undo}>
+            Undo
+          </button>
+        </p>
+      )}
       <AddTaskForm
         onError={setError}
         onAdded={(number, url) => {
@@ -183,6 +227,23 @@ export default function BacklogPage() {
                 </>
               )}
             </p>
+            {t.status === "queued" &&
+              (confirming === t.number ? (
+                <p>
+                  <button className="adm-btn" type="button" disabled={busy} onClick={() => cancel(t.number)} aria-label={`Confirm cancel #${t.number}`}>
+                    Confirm cancel
+                  </button>{" "}
+                  <button className="adm-btn" type="button" onClick={() => setConfirming(null)} aria-label={`Keep #${t.number}`}>
+                    Keep
+                  </button>
+                </p>
+              ) : (
+                <p>
+                  <button className="adm-btn" type="button" disabled={busy} onClick={() => setConfirming(t.number)} aria-label={`Cancel #${t.number}`}>
+                    Cancel
+                  </button>
+                </p>
+              ))}
           </li>
         ))}
       </ul>

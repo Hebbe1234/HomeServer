@@ -157,3 +157,7 @@ export async function fetchTasks(signal?: AbortSignal): Promise<Task[]> {
 export function addTask(input: { title: string; body?: string; needs_human?: boolean }) {
   return call<{ number: number; url: string; labels: string[]; board_synced: boolean }>("/tasks", "POST", input);
 }
+
+export function cancelTask(number: number): Promise<ActionResult> {
+  return call<ActionResult>(`/tasks/${number}/cancel`, "POST");
+}

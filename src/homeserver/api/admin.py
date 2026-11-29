@@ -547,6 +547,43 @@ async def list_tasks(client: Client) -> TasksOut:
     return TasksOut(tasks=[_task_out(t) for t in tasks])
 
 
+CANCEL_COMMENT = "Cancelled from the Backlog page"
+
+
+@router.post("/tasks/{number}/cancel", response_model=ActionOut)
+async def cancel_task(
+    number: int, request: Request, client: Client, repo: Repo, tasks: BackgroundTasks
+) -> ActionOut:
+    """Close a queued task (never delete); working or in-review tasks are refused."""
+    try:
+        queue = {t.number: t for t in await client.list_tasks()}
+        task = queue.get(number)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Not an open task")
+        if task.status != "queued":
+            raise HTTPException(status_code=409, detail="Task is already being worked on")
+        before = await client.get_issue(number)
+        await client.comment(number, CANCEL_COMMENT)
+        await client.update_issue(number, {"state": "closed", "state_reason": "not_planned"})
+        repo.add_audit(
+            at=_clock(request).now(),
+            actor=ACTOR,
+            action="cancel",
+            issue_number=number,
+            previous_labels=before.labels,
+            previous_state=before.state,
+        )
+        repo.session.commit()
+    except GithubAdminError as exc:
+        repo.session.rollback()
+        raise _http_error(exc) from None
+    except BaseException:
+        repo.session.rollback()
+        raise
+    tasks.add_task(_sync_board_done, request.app.state.settings, number)
+    return ActionOut(number=number, action="cancel", labels=before.labels, state="closed")
+
+
 @router.patch("/ideas/{number}", response_model=ActionOut)
 async def edit_idea(
     number: int, body: IdeaPatchIn, request: Request, client: Client, repo: Repo
@@ -610,7 +647,7 @@ async def undo(request: Request, client: Client, repo: Repo) -> UndoOut:
     except BaseException:
         repo.session.rollback()
         raise
-    if entry.action == "reject":
+    if entry.action in ("reject", "cancel"):
         board = await _board(client, entry.issue_number, "todo")
     return UndoOut(
         undone_audit_id=entry.id,

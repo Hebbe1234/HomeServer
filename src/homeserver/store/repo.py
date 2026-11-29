@@ -204,8 +204,8 @@ class AuditEntry:
     undone_at: datetime | None
 
 
-# Actions that `POST /admin/undo` can revert (they restore labels, and reopen after a reject).
-UNDOABLE_ACTIONS = ("auto-breakdown", "approve", "reject", "park", "edit")
+# Actions that `POST /admin/undo` can revert (labels restored; reject and cancel reopen).
+UNDOABLE_ACTIONS = ("auto-breakdown", "approve", "reject", "park", "edit", "cancel")
 
 
 def _audit(row: AdminAuditRow) -> AuditEntry:

@@ -111,6 +111,7 @@ WRITES: list[tuple[str, str]] = [
     ("post", "/admin/ideas/1/park"),
     ("post", "/admin/ideas"),
     ("post", "/admin/tasks"),
+    ("post", "/admin/tasks/1/cancel"),
     ("get", "/admin/tasks"),
     ("patch", "/admin/ideas/1"),
     ("post", "/admin/ideas/bulk"),
@@ -617,3 +618,105 @@ def test_list_tasks_survives_board_failure_and_maps_errors(database_url: str) ->
     assert r.status_code == 200 and r.json()["tasks"][0]["status"] == "queued"
     respx.get(ISSUES).mock(return_value=httpx.Response(500))
     assert client.get("/admin/tasks", headers=HEADERS).status_code == 502
+
+
+def _mock_queue(*issues: dict[str, Any], pulls: list[dict[str, Any]] | None = None) -> None:
+    respx.get(ISSUES).mock(return_value=httpx.Response(200, json=list(issues)))
+    respx.get(f"{GH}/repos/o/r/pulls").mock(return_value=httpx.Response(200, json=pulls or []))
+
+
+def _board_items(*in_progress: int) -> None:
+    nodes = [
+        {"content": {"number": n}, "fieldValueByName": {"optionId": "47fc9ee4"}}
+        for n in in_progress
+    ]
+    respx.post(f"{GH}/graphql").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "data": {"node": {"items": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}}
+            },
+        )
+    )
+
+
+@respx.mock
+def test_cancel_queued_task_closes_comments_audits_and_undo_reopens(
+    database_url: str, engine: Engine
+) -> None:
+    client = _client(database_url)
+    _mock_queue(_issue(10, ["feature"]))
+    get = _mock_get(10, ["feature"])
+    patch = respx.patch(f"{ISSUES}/10").mock(
+        return_value=httpx.Response(200, json=_issue(10, ["feature"], "closed"))
+    )
+    comment = respx.post(f"{ISSUES}/10/comments").mock(return_value=httpx.Response(201, json={}))
+    _mock_put(10)
+    # Board mock must answer both the in-progress listing and the status mutations.
+    board = Board()
+    respx.post(f"{GH}/graphql").mock(side_effect=_board_router(board))
+
+    r = client.post("/admin/tasks/10/cancel", headers=HEADERS)
+    assert r.status_code == 200
+    assert (r.json()["action"], r.json()["state"]) == ("cancel", "closed")
+    sent = json.loads(patch.calls.last.request.content)
+    assert sent == {"state": "closed", "state_reason": "not_planned"}
+    assert json.loads(comment.calls.last.request.content) == {
+        "body": "Cancelled from the Backlog page"
+    }
+    assert board.options == ["98236657"]
+    assert _audit_rows(engine) == [("cancel", 10, ["feature"])]
+
+    get.mock(return_value=httpx.Response(200, json=_issue(10, ["feature"], "closed")))
+    u = client.post("/admin/undo", headers=HEADERS)
+    assert u.status_code == 200 and u.json()["number"] == 10
+    assert json.loads(patch.calls.last.request.content) == {"state": "open"}
+    assert board.options == ["98236657", "f75ad846"]
+
+
+def _board_router(board: Board) -> Any:
+    """Answer the in-progress listing (empty) and delegate everything else to `board`."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if "ProjectV2{items" in json.loads(request.content)["query"]:
+            return httpx.Response(
+                200,
+                json={
+                    "data": {"node": {"items": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}
+                },
+            )
+        return board._handle(request)
+
+    return handle
+
+
+@respx.mock
+def test_cancel_refuses_working_and_in_review_and_unknown(
+    database_url: str, engine: Engine
+) -> None:
+    client = _client(database_url)
+    _mock_queue(
+        _issue(11, ["feature"]),
+        _issue(12, ["feature"]),
+        pulls=[_pull(50, "Closes #12")],
+    )
+    _board_items(11)
+    patch = respx.patch(f"{ISSUES}/11").mock(return_value=httpx.Response(200, json={}))
+    for n in (11, 12):
+        r = client.post(f"/admin/tasks/{n}/cancel", headers=HEADERS)
+        assert r.status_code == 409, n
+    assert client.post("/admin/tasks/99/cancel", headers=HEADERS).status_code == 404
+    assert not patch.called
+    assert _audit_rows(engine) == []
+
+
+@respx.mock
+def test_cancel_github_failure_leaves_no_audit(database_url: str, engine: Engine) -> None:
+    client = _client(database_url)
+    _mock_queue(_issue(10, ["feature"]))
+    respx.post(f"{GH}/graphql").mock(return_value=httpx.Response(500))
+    _mock_get(10, ["feature"])
+    respx.post(f"{ISSUES}/10/comments").mock(return_value=httpx.Response(201, json={}))
+    respx.patch(f"{ISSUES}/10").mock(return_value=httpx.Response(500))
+    assert client.post("/admin/tasks/10/cancel", headers=HEADERS).status_code == 502
+    assert _audit_rows(engine) == []
