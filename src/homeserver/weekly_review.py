@@ -5,7 +5,7 @@ exception is the task graveyard, which lists the titles of the top 5 stuck tasks
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -14,6 +14,7 @@ from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
+from homeserver.rhythms import Rhythm, get_overdue_rhythms
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 
@@ -64,6 +65,7 @@ class WeeklyReview:
     sources_missing: list[str]  # sources without data in the week, or not fetched to its end
     graveyard: Graveyard | None = None  # None when no task is stuck
     forecast_line: str | None = None  # forecast report card; None until enough verified days
+    overdue_rhythms: list[Rhythm] = field(default_factory=list)  # top 3, as they stand now
 
 
 def last_full_week_start(today: date) -> date:
@@ -276,6 +278,7 @@ def _compare(
 
 
 GRAVEYARD_TOP = 5
+OVERDUE_RHYTHMS_TOP = 3
 
 
 def _graveyard(repo: Repository, settings: Settings, clock: Clock) -> Graveyard | None:
@@ -457,4 +460,5 @@ def get_weekly_review(
         missing,
         _graveyard(repo, settings, clock),
         forecast_line(get_forecast_skill(repo)),
+        get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP],
     )

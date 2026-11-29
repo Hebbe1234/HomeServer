@@ -22,6 +22,7 @@ from homeserver.store.models import (
     OAuthTokenRow,
     PersonRow,
     RecordRow,
+    RhythmMuteRow,
     SourceStatusRow,
     WhatsOnRunStatRow,
 )
@@ -501,6 +502,23 @@ class Repository:
     def list_device_labels(self) -> dict[str, DeviceLabel]:
         rows = self._session.scalars(select(NetworkDeviceLabelRow))
         return {r.mac: DeviceLabel(r.mac, r.name, r.known, r.updated_at) for r in rows}
+
+    def mute_rhythm(self, key: str, at: datetime) -> None:
+        """Mute a rhythm by its normalised key; muting twice keeps the first time."""
+        key = key.strip()
+        if not key or len(key) > 200:
+            raise ValueError("rhythm key must be 1-200 characters")
+        stmt = insert(RhythmMuteRow).values(key=key, muted_at=at)
+        self._session.execute(stmt.on_conflict_do_nothing(index_elements=["key"]))
+
+    def unmute_rhythm(self, key: str) -> bool:
+        result = self._session.execute(
+            delete(RhythmMuteRow).where(RhythmMuteRow.key == key.strip())
+        )
+        return bool(getattr(result, "rowcount", 0))
+
+    def list_muted_rhythms(self) -> set[str]:
+        return set(self._session.scalars(select(RhythmMuteRow.key)))
 
     def upsert_archive_item(
         self,
