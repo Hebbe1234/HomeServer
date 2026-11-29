@@ -1,11 +1,12 @@
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
 from homeserver.sources.base import Record, error_text
+from homeserver.sources.whats_on.drift import RunStats, detect_drift, run_stats
 from homeserver.sources.whats_on.event import Event, EventAdapter, dedupe, dedupe_key
 
 logger = logging.getLogger(__name__)
@@ -14,6 +15,14 @@ TIMEOUT_SECONDS = 20.0
 USER_AGENT = "HomeServer-personal-hub"
 DEFAULT_MIN_INTERVAL_MINUTES = 1440  # scrapers: at most once a day
 RETRY_MIN_MINUTES = 60  # a failing adapter is retried at most hourly
+
+
+class RunStatsStore(Protocol):
+    """Per-adapter run stats for the drift sentinel (newest history first)."""
+
+    def history(self, adapter: str) -> list[RunStats]: ...
+
+    def add(self, adapter: str, at: datetime, stats: RunStats) -> None: ...
 
 
 def event_payload(event: Event) -> dict[str, Any]:
@@ -53,6 +62,7 @@ class WhatsOnSource:
         max_age_minutes: int,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         last_runs: Callable[[], dict[str, datetime]] | None = None,
+        stats_store: RunStatsStore | None = None,
     ) -> None:
         self._adapters = adapters
         self.interval_minutes = interval_minutes
@@ -60,6 +70,8 @@ class WhatsOnSource:
         self._now = now
         self.partial_error: str | None = None
         self._last_runs = last_runs
+        self._stats_store = stats_store
+        self._drift: dict[str, str] = {}
         self._success: dict[str, datetime] = {}
         self._attempt: dict[str, datetime] = {}
         self._errors: dict[str, str] = {}
@@ -88,6 +100,22 @@ class WhatsOnSource:
         interval = getattr(adapter, "min_interval_minutes", DEFAULT_MIN_INTERVAL_MINUTES)
         return last is None or now - last >= timedelta(minutes=interval)
 
+    def _check_drift(self, name: str, events: list[Event], at: datetime) -> None:
+        """Compare this run with the adapter's own history, then store it. Never raises."""
+        if self._stats_store is None:
+            return
+        stats = run_stats(events, at)
+        try:
+            message = detect_drift(name, stats, self._stats_store.history(name))
+            self._stats_store.add(name, at, stats)
+        except Exception as exc:
+            logger.warning("whats_on drift check failed for %s: %s", name, error_text(exc))
+            return
+        if message:
+            self._drift[name] = message
+        else:
+            self._drift.pop(name, None)
+
     async def fetch(self) -> list[Record]:
         self._load()
         observed_at = self._now()
@@ -102,19 +130,23 @@ class WhatsOnSource:
                     attempted += 1
                     self._attempt[adapter.name] = observed_at
                     try:
-                        events.extend(await adapter.fetch(client))
+                        fetched = await adapter.fetch(client)
                     except Exception as exc:
+                        self._drift.pop(adapter.name, None)
                         logger.warning(
                             "whats_on adapter %s failed: %s", adapter.name, error_text(exc)
                         )
                         self._errors[adapter.name] = f"{adapter.name}: {error_text(exc)}"
                     else:
+                        events.extend(fetched)
                         self._errors.pop(adapter.name, None)
                         self._success[adapter.name] = observed_at
+                        self._check_drift(adapter.name, fetched, observed_at)
         if attempted and len(self._errors) == len(self._adapters):
             self.partial_error = None
             raise RuntimeError("; ".join(self._errors.values()))
-        self.partial_error = "; ".join(self._errors.values()) if self._errors else None
+        problems = [*self._errors.values(), *self._drift.values()]
+        self.partial_error = "; ".join(problems) if problems else None
         return [
             Record(
                 source=self.name,

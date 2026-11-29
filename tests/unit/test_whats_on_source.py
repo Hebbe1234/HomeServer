@@ -10,6 +10,7 @@ import respx
 from homeserver.core.config import Settings
 from homeserver.main import default_registry
 from homeserver.sources.base import Record
+from homeserver.sources.whats_on.drift import RunStats
 from homeserver.sources.whats_on.event import Event, dedupe, dedupe_key
 from homeserver.sources.whats_on.skraaen import (
     FEED_URL,
@@ -218,3 +219,75 @@ def test_registered_by_default_and_can_be_disabled() -> None:
     assert "whats_on" in names
     off = default_registry(_settings(whats_on_enabled=False))
     assert "whats_on" not in [s.name for s in off.all()]
+
+
+class MemoryStats:
+    def __init__(self) -> None:
+        self.rows: dict[str, list[RunStats]] = {}
+
+    def history(self, adapter: str) -> list[RunStats]:
+        return list(reversed(self.rows.get(adapter, [])))
+
+    def add(self, adapter: str, at: datetime, stats: RunStats) -> None:
+        self.rows.setdefault(adapter, []).append(stats)
+
+
+def _events(n: int, url: str | None = "https://v.example/x") -> list[Event]:
+    return [ev(f"Show {i}", url=url) for i in range(n)]
+
+
+async def test_drifted_adapter_is_reported_while_others_stay_fine() -> None:
+    clock = Clock()
+    store = MemoryStats()
+    broken = FakeAdapter("nordkraft", _events(12))
+    fine = FakeAdapter("biffen", _events(8))
+    src = WhatsOnSource([broken, fine], 360, 1440, now=clock, stats_store=store)
+    for day in range(6):  # six normal runs build the baseline; none flags
+        clock.t = NOW + timedelta(days=day)
+        await src.fetch()
+        assert src.partial_error is None
+    broken._events = []  # layout change: the parser finds nothing
+    clock.t = NOW + timedelta(days=6)
+    await src.fetch()
+    assert src.partial_error == "nordkraft: 0 events (usually 12)"
+    broken._events = _events(12)
+    clock.t = NOW + timedelta(days=7)
+    await src.fetch()
+    assert src.partial_error is None
+
+
+async def test_drift_message_survives_runs_where_adapter_is_not_due() -> None:
+    clock = Clock()
+    store = MemoryStats()
+    store.rows["a"] = [RunStats(12, 1.0, 5.0)] * 6
+    a = FakeAdapter("a", [])
+    b = FakeAdapter("b", _events(2))
+    b.min_interval_minutes = 1  # type: ignore[attr-defined]
+    src = WhatsOnSource([a, b], 360, 1440, now=clock, stats_store=store)
+    await src.fetch()
+    clock.t = NOW + timedelta(hours=2)
+    await src.fetch()
+    assert a.calls == 1 and src.partial_error == "a: 0 events (usually 12)"
+
+
+async def test_low_valid_share_flags_and_stats_are_stored() -> None:
+    store = MemoryStats()
+    store.rows["a"] = [RunStats(10, 1.0, 5.0)] * 5
+    src = WhatsOnSource(
+        [FakeAdapter("a", _events(10, url=None))], 360, 1440, now=lambda: NOW, stats_store=store
+    )
+    await src.fetch()
+    assert src.partial_error is not None and "0%" in src.partial_error
+    assert store.rows["a"][-1].count == 10
+
+
+async def test_stats_store_failure_does_not_break_the_run() -> None:
+    class Broken(MemoryStats):
+        def history(self, adapter: str) -> list[RunStats]:
+            raise RuntimeError("db down")
+
+    src = WhatsOnSource(
+        [FakeAdapter("a", _events(2))], 360, 1440, now=lambda: NOW, stats_store=Broken()
+    )
+    assert len(await src.fetch()) == 2
+    assert src.partial_error is None

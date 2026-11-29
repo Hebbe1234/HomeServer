@@ -169,3 +169,16 @@ class AuthEventRow(Base):
     reason: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[int | None] = mapped_column()
     proxied: Mapped[bool] = mapped_column(default=False)
+
+
+class WhatsOnRunStatRow(Base):
+    """One What's on adapter run: count, valid share, median days ahead (drift sentinel)."""
+
+    __tablename__ = "whats_on_run_stat"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    adapter: Mapped[str] = mapped_column(String(48))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    events: Mapped[int] = mapped_column()
+    valid_share: Mapped[float] = mapped_column(Float)
+    median_span_days: Mapped[float | None] = mapped_column(Float)

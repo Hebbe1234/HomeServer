@@ -22,6 +22,7 @@ from homeserver.store.models import (
     PersonRow,
     RecordRow,
     SourceStatusRow,
+    WhatsOnRunStatRow,
 )
 
 
@@ -618,6 +619,49 @@ class Repository:
     def prune_auth_events(self, before: datetime) -> int:
         result = self._session.execute(delete(AuthEventRow).where(AuthEventRow.at < before))
         return int(getattr(result, "rowcount", 0) or 0)
+
+    def add_whats_on_run_stat(
+        self,
+        adapter: str,
+        at: datetime,
+        events: int,
+        valid_share: float,
+        median_span_days: float | None,
+        keep: int,
+    ) -> None:
+        """Store one adapter run and keep only the latest `keep` runs of that adapter."""
+        self._session.add(
+            WhatsOnRunStatRow(
+                adapter=adapter[:48],
+                at=at,
+                events=events,
+                valid_share=valid_share,
+                median_span_days=median_span_days,
+            )
+        )
+        self._session.flush()
+        old = self._session.scalars(
+            select(WhatsOnRunStatRow.id)
+            .where(WhatsOnRunStatRow.adapter == adapter[:48])
+            .order_by(WhatsOnRunStatRow.at.desc(), WhatsOnRunStatRow.id.desc())
+            .offset(keep)
+        ).all()
+        if old:
+            self._session.execute(delete(WhatsOnRunStatRow).where(WhatsOnRunStatRow.id.in_(old)))
+
+    def whats_on_run_stats(self, adapter: str, limit: int) -> list[tuple[int, float, float | None]]:
+        """(events, valid_share, median_span_days) of the latest runs, newest first."""
+        rows = self._session.execute(
+            select(
+                WhatsOnRunStatRow.events,
+                WhatsOnRunStatRow.valid_share,
+                WhatsOnRunStatRow.median_span_days,
+            )
+            .where(WhatsOnRunStatRow.adapter == adapter[:48])
+            .order_by(WhatsOnRunStatRow.at.desc(), WhatsOnRunStatRow.id.desc())
+            .limit(limit)
+        )
+        return [(r[0], r[1], r[2]) for r in rows]
 
     def list_auth_sessions(self, now: datetime) -> list[AuthSession]:
         """Sessions that are neither revoked nor expired, newest first."""
