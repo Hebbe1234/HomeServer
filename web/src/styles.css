@@ -2069,3 +2069,38 @@ body {
   opacity: 0.5;
   cursor: default;
 }
+
+/* Weather page: forecast report card */
+.forecast-intro {
+  color: var(--muted);
+  margin: 0 0 1rem;
+}
+
+.forecast-row {
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.forecast-variable {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.forecast-verdict {
+  margin: 0.2rem 0 0.4rem;
+}
+
+.forecast-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.forecast-best {
+  color: var(--ink);
+  font-weight: 600;
+}

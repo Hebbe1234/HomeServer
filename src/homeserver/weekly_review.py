@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.sources.base import Record
@@ -62,6 +63,7 @@ class WeeklyReview:
     sections: dict[str, dict[str, Metric]]  # section -> metric name -> comparison
     sources_missing: list[str]  # sources without data in the week, or not fetched to its end
     graveyard: Graveyard | None = None  # None when no task is stuck
+    forecast_line: str | None = None  # forecast report card; None until enough verified days
 
 
 def last_full_week_start(today: date) -> date:
@@ -290,6 +292,26 @@ def _graveyard(repo: Repository, settings: Settings, clock: Clock) -> Graveyard 
     )
 
 
+MODEL_NAMES = {"best_match": "best match", "dmi_seamless": "DMI", "ecmwf_ifs025": "ECMWF"}
+
+
+def forecast_line(skill: ForecastSkill) -> str | None:
+    """One line on which weather model was closest at home; None until there is enough data."""
+    if not skill.enough_data:
+        return None
+    parts: list[str] = []
+    for v in skill.variables:
+        if not v.best:
+            continue
+        names = " and ".join(MODEL_NAMES.get(m, m) for m in v.best)
+        days = v.best_days.get(v.best[0], 0)
+        verb = "tied" if len(v.best) > 1 else "best"
+        parts.append(f"{v.variable}: {names} {verb} on {days} of {skill.days} days")
+    if not parts:
+        return None
+    return f"Forecast report card ({skill.days} verified days): " + "; ".join(parts)
+
+
 def get_weekly_review(
     repo: Repository, settings: Settings, clock: Clock, week_start: date | None = None
 ) -> WeeklyReview:
@@ -434,4 +456,5 @@ def get_weekly_review(
         sections,
         missing,
         _graveyard(repo, settings, clock),
+        forecast_line(get_forecast_skill(repo)),
     )

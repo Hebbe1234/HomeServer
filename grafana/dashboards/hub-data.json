@@ -1837,6 +1837,56 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'whats_on'"
         }
       ]
+    },
+    {
+      "id": 39,
+      "type": "timeseries",
+      "title": "Forecast report card: temperature error per model (C)",
+      "description": "Mean absolute error of each weather model's first 24 forecast hours against what was measured (ERA5), per day. Lower is better.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 152
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "spanNulls": true
+          },
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT r.observed_at AS time, r.payload->>'model' AS metric,\n       AVG(ABS((f.h->>'temp_c')::float - (o.h->>'temp_c')::float)) AS \"temperature error (C)\"\nFROM grafana_records r,\n     jsonb_array_elements(r.payload->'hours') WITH ORDINALITY AS f(h, n),\n     (SELECT external_id, payload FROM grafana_records WHERE source = 'weather_forecast' AND kind = 'observed_hours') ob,\n     jsonb_array_elements(ob.payload->'hours') AS o(h)\nWHERE r.source = 'weather_forecast' AND r.kind = 'forecast_snapshot' AND f.n <= 24\n  AND ob.external_id = left(f.h->>'time', 10) AND o.h->>'time' = f.h->>'time'\n  AND $__timeFilter(observed_at)\nGROUP BY r.id, r.observed_at, r.payload->>'model'\nHAVING COUNT(*) = 24\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

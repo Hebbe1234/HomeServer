@@ -78,3 +78,11 @@ def test_unobserved_days_are_skipped_and_models_compared_on_common_days() -> Non
 def test_no_data() -> None:
     skill = compute_skill([], {})
     assert not skill.enough_data and skill.days == 0 and skill.variables == []
+
+
+def test_best_days_counts_days_each_model_was_among_the_best() -> None:
+    snaps, obs = _case(21, {"a": (1.0, 4.0, 0.0), "b": (3.0, 2.0, 5.0)})
+    by = {v.variable: v for v in compute_skill(snaps, obs).variables}
+    assert by["temperature"].best_days == {"a": 21, "b": 0}
+    assert by["wind"].best_days == {"a": 0, "b": 21}
+    assert by["rain"].best_days == {"a": 21, "b": 0}

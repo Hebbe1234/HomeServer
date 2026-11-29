@@ -69,7 +69,7 @@ The dashboard picks the new `job` up automatically.
 
 Grafana can also chart the data the hub itself stores. It never gets the application's database login; it
 uses a separate role `grafana_ro` that can only read the view `grafana_records` (the `records` of the sources
-`weather`, `todoist`, `electricity`, `server`, `fuel`, `library`, `github`, `garmin`, `instapaper`, `ynab`, `whats_on`, `checkin` (without its note text), `commute`, `claude_usage`, `storygraph` (books, no review text) and `letterboxd` (films, no review text)) the table `source_status` and the metadata views `grafana_auth_*` and `grafana_whats_on_run_stat` (What's on drift sentinel run stats: adapter, time, event count, valid share, median days ahead). It has no access to `records`
+`weather`, `todoist`, `electricity`, `server`, `fuel`, `library`, `github`, `garmin`, `instapaper`, `ynab`, `whats_on`, `checkin` (without its note text), `commute`, `claude_usage`, `storygraph` (books, no review text), `letterboxd` (films, no review text) and `weather_forecast` (forecast snapshots and measured hours for the forecast report card)) the table `source_status` and the metadata views `grafana_auth_*` and `grafana_whats_on_run_stat` (What's on drift sentinel run stats: adapter, time, event count, valid share, median days ahead). It has no access to `records`
 itself, `oauth_token` or anything else. Create or update the role on the server (safe to run again; running it
 with a new password changes the password):
 

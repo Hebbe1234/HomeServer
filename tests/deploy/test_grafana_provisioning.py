@@ -182,6 +182,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Auth: machine tokens and last use",
         "What's on events per adapter per day",
         "What's on: drift status",
+        "Forecast report card: temperature error per model (C)",
     }
 
 
@@ -489,3 +490,12 @@ def test_whats_on_drift_panels_read_the_run_stat_view() -> None:
     assert "valid_share" in sqls
     assert "source_status" in sqls
     assert "source = 'whats_on'" in sqls
+
+
+def test_hub_dashboard_has_the_forecast_report_card_query() -> None:
+    by_title = {p["title"]: p["targets"][0]["rawSql"] for p in _hub_panels()}
+    sql = by_title["Forecast report card: temperature error per model (C)"]
+    assert "source = 'weather_forecast'" in sql
+    assert "forecast_snapshot" in sql and "observed_hours" in sql
+    assert "grafana_records" in sql
+    assert "$__timeFilter(observed_at)" in sql

@@ -51,6 +51,7 @@ class VariableSkillOut(BaseModel):
     scores: dict[str, float]
     best: list[str]  # empty until enough data; more than one entry is a tie
     tie: bool
+    best_days: dict[str, int]  # days each model was among the best of that day
 
 
 class ForecastSkillOut(BaseModel):
@@ -78,6 +79,7 @@ class ForecastSkillOut(BaseModel):
                     scores=v.scores,
                     best=v.best,
                     tie=len(v.best) > 1,
+                    best_days=v.best_days,
                 )
                 for v in s.variables
             ],

@@ -21,7 +21,9 @@ GUIDANCE = (
     'Presence (days out of the house, longest indoor streak), Mood, then "Tasks you keep '
     'postponing" from `graveyard` when present (the top 5 stuck tasks, plus the label and '
     "project with the highest reschedule rate; suggest shrinking, delegating or burying each). "
-    "Put a short free-form commentary on top, then the sections. Keep it to about "
+    "Add the `forecast_line` (which weather model was most accurate at home) as one line under "
+    "Weather when present. Put a short free-form commentary on top, then the sections. "
+    "Keep it to about "
     "300 words, short, plain and pattern-oriented: name what changed against the week before "
     "and what repeats, not every number. A null delta means the previous week is unknown. "
     "Say which sections are missing and why, using `sources_missing` (a source had no data in "
@@ -60,6 +62,7 @@ class WeeklyReviewOut(BaseModel):
     sections: dict[str, dict[str, MetricOut]]
     sources_missing: list[str]
     graveyard: GraveyardOut | None = None
+    forecast_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -74,6 +77,7 @@ class WeeklyReviewOut(BaseModel):
             graveyard=GraveyardOut.model_validate(asdict(result.graveyard))
             if result.graveyard
             else None,
+            forecast_line=result.forecast_line,
         )
 
 

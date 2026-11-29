@@ -4,7 +4,7 @@
 # Run on the server, for example:
 #   read -rs GRAFANA_DB_PASSWORD && export GRAFANA_DB_PASSWORD && bash /opt/homeserver/deploy/grafana-db-reader.sh
 # The view definition lives in deploy/grafana-view.sql (deploy.sh refreshes it on every deploy).
-# The role (grafana_ro) can only read the view grafana_records (sources weather, todoist, electricity,
+# The role (grafana_ro) can only read the view grafana_records (sources weather, weather_forecast, todoist, electricity,
 # server, ..., checkin without its note text) and the table source_status; everything else (records, oauth_token, ...) is revoked.
 # The password travels through stdin only: never on a command line, never logged. The database
 # credentials are expanded by the container's own shell; this script never reads .env.
