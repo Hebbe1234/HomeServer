@@ -19,8 +19,8 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from homeserver.core import sessions
-from homeserver.core.auth import Principal, client_key
+from homeserver.core import sessions, tokens
+from homeserver.core.auth import SCOPE_LABELS, AuthScope, Principal, client_key
 from homeserver.core.auth_events import AuthEventRecorder
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -318,6 +318,52 @@ def revoke_token(token_id: str, request: Request) -> Response:
     log.info("auth_token_revoked client=%s", client_key(request.scope))
     _record(request, "token_revoked")
     return Response(status_code=204)
+
+
+FEED_LABEL = SCOPE_LABELS[AuthScope.FEED_READ]
+
+
+@router.get("/feed")
+def feed_settings(request: Request) -> JSONResponse:
+    """Which event kinds the calendar feed carries (set by the FEED_* settings, shown read-only)."""
+    _require_session(request, write=False)
+    settings: Settings = request.app.state.settings
+    return JSONResponse(
+        {
+            "birthdays": settings.feed_include_birthdays,
+            "goals": settings.feed_include_goals,
+            "library": settings.feed_include_library,
+            "titles": settings.feed_include_titles,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/feed-token")
+def create_feed_token(request: Request) -> JSONResponse:
+    """Make the one calendar-feed token (rotating: any earlier one is revoked). Shown only now."""
+    _require_session(request)
+    now = request.app.state.clock.now()
+    new = tokens.generate()
+    with request.app.state.open_repo() as repo:
+        for row in repo.list_api_tokens():
+            if row.scope == FEED_LABEL and row.revoked_at is None:
+                repo.revoke_api_token(row.id, now)
+        repo.create_api_token(
+            token_id=new.token_id,
+            name=f"calendar-feed-{new.token_id}",
+            scope=FEED_LABEL,
+            secret_hash=new.secret_hash,
+            created_at=now,
+            expires_at=tokens.expiry(now, tokens.MAX_LIFETIME),
+        )
+        repo.session.commit()
+    log.info("auth_feed_token_created client=%s", client_key(request.scope))
+    _record(request, "feed_token_created")
+    return JSONResponse(
+        {"token": new.token, "path": f"/feed/calendar.ics?token={new.token}"},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/sessions")

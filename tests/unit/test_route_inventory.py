@@ -34,6 +34,8 @@ PUBLIC = {
 SESSION_ONLY = {
     ("GET", "/auth/tokens"),
     ("DELETE", "/auth/tokens/1"),
+    ("GET", "/auth/feed"),
+    ("POST", "/auth/feed-token"),
     ("GET", "/auth/sessions"),
     ("DELETE", "/auth/sessions/1"),
 }
