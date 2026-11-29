@@ -26,6 +26,7 @@ from homeserver.api.network import NetworkAggregates
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
+from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
@@ -248,6 +249,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return {**result.model_dump(mode="json"), "guidance": GUIDANCE}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_reentry() -> ReentryOut:
+        """Trip cards. `state` is `before` (a trip starts within a few days: loans, birthdays and
+        tasks falling due inside it, plus the home weather), `away`, `back` (what piled up while
+        away: at most 5 `lines`, `hidden_overdue` and the full `show_all` list; day one is
+        light) or `none`. `window` is the trip that decides the state."""
+
+        def load() -> ReentryOut:
+            with deps.open_repo() as repo:
+                return build_reentry(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_timeline(

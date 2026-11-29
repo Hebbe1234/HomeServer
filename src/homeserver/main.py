@@ -33,6 +33,7 @@ from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.presence import router as presence_router
 from homeserver.api.prices import router as prices_router
 from homeserver.api.reading_list import router as reading_list_router
+from homeserver.api.reentry import router as reentry_router
 from homeserver.api.server_health import router as server_health_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
@@ -535,6 +536,7 @@ def create_app(
     app.include_router(brief_router)
     app.include_router(timeline_router)
     app.include_router(weekly_review_router)
+    app.include_router(reentry_router)
     app.include_router(source_badges_router)
     app.include_router(sources_router)
     app.include_router(server_health_router)

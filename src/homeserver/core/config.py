@@ -203,6 +203,9 @@ class Settings(BaseSettings):
     away_min_days: int = Field(default=2, ge=1)
     away_presence_hours: float = Field(default=36, gt=0)
     away_lookback_days: int = Field(default=30, ge=1)
+    # Before-you-go card shows this many days ahead of a trip; re-entry card this many days after.
+    reentry_lead_days: int = Field(default=3, ge=1)
+    reentry_back_days: int = Field(default=2, ge=1)
     # Directory with the built web app (web/dist). Unset: the hub serves only the API.
     web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).

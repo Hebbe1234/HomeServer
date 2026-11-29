@@ -553,3 +553,12 @@ npm run e2e                                     # browser smoke test (needs `npx
 
 To see it from a local hub: `HOMESERVER_WEB_DIST=web/dist uv run uvicorn ...` (without the
 variable the hub serves only the API), or `npm run dev` for the Vite dev server (it proxies `/health`).
+
+## Before you go and re-entry
+
+`GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
+trip starts within `REENTRY_LEAD_DAYS`, default 3), `away`, `back` (a trip ended less than
+`REENTRY_BACK_DAYS` ago, default 2) or `none`. Before a trip it returns loans, birthdays and tasks
+falling due inside it plus the home weather. After it, `back.lines` holds at most 5 ranked lines
+(3 on the first day), `hidden_overdue` counts overdue items without a line and `back.show_all`
+lists everything; overdue tasks only appear there.
