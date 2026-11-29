@@ -44,6 +44,10 @@ def build(repo: FakeRepo, cfg: Settings | None = None, clock: FixedClock | None 
     def ping() -> dict[str, str]:
         return {"ok": "yes"}
 
+    @app.get("/feed/calendar.ics")
+    def feed() -> dict[str, str]:
+        return {"ok": "feed"}
+
     @app.post("/do")
     def do() -> dict[str, str]:
         return {"ok": "done"}

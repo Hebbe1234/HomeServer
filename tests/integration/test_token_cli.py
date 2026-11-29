@@ -56,3 +56,20 @@ def test_bad_input_is_a_readable_error(
     capsys.readouterr()
     assert token_cli.main(["create", "dup"], open_repo, clock) == 1
     assert "already exists" in capsys.readouterr().err
+
+
+def test_create_feed_token(
+    open_repo,
+    capsys: pytest.CaptureFixture[str],  # type: ignore[no-untyped-def]
+) -> None:
+    assert (
+        token_cli.main(["create", "phone-cal", "--scope", "feed:read"], open_repo, FixedClock())
+        == 0
+    )
+    out = capsys.readouterr()
+    parsed = tokens.parse(out.out.strip().splitlines()[-1])
+    assert parsed is not None
+    with open_repo() as repo:
+        row = repo.get_api_token(parsed[0])
+    assert row is not None and row.scope == "feed:read"
+    assert "calendar" not in out.err and "warning" not in out.err
