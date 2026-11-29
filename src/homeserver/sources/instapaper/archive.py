@@ -12,14 +12,13 @@ Statuses: `saved`; `gone` (404/410); `blocked` (401/402/403/451 or a login/paywa
 import asyncio
 import logging
 import os
+from html.parser import HTMLParser
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
-from lxml import html as lxml_html
-from readability import Document
 
 log = logging.getLogger(__name__)
 
@@ -121,9 +120,34 @@ async def _fetch(client: httpx.AsyncClient, url: str, max_bytes: int) -> bytes |
         return bytes(body)
 
 
+class _TextExtractor(HTMLParser):
+    """Stdlib-only readable text: skips script/style/nav-like blocks."""
+
+    _SKIP = {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._depth = 0
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self._SKIP:
+            self._depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._SKIP and self._depth:
+            self._depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._depth:
+            self.parts.append(data)
+
+
 def _readable_text(body: bytes) -> str:
-    summary = Document(body).summary(html_partial=True)
-    return " ".join(str(lxml_html.fromstring(summary).text_content()).split())
+    parser = _TextExtractor()
+    parser.feed(body.decode("utf-8", errors="replace"))
+    parser.close()
+    return " ".join(" ".join(parser.parts).split())
 
 
 def _write(archive_dir: Path, bookmark_id: int, body: bytes, text: str) -> Path:
