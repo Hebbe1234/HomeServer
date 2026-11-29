@@ -26,6 +26,9 @@ Edit `.env`:
 - `HOMESERVER_HOME_LAT` / `HOMESERVER_HOME_LON`: your home coordinates (used for the weather).
 - `HOMESERVER_TIMEZONE` (optional): IANA time zone that decides where a day starts and ends in
   `GET /today` (default `Europe/Copenhagen`).
+- `HOMESERVER_PRESENCE_DEVICE_MACS` (optional): comma separated MACs of the owner's phone(s). Home while any
+  is on the Wi-Fi; `GET /presence/streak` (and MCP `get_indoor_streak`) gives days since the last time out
+  for 30+ minutes (gaps under 20 minutes ignored). Blank: status `unknown`.
 - `HOMESERVER_TODOIST_HIDDEN_LABEL` (optional): Todoist tasks with this label are left out of `GET /today`
   and the screens (default `gemt`; blank hides nothing). `GET /tasks` still lists them, with their labels.
 - `HOMESERVER_HOST`: the address the port is published on. The default `127.0.0.1` is

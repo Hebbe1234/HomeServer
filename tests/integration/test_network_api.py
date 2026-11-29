@@ -199,3 +199,59 @@ def test_network_badge_counts_online_and_flags_unknown(session: Session, clock: 
     assert badge.attention_fn(repo, settings, clock) is True
     repo.set_device_label(STRANGER, "Printer", True, NOW)
     assert badge.attention_fn(repo, settings, clock) is False
+
+
+def change(session: Session, mac: str, online: bool, when: datetime) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "network",
+            "presence_change",
+            f"{mac}@{when.isoformat()}",
+            {"mac": mac, "online": online},
+            when,
+        )
+    )
+
+
+def seed_presence(session: Session) -> None:
+    change(session, PHONE, True, NOW - timedelta(days=5))
+    change(session, PHONE, False, NOW - timedelta(days=3, hours=2))
+    change(session, PHONE, True, NOW - timedelta(days=3, hours=1))
+    change(session, PHONE, False, NOW - timedelta(days=1))  # 15 min Wi-Fi sleep
+    change(session, PHONE, True, NOW - timedelta(days=1) + timedelta(minutes=15))
+    session.flush()
+
+
+async def test_rest_presence_streak(app: FastAPI, session: Session) -> None:
+    app.state.settings.presence_device_macs = PHONE
+    seed_presence(session)
+    body = (await call(app, "GET", "/presence/streak")).json()
+    assert body["status"] == "ok" and body["streak_days"] == 3
+    assert PHONE not in str(body)
+    assert (await call(app, "GET", "/presence/streak?days=0")).status_code == 422
+
+
+async def test_rest_presence_unknown_without_device(app: FastAPI, session: Session) -> None:
+    seed_presence(session)
+    body = (await call(app, "GET", "/presence/streak")).json()
+    assert body["status"] == "unknown" and body["streak_days"] is None
+
+
+async def test_mcp_indoor_streak(app: FastAPI, session: Session) -> None:
+    app.state.settings.presence_device_macs = PHONE
+    seed_presence(session)
+    async with connect(app) as client:
+        result = await client.call_tool("get_indoor_streak", {})
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["status"] == "ok"
+    assert result.structured_content["streak_days"] == 3
+    assert PHONE not in str(result.structured_content)
+
+
+async def test_mcp_indoor_streak_unknown_without_device(app: FastAPI, session: Session) -> None:
+    seed_presence(session)
+    async with connect(app) as client:
+        result = await client.call_tool("get_indoor_streak", {})
+    assert result.structured_content is not None
+    assert result.structured_content["status"] == "unknown"
