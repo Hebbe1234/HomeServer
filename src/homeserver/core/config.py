@@ -194,6 +194,13 @@ class Settings(BaseSettings):
     # Owner devices (comma separated MACs) whose Wi-Fi presence tells whether the owner is home.
     # Blank: no presence inference.
     presence_device_macs: str = ""
+    # Away detector: calendar titles containing one of these words (comma separated, case
+    # insensitive) mark a trip when the event spans at least away_min_days days; an absence of
+    # the owner's devices of at least away_presence_hours counts as away too.
+    away_keywords: str = "ferie,vacation,holiday,rejse,trip"
+    away_min_days: int = Field(default=2, ge=1)
+    away_presence_hours: float = Field(default=36, gt=0)
+    away_lookback_days: int = Field(default=30, ge=1)
     # Directory with the built web app (web/dist). Unset: the hub serves only the API.
     web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
@@ -312,6 +319,10 @@ class Settings(BaseSettings):
     @property
     def presence_device_mac_list(self) -> list[str]:
         return [p.strip().lower() for p in self.presence_device_macs.split(",") if p.strip()]
+
+    @property
+    def away_keyword_list(self) -> list[str]:
+        return [p.strip() for p in self.away_keywords.split(",") if p.strip()]
 
     @field_validator("timezone")
     @classmethod
