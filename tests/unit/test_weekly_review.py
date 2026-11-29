@@ -67,14 +67,20 @@ def _wx(at: datetime, temp: float, code: int) -> Record:
 
 
 def _review(
-    records: list[Record], week: date | None = None, now: datetime = NOW, fetched: bool = True
+    records: list[Record],
+    week: date | None = None,
+    now: datetime = NOW,
+    fetched: bool = True,
+    settings: Settings = SETTINGS,
 ):
     success = (
-        dict.fromkeys(("garmin", "todoist", "weather", "ynab", "gcal", "library", "github"), now)
+        dict.fromkeys(
+            ("garmin", "todoist", "weather", "ynab", "gcal", "library", "github", "network"), now
+        )
         if fetched
         else {}
     )
-    return get_weekly_review(FakeRepo(records, success), SETTINGS, FixedClock(now), week)  # type: ignore[arg-type]
+    return get_weekly_review(FakeRepo(records, success), settings, FixedClock(now), week)  # type: ignore[arg-type]
 
 
 def test_default_week_is_last_full_monday_to_sunday() -> None:
@@ -330,3 +336,47 @@ def test_result_holds_only_numeric_aggregates() -> None:
     text = repr(review)
     for private in ("Payee Name", "secret", "Secret book", "private text"):
         assert private not in text
+
+
+PHONE = "02:00:00:00:00:02"
+OWNER = Settings(
+    database_url="postgresql://x", home_lat=1.0, home_lon=2.0, presence_device_macs=PHONE
+)
+
+
+def _presence(at: datetime, online: bool) -> Record:
+    payload = {"mac": PHONE, "online": online}
+    return Record("network", "presence_change", f"{PHONE}@{at.isoformat()}", payload, at)
+
+
+def test_presence_rows_days_out_and_longest_indoor_streak() -> None:
+    def local(day: int, hour: int) -> datetime:
+        return datetime(2026, 11, day, hour - 1, tzinfo=UTC)  # Copenhagen is UTC+1 in November
+
+    records = [
+        _presence(local(9, 8), True),
+        _presence(local(10, 12), False),  # previous week: out on Tuesday the 10th
+        _presence(local(10, 14), True),
+        _presence(local(17, 12), False),  # this week: out on Tuesday the 17th and Friday the 20th
+        _presence(local(17, 14), True),
+        _presence(local(20, 12), False),
+        _presence(local(20, 13), True),
+    ]
+    section = _review(records, settings=OWNER).sections["presence"]
+    assert section["days_out"].this_week == 2
+    assert section["days_out"].previous_week == 1
+    assert section["days_out"].delta == 1
+    # Mon 16 + Tue 17(out) ... Wed 18, Thu 19 indoors = 2; Sat 21, Sun 22 = 2.
+    assert section["longest_indoor_streak_days"].this_week == 2
+
+
+def test_presence_section_absent_without_device_and_then_not_missing() -> None:
+    review = _review([_presence(datetime(2026, 11, 17, 8, tzinfo=UTC), True)])
+    assert "presence" not in review.sections
+    assert "network" not in review.sources_missing
+
+
+def test_presence_without_history_is_reported_missing() -> None:
+    review = _review([], settings=OWNER)
+    assert "presence" not in review.sections
+    assert "network" in review.sources_missing
