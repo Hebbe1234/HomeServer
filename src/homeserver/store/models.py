@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -182,3 +183,22 @@ class WhatsOnRunStatRow(Base):
     events: Mapped[int] = mapped_column()
     valid_share: Mapped[float] = mapped_column(Float)
     median_span_days: Mapped[float | None] = mapped_column(Float)
+
+
+class ArchiveItemRow(Base):
+    """The local copy of one Instapaper bookmark's page (see sources/instapaper/archive.py)."""
+
+    __tablename__ = "archive_item"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'saved', 'blocked', 'failed', 'gone')", name="ck_archive_status"
+        ),
+    )
+
+    bookmark_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    url: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    path: Mapped[str | None] = mapped_column(Text)
+    bytes: Mapped[int | None] = mapped_column(BigInteger)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)

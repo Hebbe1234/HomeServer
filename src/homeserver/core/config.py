@@ -173,6 +173,8 @@ class Settings(BaseSettings):
     runway_max_age_minutes: int = Field(default=180, gt=0)
     # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
     backup_dir: str | None = "/backups"
+    # Local copies (<bookmark id>.html and .txt) of saved Instapaper pages.
+    archive_dir: str = "/data/archive"
     # HTTPS name served by Caddy (compose.https.yaml); the runway reads its certificate expiry.
     # runway_cert_address ("host:port", e.g. "caddy:443") is where to connect when the name is not
     # reachable from the app container. Neither set: the certificate item is "unknown".
