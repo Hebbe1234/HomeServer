@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from functools import lru_cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -174,6 +175,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
+    # Owner devices (comma separated MACs) whose Wi-Fi presence tells whether the owner is home.
+    # Blank: no presence inference.
+    presence_device_macs: str = ""
     # Directory with the built web app (web/dist). Unset: the hub serves only the API.
     web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
@@ -279,6 +283,18 @@ class Settings(BaseSettings):
         except ValueError:
             raise ValueError('must be "lat,lon" with valid coordinates') from None
         return f"{parts[0]},{parts[1]}"
+
+    @field_validator("presence_device_macs")
+    @classmethod
+    def _valid_macs(cls, value: str) -> str:
+        for mac in (p.strip() for p in value.split(",") if p.strip()):
+            if not re.fullmatch(r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
+                raise ValueError("must be a comma separated list of MAC addresses")
+        return value
+
+    @property
+    def presence_device_mac_list(self) -> list[str]:
+        return [p.strip().lower() for p in self.presence_device_macs.split(",") if p.strip()]
 
     @field_validator("timezone")
     @classmethod

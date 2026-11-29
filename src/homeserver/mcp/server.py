@@ -23,6 +23,7 @@ from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.network import NetworkAggregates
+from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.server_health import ServerHealth
@@ -37,6 +38,8 @@ from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.presence import IndoorStreak
+from homeserver.presence import get_indoor_streak as compute_indoor_streak
 from homeserver.queries import (
     get_budget_summary,
     get_checkins,
@@ -375,6 +378,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         data = await asyncio.to_thread(load)
         return data if data is not None else {"available": False, "reason": "no devices yet"}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_indoor_streak(days: int = 30) -> dict[str, Any]:
+        """How many days the owner has been indoors: days since the last time they left home for
+        30+ minutes (from the owner's Wi-Fi devices, a gap under 20 minutes is ignored), plus the
+        longest such streak in the last `days` (default 30, 1-366). status is `unknown` when no
+        owner device is configured or there is no history. No MACs or device names."""
+        if not 1 <= days <= 366:
+            raise ToolError("days must be between 1 and 366")
+
+        def load() -> IndoorStreak:
+            with deps.open_repo() as repo:
+                return compute_indoor_streak(repo, deps.settings, deps.clock, days)
+
+        result = await asyncio.to_thread(load)
+        return IndoorStreakOut.from_streak(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_whats_on(
