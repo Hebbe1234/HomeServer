@@ -27,6 +27,7 @@ from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.reentry import ReentryOut, build_reentry
+from homeserver.api.rhythms import overdue_body
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
@@ -72,6 +73,7 @@ from homeserver.queries import (
 from homeserver.queries import (
     get_whats_on as _get_whats_on,
 )
+from homeserver.rhythms import get_overdue_rhythms as compute_overdue_rhythms
 from homeserver.runway import runway
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
@@ -211,6 +213,23 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if result is None:
             return {"available": False, "reason": "no task data yet"}
         return graveyard_body(result, limit).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_overdue_rhythms(limit: int = 10) -> dict[str, Any]:
+        """Things you do at a steady interval but never set a reminder for (haircut, dentist, car
+        service), found from calendar history with Todoist completions as fallback. Each has a
+        title, typical interval in days, last seen date and overdue ratio (days since last over
+        the interval); listed when the ratio exceeds 1.3, most overdue first, at most `limit`
+        (1-100, default 10). A rhythm that quietly stopped shows up with a high ratio."""
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return compute_overdue_rhythms(repo, deps.settings, deps.clock)
+
+        rhythms = await asyncio.to_thread(load)
+        return overdue_body(rhythms, limit).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_daily_brief() -> dict[str, Any]:

@@ -35,6 +35,7 @@ from homeserver.api.presence import router as presence_router
 from homeserver.api.prices import router as prices_router
 from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
+from homeserver.api.rhythms import router as rhythms_router
 from homeserver.api.server_health import router as server_health_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
@@ -541,6 +542,7 @@ def create_app(
     app.include_router(fuel_router)
     app.include_router(checkin_router)
     app.include_router(tasks_router)
+    app.include_router(rhythms_router)
     app.include_router(library_router)
     app.include_router(events_router)
     app.include_router(today_router)
