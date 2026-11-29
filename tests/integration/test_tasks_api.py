@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -374,3 +375,86 @@ async def test_graveyard_skips_two_moves_and_recurring(app: FastAPI, session: Se
         session, ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"], recurring=True
     )
     assert (await get_graveyard(app)).json()["tasks"] == []
+
+
+# --- POST /tasks/{id}/bury ----------------------------------------------------------------------
+
+UPDATE = "https://api.todoist.com/api/v1/tasks/{}"
+
+
+async def bury(app: FastAPI, task_id: str) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(f"/tasks/{task_id}/bury")
+
+
+async def test_bury_adds_the_hidden_label_keeping_the_others(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [{**_open_task("1"), "labels": ["home"]}, _open_task("2")])
+
+    with respx.mock:
+        route = respx.post(UPDATE.format("1")).respond(200, json={})
+        response = await bury(app, "1")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": "1", "buried": True}
+    assert json.loads(route.calls[0].request.content) == {"labels": ["home", "gemt"]}
+    assert route.calls[0].request.headers["authorization"] == "Bearer tok"
+    tasks = {t["id"]: t["labels"] for t in (await listed(app)).json()["tasks"]}
+    assert tasks == {"1": ["home", "gemt"], "2": []}
+
+
+async def test_bury_twice_does_not_call_todoist_again(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        route = respx.post(UPDATE.format("1")).respond(200, json={})
+        await bury(app, "1")
+        second = await bury(app, "1")
+
+    assert second.status_code == 200
+    assert route.call_count == 1
+
+
+async def test_bury_unknown_task_is_404_and_calls_nothing(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(url__regex=r"https://api\.todoist\.com/.*").respond(200)
+        response = await bury(app, "999")
+
+    assert response.status_code == 404
+    assert route.call_count == 0
+
+
+async def test_bury_todoist_failure_is_502_and_changes_nothing(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(UPDATE.format("1")).respond(500, text="tok")
+        response = await bury(app, "1")
+
+    assert response.status_code == 502
+    assert "tok" not in response.text
+    assert (await listed(app)).json()["tasks"][0]["labels"] == []
+
+
+async def test_graveyard_leaves_out_buried_tasks(app: FastAPI, session: Session) -> None:
+    for n, day in enumerate(("2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04")):
+        task = {**_open_task("1"), "due": day}
+        _store(session, T0 - timedelta(days=10 - n), [task])
+    _store(session, T0, [{**_open_task("1"), "due": "2026-11-05"}])
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        before = (await client.get("/tasks/graveyard")).json()
+        with respx.mock:
+            respx.post(UPDATE.format("1")).respond(200, json={})
+            await client.post("/tasks/1/bury")
+        after = (await client.get("/tasks/graveyard")).json()
+
+    assert [t["id"] for t in before["tasks"]] == ["1"]
+    assert after["tasks"] == []

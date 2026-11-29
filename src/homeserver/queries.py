@@ -135,6 +135,11 @@ def _rates(groups: dict[str, list[TaskDrift]]) -> list[RescheduleRate]:
     return rates
 
 
+def _is_hidden(task: dict[str, Any], hidden_label: str) -> bool:
+    wanted = hidden_label.casefold()
+    return bool(wanted) and any(str(x).casefold() == wanted for x in task.get("labels", []))
+
+
 def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDriftResult | None:
     """Per active task: how often its due day moved later, walking the snapshot history.
 
@@ -174,7 +179,7 @@ def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDr
             postponements=moves.get(t["id"], 0),
         )
         for t in latest.payload["tasks"]
-        if t["id"] not in recurring
+        if t["id"] not in recurring and not _is_hidden(t, settings.todoist_hidden_label)
     ]
     drifts.sort(key=lambda d: (-d.postponements, d.first_seen, d.id))
     by_project: dict[str, list[TaskDrift]] = {}
