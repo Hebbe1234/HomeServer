@@ -175,6 +175,13 @@ class Settings(BaseSettings):
     backup_dir: str | None = "/backups"
     # Local copies (<bookmark id>.html and .txt) of saved Instapaper pages.
     archive_dir: str = "/data/archive"
+    # Nightly archive job (runs when an Instapaper token is set): UTC hour, fetches per minute,
+    # fetches per run, and the disk guard (stop below the free space or at the archive size cap).
+    archive_hour_utc: int = Field(default=2, ge=0, le=23)
+    archive_rate_per_minute: int = Field(default=5, gt=0)
+    archive_run_cap: int = Field(default=500, gt=0)
+    archive_min_free_mb: int = Field(default=5000, ge=0)
+    archive_max_mb: int = Field(default=10000, gt=0)
     # HTTPS name served by Caddy (compose.https.yaml); the runway reads its certificate expiry.
     # runway_cert_address ("host:port", e.g. "caddy:443") is where to connect when the name is not
     # reachable from the app container. Neither set: the certificate item is "unknown".

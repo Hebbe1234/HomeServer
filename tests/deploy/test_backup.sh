@@ -126,6 +126,55 @@ test_backup_operator_file_kept_and_not_counted() {
   [ "$(find "$BACKUP_DIR" -name 'homeserver-[0-9]*.sql.gz' | wc -l)" -eq 2 ] || fail "expected 2 timestamped backups" || return 1
 }
 
+make_archive() { # dir, number of 1000-byte files
+  mkdir -p "$1"
+  local i
+  for i in $(seq 1 "$2"); do head -c 1000 /dev/zero | tr '\0' 'a' >"$1/$i.html"; done
+}
+
+count_archives() { find "$BACKUP_DIR" -maxdepth 1 -name 'archive-*.tar.gz' | wc -l; }
+
+test_backup_includes_archive_under_cap() {
+  export ARCHIVE_DIR="$TMP/archive" ARCHIVE_MAX_BYTES=10000
+  make_archive "$ARCHIVE_DIR" 3
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(count_archives)" -eq 1 ] || fail "expected 1 archive backup" || return 1
+  local f
+  f=$(find "$BACKUP_DIR" -name 'archive-*.tar.gz')
+  [ "$(tar -tzf "$f" | grep -c '\.html$')" -eq 3 ] || fail "archive content wrong" || return 1
+  [ "$(stat -c %a "$f")" = "600" ] || fail "archive mode" || return 1
+}
+
+test_backup_skips_archive_over_cap() {
+  export ARCHIVE_DIR="$TMP/archive" ARCHIVE_MAX_BYTES=2000
+  make_archive "$ARCHIVE_DIR" 3
+  run_backup
+  [ "$RC" -eq 0 ] || fail "db backup must still succeed, got $RC" || return 1
+  [ "$(count_backups)" -eq 1 ] || fail "db backup missing" || return 1
+  [ "$(count_archives)" -eq 0 ] || fail "archive must be skipped over the cap" || return 1
+  grep -q 'archive.*skipped' "$TMP/err" "$TMP/out" || fail "no skip message" || return 1
+}
+
+test_backup_without_archive_dir_is_fine() {
+  export ARCHIVE_DIR="$TMP/nope"
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(count_archives)" -eq 0 ] || fail "no archive expected" || return 1
+}
+
+test_backup_prunes_old_archive_backups() {
+  export ARCHIVE_DIR="$TMP/archive" ARCHIVE_MAX_BYTES=10000 KEEP=2
+  make_archive "$ARCHIVE_DIR" 1
+  mkdir -p "$BACKUP_DIR"
+  local i
+  for i in 1 2 3; do echo x >"$BACKUP_DIR/archive-20200101-00000$i.tar.gz"; done
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(count_archives)" -eq 2 ] || fail "expected 2 archive backups, got $(count_archives)" || return 1
+  [ ! -e "$BACKUP_DIR/archive-20200101-000001.tar.gz" ] || fail "oldest not pruned" || return 1
+}
+
 test_unit_files_have_expected_lines() {
   local svc="$REPO_ROOT/deploy/homeserver-backup.service" tim="$REPO_ROOT/deploy/homeserver-backup.timer"
   grep -qx 'ExecStart=/opt/homeserver/deploy/backup.sh' "$svc" || fail "ExecStart" || return 1

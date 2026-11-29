@@ -141,3 +141,32 @@ def test_status_is_worst_level() -> None:
     result = run(Repo(metrics(disks=disks, backup_age_minutes=None)))
     assert result.status == "critical"
     assert {p.level for p in result.problems} == {"warn", "critical"}
+
+
+class ArchiveRepo(Repo):
+    def __init__(self, stopped: str | None) -> None:
+        super().__init__(metrics())
+        self._stopped = stopped
+
+    def latest_record(self, source: str, kind: str) -> Record | None:
+        if kind == "archive_run":
+            return Record(source, kind, "last", {"stopped": self._stopped}, NOW)
+        return super().latest_record(source, kind)
+
+
+@pytest.mark.parametrize(
+    ("stopped", "message"),
+    [
+        ("disk_low", "Archive stopped: free disk space is low"),
+        ("size_cap", "Archive stopped: size cap reached"),
+    ],
+)
+def test_archive_guard_stop_is_a_warning(stopped: str, message: str) -> None:
+    result = run(ArchiveRepo(stopped))
+    assert result.status == "warn"
+    assert [(p.check, p.message) for p in result.problems] == [("archive", message)]
+
+
+@pytest.mark.parametrize("stopped", [None, "run_cap"])
+def test_archive_normal_run_is_not_a_problem(stopped: str | None) -> None:
+    assert run(ArchiveRepo(stopped)).problems == []

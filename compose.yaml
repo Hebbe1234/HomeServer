@@ -101,6 +101,9 @@ services:
       # Directory for the Garmin token file (named "token"). Writable (owner uid 10001) so a login from
       # email and password can cache its token; the app only logs in again when the token expires.
       - ${HOMESERVER_GARMIN_DIR:-/opt/homeserver-garmin}:/garmin
+      # Local copies of saved Instapaper pages (the nightly archive job). Writable (owner uid 10001);
+      # deploy/backup.sh includes it while it is under its size cap.
+      - ${HOMESERVER_ARCHIVE_DIR:-/opt/homeserver-archive}:/data/archive
       # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
       - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
     depends_on:

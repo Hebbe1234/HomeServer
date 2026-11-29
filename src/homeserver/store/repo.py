@@ -525,6 +525,10 @@ class Repository:
             stmt.on_conflict_do_update(index_elements=["bookmark_id"], set_=values)
         )
 
+    def list_archive_statuses(self) -> dict[int, str]:
+        rows = self._session.execute(select(ArchiveItemRow.bookmark_id, ArchiveItemRow.status))
+        return {int(row[0]): row[1] for row in rows}
+
     def get_archive_item(self, bookmark_id: int) -> ArchiveItem | None:
         row = self._session.get(ArchiveItemRow, bookmark_id)
         if row is None:

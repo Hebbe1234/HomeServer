@@ -63,3 +63,16 @@ async def test_lifespan_runs_each_source_once_at_startup(engine: Engine, databas
 
     assert source.calls == 1
     assert status.last_success is not None
+
+
+async def _noop() -> None:
+    return None
+
+
+def test_nightly_job_is_a_daily_cron_at_the_given_hour(engine: Engine) -> None:
+    scheduler = build_scheduler(
+        SourceRegistry(), make_open_repo(engine), SystemLikeClock(), [("nightly", _noop, 2)]
+    )
+    (job,) = scheduler.get_jobs()
+    fields = {f.name: str(f) for f in job.trigger.fields}
+    assert job.id == "nightly" and fields["hour"] == "2" and fields["minute"] == "30"

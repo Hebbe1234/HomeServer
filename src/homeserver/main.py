@@ -70,6 +70,7 @@ from homeserver.sources.garmin.client import GarminClient
 from homeserver.sources.garmin.source import GarminSource, Known
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.github.source import GithubSource
+from homeserver.sources.instapaper.archive_job import make_archive_runner
 from homeserver.sources.instapaper.client import InstapaperClient
 from homeserver.sources.instapaper.source import InstapaperSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
@@ -475,7 +476,16 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        scheduler = build_scheduler(sources, open_repo, app_clock)
+        nightly = []
+        if resolved.instapaper_access_token is not None:
+            nightly.append(
+                (
+                    "instapaper_archive",
+                    make_archive_runner(resolved, open_repo, app_clock),
+                    resolved.archive_hour_utc,
+                )
+            )
+        scheduler = build_scheduler(sources, open_repo, app_clock, nightly)
         scheduler.start()
         try:
             async with mcp.session_manager.run():

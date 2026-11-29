@@ -1934,6 +1934,15 @@ def get_server_health(
         if stale:
             problems.append(HealthProblem("metrics", "warn", "Server metrics are stale"))
         problems.extend(_metric_problems(metrics, settings))
+    archive_run = repo.latest_record("instapaper", "archive_run")
+    if archive_run is not None:
+        stopped = archive_run.payload.get("stopped")
+        if stopped == "disk_low":
+            problems.append(
+                HealthProblem("archive", "warn", "Archive stopped: free disk space is low")
+            )
+        elif stopped == "size_cap":
+            problems.append(HealthProblem("archive", "warn", "Archive stopped: size cap reached"))
     for s in get_source_statuses(repo, clock, [x for x in sources if x.name != "server"]):
         if s.stale:
             problems.append(

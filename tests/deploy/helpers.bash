@@ -147,6 +147,7 @@ setup_backup_env() {
   setup_env
   export BACKUP_DIR="$TMP/backups"
   export KEEP=14
+  export ARCHIVE_DIR="$TMP/no-archive" ARCHIVE_MAX_BYTES=1000000
   export DOCKER_FAIL="" DOCKER_EXIT="" DOCKER_SQL="-- dump
 CREATE TABLE t (id int);"
   cat >"$TMP/bin/docker" <<'STUB'

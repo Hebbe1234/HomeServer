@@ -286,6 +286,14 @@ to the hook script (the installed copy is not updated by deploys).
   so keep push access to the repo restricted.
 - A failing backup is visible only in the journal (`journalctl -u homeserver-backup`).
 
+## Instapaper archive
+
+Once a night (`HOMESERVER_ARCHIVE_HOUR_UTC`, default 02:30 UTC) the hub saves a local copy (`<id>.html` and readable `<id>.txt`) of every Instapaper bookmark that has none yet: new saves first, then the backfill of the older ones. It is polite: an honest User-Agent, `HOMESERVER_ARCHIVE_RATE_PER_MINUTE` fetches a minute (default 5) and `HOMESERVER_ARCHIVE_RUN_CAP` per night (default 500), so a large library backfills over several nights. Failed, blocked and gone pages are not retried. A bookmark that has disappeared from Instapaper while we hold a copy is marked `gone` and the files are kept.
+
+Disk guard: the run stops cleanly when free space is below `HOMESERVER_ARCHIVE_MIN_FREE_MB` (default 5000) or the archive reaches `HOMESERVER_ARCHIVE_MAX_MB` (default 10000). Server health then shows a warning, and the Hub data dashboard shows the last run. The files live in `HOMESERVER_ARCHIVE_DIR` on the host (default `/opt/homeserver-archive`, must be writable by uid 10001); `deploy/backup.sh` adds `archive-<stamp>.tar.gz` next to the database dump while the archive is at most `ARCHIVE_MAX_BYTES` (default 10 GB), and skips it with a message otherwise.
+
+Privacy: the archive holds full copies of pages you read, including pages that were behind a login in your browser only if they were publicly fetchable; only the server (and its backups) has them, nothing is sent anywhere, and the Grafana read-only view sees only run counts.
+
 ## Commute
 
 With a TomTom key and home/work coordinates set, the hub samples the drive time every 5 minutes in the
