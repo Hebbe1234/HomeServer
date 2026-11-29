@@ -1,6 +1,7 @@
 """Weekly review facts: aggregates of one Monday-Sunday week compared with the week before.
 
-The hub only assembles numbers (no LLM, no payees, names or text); Claude writes the narrative.
+The hub only assembles numbers (no LLM, no payees or names); Claude writes the narrative. The one
+exception is the task graveyard, which lists the titles of the top 5 stuck tasks.
 """
 
 from collections.abc import Mapping
@@ -11,7 +12,7 @@ from zoneinfo import ZoneInfo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.presence import indoor_streak, owner_changes
-from homeserver.queries import get_completion_history
+from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 
@@ -31,11 +32,36 @@ class Metric:
 
 
 @dataclass(frozen=True)
+class StuckTask:
+    id: str
+    content: str  # the one place a task title appears; the owner's own list, not third-party data
+    postponements: int
+
+
+@dataclass(frozen=True)
+class WorstRate:
+    key: str  # label name or project id
+    tasks: int
+    postponements: int
+    rate: float  # postponements per task
+
+
+@dataclass(frozen=True)
+class Graveyard:
+    """Tasks postponed 3+ times, as they stand now (not week specific)."""
+
+    tasks: list[StuckTask]  # top 5, most postponed first
+    top_label: WorstRate | None
+    top_project: WorstRate | None
+
+
+@dataclass(frozen=True)
 class WeeklyReview:
     week_start: date  # Monday
     week_end: date  # Sunday
     sections: dict[str, dict[str, Metric]]  # section -> metric name -> comparison
     sources_missing: list[str]  # sources without data in the week, or not fetched to its end
+    graveyard: Graveyard | None = None  # None when no task is stuck
 
 
 def last_full_week_start(today: date) -> date:
@@ -247,6 +273,23 @@ def _compare(
     return {name: _metric(value, previous.get(name)) for name, value in this.items()}
 
 
+GRAVEYARD_TOP = 5
+
+
+def _graveyard(repo: Repository, settings: Settings, clock: Clock) -> Graveyard | None:
+    drift = get_task_drift(repo, settings, clock)
+    if drift is None:
+        return None
+    stuck = [t for t in drift.tasks if t.postponements >= GRAVEYARD_THRESHOLD]
+    if not stuck:
+        return None
+    return Graveyard(
+        tasks=[StuckTask(t.id, t.content, t.postponements) for t in stuck[:GRAVEYARD_TOP]],
+        top_label=WorstRate(**vars(drift.by_label[0])) if drift.by_label else None,
+        top_project=WorstRate(**vars(drift.by_project[0])) if drift.by_project else None,
+    )
+
+
 def get_weekly_review(
     repo: Repository, settings: Settings, clock: Clock, week_start: date | None = None
 ) -> WeeklyReview:
@@ -385,4 +428,10 @@ def get_weekly_review(
     if settings.presence_device_mac_list and (not here or _stale(repo, "network", end)):
         missing.append("network")
 
-    return WeeklyReview(week_start, week_start + timedelta(days=6), sections, missing)
+    return WeeklyReview(
+        week_start,
+        week_start + timedelta(days=6),
+        sections,
+        missing,
+        _graveyard(repo, settings, clock),
+    )

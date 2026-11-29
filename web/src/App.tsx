@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
 import { BriefCard } from "./components/BriefCard";
+import { GraveyardCard } from "./components/GraveyardCard";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { saveCheckin } from "./api/checkin";
@@ -40,6 +41,7 @@ import { useLibrary } from "./hooks/useLibrary";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
+import { useGraveyard } from "./hooks/useGraveyard";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 import { useWeather } from "./hooks/useWeather";
@@ -67,6 +69,7 @@ function DayScreen() {
   const commute = useCommute();
   const freshAir = useFreshAir();
   const brief = useBrief();
+  const graveyard = useGraveyard();
   const badges = useSourceBadges();
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
@@ -122,7 +125,9 @@ function DayScreen() {
   const swipe = useRef<{ x: number; y: number } | null>(null);
   // Until the hub has answered, show the viewer's own date rather than an empty column.
   // The sidebar is about now: only the list changes day, so another day keeps today's date.
-  const date = formatDate(offset === 0 ? (data?.date ?? isoDate(now)) : isoDate(now));
+  const date = formatDate(
+    offset === 0 ? (data?.date ?? isoDate(now)) : isoDate(now),
+  );
   const isToday = data?.date === isoDate(now);
   const items = data
     ? data.items.filter((item) => !gone.has(`${item.kind}-${item.id}`))
@@ -140,7 +145,8 @@ function DayScreen() {
           <div className="when">
             <Clock now={now} />
             <div className="date">
-              <span className="date-weekday">{date.weekdayShort}</span> <span>{date.day}</span>{" "}
+              <span className="date-weekday">{date.weekdayShort}</span>{" "}
+              <span>{date.day}</span>{" "}
               <span className="date-month">{date.month}</span>
             </div>
           </div>
@@ -233,6 +239,7 @@ function DayScreen() {
             )}
           </div>
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
+          {offset === 0 && <GraveyardCard graveyard={graveyard} />}
           <SourcesRow badges={badges} />
           <AdminLink />
           {data && <SourceNotes sources={data.sources} now={now} />}

@@ -108,6 +108,25 @@ async def close_task(client: httpx.AsyncClient, token: str, task_id: str) -> Non
         raise TodoistWriteError(f"todoist close failed: {type(exc).__name__}") from None
 
 
+async def set_labels(
+    client: httpx.AsyncClient, token: str, task_id: str, labels: list[str]
+) -> None:
+    """Replace the label list of a task (Todoist takes the full list, not a delta)."""
+    url = f"{TODOIST_TASKS_URL}/{quote(task_id, safe='')}"
+    try:
+        response = await client.post(
+            url, headers={"Authorization": f"Bearer {token}"}, json={"labels": labels}
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise TodoistTaskGone("todoist does not know this task") from None
+        raise TodoistWriteError(f"todoist update failed: HTTP {exc.response.status_code}") from None
+    except httpx.HTTPError as exc:
+        # The chained exception text may echo request details, so it is not kept.
+        raise TodoistWriteError(f"todoist update failed: {type(exc).__name__}") from None
+
+
 def _labels(value: object) -> list[str]:
     """Label names from a task; anything that is not a list of strings counts as no labels."""
     if not isinstance(value, list):

@@ -21,6 +21,7 @@ from homeserver.sources.todoist.client import (
     TodoistTaskGone,
     TodoistWriteError,
     close_task,
+    set_labels,
 )
 from homeserver.sources.todoist.source import SNAPSHOT_KIND
 from homeserver.store.repo import Repository
@@ -169,6 +170,59 @@ def _record_completion(repo: Repository, task_id: str, now: datetime) -> None:
     repo.upsert_record(
         Record("todoist", COMPLETED_KIND, f"{task_id}@{now.isoformat()}", payload, now)
     )
+
+
+class Buried(BaseModel):
+    id: str
+    buried: bool
+
+
+def _add_label_to_snapshot(repo: Repository, task_id: str, label: str) -> None:
+    """Add the label to the task in the latest snapshot, keeping the snapshot's own age."""
+    latest = repo.latest_record("todoist", SNAPSHOT_KIND)
+    if latest is None:
+        return
+    tasks = [
+        {**t, "labels": [*t.get("labels", []), label]} if t["id"] == task_id else t
+        for t in latest.payload["tasks"]
+    ]
+    repo.upsert_record(
+        Record(latest.source, latest.kind, latest.external_id, {"tasks": tasks}, latest.observed_at)
+    )
+    repo.session.commit()
+
+
+@router.post("/tasks/{task_id}/bury")
+async def bury_task(
+    task_id: str, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> Buried:
+    """Hide a task by adding the hidden label (default "gemt") to it in Todoist.
+
+    The task keeps its other labels, stays open in Todoist and disappears from the screens and
+    the graveyard. Burying twice is harmless. A task the hub does not hold is a 404.
+    """
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    label = settings.todoist_hidden_label
+    if settings.todoist_token is None or not label:
+        raise HTTPException(status_code=503, detail="burying is not configured")
+    current = await asyncio.to_thread(get_tasks, repo, settings, clock)
+    task = next((t for t in current.tasks if t.id == task_id), None) if current else None
+    if task is None:
+        raise HTTPException(status_code=404, detail="unknown task")
+    if any(x.casefold() == label.casefold() for x in task.labels):
+        return Buried(id=task_id, buried=True)
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            await set_labels(
+                client, settings.todoist_token.get_secret_value(), task_id, [*task.labels, label]
+            )
+    except TodoistTaskGone:
+        raise HTTPException(status_code=404, detail="unknown task") from None
+    except TodoistWriteError:
+        raise HTTPException(status_code=502, detail="todoist request failed") from None
+    await asyncio.to_thread(_add_label_to_snapshot, repo, task_id, label)
+    return Buried(id=task_id, buried=True)
 
 
 @router.post("/tasks/{task_id}/complete")

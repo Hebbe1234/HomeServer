@@ -94,3 +94,13 @@ def test_most_postponed_first_and_rates() -> None:
         ("q", 1, 1, 1.0),
     ]
     assert [(r.key, r.rate) for r in result.by_label] == [("x", 2.0)]
+
+
+def test_hidden_label_tasks_are_left_out_everywhere() -> None:
+    result = _history(
+        [_t("a", "2026-11-02", labels=["gemt"]), _t("b", "2026-11-02", labels=["x"])],
+        [_t("a", "2026-11-03", labels=["gemt"]), _t("b", "2026-11-03", labels=["x"])],
+    )
+
+    assert [t.id for t in result.tasks] == ["b"]
+    assert [r.key for r in result.by_label] == ["x"]

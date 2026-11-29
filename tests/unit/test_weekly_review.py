@@ -380,3 +380,38 @@ def test_presence_without_history_is_reported_missing() -> None:
     review = _review([], settings=OWNER)
     assert "presence" not in review.sections
     assert "network" in review.sources_missing
+
+
+def _graveyard_snaps() -> list[Record]:
+    def snap(day: int, due: str) -> Record:
+        at = datetime(2026, 11, day, 6, tzinfo=UTC)
+        tasks = [
+            {"id": "a", "content": "Fix bike", "due": due, "project_id": "p", "labels": ["home"]},
+            {"id": "b", "content": "Calm", "due": "2026-12-01", "project_id": "p", "labels": []},
+        ]
+        return Record("todoist", "task_snapshot", at.isoformat(), {"tasks": tasks}, at)
+
+    return [
+        snap(18, "2026-11-18"),
+        snap(19, "2026-11-19"),
+        snap(20, "2026-11-20"),
+        snap(21, "2026-11-21"),
+    ]
+
+
+def test_graveyard_lists_stuck_tasks_and_the_worst_label() -> None:
+    review = _review(_graveyard_snaps())
+
+    assert review.graveyard is not None
+    assert [(t.id, t.content, t.postponements) for t in review.graveyard.tasks] == [
+        ("a", "Fix bike", 3)
+    ]
+    assert review.graveyard.top_label is not None
+    assert review.graveyard.top_label.key == "home"
+    assert review.graveyard.top_project is not None
+    assert review.graveyard.top_project.key == "p"
+
+
+def test_graveyard_is_none_when_nothing_is_stuck() -> None:
+    assert _review(_graveyard_snaps()[:2]).graveyard is None
+    assert _review([]).graveyard is None

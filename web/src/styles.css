@@ -1977,3 +1977,95 @@ body {
 .films-rewatch {
   margin-left: 0.6em;
 }
+
+/* Task graveyard card: one quiet row until opened, same paper look as the brief. */
+.graveyard {
+  border-bottom: 1px solid var(--rule);
+}
+
+.graveyard-toggle {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0;
+  cursor: pointer;
+}
+
+.graveyard-count,
+.graveyard-moves {
+  color: var(--muted);
+}
+
+.graveyard-chevron {
+  flex: none;
+  color: var(--accent);
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.graveyard-body {
+  padding-bottom: 0.75rem;
+}
+
+.graveyard-body[hidden] {
+  display: none;
+}
+
+.graveyard-hint,
+.graveyard-stat {
+  margin: 0.25rem 0;
+  color: var(--muted);
+  font-family: var(--serif);
+}
+
+.graveyard-list {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.graveyard-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+}
+
+.graveyard-title {
+  font-family: var(--serif);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.graveyard-actions {
+  flex: none;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.graveyard-actions button {
+  font: inherit;
+  font-size: 0.85rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  background: none;
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.graveyard-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

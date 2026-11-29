@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import date
 from typing import Annotated
 
@@ -17,8 +18,10 @@ GUIDANCE = (
     "The hub only assembles numbers and does not call an LLM itself; you write the text. "
     "Use this fixed template so weeks stay comparable, in this order, skipping sections that "
     "are absent: Activities, Sleep, Tasks, Calendar, Spending, Weather, Library, Dev activity, "
-    "Presence (days out of the house, longest indoor streak), Mood. Put a short free-form "
-    "commentary on top, then the sections. Keep it to about "
+    'Presence (days out of the house, longest indoor streak), Mood, then "Tasks you keep '
+    'postponing" from `graveyard` when present (the top 5 stuck tasks, plus the label and '
+    "project with the highest reschedule rate; suggest shrinking, delegating or burying each). "
+    "Put a short free-form commentary on top, then the sections. Keep it to about "
     "300 words, short, plain and pattern-oriented: name what changed against the week before "
     "and what repeats, not every number. A null delta means the previous week is unknown. "
     "Say which sections are missing and why, using `sources_missing` (a source had no data in "
@@ -32,11 +35,31 @@ class MetricOut(BaseModel):
     delta: float | None
 
 
+class StuckTaskOut(BaseModel):
+    id: str
+    content: str
+    postponements: int
+
+
+class WorstRateOut(BaseModel):
+    key: str
+    tasks: int
+    postponements: int
+    rate: float
+
+
+class GraveyardOut(BaseModel):
+    tasks: list[StuckTaskOut]
+    top_label: WorstRateOut | None
+    top_project: WorstRateOut | None
+
+
 class WeeklyReviewOut(BaseModel):
     week_start: date
     week_end: date
     sections: dict[str, dict[str, MetricOut]]
     sources_missing: list[str]
+    graveyard: GraveyardOut | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -48,6 +71,9 @@ class WeeklyReviewOut(BaseModel):
                 for name, metrics in result.sections.items()
             },
             sources_missing=result.sources_missing,
+            graveyard=GraveyardOut.model_validate(asdict(result.graveyard))
+            if result.graveyard
+            else None,
         )
 
 
