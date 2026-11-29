@@ -84,6 +84,7 @@ from homeserver.sources.weather.source import WeatherSource
 from homeserver.sources.whats_on.aalborg_teater import AalborgTeaterAdapter
 from homeserver.sources.whats_on.akkc import AkkcAdapter
 from homeserver.sources.whats_on.biffen import BiffenAdapter
+from homeserver.sources.whats_on.drift import BASELINE_RUNS, KEEP_RUNS, RunStats
 from homeserver.sources.whats_on.gigantium import GigantiumAdapter
 from homeserver.sources.whats_on.jyske_opera import JyskeOperaAdapter
 from homeserver.sources.whats_on.kunsten import KunstenAdapter
@@ -244,6 +245,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
                 last_runs=_whats_on_last_runs_reader(open_repo),
+                stats_store=_WhatsOnStatsStore(open_repo) if open_repo is not None else None,
             )
         )
     if (
@@ -319,6 +321,25 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
         )
     )
     return registry
+
+
+class _WhatsOnStatsStore:
+    """Drift sentinel run stats in the database."""
+
+    def __init__(self, open_repo: OpenRepo) -> None:
+        self._open_repo = open_repo
+
+    def history(self, adapter: str) -> list[RunStats]:
+        with self._open_repo() as repo:
+            rows = repo.whats_on_run_stats(adapter, BASELINE_RUNS)
+        return [RunStats(c, share, span) for c, share, span in rows]
+
+    def add(self, adapter: str, at: datetime, stats: RunStats) -> None:
+        with self._open_repo() as repo:
+            repo.add_whats_on_run_stat(
+                adapter, at, stats.count, stats.valid_share, stats.median_span_days, KEEP_RUNS
+            )
+            repo.session.commit()
 
 
 def _whats_on_last_runs_reader(open_repo: OpenRepo | None) -> Callable[[], dict[str, datetime]]:
