@@ -12,11 +12,12 @@ Statuses: `saved`; `gone` (404/410); `blocked` (401/402/403/451 or a login/paywa
 import asyncio
 import logging
 import os
-from html.parser import HTMLParser
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 
@@ -123,7 +124,9 @@ async def _fetch(client: httpx.AsyncClient, url: str, max_bytes: int) -> bytes |
 class _TextExtractor(HTMLParser):
     """Stdlib-only readable text: skips script/style/nav-like blocks."""
 
-    _SKIP = {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg"}
+    _SKIP: ClassVar[frozenset[str]] = frozenset(
+        {"script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg"}
+    )
 
     def __init__(self) -> None:
         super().__init__()
