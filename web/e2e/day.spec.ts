@@ -34,8 +34,11 @@ const NORMAL: Today = {
   sources: { weather: FRESH, todoist: FRESH, gcal: FRESH },
 };
 
-async function open(page: Page, answer: Today | "down"): Promise<void> {
+async function open(page: Page, answer: Today | "down", reentry?: unknown): Promise<void> {
   await page.clock.setFixedTime(NOW); // pins Date only; timers keep running
+  await page.route("**/reentry", (route) =>
+    reentry === undefined ? route.abort("connectionrefused") : route.fulfill({ json: reentry }),
+  );
   await page.route("**/today*", (route) =>
     answer === "down" ? route.abort("connectionrefused") : route.fulfill({ json: answer }),
   );
@@ -144,6 +147,61 @@ for (const shape of SHAPES) {
       await expect(page.getByText("Nothing planned")).toHaveCount(0);
       await noSidewaysScroll(page);
       await page.screenshot({ path: `e2e-results/down-${shape.name}-${browserName}.png`, fullPage: true });
+    });
+  });
+}
+
+const AWAY = { start: "2026-11-30T00:00:00+01:00", end: "2026-12-07T00:00:00+01:00", source: "calendar", title: "Ferie" };
+const BACK = {
+  state: "back",
+  window: AWAY,
+  day_one: true,
+  before: null,
+  back: {
+    lines: [{ kind: "loan", title: "Dune", day: "2026-11-22", reason: "overdue" }],
+    hidden_overdue: 1,
+    show_all: [
+      { kind: "loan", title: "Dune", day: "2026-11-22", reason: "overdue" },
+      { kind: "task", title: "Pay bill", day: "2026-11-20", reason: "overdue" },
+    ],
+  },
+};
+
+for (const shape of SHAPES) {
+  test.describe(`re-entry cards, ${shape.name}`, () => {
+    test.use({ viewport: { width: shape.width, height: shape.height } });
+
+    test("welcome back shows, expands and stays dismissed after reload", async ({ page }) => {
+      await open(page, NORMAL, BACK);
+      await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+      await expect(page.getByText("Pay bill", { exact: true })).toHaveCount(1); // the day's own task only
+      await page.getByRole("button", { name: /Show all overdue/ }).click();
+      await expect(page.getByText(/Pay bill/)).toHaveCount(2);
+      await noSidewaysScroll(page);
+      await page.getByRole("button", { name: "Dismiss" }).click();
+      await expect(page.getByRole("heading", { name: "Welcome back" })).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Welcome back" })).toHaveCount(0);
+    });
+
+    test("before you go shows the list", async ({ page }) => {
+      const before = {
+        state: "before",
+        window: AWAY,
+        day_one: false,
+        before: { loans: [{ kind: "loan", title: "Dune", day: "2026-11-30", reason: null }], birthdays: [], tasks: [], weather: null },
+        back: null,
+      };
+      await open(page, NORMAL, before);
+      await expect(page.getByRole("heading", { name: "Before you go" })).toBeVisible();
+      await noSidewaysScroll(page);
+    });
+
+    test("nothing shows when the state is none", async ({ page }) => {
+      await open(page, NORMAL, { state: "none", window: null, day_one: false, before: null, back: null });
+      await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+      await expect(page.getByRole("heading", { name: /Welcome back|Before you go/ })).toHaveCount(0);
     });
   });
 }
