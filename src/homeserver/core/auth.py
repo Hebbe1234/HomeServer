@@ -18,6 +18,7 @@ from datetime import datetime
 from enum import IntEnum
 from http.cookies import CookieError, SimpleCookie
 from typing import Any
+from urllib.parse import parse_qs
 
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -35,8 +36,13 @@ log = logging.getLogger("homeserver.auth")
 
 
 class AuthScope(IntEnum):
-    """Ordered: a higher scope includes every lower one."""
+    """Ordered: a higher scope includes every lower one.
 
+    FEED_READ is outside that ladder: it sits below READ so it never satisfies a route's
+    scope, and it is only ever honoured by the explicit feed rule (`FEED_PATH`, `?token=`).
+    """
+
+    FEED_READ = 0
     READ = 1
     WRITE_ADDITIVE = 2
     WRITE_DESTRUCTIVE = 3
@@ -55,11 +61,17 @@ class AuthScope(IntEnum):
 
 
 SCOPE_LABELS = {
+    AuthScope.FEED_READ: "feed:read",
     AuthScope.READ: "read",
     AuthScope.WRITE_ADDITIVE: "write:additive",
     AuthScope.WRITE_DESTRUCTIVE: "write:destructive",
     AuthScope.ADMIN: "admin",
 }
+
+# The one route a feed:read token may open, and only through the query string (calendar apps
+# cannot send headers). Every other route rejects such a token; normal tokens are rejected here.
+FEED_PATH = "/feed/calendar.ics"
+FEED_QUERY_PARAM = "token"
 
 # Exact public paths and public prefixes (the sign-in endpoints of #547 live under /auth/).
 PUBLIC_PATHS = frozenset({"/health"})
@@ -108,7 +120,7 @@ class Identity:
 
 @dataclass(frozen=True)
 class Principal:
-    kind: str  # "token" | "session" | "lan"
+    kind: str  # "token" | "session" | "lan" | "feed"
     name: str
     scope: AuthScope
     session_id: str | None = None  # the stored hash of the session cookie
@@ -258,6 +270,24 @@ def bearer(headers: Headers) -> str | None:
     return credentials.strip()
 
 
+def feed_query_token(scope: Scope) -> str | None:
+    """The `?token=` value of a feed request; None unless this is a GET/HEAD of the feed route.
+
+    Present-but-empty or repeated parameters come back as "" so they fail instead of falling
+    through to another rule.
+    """
+    if scope["type"] != "http" or scope["method"] not in ("GET", "HEAD"):
+        return None
+    if scope["path"] != FEED_PATH:
+        return None
+    values = parse_qs(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True).get(
+        FEED_QUERY_PARAM
+    )
+    if values is None:
+        return None
+    return values[0] if len(values) == 1 else ""
+
+
 class AuthMiddleware:
     """Pure ASGI middleware so it also guards the mounted MCP app and the web catch-all."""
 
@@ -359,7 +389,7 @@ class AuthMiddleware:
     ) -> Decision:
         client = client_key(scope)
         now = self._clock.now()
-        if bearer(headers) is not None:
+        if bearer(headers) is not None or feed_query_token(scope) is not None:
             wait = self._limiter.locked_for(client, now)
             if wait is not None:
                 return Decision(
@@ -385,6 +415,10 @@ class AuthMiddleware:
         replay = receive
         if path == "/mcp" or path.startswith("/mcp/"):
             need, replay = await self._mcp_need(method, receive, need)
+        if principal.kind == "feed":
+            if path != FEED_PATH or method not in ("GET", "HEAD"):
+                return Decision(reason="feed token is not valid here")
+            return Decision(principal=principal, receive=replay)
         if principal.scope < need:
             return Decision(reason=f"requires scope {need.label}", status=403)
         return Decision(principal=principal, receive=replay)
@@ -394,6 +428,11 @@ class AuthMiddleware:
         presented = bearer(headers)
         if presented is not None:
             principal = await asyncio.to_thread(self._check_token, presented)
+            return Identity(principal, bad_token=principal is None)
+        feed_token = feed_query_token(scope)
+        if feed_token is not None:
+            # Decided here and nowhere else: a bad feed token never falls back to cookie or LAN.
+            principal = await asyncio.to_thread(self._check_token, feed_token, feed=True)
             return Identity(principal, bad_token=principal is None)
         cookie = session_cookie(headers)
         if cookie is not None:
@@ -423,7 +462,8 @@ class AuthMiddleware:
                 "session", row.email or row.subject, AuthScope.WRITE_DESTRUCTIVE, session_hash
             )
 
-    def _check_token(self, presented: str) -> Principal | None:
+    def _check_token(self, presented: str, *, feed: bool = False) -> Principal | None:
+        """Look a token up: feed:read tokens pass only with feed=True, all others only without."""
         parsed = tokens.parse(presented)
         if parsed is None:
             return None
@@ -441,13 +481,15 @@ class AuthMiddleware:
                 scope = AuthScope.parse(row.scope)
             except ValueError:
                 return None
+            if (scope is AuthScope.FEED_READ) != feed:
+                return None
             if (
                 row.last_used_at is None
                 or (now - row.last_used_at).total_seconds() >= TOUCH_EVERY_SECONDS
             ):
                 repo.touch_api_token(token_id, now)
                 repo.session.commit()
-            return Principal("token", row.name, scope)
+            return Principal("feed" if feed else "token", row.name, scope)
 
     async def _mcp_need(
         self, method: str, receive: Receive, base: AuthScope
