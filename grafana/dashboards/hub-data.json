@@ -1740,6 +1740,103 @@
           "rawSql": "SELECT * FROM (\n  SELECT DISTINCT ON (external_id)\n         payload->>'title' AS title, payload->>'year' AS year,\n         payload->>'rating' AS rating, payload->>'rewatch' AS rewatch,\n         observed_at::date AS watched\n  FROM grafana_records\n  WHERE source = 'letterboxd' AND kind = 'film_watch'\n  ORDER BY external_id\n) f\nORDER BY watched DESC\nLIMIT 20"
         }
       ]
+    },
+    {
+      "id": 37,
+      "type": "timeseries",
+      "title": "What's on events per adapter per day",
+      "description": "Events found per adapter in the daily run. A line dropping to zero or far below its usual level means the site layout probably changed.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 144
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', at) AS time,\n       adapter AS metric,\n       max(events) AS events\nFROM grafana_whats_on_run_stat\nWHERE $__timeFilter(at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "type": "table",
+      "title": "What's on: drift status",
+      "description": "Latest run per adapter against its median of the last 14 runs, plus the source error text the Hub banner shows when drift is detected.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 144
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT adapter,\n       (array_agg(events ORDER BY at DESC))[1] AS latest,\n       round((percentile_cont(0.5) WITHIN GROUP (ORDER BY events))::numeric, 1) AS usually,\n       (array_agg(valid_share ORDER BY at DESC))[1] AS valid_share,\n       (array_agg(median_span_days ORDER BY at DESC))[1] AS median_span_days,\n       max(at) AS last_run\nFROM (\n  SELECT adapter, events, valid_share, median_span_days, at,\n         row_number() OVER (PARTITION BY adapter ORDER BY at DESC) AS age\n  FROM grafana_whats_on_run_stat\n) recent\nWHERE age <= 14\nGROUP BY adapter\nORDER BY adapter"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'whats_on'"
+        }
+      ]
     }
   ]
 }

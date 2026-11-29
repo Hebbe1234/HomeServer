@@ -180,6 +180,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Auth: denied requests and failed sign-ins per hour",
         "Auth: access by origin",
         "Auth: machine tokens and last use",
+        "What's on events per adapter per day",
+        "What's on: drift status",
     }
 
 
@@ -198,6 +200,7 @@ READABLE = {
     "grafana_auth_events",
     "grafana_auth_tokens",
     "grafana_auth_sessions",
+    "grafana_whats_on_run_stat",
 }
 
 
@@ -216,7 +219,8 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
             if target["format"] == "time_series":
                 sql = target["rawSql"]
                 assert "$__timeFilter(observed_at)" in sql or (
-                    panel["title"].startswith("Auth:") and "$__timeFilter(at)" in sql
+                    panel["title"].startswith(("Auth:", "What's on events"))
+                    and "$__timeFilter(at)" in sql
                 )
                 assert "ORDER BY" in target["rawSql"].upper()
 
@@ -458,3 +462,30 @@ def test_auth_panels_never_query_secret_columns() -> None:
             sql = target["rawSql"]
             for word in ("secret_hash", "email", "subject"):
                 assert word not in sql
+
+
+def test_whats_on_drift_view_exposes_only_the_run_stats() -> None:
+    sql = VIEW_SQL.read_text()
+    assert "CREATE OR REPLACE VIEW grafana_whats_on_run_stat" in sql
+    view = sql[sql.index("VIEW grafana_whats_on_run_stat") :]
+    view = view.split(";")[0]
+    assert "FROM whats_on_run_stat" in view
+    assert "SELECT *" not in view
+    for column in ("adapter", "at", "events", "valid_share", "median_span_days"):
+        assert column in view
+
+
+def test_whats_on_drift_panels_read_the_run_stat_view() -> None:
+    by_title = {p["title"]: p for p in _hub_panels()}
+    per_day = by_title["What's on events per adapter per day"]
+    assert per_day["type"] == "timeseries"
+    sql = per_day["targets"][0]["rawSql"]
+    assert "grafana_whats_on_run_stat" in sql
+    assert "$__timeFilter(at)" in sql
+    assert "adapter" in sql
+    status = by_title["What's on: drift status"]
+    sqls = " ".join(t["rawSql"] for t in status["targets"])
+    assert "grafana_whats_on_run_stat" in sqls
+    assert "valid_share" in sqls
+    assert "source_status" in sqls
+    assert "source = 'whats_on'" in sqls

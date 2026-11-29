@@ -19,3 +19,15 @@ CREATE OR REPLACE VIEW grafana_auth_tokens AS
   SELECT id, name, scope, created_at, expires_at, last_used_at, revoked_at FROM api_token;
 CREATE OR REPLACE VIEW grafana_auth_sessions AS
   SELECT created_at, last_seen_at, expires_at, revoked_at FROM auth_session;
+
+-- What's on drift sentinel (#635): per adapter run stats (counts only, no event content).
+-- The table comes from migration 0010.
+CREATE OR REPLACE VIEW grafana_whats_on_run_stat AS
+  SELECT adapter, at, events, valid_share, median_span_days FROM whats_on_run_stat;
+-- A view that is new on this deploy has no grant yet (CREATE OR REPLACE only keeps existing ones).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_whats_on_run_stat TO grafana_ro;
+  END IF;
+END $$;
