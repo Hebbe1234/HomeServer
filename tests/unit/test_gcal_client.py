@@ -157,3 +157,53 @@ async def test_events_server_error_and_bad_body_are_fetch_errors() -> None:
         respx.get(EVENTS_URL).respond(json={"items": [{"id": "x", "start": {}, "end": {}}]})
         with pytest.raises(GcalFetchError):
             await _events()
+
+
+def _page(ids: list[str], token: str | None) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "items": [
+            {
+                "id": i,
+                "summary": f"event {i}",
+                "start": {"dateTime": "2025-01-02T09:00:00+01:00"},
+                "end": {"dateTime": "2025-01-02T10:00:00+01:00"},
+            }
+            for i in ids
+        ]
+    }
+    if token is not None:
+        body["nextPageToken"] = token
+    return body
+
+
+async def test_explicit_window_pages_through_history() -> None:
+    start = datetime(2024, 11, 23, tzinfo=UTC)
+    with respx.mock:
+        route = respx.get(EVENTS_URL).mock(
+            side_effect=[
+                httpx.Response(200, json=_page(["a", "b"], "p2")),
+                httpx.Response(200, json=_page(["c"], "p3")),
+                httpx.Response(200, json=_page(["d"], None)),
+            ]
+        )
+        async with httpx.AsyncClient() as client:
+            events = await fetch_events(client, ACCESS, NOW, 0, time_min=start, time_max=NOW)
+    assert [e.id for e in events] == ["a", "b", "c", "d"]
+    first = route.calls[0].request.url.params
+    assert first["timeMin"] == "2024-11-23T00:00:00Z"
+    assert first["timeMax"] == "2026-11-23T08:00:00Z"
+    assert first["singleEvents"] == "true"
+    assert route.calls[1].request.url.params["pageToken"] == "p2"
+
+
+async def test_default_page_limit_is_unchanged_and_overridable() -> None:
+    endless = httpx.Response(200, json=_page(["a"], "again"))
+    with respx.mock:
+        route = respx.get(EVENTS_URL).mock(return_value=endless)
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(GcalFetchError, match="did not terminate"):
+                await fetch_events(client, ACCESS, NOW, 7)
+            assert route.call_count == 20
+            with pytest.raises(GcalFetchError, match="did not terminate"):
+                await fetch_events(client, ACCESS, NOW, 7, max_pages=30)
+            assert route.call_count == 50

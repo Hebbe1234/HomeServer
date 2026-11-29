@@ -7,6 +7,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105 - public endpoin
 EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 TIMEOUT_SECONDS = 10.0
 MAX_PAGES = 20  # safety net against a page token that never ends
+BACKFILL_MAX_PAGES = 400  # about 100k events at 250 per page, for the one-off history backfill
 NO_TITLE = "(no title)"
 
 
@@ -71,19 +72,30 @@ def _utc(moment: datetime) -> str:
 
 
 async def fetch_events(
-    client: httpx.AsyncClient, access_token: str, now: datetime, days: int
+    client: httpx.AsyncClient,
+    access_token: str,
+    now: datetime,
+    days: int,
+    *,
+    time_min: datetime | None = None,
+    time_max: datetime | None = None,
+    max_pages: int = MAX_PAGES,
 ) -> list[GcalEvent]:
-    """Events from `now` for the next `days` days, recurring events expanded, ordered by start."""
+    """Events from `now` for the next `days` days, recurring events expanded, ordered by start.
+
+    `time_min`/`time_max` override that window (either one; the other keeps its default), and
+    `max_pages` raises the paging limit for long windows such as the history backfill.
+    """
     headers = {"Authorization": f"Bearer {access_token}"}
     params: dict[str, str] = {
         "singleEvents": "true",
         "orderBy": "startTime",
-        "timeMin": _utc(now),
-        "timeMax": _utc(now + timedelta(days=days)),
+        "timeMin": _utc(time_min if time_min is not None else now),
+        "timeMax": _utc(time_max if time_max is not None else now + timedelta(days=days)),
         "maxResults": "250",
     }
     events: list[GcalEvent] = []
-    for _ in range(MAX_PAGES):
+    for _ in range(max_pages):
         try:
             response = await client.get(
                 EVENTS_URL, headers=headers, params=params, timeout=TIMEOUT_SECONDS
