@@ -1,0 +1,113 @@
+"""Forecast report card: how well each weather model predicted what was later measured.
+
+Input: the daily `forecast_snapshot` records and the `observed_hours` records (ERA5) of the
+`weather_forecast` source. A snapshot day is verified over its first 24 forecast hours (needs every
+hour observed): mean absolute error for temperature and wind, and for rain whether the 24 h total
+reached RAIN_MM as observed (a hit when forecast and observation agree on yes/no). Models are
+compared only on days every compared model has a verdict, so a model that missed a day is not
+punished or favoured. The best model per variable is named once MIN_DAYS such days exist.
+"""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from homeserver.store.repo import Repository
+
+SOURCE = "weather_forecast"
+RAIN_MM = 2.0
+MIN_DAYS = 21
+WINDOW_HOURS = 24
+VARIABLES = ("temperature", "wind", "rain")
+_ROUND = 2
+
+
+@dataclass(frozen=True)
+class VariableSkill:
+    variable: str
+    metric: str  # "mae" (lower is better) or "hit_rate" (higher is better)
+    scores: dict[str, float]  # per model
+    best: list[str] = field(default_factory=list)  # more than one entry means a tie
+
+
+@dataclass(frozen=True)
+class ForecastSkill:
+    enough_data: bool
+    days: int
+    days_needed: int
+    models: list[str]
+    message: str
+    variables: list[VariableSkill]
+
+
+def _verify_day(
+    snapshot: Mapping[str, Any], observed: Mapping[str, Mapping[str, float | None]]
+) -> dict[str, float] | None:
+    """Verdict for one model's snapshot, or None if its first 24 hours are not all observed."""
+    hours = snapshot.get("hours", [])[:WINDOW_HOURS]
+    if len(hours) < WINDOW_HOURS:
+        return None
+    temp_err: list[float] = []
+    wind_err: list[float] = []
+    fc_rain = obs_rain = 0.0
+    for h in hours:
+        obs = observed.get(h["time"])
+        if obs is None or any(obs.get(k) is None for k in ("temp_c", "precip_mm", "wind_kmh")):
+            return None
+        if any(h.get(k) is None for k in ("temp_c", "precip_mm", "wind_kmh")):
+            return None
+        temp_err.append(abs(h["temp_c"] - float(obs["temp_c"] or 0.0)))
+        wind_err.append(abs(h["wind_kmh"] - float(obs["wind_kmh"] or 0.0)))
+        fc_rain += h["precip_mm"]
+        obs_rain += float(obs["precip_mm"] or 0.0)
+    return {
+        "temperature": sum(temp_err) / len(temp_err),
+        "wind": sum(wind_err) / len(wind_err),
+        "rain": 1.0 if (fc_rain >= RAIN_MM) == (obs_rain >= RAIN_MM) else 0.0,
+    }
+
+
+def compute_skill(
+    snapshots: Iterable[Mapping[str, Any]],
+    observed: Mapping[str, Mapping[str, float | None]],
+    min_days: int = MIN_DAYS,
+) -> ForecastSkill:
+    """`snapshots` are snapshot payloads ({day, model, hours}); `observed` maps hour -> values."""
+    verdicts: dict[str, dict[str, dict[str, float]]] = {}  # model -> day -> variable -> value
+    for snap in snapshots:
+        verdict = _verify_day(snap, observed)
+        if verdict is not None:
+            verdicts.setdefault(snap["model"], {})[snap["day"]] = verdict
+    models = sorted(verdicts)
+    common = set.intersection(*(set(d) for d in verdicts.values())) if verdicts else set()
+    days = len(common)
+    if not models or days == 0:
+        return ForecastSkill(
+            False, 0, min_days, models, "not enough data yet: no verified forecast days", []
+        )
+    variables: list[VariableSkill] = []
+    for var in VARIABLES:
+        scores = {m: round(sum(verdicts[m][d][var] for d in common) / days, _ROUND) for m in models}
+        lower_better = var != "rain"
+        target = min(scores.values()) if lower_better else max(scores.values())
+        best = sorted(m for m, s in scores.items() if s == target)
+        variables.append(VariableSkill(var, "mae" if lower_better else "hit_rate", scores, best))
+    if days < min_days:
+        return ForecastSkill(
+            False,
+            days,
+            min_days,
+            models,
+            f"not enough data yet: {days} of {min_days} verified days",
+            [VariableSkill(v.variable, v.metric, v.scores, []) for v in variables],
+        )
+    return ForecastSkill(True, days, min_days, models, "ok", variables)
+
+
+def get_forecast_skill(repo: Repository) -> ForecastSkill:
+    snapshots = [r.payload for r in repo.list_records(SOURCE, "forecast_snapshot")]
+    observed: dict[str, dict[str, float | None]] = {}
+    for rec in repo.list_records(SOURCE, "observed_hours"):
+        for h in rec.payload.get("hours", []):
+            observed[h["time"]] = h
+    return compute_skill(snapshots, observed)

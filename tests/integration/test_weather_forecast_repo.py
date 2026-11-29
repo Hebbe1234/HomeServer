@@ -38,6 +38,16 @@ async def test_snapshots_are_stored_idempotently_and_a_failing_model_is_reported
 
     with respx.mock:
         respx.get(URL).mock(side_effect=handler)
+        respx.get("https://archive-api.open-meteo.com/v1/archive").respond(
+            json={
+                "hourly": {
+                    "time": [],
+                    "temperature_2m": [],
+                    "precipitation": [],
+                    "wind_speed_10m": [],
+                }
+            }
+        )
         await run_source(source, repo, FixedClock(NOW))
         await run_source(source, repo, FixedClock(NOW + timedelta(hours=1)))
 

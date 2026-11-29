@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.queries import get_current_weather
 from homeserver.store.repo import Repository
 
@@ -42,3 +43,47 @@ def current_weather(
         as_of=result.as_of,
         stale=result.stale,
     )
+
+
+class VariableSkillOut(BaseModel):
+    variable: str
+    metric: str  # "mae" (lower is better) or "hit_rate" (higher is better)
+    scores: dict[str, float]
+    best: list[str]  # empty until enough data; more than one entry is a tie
+    tie: bool
+
+
+class ForecastSkillOut(BaseModel):
+    """Which weather model was closest to what was measured at home."""
+
+    enough_data: bool
+    days: int
+    days_needed: int
+    models: list[str]
+    message: str
+    variables: list[VariableSkillOut]
+
+    @classmethod
+    def from_skill(cls, s: ForecastSkill) -> "ForecastSkillOut":
+        return cls(
+            enough_data=s.enough_data,
+            days=s.days,
+            days_needed=s.days_needed,
+            models=s.models,
+            message=s.message,
+            variables=[
+                VariableSkillOut(
+                    variable=v.variable,
+                    metric=v.metric,
+                    scores=v.scores,
+                    best=v.best,
+                    tie=len(v.best) > 1,
+                )
+                for v in s.variables
+            ],
+        )
+
+
+@router.get("/weather/skill")
+def weather_skill(repo: Annotated[Repository, Depends(get_repo)]) -> ForecastSkillOut:
+    return ForecastSkillOut.from_skill(get_forecast_skill(repo))

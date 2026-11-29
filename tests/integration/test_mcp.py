@@ -80,6 +80,7 @@ async def test_lists_tools(app: FastAPI) -> None:
     names = {t.name for t in tools.tools}
     assert {
         "get_weather",
+        "get_forecast_skill",
         "source_status",
         "list_tasks",
         "list_events",
