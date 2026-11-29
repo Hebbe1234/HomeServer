@@ -2116,3 +2116,56 @@ body {
 .ip-copies {
   margin: 0.2em 0;
 }
+
+/* Before-you-go / welcome-back cards: quiet paper look, no alarm colours. */
+.reentry {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.75rem 0;
+}
+
+.reentry-title {
+  margin: 0 0 0.25rem;
+  font-family: var(--serif);
+  font-size: 1.1rem;
+  font-weight: normal;
+}
+
+.reentry-group-title {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.reentry-list {
+  margin: 0.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reentry-line {
+  padding: 0.15rem 0;
+}
+
+.reentry-note,
+.reentry-hint,
+.reentry-empty,
+.reentry-weather {
+  color: var(--muted);
+  font-family: var(--serif);
+}
+
+.reentry-toggle,
+.reentry-dismiss {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  min-height: var(--touch);
+  padding: 0 0.75rem 0 0;
+  cursor: pointer;
+}

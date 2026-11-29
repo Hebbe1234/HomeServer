@@ -4,6 +4,7 @@ import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
+import { ReentryCard } from "./components/ReentryCard";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { saveCheckin } from "./api/checkin";
@@ -43,6 +44,7 @@ import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
+import { useReentry } from "./hooks/useReentry";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 import { useWeather } from "./hooks/useWeather";
@@ -71,6 +73,7 @@ function DayScreen() {
   const freshAir = useFreshAir();
   const brief = useBrief();
   const graveyard = useGraveyard();
+  const reentry = useReentry();
   const badges = useSourceBadges();
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
@@ -240,6 +243,7 @@ function DayScreen() {
             )}
           </div>
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
+          {offset === 0 && <ReentryCard reentry={reentry} />}
           {offset === 0 && <GraveyardCard graveyard={graveyard} />}
           <SourcesRow badges={badges} />
           <AdminLink />
