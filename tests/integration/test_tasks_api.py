@@ -337,3 +337,40 @@ async def test_history_defaults_to_30_days(app: FastAPI) -> None:
 @pytest.mark.parametrize("days", ["0", "366", "x"])
 async def test_history_rejects_bad_days(app: FastAPI, days: str) -> None:
     assert (await _get_history(app, f"?days={days}")).status_code == 422
+
+
+def _drift_history(session: Session, dues: list[str], **extra: object) -> None:
+    for n, due in enumerate(dues):
+        at = T0 - timedelta(days=len(dues) - n)
+        _store(session, at, [{**_task("1", due, 1), **extra}])
+
+
+async def get_graveyard(app: FastAPI) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get("/tasks/graveyard")
+
+
+async def test_graveyard_404_when_empty(app: FastAPI) -> None:
+    assert (await get_graveyard(app)).status_code == 404
+
+
+async def test_graveyard_lists_task_postponed_three_times(app: FastAPI, session: Session) -> None:
+    _drift_history(session, ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"])
+
+    body = (await get_graveyard(app)).json()
+
+    assert [(t["id"], t["postponements"]) for t in body["tasks"]] == [("1", 3)]
+    assert body["by_project"] == [{"key": "p", "tasks": 1, "postponements": 3, "rate": 3.0}]
+    assert body["threshold"] == 3
+
+
+async def test_graveyard_skips_two_moves_and_recurring(app: FastAPI, session: Session) -> None:
+    _drift_history(session, ["2026-11-01", "2026-11-02", "2026-11-03"])
+    assert (await get_graveyard(app)).json()["tasks"] == []
+
+    _drift_history(session, ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"])
+    _drift_history(
+        session, ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"], recurring=True
+    )
+    assert (await get_graveyard(app)).json()["tasks"] == []

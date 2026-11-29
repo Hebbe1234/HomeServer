@@ -85,6 +85,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "list_events",
         "get_today",
         "get_library",
+        "get_task_graveyard",
         "get_task_history",
         "get_electricity_prices",
         "get_server_health_status",
@@ -789,3 +790,27 @@ async def test_find_days_tool_returns_matching_days_and_guidance(
     assert [d["day"] for d in body["days"]] == ["2026-11-14"]
     assert "truncated" in body and "guidance" in body
     assert bad.is_error is True
+
+
+async def test_get_task_graveyard_lists_postponed_tasks(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    for n, due in enumerate(["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]):
+        at = T0 - timedelta(days=4 - n)
+        task = {"id": "1", "content": "stuck", "due": due, "priority": 1, "project_id": "p"}
+        repo.upsert_record(Record("todoist", "task_snapshot", str(n), {"tasks": [task]}, at))
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_task_graveyard", {})
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert [t["id"] for t in result.structured_content["tasks"]] == ["1"]
+    assert result.structured_content["tasks"][0]["postponements"] == 3
+
+
+async def test_get_task_graveyard_unavailable_without_snapshots(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_task_graveyard", {})
+
+    assert result.structured_content == {"available": False, "reason": "no task data yet"}
