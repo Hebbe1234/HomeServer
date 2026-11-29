@@ -1,5 +1,6 @@
 import ipaddress
 import re
+from datetime import date
 from functools import lru_cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -48,6 +49,9 @@ class Settings(BaseSettings):
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
+    # True while the Google Cloud OAuth app has publishing status "Testing": its refresh tokens
+    # then expire after 7 days (the runway counts that down from the last consent).
+    google_oauth_testing: bool = False
     gcal_interval_minutes: int = Field(default=15, gt=0)
     gcal_max_age_minutes: int = Field(default=45, gt=0)
     # Library loans/reservations (card number or CPR plus PIN). Both are needed; blank means unset.
@@ -62,6 +66,10 @@ class Settings(BaseSettings):
     storygraph_username: str | None = None
     storygraph_interval_minutes: int = Field(default=360, gt=0, le=720)
     storygraph_max_age_minutes: int = Field(default=1440, gt=0)
+    # Runway: the cookie's age is counted from the day it was copied out of the browser
+    # (YYYY-MM-DD; unset: the runway cannot tell) and it is assumed to last this many days.
+    storygraph_cookie_set_on: date | None = None
+    storygraph_cookie_lifetime_days: int = Field(default=30, gt=0)
     # Petrol (Blyfri 95) from OK's open feed. The station is an OK station in Aalborg
     # (Ny Kærvej); OK charges one price nationwide, so any station gives the same number.
     fuel_station_id: int = 394
@@ -98,6 +106,8 @@ class Settings(BaseSettings):
     garmin_token_file: str = "/garmin/token"  # noqa: S105 - a path, not a secret
     garmin_interval_minutes: int = Field(default=120, gt=0)
     garmin_max_age_minutes: int = Field(default=720, gt=0)
+    # Runway: how long a Garmin login (the token file's age) is assumed to stay valid.
+    garmin_session_lifetime_days: int = Field(default=365, gt=0)
     # Claude Code transcripts (*.jsonl) read for token usage. Unset: the source is off.
     claude_usage_dir: str | None = None
     claude_usage_interval_minutes: int = Field(default=10, gt=0)
@@ -248,6 +258,7 @@ class Settings(BaseSettings):
         "backup_dir",
         "public_host",
         "runway_cert_address",
+        "storygraph_cookie_set_on",
         mode="before",
     )
     @classmethod
