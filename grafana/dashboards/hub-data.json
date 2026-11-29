@@ -691,7 +691,7 @@
       "id": 16,
       "type": "table",
       "title": "Instapaper: bookmarks and source health",
-      "description": "Bookmarks stored from Instapaper (counts only), how many have disappeared there, and when the source last succeeded or failed.",
+      "description": "Bookmarks stored from Instapaper (counts only), how many have disappeared there, the nightly archive job's last run (counts and stop reason) and when the source last succeeded or failed.",
       "datasource": {
         "type": "postgres",
         "uid": "hub-postgres"
@@ -728,6 +728,17 @@
           "editorMode": "code",
           "rawQuery": true,
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'instapaper'"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS last_archive_run,\n       payload->>'attempted' AS attempted, payload->>'saved' AS saved, payload->>'blocked' AS blocked,\n       payload->>'failed' AS failed, payload->>'gone' AS gone, payload->>'rescued' AS rescued,\n       payload->>'remaining' AS remaining, payload->>'stopped' AS stopped,\n       payload->>'archive_bytes' AS archive_bytes, payload->>'free_bytes' AS free_bytes\nFROM grafana_records\nWHERE source = 'instapaper' AND kind = 'archive_run'"
         }
       ]
     },

@@ -267,6 +267,7 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "source = 'instapaper'" in instapaper
     assert "kind = 'bookmark'" in instapaper
     assert "payload->>'gone'" in instapaper
+    assert any("kind = 'archive_run'" in t["rawSql"] for p in _hub_panels() for t in p["targets"])
     assert "title" not in instapaper.lower().replace("last_attempt", "")
     ynab = by_title["YNAB: left to spend per day"]
     assert "source = 'ynab'" in ynab
