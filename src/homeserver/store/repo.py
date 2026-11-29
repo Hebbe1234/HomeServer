@@ -529,6 +529,15 @@ class Repository:
         rows = self._session.execute(select(ArchiveItemRow.bookmark_id, ArchiveItemRow.status))
         return {int(row[0]): row[1] for row in rows}
 
+    def list_archive_copies(self) -> set[int]:
+        """Ids of bookmarks with a local copy on disk (saved, or kept after going missing)."""
+        rows = self._session.scalars(
+            select(ArchiveItemRow.bookmark_id).where(
+                ArchiveItemRow.path.is_not(None), ArchiveItemRow.status.in_(("saved", "gone"))
+            )
+        )
+        return {int(r) for r in rows}
+
     def get_archive_item(self, bookmark_id: int) -> ArchiveItem | None:
         row = self._session.get(ArchiveItemRow, bookmark_id)
         if row is None:

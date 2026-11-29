@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { formatAge } from "../age";
-import { fetchReadingList, type ReadingItem, type ReadingList } from "../api/readingList";
+import { fetchReadingList, type OfflineCopies, type ReadingItem, type ReadingList } from "../api/readingList";
 import { SourcePage } from "../components/SourcePage";
 import { useNow } from "../hooks/useNow";
 
@@ -28,6 +28,28 @@ function oldestUnreadId(items: ReadingItem[]): string | null {
     if (isUnread(item) && (best === null || time(item) < time(best))) best = item;
   }
   return best?.id ?? null;
+}
+
+/** "412 of 415 saved, 3 gone since you saved them", or null when nothing was ever saved. */
+export function copiesSummary(copies: OfflineCopies): string | null {
+  if (copies.total === 0) return null;
+  const base = `${copies.saved} of ${copies.total} saved`;
+  return copies.rescued > 0 ? `${base}, ${copies.rescued} gone since you saved them` : base;
+}
+
+function OfflineLinks({ item }: { item: ReadingItem }) {
+  if (!item.offline) return null;
+  const base = `/instapaper/${encodeURIComponent(item.id)}/offline`;
+  return (
+    <span className="ip-offline">
+      <a href={`${base}?format=html`} target="_blank" rel="noopener noreferrer">
+        offline copy
+      </a>
+      <a href={base} target="_blank" rel="noopener noreferrer" aria-label={`Text of ${item.title}`}>
+        text
+      </a>
+    </span>
+  );
 }
 
 function ItemRow({
@@ -65,6 +87,7 @@ function ItemRow({
         {[item.domain, `saved ${formatAge(item.saved_at, now)} ago`].filter(Boolean).join(", ")}
         {oldest && <span className="ip-tag">Oldest unread</span>}
         {picked && <span className="ip-tag">Picked for you</span>}
+        <OfflineLinks item={item} />
       </p>
       {item.progress > 0 && (
         <div
@@ -121,6 +144,7 @@ export function InstapaperView({ list, now, random = Math.random }: ViewProps) {
       <p className="ip-summary">
         {list.unread_total} unread, {list.folders.map((f) => `${f.title} ${f.count}`).join(", ")}
       </p>
+      {copiesSummary(list.copies) && <p className="ip-copies">{copiesSummary(list.copies)}</p>}
       <div className="ip-chips" role="group" aria-label="Folder">
         <button type="button" className="ip-chip" aria-pressed={folder === null} onClick={() => setFolder(null)}>
           All
@@ -155,6 +179,23 @@ export function InstapaperView({ list, now, random = Math.random }: ViewProps) {
           </ul>
         </section>
       ))}
+      {list.rescued.length > 0 && (
+        <section className="ip-section" aria-labelledby="ip-rescued">
+          <h2 id="ip-rescued">Rescued</h2>
+          <p>Gone from Instapaper, but the saved copy is kept.</p>
+          <ul className="ip-list">
+            {list.rescued.map((item) => (
+              <li key={item.id} className="ip-item">
+                <h3 className="ip-item-title">{item.title}</h3>
+                <p>
+                  {[item.domain, `saved ${formatAge(item.saved_at, now)} ago`].filter(Boolean).join(", ")}
+                  <OfflineLinks item={item} />
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </SourcePage>
   );
 }

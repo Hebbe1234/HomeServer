@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -23,8 +24,18 @@ NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def settings(database_url: str) -> Settings:
-    return Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+def archive_dir(tmp_path: Path) -> Path:
+    return tmp_path / "archive"
+
+
+@pytest.fixture
+def settings(database_url: str, archive_dir: Path) -> Settings:
+    return Settings(
+        database_url=database_url,
+        home_lat=55.68,
+        home_lon=12.57,
+        archive_dir=str(archive_dir),
+    )
 
 
 @pytest.fixture
@@ -166,6 +177,8 @@ async def test_rest_empty(app: FastAPI) -> None:
         "oldest_unread": None,
         "as_of": None,
         "stale": False,
+        "copies": {"saved": 0, "total": 0, "rescued": 0},
+        "rescued": [],
     }
 
 
@@ -182,6 +195,7 @@ async def test_rest_returns_data_and_filters(app: FastAPI, session: Session) -> 
         "progress": 0.25,
         "liked": True,
         "archived": False,
+        "offline": False,
         "tags": ["x"],
         "folder": "unread",
     }
@@ -229,3 +243,103 @@ def test_badge_counts_unread_and_none_when_zero(
     seed(session)
 
     assert badge.count_fn(repo, settings, clock) == 3
+
+
+def store_copy(session: Session, archive_dir: Path, id: int, status: str = "saved") -> None:
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    (archive_dir / f"{id}.txt").write_text(f"text of {id}")
+    (archive_dir / f"{id}.html").write_text(f"<h1>page {id}</h1><script>alert(1)</script>")
+    Repository(session).upsert_archive_item(
+        id, f"https://www.example.com/{id}", status, str(archive_dir / f"{id}.html"), 10, NOW, None
+    )
+
+
+def test_counter_and_rescued(
+    settings: Settings, session: Session, clock: FixedClock, archive_dir: Path
+) -> None:
+    seed(session)
+    store_copy(session, archive_dir, 1)
+    store_copy(session, archive_dir, 5, status="gone")  # Echo: gone upstream, copy kept
+    Repository(session).upsert_archive_item(2, "u", "blocked", None, None, NOW, "HTTP 403")
+    session.flush()
+
+    result = get_reading_list(Repository(session), settings, clock)
+
+    assert (result.offline.saved, result.offline.total, result.offline.rescued) == (2, 5, 1)
+    assert [i.title for i in result.rescued] == ["Echo"]
+    assert result.rescued[0].offline is True
+    assert {i.title: i.offline for i in result.items} == {
+        "Alpha": True,
+        "Charlie": False,
+        "Bravo": False,
+        "Delta": False,
+    }
+
+
+async def test_offline_text_and_html(app: FastAPI, session: Session, archive_dir: Path) -> None:
+    seed(session)
+    store_copy(session, archive_dir, 1)
+
+    text = await get(app, "/instapaper/1/offline")
+    assert text.status_code == 200
+    assert text.text == "text of 1"
+    assert text.headers["content-type"].startswith("text/plain")
+    assert text.headers["x-content-type-options"] == "nosniff"
+
+    page = await get(app, "/instapaper/1/offline?format=html")
+    assert page.status_code == 200
+    assert page.headers["content-type"].startswith("text/html")
+    csp = page.headers["content-security-policy"]
+    assert csp.startswith("sandbox")
+    assert "allow-scripts" not in csp
+    assert "allow-same-origin" not in csp
+    assert "default-src 'none'" in csp
+    assert "<h1>page 1</h1>" in page.text
+
+    body = (await get(app, "/reading-list")).json()
+    assert body["items"][0]["offline"] is True
+    assert body["copies"] == {"saved": 1, "total": 5, "rescued": 0}
+
+
+async def test_offline_404s(app: FastAPI, session: Session, archive_dir: Path) -> None:
+    seed(session)
+    Repository(session).upsert_archive_item(2, "u", "blocked", None, None, NOW, "HTTP 403")
+    store_copy(session, archive_dir, 3)
+    (archive_dir / "3.txt").unlink()  # row says saved, file is missing
+    session.flush()
+
+    assert (await get(app, "/instapaper/999/offline")).status_code == 404
+    assert (await get(app, "/instapaper/2/offline")).status_code == 404
+    assert (await get(app, "/instapaper/3/offline")).status_code == 404
+    assert (await get(app, "/instapaper/3/offline?format=html")).status_code == 200
+    assert (await get(app, "/instapaper/1/offline?format=pdf")).status_code == 422
+
+
+async def test_offline_never_reads_the_stored_path(
+    app: FastAPI, session: Session, archive_dir: Path, tmp_path: Path
+) -> None:
+    seed(session)
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret")
+    Repository(session).upsert_archive_item(1, "u", "saved", str(secret), 6, NOW, None)
+    session.flush()
+
+    assert (await get(app, "/instapaper/1/offline")).status_code == 404
+
+
+async def test_mcp_has_offline_flag_and_counter(
+    app: FastAPI, session: Session, archive_dir: Path
+) -> None:
+    seed(session)
+    store_copy(session, archive_dir, 1)
+    store_copy(session, archive_dir, 5, status="gone")
+
+    async with connect(app) as client:
+        result = await client.call_tool("get_reading_list", {})
+
+    data = result.structured_content
+    assert data is not None
+    assert data["items"][0]["offline"] is True
+    assert data["items"][0]["archived"] is False
+    assert data["copies"] == {"saved": 2, "total": 5, "rescued": 1}
+    assert [i["title"] for i in data["rescued"]] == ["Echo"]

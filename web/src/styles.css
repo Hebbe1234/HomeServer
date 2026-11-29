@@ -2104,3 +2104,15 @@ body {
   color: var(--ink);
   font-weight: 600;
 }
+
+.ip-offline {
+  margin-left: 0.6em;
+}
+
+.ip-offline a + a {
+  margin-left: 0.6em;
+}
+
+.ip-copies {
+  margin: 0.2em 0;
+}
