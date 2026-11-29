@@ -43,14 +43,14 @@ test_creates_role_view_and_grants() {
   sql_has "CREATE OR REPLACE VIEW grafana_records" || return 1
   sql_has "'weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd'" || return 1
   sql_has "payload - 'note'" || return 1
-  sql_has "GRANT SELECT ON grafana_records, source_status, grafana_auth_events, grafana_auth_tokens, grafana_auth_sessions TO grafana_ro" || return 1
+  sql_has "GRANT SELECT ON grafana_records, source_status, grafana_auth_events, grafana_auth_tokens, grafana_auth_sessions, grafana_whats_on_run_stat TO grafana_ro" || return 1
   sql_has "CREATE OR REPLACE VIEW grafana_auth_events" || return 1
   sql_has "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro" || return 1
   assert_log_has "^cwd $DEPLOY_DIR$" || return 1
   # the revoke comes before the grants, so nothing else stays readable
   local r g
   r=$(grep -n "REVOKE ALL ON ALL TABLES" "$SQL_FILE" | head -1 | cut -d: -f1)
-  g=$(grep -n "GRANT SELECT ON" "$SQL_FILE" | head -1 | cut -d: -f1)
+  g=$(grep -n "^GRANT SELECT ON" "$SQL_FILE" | head -1 | cut -d: -f1)
   [ "$r" -lt "$g" ] || fail "revoke must precede grant" || return 1
   ! grep -qE "GRANT .*(records|oauth_token)" <(grep -v grafana_records "$SQL_FILE") || fail "grants on a base table" || return 1
 }
