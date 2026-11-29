@@ -555,7 +555,7 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Dev activity: PRs merged (total)",
+      "title": "Cumulative PRs merged",
       "description": "Accumulated number of pull requests merged, as of each snapshot.",
       "datasource": {
         "type": "postgres",
@@ -587,7 +587,7 @@
           "format": "time_series",
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT observed_at AS time, (payload->>'merged_total')::int AS \"PRs merged (total)\"\nFROM grafana_records\nWHERE source = 'github' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+          "rawSql": "SELECT observed_at AS time, (payload->>'merged_total')::int AS \"Cumulative PRs merged\"\nFROM grafana_records\nWHERE source = 'github' AND $__timeFilter(observed_at)\nORDER BY observed_at"
         }
       ],
       "options": {
