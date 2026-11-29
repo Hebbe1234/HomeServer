@@ -66,3 +66,23 @@ async def test_critical_disk_is_reported(app: FastAPI, session: Session) -> None
         "problems"
     ]
     assert body["metrics"]["database_size_bytes"] == 1
+
+
+async def test_runway_endpoint_and_health_embed(app: FastAPI, session: Session) -> None:
+    payload = {
+        "disks": [{"path": "/", "total_bytes": 100, "used_bytes": 50, "free_bytes": 50}],
+        "backup_age_minutes": 1440.0,
+    }
+    Repository(session).upsert_record(Record("server", "metrics", "m1", payload, NOW))
+    session.commit()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        runway_body = (await client.get("/runway")).json()
+        health_body = (await client.get("/server/health")).json()
+
+    by_name = {i["name"]: i for i in runway_body}
+    assert by_name["backup"]["days_left"] == 2.0
+    assert by_name["certificate"]["days_left"] is None
+    assert by_name["certificate"]["reason"] == "no HTTPS name configured"
+    assert runway_body[0]["name"] == "backup"
+    assert health_body["runway"] == runway_body

@@ -156,6 +156,11 @@ class Settings(BaseSettings):
     server_health_disk_paths: str = "/,/data"
     # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
     backup_dir: str | None = "/backups"
+    # HTTPS name served by Caddy (compose.https.yaml); the runway reads its certificate expiry.
+    # runway_cert_address ("host:port", e.g. "caddy:443") is where to connect when the name is not
+    # reachable from the app container. Neither set: the certificate item is "unknown".
+    public_host: str | None = None
+    runway_cert_address: str | None = None
     # Thresholds for the server health verdict (percent of disk used / memory available, hours).
     health_disk_warn_percent: float = Field(default=85, gt=0, le=100)
     health_disk_critical_percent: float = Field(default=95, gt=0, le=100)
@@ -234,6 +239,8 @@ class Settings(BaseSettings):
         "owner_sub",
         "web_dist",
         "backup_dir",
+        "public_host",
+        "runway_cert_address",
         mode="before",
     )
     @classmethod

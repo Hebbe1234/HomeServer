@@ -35,6 +35,9 @@ services:
       # Caddy (LAN only, overwrites X-Forwarded-For) is the one proxy whose client address the hub honours,
       # so Cast displays behind it keep the trusted-LAN rule. See HOMESERVER_TRUSTED_PROXY_HOSTS in config.py.
       HOMESERVER_TRUSTED_PROXY_HOSTS: caddy
+      # The runway reads the certificate expiry from Caddy over the compose network.
+      HOMESERVER_PUBLIC_HOST: ${HOMESERVER_PUBLIC_HOST:?set in .env}
+      HOMESERVER_RUNWAY_CERT_ADDRESS: caddy:443
 
 volumes:
   caddydata:
