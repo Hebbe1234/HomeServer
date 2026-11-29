@@ -173,6 +173,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "StoryGraph: books and source health",
         "Letterboxd: films watched per month",
         "Letterboxd: recent films",
+        "Runway (days left)",
         "Letterboxd: average rating",
         "Letterboxd: source health",
         "Auth: failures in the last 10 minutes",
@@ -499,3 +500,13 @@ def test_hub_dashboard_has_the_forecast_report_card_query() -> None:
     assert "forecast_snapshot" in sql and "observed_hours" in sql
     assert "grafana_records" in sql
     assert "$__timeFilter(observed_at)" in sql
+
+
+def test_runway_panel_charts_days_left_per_item() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Runway (days left)"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'runway'" in sql
+    assert "$__timeFilter(observed_at)" in sql
+    assert "payload->>'days_left'" in sql
+    assert "payload->>'name'" in sql
+    assert panel["fieldConfig"]["defaults"]["unit"] == "d"

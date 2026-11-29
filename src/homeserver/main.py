@@ -77,6 +77,7 @@ from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
+from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.storygraph import build_storygraph_client
 from homeserver.sources.storygraph.source import StoryGraphSource
@@ -330,6 +331,16 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.backup_dir,
         )
     )
+    if open_repo is not None:
+        registry.register(
+            RunwaySource(
+                settings,
+                open_repo,
+                SystemClock(),
+                settings.runway_interval_minutes,
+                settings.runway_max_age_minutes,
+            )
+        )
     return registry
 
 

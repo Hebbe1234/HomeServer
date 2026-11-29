@@ -26,7 +26,7 @@ from homeserver.api.network import NetworkAggregates
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
-from homeserver.api.server_health import ServerHealth
+from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
@@ -71,6 +71,7 @@ from homeserver.queries import (
 from homeserver.queries import (
     get_whats_on as _get_whats_on,
 )
+from homeserver.runway import runway
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
 
@@ -619,6 +620,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return ServerHealth.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_runway() -> list[dict[str, Any]]:
+        """How many days until something on the home server runs out or expires, most urgent
+        first: HTTPS certificate, disk space (trend to 90 % full), backup age, Google OAuth token,
+        Garmin session, StoryGraph cookie. Each item has name, days_left (null when unknown, then
+        see reason), renew_hint (how to renew) and urgent (under the warning threshold)."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return runway(repo, deps.settings, deps.clock)
+
+        items = await asyncio.to_thread(load)
+        return [RunwayItemOut.from_item(i).model_dump(mode="json") for i in items]
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_today(date: str | None = None) -> dict[str, Any]:
