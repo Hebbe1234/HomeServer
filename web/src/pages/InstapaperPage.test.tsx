@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { ReadingItem, ReadingList } from "../api/readingList";
-import { InstapaperView, instapaperBadgeCount } from "./InstapaperPage";
+import { copiesSummary, InstapaperView, instapaperBadgeCount } from "./InstapaperPage";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 
@@ -15,6 +15,7 @@ function item(extra: Partial<ReadingItem> & { id: string }): ReadingItem {
     progress: 0,
     liked: false,
     archived: false,
+    offline: false,
     tags: [],
     folder: "unread",
     ...extra,
@@ -39,6 +40,8 @@ function list(extra: Partial<ReadingList> = {}): ReadingList {
     oldest_unread: "2026-11-01T12:00:00Z",
     as_of: "2026-11-25T11:50:00Z",
     stale: false,
+    copies: { saved: 0, total: 0, rescued: 0 },
+    rescued: [],
     ...extra,
   };
 }
@@ -128,5 +131,46 @@ describe("InstapaperView", () => {
 
   it("has no badge count before the page has loaded", () => {
     expect(instapaperBadgeCount()).toBeNull();
+  });
+});
+
+describe("offline copies", () => {
+  it("formats the counter", () => {
+    expect(copiesSummary({ saved: 412, total: 415, rescued: 3 })).toBe("412 of 415 saved, 3 gone since you saved them");
+    expect(copiesSummary({ saved: 2, total: 2, rescued: 0 })).toBe("2 of 2 saved");
+    expect(copiesSummary({ saved: 0, total: 0, rescued: 0 })).toBeNull();
+  });
+
+  it("shows the counter and an offline link only for saved items", () => {
+    const l = list({
+      copies: { saved: 1, total: 5, rescued: 0 },
+      items: [item({ id: "a", offline: true }), item({ id: "b" })],
+    });
+    render(<InstapaperView list={l} now={NOW} />);
+    expect(screen.getByText("1 of 5 saved")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "offline copy" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/instapaper/a/offline?format=html");
+    expect(screen.getByRole("link", { name: "Text of Ta" })).toHaveAttribute("href", "/instapaper/a/offline");
+  });
+
+  it("lists rescued articles with their offline link", () => {
+    const l = list({
+      copies: { saved: 2, total: 6, rescued: 1 },
+      rescued: [item({ id: "z", title: "Dead one", offline: true })],
+    });
+    render(<InstapaperView list={l} now={NOW} />);
+    expect(screen.getByText("2 of 6 saved, 1 gone since you saved them")).toBeInTheDocument();
+    const rescued = screen.getByRole("region", { name: "Rescued" });
+    expect(rescued).toHaveTextContent("Dead one");
+    expect(within(rescued).getByRole("link", { name: "offline copy" })).toHaveAttribute(
+      "href",
+      "/instapaper/z/offline?format=html",
+    );
+  });
+
+  it("hides the rescued section when nothing was rescued", () => {
+    render(<InstapaperView list={list()} now={NOW} />);
+    expect(screen.queryByRole("region", { name: "Rescued" })).toBeNull();
   });
 });

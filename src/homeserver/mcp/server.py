@@ -468,9 +468,12 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         folder: str | None = None, unread_only: bool = False
     ) -> dict[str, Any]:
         """Instapaper reading list: folders with counts and the saved items (title, url, domain,
-        saved_at, progress, liked, archived, tags, folder), newest first, plus the oldest unread
-        item date, as_of and a stale flag. `folder` is a folder slug (an unknown one gives no
-        items), `unread_only` leaves out archived items."""
+        saved_at, progress, liked, archived, offline, tags, folder), newest first, plus the oldest
+        unread item date, as_of and a stale flag. `archived` is Instapaper's own archive;
+        `offline` means the hub holds a local copy of the page. `copies`
+        {saved, total, rescued} counts them, and `rescued` lists bookmarks gone from Instapaper
+        whose copy is kept. `folder` is a folder slug (an unknown one gives no items),
+        `unread_only` leaves out archived items."""
 
         def load() -> tuple[Any, str | None]:
             with deps.open_repo() as repo:

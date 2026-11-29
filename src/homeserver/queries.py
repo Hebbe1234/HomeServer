@@ -749,6 +749,7 @@ class ReadingItem:
     archived: bool
     tags: list[str]
     folder: str  # folder slug
+    offline: bool = False  # a local copy of the page is stored (see sources/instapaper/archive.py)
 
 
 @dataclass(frozen=True)
@@ -760,6 +761,13 @@ class ReadingFolder:
 
 
 @dataclass(frozen=True)
+class OfflineSummary:
+    saved: int  # bookmarks with a local copy
+    total: int  # all bookmarks, including ones gone from Instapaper
+    rescued: int  # gone from Instapaper but the local copy is kept
+
+
+@dataclass(frozen=True)
 class ReadingListResult:
     folders: list[ReadingFolder]
     items: list[ReadingItem]  # newest saved first, after the folder / unread filters
@@ -767,6 +775,8 @@ class ReadingListResult:
     oldest_unread: datetime | None
     as_of: datetime | None  # None when nothing was ever fetched
     stale: bool
+    offline: OfflineSummary = OfflineSummary(0, 0, 0)
+    rescued: list[ReadingItem] = field(default_factory=list)  # gone upstream, copy kept
 
 
 def _is_unread(payload: dict[str, Any]) -> bool:
@@ -778,6 +788,24 @@ def _domain(url: str | None) -> str | None:
     return host.removeprefix("www.") if host else None
 
 
+def _reading_item(
+    external_id: str, p: dict[str, Any], saved: datetime, slug: str, copies: set[int]
+) -> ReadingItem:
+    return ReadingItem(
+        id=external_id,
+        title=p.get("title") or p.get("url") or "(untitled)",
+        url=p.get("url"),
+        domain=_domain(p.get("url")),
+        saved_at=saved,
+        progress=float(p.get("progress") or 0.0),
+        liked=bool(p.get("liked")),
+        archived=bool(p.get("archived")),
+        tags=list(p.get("tags") or []),
+        folder=slug,
+        offline=external_id.isdigit() and int(external_id) in copies,
+    )
+
+
 def get_reading_list(
     repo: Repository,
     settings: Settings,
@@ -786,7 +814,9 @@ def get_reading_list(
     unread_only: bool = False,
 ) -> ReadingListResult:
     """Saved Instapaper bookmarks (gone ones hidden), optionally of one folder / unread only."""
-    records = [r for r in repo.list_records("instapaper", "bookmark") if not r.payload.get("gone")]
+    all_records = repo.list_records("instapaper", "bookmark")
+    copies = repo.list_archive_copies()
+    records = [r for r in all_records if not r.payload.get("gone")]
     titles: dict[str, str] = {}
     counts: dict[str, list[int]] = {}
     items: list[ReadingItem] = []
@@ -804,21 +834,27 @@ def get_reading_list(
             unread_dates.append(saved)
         if (folder is not None and slug != folder) or (unread_only and not unread):
             continue
-        items.append(
-            ReadingItem(
-                id=r.external_id,
-                title=p.get("title") or p.get("url") or "(untitled)",
-                url=p.get("url"),
-                domain=_domain(p.get("url")),
-                saved_at=saved,
-                progress=float(p.get("progress") or 0.0),
-                liked=bool(p.get("liked")),
-                archived=bool(p.get("archived")),
-                tags=list(p.get("tags") or []),
-                folder=slug,
-            )
-        )
+        items.append(_reading_item(r.external_id, p, saved, slug, copies))
     items.sort(key=lambda i: (i.saved_at, i.id), reverse=True)
+    rescued = [
+        _reading_item(
+            r.external_id,
+            r.payload,
+            datetime.fromisoformat(r.payload["saved_at"]),
+            r.payload.get("folder", ""),
+            copies,
+        )
+        for r in all_records
+        if r.payload.get("gone") and r.external_id.isdigit() and int(r.external_id) in copies
+    ]
+    rescued.sort(key=lambda i: (i.saved_at, i.id), reverse=True)
+    offline = OfflineSummary(
+        saved=sum(
+            1 for r in all_records if r.external_id.isdigit() and int(r.external_id) in copies
+        ),
+        total=len(all_records),
+        rescued=len(rescued),
+    )
 
     def folder_order(slug: str) -> tuple[int, str]:
         return (0 if slug == "unread" else 2 if slug == "archive" else 1, titles[slug].lower())
@@ -842,6 +878,8 @@ def get_reading_list(
         oldest_unread=min(unread_dates) if unread_dates else None,
         as_of=as_of,
         stale=as_of is not None and clock.now() - as_of > max_age,
+        offline=offline,
+        rescued=rescued,
     )
 
 

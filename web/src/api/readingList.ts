@@ -9,6 +9,8 @@ export interface ReadingItem {
   progress: number; // 0..1
   liked: boolean;
   archived: boolean;
+  /** The hub holds a local copy of the page (GET /instapaper/{id}/offline). */
+  offline: boolean;
   tags: string[];
   folder: string;
 }
@@ -20,6 +22,13 @@ export interface ReadingFolder {
   unread: number;
 }
 
+export interface OfflineCopies {
+  saved: number;
+  total: number;
+  /** Gone from Instapaper but the local copy is kept. */
+  rescued: number;
+}
+
 export interface ReadingList {
   folders: ReadingFolder[];
   items: ReadingItem[];
@@ -27,6 +36,8 @@ export interface ReadingList {
   oldest_unread: string | null;
   as_of: string | null;
   stale: boolean;
+  copies: OfflineCopies;
+  rescued: ReadingItem[];
 }
 
 const TIMEOUT_MS = 15_000;
