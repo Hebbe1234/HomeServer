@@ -87,6 +87,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_today",
         "get_library",
         "get_task_graveyard",
+        "get_overdue_rhythms",
         "get_task_history",
         "get_electricity_prices",
         "get_server_health_status",
@@ -828,6 +829,28 @@ async def test_get_task_graveyard_unavailable_without_snapshots(app: FastAPI) ->
         result = await client.call_tool("get_task_graveyard", {})
 
     assert result.structured_content == {"available": False, "reason": "no task data yet"}
+
+
+async def test_get_overdue_rhythms_matches_the_rest_endpoint(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    for n in range(4):
+        at = T0 - timedelta(days=60 + 42 * n)
+        event = {"id": f"h{n}", "summary": "Haircut", "start": at.isoformat(), "all_day": False}
+        repo.upsert_record(Record("gcal", "event_history", f"h{n}", event, at))
+    session.flush()
+    async with connect(app) as client:
+        result = await client.call_tool("get_overdue_rhythms", {})
+        bad = await client.call_tool("get_overdue_rhythms", {"limit": 0})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/rhythms/overdue")).json()
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert rest["rhythms"][0]["title"] == "Haircut"
+    assert bad.is_error is True
 
 
 async def test_get_runway_matches_the_rest_endpoint(app: FastAPI, session: Session) -> None:
