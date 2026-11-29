@@ -415,6 +415,13 @@ year matching a condition, newest first, at most 30, each with that day's timeli
 `snow`, `rain`, `frost`, `clear`, `activity` (optionally one `activity_type`), `poor_sleep`
 (under 6 h) and `library_due`; an unknown one is a 422 listing the valid values.
 
+## Handing the agents a task
+
+Open the hub web app, tap **Backlog** (next to Admin on the Day screen), enter the admin token once (kept on
+the device), then type a title and optional details. Tick **Needs me** if you have to do part of it. **Add
+task** creates a `feature` GitHub issue (`POST /admin/tasks`) and puts it on the project board; it shows up in
+the list below as `queued`, then `working` once an agent picks it up and `in review` when a PR is open.
+
 ## Remote access
 
 Design and threat model: `docs/superpowers/specs/2026-11-26-remote-access-design.md` (epic #484).

@@ -1,5 +1,5 @@
 import { useAdminInbox } from "../hooks/useAdminInbox";
-import { ACCESS_HREF, ADMIN_HREF } from "../route";
+import { ACCESS_HREF, ADMIN_HREF, BACKLOG_HREF } from "../route";
 
 /** Nav entry to the admin page, with the inbox count once a token is set. */
 export function AdminLink() {
@@ -18,6 +18,11 @@ export function AdminLink() {
                 </span>
               </>
             )}
+          </a>
+        </li>
+        <li>
+          <a className="source-pill" href={BACKLOG_HREF}>
+            Backlog
           </a>
         </li>
         <li>

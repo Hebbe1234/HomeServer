@@ -26,6 +26,7 @@ import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import AccessPage from "./pages/AccessPage";
 import AdminPage from "./pages/AdminPage";
+import BacklogPage from "./pages/BacklogPage";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
 import { useEscapeToDay, useRoute } from "./route";
@@ -256,6 +257,7 @@ export default function App() {
   useEscapeToDay(route.kind !== "day");
   if (route.kind === "day") return <DayScreen />;
   if (route.kind === "admin") return <AdminPage />;
+  if (route.kind === "backlog") return <BacklogPage />;
   if (route.kind === "access") return <AccessPage />;
   const page = getSourcePage(route.id);
   if (!page) return <NotFoundPage />;

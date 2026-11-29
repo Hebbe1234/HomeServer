@@ -139,3 +139,21 @@ export function editIdea(
 export function undoLast(): Promise<{ number: number; action: string; labels: string[]; board_synced: boolean }> {
   return call("/undo", "POST");
 }
+
+export interface Task {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+  needs_human: boolean;
+  status: "queued" | "working" | "in_review";
+  pr_url: string | null;
+}
+
+export async function fetchTasks(signal?: AbortSignal): Promise<Task[]> {
+  return (await call<{ tasks: Task[] }>("/tasks", "GET", undefined, signal)).tasks;
+}
+
+export function addTask(input: { title: string; body?: string; needs_human?: boolean }) {
+  return call<{ number: number; url: string; labels: string[]; board_synced: boolean }>("/tasks", "POST", input);
+}
