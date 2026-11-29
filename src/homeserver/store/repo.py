@@ -12,6 +12,7 @@ from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
     ApiTokenRow,
+    ArchiveItemRow,
     AuthEventRow,
     AuthSessionRow,
     GiftIdeaRow,
@@ -84,6 +85,17 @@ def _api_token(row: ApiTokenRow) -> ApiToken:
         row.last_used_at,
         row.revoked_at,
     )
+
+
+@dataclass(frozen=True)
+class ArchiveItem:
+    bookmark_id: int
+    url: str
+    status: str
+    path: str | None
+    bytes: int | None
+    fetched_at: datetime | None
+    error: str | None
 
 
 @dataclass(frozen=True)
@@ -489,6 +501,38 @@ class Repository:
     def list_device_labels(self) -> dict[str, DeviceLabel]:
         rows = self._session.scalars(select(NetworkDeviceLabelRow))
         return {r.mac: DeviceLabel(r.mac, r.name, r.known, r.updated_at) for r in rows}
+
+    def upsert_archive_item(
+        self,
+        bookmark_id: int,
+        url: str,
+        status: str,
+        path: str | None,
+        size: int | None,
+        fetched_at: datetime | None,
+        error: str | None,
+    ) -> None:
+        values = {
+            "url": url,
+            "status": status,
+            "path": path,
+            "bytes": size,
+            "fetched_at": fetched_at,
+            "error": error,
+        }
+        stmt = insert(ArchiveItemRow).values(bookmark_id=bookmark_id, **values)
+        self._session.execute(
+            stmt.on_conflict_do_update(index_elements=["bookmark_id"], set_=values)
+        )
+
+    def get_archive_item(self, bookmark_id: int) -> ArchiveItem | None:
+        row = self._session.get(ArchiveItemRow, bookmark_id)
+        if row is None:
+            return None
+        self._session.refresh(row)
+        return ArchiveItem(
+            row.bookmark_id, row.url, row.status, row.path, row.bytes, row.fetched_at, row.error
+        )
 
     def ping(self) -> bool:
         try:
