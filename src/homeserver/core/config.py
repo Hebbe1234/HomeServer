@@ -171,6 +171,14 @@ class Settings(BaseSettings):
     # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.
     runway_interval_minutes: int = Field(default=60, gt=0)
     runway_max_age_minutes: int = Field(default=180, gt=0)
+    # Calendar feed (GET /feed/calendar.ics): which hub-derived events it carries. Library titles
+    # are personal, so they stay out of the feed unless feed_include_titles is set.
+    feed_include_birthdays: bool = True
+    feed_include_goals: bool = True
+    feed_include_library: bool = True
+    feed_include_titles: bool = False
+    # Days before a birthday for the "buy a gift" all-day nudge; 0 switches it off.
+    feed_gift_nudge_days: int = Field(default=7, ge=0, le=60)
     # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
     backup_dir: str | None = "/backups"
     # Local copies (<bookmark id>.html and .txt) of saved Instapaper pages.
