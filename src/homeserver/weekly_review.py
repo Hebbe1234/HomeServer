@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import get_completion_history
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
@@ -17,6 +18,9 @@ from homeserver.store.repo import Repository
 # WMO weather codes (Open-Meteo): drizzle, rain, showers, thunderstorm / snow, snow showers.
 RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
 SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
+
+# How far before a week to read presence changes, so the state at its start is known.
+PRESENCE_LOOKBACK = timedelta(days=30)
 
 
 @dataclass(frozen=True)
@@ -214,6 +218,23 @@ def _mood(records: list[Record], days: set[str]) -> dict[str, float | None] | No
     }
 
 
+def _presence(
+    repo: Repository, settings: Settings, first: datetime, last: datetime, tz: ZoneInfo
+) -> dict[str, float | None] | None:
+    """Days out of the house and the longest indoor streak in [first, last); None without data."""
+    changes = owner_changes(repo, settings, first - PRESENCE_LOOKBACK)
+    changes = [c for c in changes if c.at < last]
+    if not changes:
+        return None
+    result = indoor_streak(changes, last - timedelta(microseconds=1), tz, 7)
+    if not result.days_observed:
+        return None
+    return {
+        "days_out": float(result.days_out or 0),
+        "longest_indoor_streak_days": float(result.longest_streak_days or 0),
+    }
+
+
 def _stale(repo: Repository, source: str, week_end_utc: datetime) -> bool:
     """True when the source was not successfully fetched up to the end of the week."""
     status = repo.get_status(source)
@@ -354,5 +375,14 @@ def get_weekly_review(
     mood = _mood(checkins, week_days(week_start))
     if mood:
         sections["mood"] = _compare(mood, _mood(checkins, week_days(prev_start)) or {})
+
+    # Presence (optional): needs the owner's devices and recorded presence changes.
+    here = _presence(repo, settings, start, min(end, now), tz)
+    if here:
+        sections["presence"] = _compare(
+            here, _presence(repo, settings, prev_start_utc, prev_end, tz) or {}
+        )
+    if settings.presence_device_mac_list and (not here or _stale(repo, "network", end)):
+        missing.append("network")
 
     return WeeklyReview(week_start, week_start + timedelta(days=6), sections, missing)

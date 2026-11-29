@@ -18,7 +18,7 @@ from homeserver.store.repo import Repository
 
 GRACE = timedelta(minutes=20)
 MIN_AWAY = timedelta(minutes=30)
-_LOOKBACK_MARGIN = timedelta(days=2)
+LOOKBACK_MARGIN = timedelta(days=2)
 
 
 @dataclass(frozen=True)
@@ -110,17 +110,22 @@ def indoor_streak(
     )
 
 
-def get_indoor_streak(
-    repo: Repository, settings: Settings, clock: Clock, period_days: int = 30
-) -> IndoorStreak:
+def owner_changes(repo: Repository, settings: Settings, since: datetime) -> list[PresenceChange]:
+    """Presence changes of the owner's devices since `since` (empty without configured devices)."""
     macs = set(settings.presence_device_mac_list)
     if not macs:
-        return IndoorStreak(status="unknown")
-    now = clock.now()
-    since = now - timedelta(days=period_days) - _LOOKBACK_MARGIN
-    changes = [
+        return []
+    return [
         PresenceChange(r.payload["mac"].lower(), bool(r.payload["online"]), r.observed_at)
         for r in repo.list_records("network", "presence_change", since)
         if r.payload.get("mac", "").lower() in macs
     ]
+
+
+def get_indoor_streak(
+    repo: Repository, settings: Settings, clock: Clock, period_days: int = 30
+) -> IndoorStreak:
+    now = clock.now()
+    since = now - timedelta(days=period_days) - LOOKBACK_MARGIN
+    changes = owner_changes(repo, settings, since)
     return indoor_streak(changes, now, ZoneInfo(settings.timezone), period_days)

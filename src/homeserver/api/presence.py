@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.fresh_air import FreshAirResult, get_fresh_air
 from homeserver.presence import IndoorStreak, get_indoor_streak
 from homeserver.store.repo import Repository
 
@@ -38,3 +39,33 @@ def presence_streak(
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return IndoorStreakOut.from_streak(get_indoor_streak(repo, settings, clock, days))
+
+
+class FreshAirOut(BaseModel):
+    """The indoor streak and, when it is worth going out, one suggested slot (one quiet line)."""
+
+    streak_days: int | None = None
+    text: str | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+
+    @classmethod
+    def from_result(cls, r: FreshAirResult) -> "FreshAirOut":
+        s = r.suggestion
+        if s is None:
+            return cls(streak_days=r.streak_days)
+        return cls(
+            streak_days=r.streak_days,
+            text=s.text,
+            starts_at=s.slot.starts_at,
+            ends_at=s.slot.ends_at,
+        )
+
+
+@router.get("/presence/fresh-air")
+def presence_fresh_air(
+    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> FreshAirOut:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    return FreshAirOut.from_result(get_fresh_air(repo, settings, clock))

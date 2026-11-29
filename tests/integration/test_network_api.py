@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from homeserver.api.network import get_repo
@@ -15,6 +16,7 @@ from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.queries import list_network_devices, network_summary, new_unknown_devices_since
 from homeserver.sources.base import Record
+from homeserver.store.models import RecordRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -255,3 +257,61 @@ async def test_mcp_indoor_streak_unknown_without_device(app: FastAPI, session: S
         result = await client.call_tool("get_indoor_streak", {})
     assert result.structured_content is not None
     assert result.structured_content["status"] == "unknown"
+
+
+def seed_forecast(session: Session) -> None:
+    first = NOW.replace(hour=11, minute=0, second=0, microsecond=0)
+    rows = [
+        {
+            "time": (first + timedelta(hours=i)).replace(tzinfo=None).isoformat(timespec="minutes"),
+            "temp_c": 6.0,
+            "precip_mm": 0.0,
+            "wind_kmh": 10.0,
+        }
+        for i in range(30)
+    ]
+    Repository(session).upsert_record(
+        Record(
+            "weather_forecast",
+            "forecast_snapshot",
+            f"best_match-{NOW.date()}",
+            {"day": str(NOW.date()), "model": "best_match", "hours": rows},
+            NOW,
+        )
+    )
+    session.flush()
+
+
+async def test_rest_fresh_air_suggests_after_indoor_days_and_hides_macs(
+    app: FastAPI, session: Session
+) -> None:
+    app.state.settings.presence_device_macs = PHONE
+    seed_presence(session)
+    seed_forecast(session)
+    body = (await call(app, "GET", "/presence/fresh-air")).json()
+    assert body["streak_days"] == 3
+    assert body["text"].startswith("3 days indoors; ") and "dry and mild" in body["text"]
+    assert body["starts_at"] and body["ends_at"]
+    assert PHONE not in str(body)
+
+
+async def test_rest_fresh_air_silent_after_an_away_block(app: FastAPI, session: Session) -> None:
+    app.state.settings.presence_device_macs = PHONE
+    seed_presence(session)
+    seed_forecast(session)
+    change(session, PHONE, False, NOW - timedelta(hours=2))
+    change(session, PHONE, True, NOW - timedelta(hours=1))
+    session.flush()
+    body = (await call(app, "GET", "/presence/fresh-air")).json()
+    assert body["streak_days"] == 0 and body["text"] is None
+
+
+async def test_rest_fresh_air_silent_without_slot_or_device(app: FastAPI, session: Session) -> None:
+    seed_presence(session)
+    seed_forecast(session)
+    body = (await call(app, "GET", "/presence/fresh-air")).json()
+    assert body["streak_days"] is None and body["text"] is None
+    session.execute(delete(RecordRow).where(RecordRow.source == "weather_forecast"))
+    app.state.settings.presence_device_macs = PHONE
+    body = (await call(app, "GET", "/presence/fresh-air")).json()
+    assert body["streak_days"] == 3 and body["text"] is None
