@@ -168,6 +168,9 @@ class Settings(BaseSettings):
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
     server_health_disk_paths: str = "/,/data"
+    # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.
+    runway_interval_minutes: int = Field(default=60, gt=0)
+    runway_max_age_minutes: int = Field(default=180, gt=0)
     # Directory with the nightly dumps (mounted read-only). Unset: skip the freshness check.
     backup_dir: str | None = "/backups"
     # HTTPS name served by Caddy (compose.https.yaml); the runway reads its certificate expiry.

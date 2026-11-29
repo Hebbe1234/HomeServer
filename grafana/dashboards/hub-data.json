@@ -1887,6 +1887,58 @@
           "rawSql": "SELECT r.observed_at AS time, r.payload->>'model' AS metric,\n       AVG(ABS((f.h->>'temp_c')::float - (o.h->>'temp_c')::float)) AS \"temperature error (C)\"\nFROM grafana_records r,\n     jsonb_array_elements(r.payload->'hours') WITH ORDINALITY AS f(h, n),\n     (SELECT external_id, payload FROM grafana_records WHERE source = 'weather_forecast' AND kind = 'observed_hours') ob,\n     jsonb_array_elements(ob.payload->'hours') AS o(h)\nWHERE r.source = 'weather_forecast' AND r.kind = 'forecast_snapshot' AND f.n <= 24\n  AND ob.external_id = left(f.h->>'time', 10) AND o.h->>'time' = f.h->>'time'\n  AND $__timeFilter(observed_at)\nGROUP BY r.id, r.observed_at, r.payload->>'model'\nHAVING COUNT(*) = 24\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Runway (days left)",
+      "description": "Days until each tracked expirable runs out (certificate, disk at 90 % full, backup, Google token, Garmin session, StoryGraph cookie). Snapshot every hour. A line close to zero means renew it now; the Hub banner warns under 14 days (disk 30).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 160
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "unit": "d",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'name' AS metric,\n       (payload->>'days_left')::numeric AS days_left\nFROM grafana_records\nWHERE source = 'runway' AND kind = 'days_left' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

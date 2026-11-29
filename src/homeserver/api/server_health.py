@@ -8,7 +8,7 @@ from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import ServerHealthResult, get_server_health
-from homeserver.runway import RunwayItem, runway
+from homeserver.runway import RunwayItem, is_urgent, runway
 from homeserver.sources.base import SourceRegistry
 from homeserver.store.repo import Repository
 
@@ -26,6 +26,7 @@ class RunwayItemOut(BaseModel):
     days_left: float | None
     renew_hint: str
     reason: str | None
+    urgent: bool
 
     @classmethod
     def from_item(cls, item: RunwayItem) -> "RunwayItemOut":
@@ -34,6 +35,7 @@ class RunwayItemOut(BaseModel):
             days_left=item.days_left,
             renew_hint=item.renew_hint,
             reason=item.reason,
+            urgent=is_urgent(item),
         )
 
 

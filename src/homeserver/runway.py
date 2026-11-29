@@ -32,6 +32,13 @@ STORYGRAPH_HINT = (
 )
 GOOGLE_TESTING_DAYS = 7
 
+# Warn ahead of expiry: tokens, cookies and the certificate under 14 days, disk under 30. The
+# backup item counts days until the health verdict turns critical, so only the last day matters.
+URGENT_DAYS = 14.0
+URGENT_DISK_DAYS = 30.0
+URGENT_BACKUP_DAYS = 1.0
+BANNER_ITEMS = 3
+
 CertFetcher = Callable[[str, int], datetime]
 
 
@@ -41,6 +48,23 @@ class RunwayItem:
     days_left: float | None  # None: unknown, see `reason`
     renew_hint: str
     reason: str | None = None
+
+
+def is_urgent(item: RunwayItem) -> bool:
+    if item.days_left is None:
+        return False
+    if item.name.startswith("disk"):
+        limit = URGENT_DISK_DAYS
+    elif item.name == "backup":
+        limit = URGENT_BACKUP_DAYS
+    else:
+        limit = URGENT_DAYS
+    return item.days_left < limit
+
+
+def urgent_items(items: list[RunwayItem], limit: int = BANNER_ITEMS) -> list[RunwayItem]:
+    """The most urgent items under their thresholds (the input is already sorted by urgency)."""
+    return [i for i in items if is_urgent(i)][:limit]
 
 
 def fetch_cert_not_after(

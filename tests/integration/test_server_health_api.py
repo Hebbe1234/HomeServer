@@ -82,6 +82,8 @@ async def test_runway_endpoint_and_health_embed(app: FastAPI, session: Session) 
 
     by_name = {i["name"]: i for i in runway_body}
     assert by_name["backup"]["days_left"] == 2.0
+    assert by_name["backup"]["urgent"] is False
+    assert by_name["certificate"]["urgent"] is False
     assert by_name["certificate"]["days_left"] is None
     assert by_name["certificate"]["reason"] == "no HTTPS name configured"
     assert runway_body[0]["name"] == "backup"

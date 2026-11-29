@@ -90,6 +90,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_task_history",
         "get_electricity_prices",
         "get_server_health_status",
+        "get_runway",
         "get_daily_brief",
         "get_whats_on",
         "get_network_overview",
@@ -815,3 +816,25 @@ async def test_get_task_graveyard_unavailable_without_snapshots(app: FastAPI) ->
         result = await client.call_tool("get_task_graveyard", {})
 
     assert result.structured_content == {"available": False, "reason": "no task data yet"}
+
+
+async def test_get_runway_matches_the_rest_endpoint(app: FastAPI, session: Session) -> None:
+    payload = {
+        "disks": [{"path": "/", "total_bytes": 100, "used_bytes": 50, "free_bytes": 50}],
+        "backup_age_minutes": 4000.0,
+    }
+    Repository(session).upsert_record(
+        Record("server", "metrics", "m1", payload, datetime(2026, 11, 22, 10, 0, tzinfo=UTC))
+    )
+    session.commit()
+    async with connect(app) as client:
+        result = await client.call_tool("get_runway", {})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/runway")).json()
+
+    assert result.is_error is False
+    mcp_items = result.structured_content["result"] if result.structured_content else None
+    assert mcp_items == rest
+    assert rest[0]["name"] == "backup"
+    assert rest[0]["urgent"] is True
