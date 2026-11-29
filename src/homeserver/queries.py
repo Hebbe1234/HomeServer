@@ -90,6 +90,110 @@ def get_tasks(repo: Repository, settings: Settings, clock: Clock) -> TaskListRes
     return TaskListResult(tasks=tasks, as_of=observed_at, stale=clock.now() - observed_at > max_age)
 
 
+GRAVEYARD_THRESHOLD = 3  # postponements before a task counts as stuck
+
+
+@dataclass(frozen=True)
+class TaskDrift:
+    id: str
+    content: str
+    due: str | None
+    project_id: str
+    labels: list[str]
+    first_seen: datetime  # first snapshot holding the task, timezone-aware UTC
+    postponements: int  # times the due day moved later
+
+
+@dataclass(frozen=True)
+class RescheduleRate:
+    key: str  # project id or label name
+    tasks: int  # active, non-recurring tasks with this key
+    postponements: int
+    rate: float  # postponements per task
+
+
+@dataclass(frozen=True)
+class TaskDriftResult:
+    tasks: list[TaskDrift]  # active non-recurring tasks, most postponed first
+    by_project: list[RescheduleRate]  # highest rate first
+    by_label: list[RescheduleRate]
+    as_of: datetime
+    stale: bool
+
+
+def _rates(groups: dict[str, list[TaskDrift]]) -> list[RescheduleRate]:
+    rates = [
+        RescheduleRate(
+            key=key,
+            tasks=len(tasks),
+            postponements=sum(t.postponements for t in tasks),
+            rate=round(sum(t.postponements for t in tasks) / len(tasks), 2),
+        )
+        for key, tasks in groups.items()
+    ]
+    rates.sort(key=lambda r: (-r.rate, -r.tasks, r.key))
+    return rates
+
+
+def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDriftResult | None:
+    """Per active task: how often its due day moved later, walking the snapshot history.
+
+    A move earlier, a same-day time change and gaining or losing a due date do not count. Tasks
+    that are flagged recurring in any snapshot are skipped (completing one moves its date on),
+    and tasks missing from the latest snapshot (completed or removed) are not listed. None when
+    there is no snapshot yet.
+    """
+    snapshots = repo.list_records("todoist", "task_snapshot")
+    if not snapshots:
+        return None
+    latest = snapshots[-1]
+    last_due: dict[str, str] = {}
+    first_seen: dict[str, datetime] = {}
+    moves: dict[str, int] = {}
+    recurring: set[str] = set()
+    for record in snapshots:
+        for t in record.payload["tasks"]:
+            task_id = t["id"]
+            first_seen.setdefault(task_id, record.observed_at.astimezone(UTC))
+            if t.get("recurring"):
+                recurring.add(task_id)
+            due = (t.get("due") or "")[:10]
+            if not due:
+                continue
+            if task_id in last_due and due > last_due[task_id]:
+                moves[task_id] = moves.get(task_id, 0) + 1
+            last_due[task_id] = due
+    drifts = [
+        TaskDrift(
+            id=t["id"],
+            content=t["content"],
+            due=t.get("due"),
+            project_id=t["project_id"],
+            labels=list(t.get("labels", [])),
+            first_seen=first_seen[t["id"]],
+            postponements=moves.get(t["id"], 0),
+        )
+        for t in latest.payload["tasks"]
+        if t["id"] not in recurring
+    ]
+    drifts.sort(key=lambda d: (-d.postponements, d.first_seen, d.id))
+    by_project: dict[str, list[TaskDrift]] = {}
+    by_label: dict[str, list[TaskDrift]] = {}
+    for d in drifts:
+        by_project.setdefault(d.project_id, []).append(d)
+        for label in d.labels:
+            by_label.setdefault(label, []).append(d)
+    observed_at = latest.observed_at.astimezone(UTC)
+    max_age = timedelta(minutes=settings.todoist_max_age_minutes)
+    return TaskDriftResult(
+        tasks=drifts,
+        by_project=_rates(by_project),
+        by_label=_rates(by_label),
+        as_of=observed_at,
+        stale=clock.now() - observed_at > max_age,
+    )
+
+
 @dataclass(frozen=True)
 class EventResult:
     id: str

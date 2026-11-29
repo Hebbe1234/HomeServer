@@ -27,7 +27,7 @@ from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.server_health import ServerHealth
 from homeserver.api.sources import SourceStatusOut
-from homeserver.api.tasks import DayHistory, TaskList, TaskOut
+from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
@@ -53,6 +53,7 @@ from homeserver.queries import (
     get_server_health,
     get_sleep,
     get_source_statuses,
+    get_task_drift,
     get_tasks,
     get_taste_profile,
     list_events,
@@ -173,6 +174,23 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if result is None:
             return {"available": False, "reason": "no task data yet"}
         return {"days": [DayHistory(**vars(d)).model_dump(mode="json") for d in result]}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_task_graveyard(limit: int = 5) -> dict[str, Any]:
+        """Todoist tasks you keep postponing: active, non-recurring tasks whose due date moved
+        later 3 or more times (most postponed first, at most `limit`, 1-100, default 5), with
+        first-seen date, plus reschedule rate (postponements per task) by project and label."""
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_task_drift(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no task data yet"}
+        return graveyard_body(result, limit).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_daily_brief() -> dict[str, Any]:

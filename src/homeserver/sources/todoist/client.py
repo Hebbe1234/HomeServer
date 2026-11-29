@@ -28,6 +28,7 @@ class TodoistTask:
     priority: int  # 1 (normal) .. 4 (urgent), as in the Todoist API
     project_id: str
     labels: list[str] = field(default_factory=list)  # Todoist label names
+    recurring: bool = False  # the due date repeats; completing it moves the date on
 
 
 async def fetch_active_tasks(client: httpx.AsyncClient, token: str) -> list[TodoistTask]:
@@ -77,6 +78,7 @@ def _parse_task(item: object) -> TodoistTask:
     if isinstance(due, dict):
         value = due.get("datetime") or due.get("date")
         due_text = str(value) if value else None
+    recurring = isinstance(due, dict) and due.get("is_recurring") is True
     try:
         return TodoistTask(
             id=str(item["id"]),
@@ -85,6 +87,7 @@ def _parse_task(item: object) -> TodoistTask:
             priority=int(item["priority"]),
             project_id=str(item["project_id"]),
             labels=_labels(item.get("labels")),
+            recurring=recurring,
         )
     except (TypeError, ValueError) as exc:
         raise TodoistFetchError(f"todoist task has malformed fields: {exc}") from exc

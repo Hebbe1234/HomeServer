@@ -9,7 +9,12 @@ from pydantic import BaseModel
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import get_completion_history, get_tasks
+from homeserver.queries import (
+    GRAVEYARD_THRESHOLD,
+    get_completion_history,
+    get_task_drift,
+    get_tasks,
+)
 from homeserver.sources.base import Record
 from homeserver.sources.todoist.client import (
     TIMEOUT_SECONDS,
@@ -70,6 +75,59 @@ def task_history(
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return [DayHistory(**vars(d)) for d in get_completion_history(repo, settings, clock, days)]
+
+
+class GraveyardTask(BaseModel):
+    id: str
+    content: str
+    due: str | None
+    project_id: str
+    labels: list[str]
+    first_seen: datetime
+    postponements: int
+
+
+class RateOut(BaseModel):
+    key: str
+    tasks: int
+    postponements: int
+    rate: float
+
+
+class Graveyard(BaseModel):
+    tasks: list[GraveyardTask]
+    by_project: list[RateOut]
+    by_label: list[RateOut]
+    threshold: int
+    as_of: datetime
+    stale: bool
+
+
+def graveyard_body(result: Any, limit: int) -> Graveyard:
+    stuck = [t for t in result.tasks if t.postponements >= GRAVEYARD_THRESHOLD]
+    return Graveyard(
+        tasks=[GraveyardTask(**vars(t)) for t in stuck[:limit]],
+        by_project=[RateOut(**vars(r)) for r in result.by_project],
+        by_label=[RateOut(**vars(r)) for r in result.by_label],
+        threshold=GRAVEYARD_THRESHOLD,
+        as_of=result.as_of,
+        stale=result.stale,
+    )
+
+
+@router.get("/tasks/graveyard")
+def task_graveyard(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 5,
+) -> Graveyard:
+    """Active, non-recurring tasks postponed 3+ times (most first), plus reschedule rates."""
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    result = get_task_drift(repo, settings, clock)
+    if result is None:
+        raise HTTPException(status_code=404, detail="no task data yet")
+    return graveyard_body(result, limit)
 
 
 class Completed(BaseModel):

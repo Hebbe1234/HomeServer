@@ -214,3 +214,21 @@ async def test_labels_are_parsed_defensively(raw: object, expected: list[str]) -
         tasks = await _fetch()
 
     assert tasks[0].labels == expected
+
+
+async def test_flags_recurring_due() -> None:
+    body = {
+        "results": [
+            {
+                "id": "1",
+                "content": "x",
+                "priority": 1,
+                "project_id": "p",
+                "due": {"date": "2026-11-23", "is_recurring": True},
+            }
+        ]
+    }
+    with respx.mock:
+        respx.get(URL).respond(json=body)
+        tasks = await _fetch()
+    assert tasks[0].recurring is True
