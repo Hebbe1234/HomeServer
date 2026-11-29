@@ -32,12 +32,13 @@ from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
-from homeserver.api.weather import CurrentWeather
+from homeserver.api.weather import CurrentWeather, ForecastSkillOut
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
 from homeserver.queries import (
@@ -130,6 +131,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if last_error:
             data["last_error"] = last_error
         return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_forecast_skill() -> dict[str, Any]:
+        """Forecast report card: how close each weather model (Open-Meteo best match, DMI, ECMWF)
+        was to what was measured at home, per variable: mean absolute error for temperature and
+        wind (lower is better), hit rate for rain of 2 mm or more per day (higher is better).
+        `best` names the best model per variable once 21+ days are verified (more than one name
+        and tie=true means a tie); before that enough_data is false."""
+
+        def load() -> ForecastSkillOut:
+            with deps.open_repo() as repo:
+                return ForecastSkillOut.from_skill(compute_forecast_skill(repo))
+
+        return (await asyncio.to_thread(load)).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def source_status() -> list[dict[str, Any]]:

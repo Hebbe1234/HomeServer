@@ -1,7 +1,7 @@
 """Daily per-model snapshots of the next 48 h hourly forecast (forecast report card input)."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -13,6 +13,10 @@ from homeserver.sources.weather.client import OPEN_METEO_URL, TIMEOUT_SECONDS, _
 MODELS = ("best_match", "dmi_seamless", "ecmwf_ifs025")
 HOURS = 48
 HOURLY = "temperature_2m,precipitation,wind_speed_10m"
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+# ERA5 lags a few days; re-fetching a rolling window each run fills gaps after a missed run.
+OBSERVATION_LAG_DAYS = 3
+OBSERVATION_WINDOW_DAYS = 10
 
 
 class ForecastFetchError(Exception):
@@ -40,6 +44,62 @@ async def fetch_model_forecast(
     except ValueError as exc:
         raise ForecastFetchError("open-meteo returned a non-JSON body") from exc
     return {"model": model, "hours": _parse_hours(body, now)}
+
+
+async def fetch_observations(
+    client: httpx.AsyncClient, lat: float, lon: float, now: datetime
+) -> list[Record]:
+    """Measured (ERA5) hourly values for days at least 3 days old, one record per day."""
+    today = now.astimezone(UTC).date()
+    end = today - timedelta(days=OBSERVATION_LAG_DAYS)
+    start = end - timedelta(days=OBSERVATION_WINDOW_DAYS - 1)
+    params: dict[str, str | float | int] = {
+        "latitude": lat,
+        "longitude": lon,
+        "hourly": HOURLY,
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+        "timezone": "UTC",
+    }
+    try:
+        response = await client.get(ARCHIVE_URL, params=params)
+        response.raise_for_status()
+        body = response.json()
+    except httpx.HTTPError as exc:
+        raise ForecastFetchError(_describe(exc, lat, lon)) from None
+    except ValueError as exc:
+        raise ForecastFetchError("open-meteo archive returned a non-JSON body") from exc
+    hourly = body.get("hourly") if isinstance(body, dict) else None
+    if not isinstance(hourly, dict):
+        raise ForecastFetchError("open-meteo archive response has no 'hourly' object")
+    names = (
+        ("temp_c", "temperature_2m"),
+        ("precip_mm", "precipitation"),
+        ("wind_kmh", "wind_speed_10m"),
+    )
+    times = hourly.get("time")
+    series: dict[str, Any] = {key: hourly.get(name) for key, name in names}
+    if not isinstance(times, list) or not all(isinstance(v, list) for v in series.values()):
+        raise ForecastFetchError("open-meteo archive response has incomplete hourly series")
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    try:
+        for i, t in enumerate(times):
+            row = {"time": t, **{key: series[key][i] for key in series}}
+            if any(row[key] is None for key in series):
+                continue  # not available yet
+            by_day.setdefault(str(t)[:10], []).append(row)
+    except (TypeError, IndexError) as exc:
+        raise ForecastFetchError(f"open-meteo archive has malformed hourly data: {exc}") from exc
+    return [
+        Record(
+            source="weather_forecast",
+            kind="observed_hours",
+            external_id=day,
+            payload={"day": day, "hours": rows},
+            observed_at=datetime.fromisoformat(day).replace(tzinfo=UTC),
+        )
+        for day, rows in by_day.items()
+    ]
 
 
 def _parse_hours(body: object, now: datetime) -> list[dict[str, Any]]:
@@ -120,7 +180,14 @@ class WeatherForecastSource:
                         observed_at=now,
                     )
                 )
+            # Verification input: what was measured. Not essential, so only reported on failure.
+            try:
+                observed = await fetch_observations(client, self._lat, self._lon, now)
+            except ForecastFetchError as exc:
+                failures.append(f"observations: {exc}")
+                observed = []
         if not records:
             raise ForecastFetchError("; ".join(failures))
+        records.extend(observed)
         self.partial_error = "; ".join(failures) if failures else None
         return records
