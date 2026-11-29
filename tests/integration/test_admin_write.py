@@ -110,6 +110,8 @@ WRITES: list[tuple[str, str]] = [
     ("post", "/admin/ideas/1/reject"),
     ("post", "/admin/ideas/1/park"),
     ("post", "/admin/ideas"),
+    ("post", "/admin/tasks"),
+    ("get", "/admin/tasks"),
     ("patch", "/admin/ideas/1"),
     ("post", "/admin/ideas/bulk"),
     ("post", "/admin/undo"),
@@ -495,3 +497,123 @@ def test_migration_up_down(engine: Engine, alembic_config: Config) -> None:
         command.upgrade(alembic_config, "head")
     cols = {c["name"] for c in inspect(engine).get_columns("admin_audit")}
     assert {"at", "actor", "action", "issue_number", "previous_labels", "undone_at"} <= cols
+
+
+@respx.mock
+def test_add_task_labels_board_and_audit(database_url: str, engine: Engine) -> None:
+    create = respx.post(ISSUES).mock(return_value=httpx.Response(201, json=_issue(80, ["feature"])))
+    board = Board(item=False)
+    r = _client(database_url).post(
+        "/admin/tasks", headers=HEADERS, json={"title": "Do it", "body": "b"}
+    )
+    assert r.status_code == 201
+    body = r.json()
+    assert body == {
+        "number": 80,
+        "url": "https://github.com/o/r/issues/80",
+        "labels": ["feature"],
+        "board_synced": True,
+    }
+    assert json.loads(create.calls.last.request.content) == {
+        "title": "Do it",
+        "body": "b",
+        "labels": ["feature"],
+    }
+    assert board.added == 1 and board.options == ["f75ad846"]
+    assert _audit_rows(engine) == [("add-task", 80, [])]
+
+
+@respx.mock
+def test_add_task_needs_human_and_not_undoable(database_url: str) -> None:
+    create = respx.post(ISSUES).mock(
+        return_value=httpx.Response(201, json=_issue(81, ["feature", "needs-human"]))
+    )
+    Board()
+    client = _client(database_url)
+    r = client.post("/admin/tasks", headers=HEADERS, json={"title": "x", "needs_human": True})
+    assert r.status_code == 201
+    assert json.loads(create.calls.last.request.content)["labels"] == ["feature", "needs-human"]
+    assert "idea" not in r.json()["labels"]
+    assert client.post("/admin/undo", headers=HEADERS).status_code == 404
+
+
+@respx.mock
+def test_add_task_validation_and_github_errors(database_url: str, engine: Engine) -> None:
+    client = _client(database_url)
+    for bad in ({"title": ""}, {"title": "x" * 257}, {"title": "x", "body": "y" * 60001}, {}):
+        assert client.post("/admin/tasks", headers=HEADERS, json=bad).status_code == 422
+    assert not respx.calls
+    respx.post(ISSUES).mock(return_value=httpx.Response(500))
+    assert client.post("/admin/tasks", headers=HEADERS, json={"title": "x"}).status_code == 502
+    respx.post(ISSUES).mock(return_value=httpx.Response(429))
+    assert client.post("/admin/tasks", headers=HEADERS, json={"title": "x"}).status_code == 429
+    assert _audit_rows(engine) == []
+
+
+def _pull(n: int, body: str, ref: str = "x") -> dict[str, Any]:
+    return {
+        "number": n,
+        "title": f"PR {n}",
+        "body": body,
+        "html_url": f"https://github.com/o/r/pull/{n}",
+        "head": {"ref": ref},
+    }
+
+
+@respx.mock
+def test_list_tasks_filters_and_derives_status(database_url: str) -> None:
+    pr_issue = {**_issue(99, ["feature"]), "pull_request": {}}
+    respx.get(ISSUES).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                _issue(10, ["feature"]),
+                _issue(11, ["idea"]),
+                _issue(12, ["epic", "feature"]),
+                _issue(13, ["feature", "needs-human"]),
+                _issue(14, ["bug"]),
+                _issue(15, ["chore"]),
+                pr_issue,
+            ],
+        )
+    )
+    respx.get(f"{GH}/repos/o/r/pulls").mock(
+        return_value=httpx.Response(
+            200, json=[_pull(50, "Closes #14"), _pull(51, "", "issue-15-a")]
+        )
+    )
+    nodes = [
+        {"content": {"number": 13}, "fieldValueByName": {"optionId": "47fc9ee4"}},
+        {"content": {"number": 10}, "fieldValueByName": {"optionId": "f75ad846"}},
+        {"content": {}, "fieldValueByName": None},
+    ]
+    respx.post(f"{GH}/graphql").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "data": {"node": {"items": {"pageInfo": {"hasNextPage": False}, "nodes": nodes}}}
+            },
+        )
+    )
+    r = _client(database_url).get("/admin/tasks", headers=HEADERS)
+    assert r.status_code == 200
+    got = [(t["number"], t["status"], t["needs_human"]) for t in r.json()["tasks"]]
+    assert got == [
+        (15, "in_review", False),
+        (14, "in_review", False),
+        (13, "working", True),
+        (10, "queued", False),
+    ]
+    assert r.json()["tasks"][1]["pr_url"] == "https://github.com/o/r/pull/50"
+
+
+@respx.mock
+def test_list_tasks_survives_board_failure_and_maps_errors(database_url: str) -> None:
+    respx.get(ISSUES).mock(return_value=httpx.Response(200, json=[_issue(10, ["feature"])]))
+    respx.get(f"{GH}/repos/o/r/pulls").mock(return_value=httpx.Response(200, json=[]))
+    respx.post(f"{GH}/graphql").mock(return_value=httpx.Response(500))
+    client = _client(database_url)
+    r = client.get("/admin/tasks", headers=HEADERS)
+    assert r.status_code == 200 and r.json()["tasks"][0]["status"] == "queued"
+    respx.get(ISSUES).mock(return_value=httpx.Response(500))
+    assert client.get("/admin/tasks", headers=HEADERS).status_code == 502
