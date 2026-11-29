@@ -9,10 +9,12 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from homeserver.away import AwayWindow, detect_away
 from homeserver.core.clock import Clock
 from homeserver.core.config import ModelPrice, Settings
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
+from homeserver.presence import away_blocks, owner_changes
 from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.whats_on.seen import SeenFilms
@@ -237,6 +239,23 @@ def list_events(repo: Repository, settings: Settings, clock: Clock) -> EventList
     max_age = timedelta(minutes=settings.gcal_max_age_minutes)
     return EventListResult(
         events=events, as_of=observed_at, stale=clock.now() - observed_at > max_age
+    )
+
+
+def away_windows(repo: Repository, settings: Settings, clock: Clock) -> list[AwayWindow]:
+    """Trips and long absences from the latest calendar snapshot and the presence history."""
+    now = clock.now()
+    snapshot = list_events(repo, settings, clock)
+    since = now - timedelta(days=settings.away_lookback_days)
+    blocks = away_blocks(owner_changes(repo, settings, since), now)
+    return detect_away(
+        snapshot.events if snapshot else [],
+        blocks,
+        now,
+        settings.away_keyword_list,
+        settings.away_min_days,
+        settings.away_presence_hours,
+        ZoneInfo(settings.timezone),
     )
 
 
