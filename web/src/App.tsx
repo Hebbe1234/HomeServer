@@ -5,6 +5,7 @@ import type { DayItem } from "./api/today";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
 import { ReentryCard } from "./components/ReentryCard";
+import { RhythmNote } from "./components/RhythmNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { saveCheckin } from "./api/checkin";
@@ -45,6 +46,7 @@ import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
 import { useReentry } from "./hooks/useReentry";
+import { useRhythms } from "./hooks/useRhythms";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 import { useWeather } from "./hooks/useWeather";
@@ -74,6 +76,7 @@ function DayScreen() {
   const brief = useBrief();
   const graveyard = useGraveyard();
   const reentry = useReentry();
+  const rhythms = useRhythms();
   const badges = useSourceBadges();
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
@@ -245,6 +248,7 @@ function DayScreen() {
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
           {offset === 0 && <ReentryCard reentry={reentry} />}
           {offset === 0 && <GraveyardCard graveyard={graveyard} />}
+          {offset === 0 && <RhythmNote rhythms={rhythms} now={now} />}
           <SourcesRow badges={badges} />
           <AdminLink />
           {data && <SourceNotes sources={data.sources} now={now} />}

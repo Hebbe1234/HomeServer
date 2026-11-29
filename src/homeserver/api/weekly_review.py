@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from homeserver.api.rhythms import RhythmOut
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -22,7 +23,9 @@ GUIDANCE = (
     'postponing" from `graveyard` when present (the top 5 stuck tasks, plus the label and '
     "project with the highest reschedule rate; suggest shrinking, delegating or burying each). "
     "Add the `forecast_line` (which weather model was most accurate at home) as one line under "
-    "Weather when present. Put a short free-form commentary on top, then the sections. "
+    "Weather when present. List `overdue_rhythms` (things you do at a steady interval that "
+    'are overdue, at most 3) as one row "Overdue rhythms" when present. Put a short '
+    "free-form commentary on top, then the sections. "
     "Keep it to about "
     "300 words, short, plain and pattern-oriented: name what changed against the week before "
     "and what repeats, not every number. A null delta means the previous week is unknown. "
@@ -63,6 +66,7 @@ class WeeklyReviewOut(BaseModel):
     sources_missing: list[str]
     graveyard: GraveyardOut | None = None
     forecast_line: str | None = None
+    overdue_rhythms: list[RhythmOut] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -78,6 +82,7 @@ class WeeklyReviewOut(BaseModel):
             if result.graveyard
             else None,
             forecast_line=result.forecast_line,
+            overdue_rhythms=[RhythmOut(**vars(r)) for r in result.overdue_rhythms],
         )
 
 

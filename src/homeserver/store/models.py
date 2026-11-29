@@ -202,3 +202,12 @@ class ArchiveItemRow(Base):
     bytes: Mapped[int | None] = mapped_column(BigInteger)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class RhythmMuteRow(Base):
+    """A rhythm (normalised cluster key) the owner muted; muted rhythms never show as overdue."""
+
+    __tablename__ = "rhythm_mute"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    muted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

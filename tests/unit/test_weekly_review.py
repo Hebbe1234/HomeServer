@@ -35,6 +35,9 @@ class FakeRepo:
     ) -> list[Record]:
         return [r for r in self.list_records(source, kind, start) if r.observed_at < end]
 
+    def list_muted_rhythms(self) -> set[str]:
+        return set()
+
     def get_status(self, source: str) -> Any:
         at = self._success.get(source)
         return SimpleNamespace(last_success=at) if at else None

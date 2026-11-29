@@ -54,3 +54,35 @@ async def test_overdue_endpoint_is_empty_without_history(app: FastAPI) -> None:
     ) as http:
         response = await http.get("/rhythms/overdue")
     assert response.json() == {"rhythms": []}
+
+
+async def _call(app: FastAPI, method: str, path: str) -> httpx.Response:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ) as http:
+        return await http.request(method, path)
+
+
+async def test_mute_hides_the_rhythm_everywhere_and_unmute_restores_it(
+    app: FastAPI, session: Session
+) -> None:
+    _store_haircuts(session)
+    [item] = (await _call(app, "GET", "/rhythms/overdue")).json()["rhythms"]
+    assert item["key"] == "haircut"
+
+    assert (await _call(app, "POST", "/rhythms/haircut/mute")).status_code == 204
+    assert (await _call(app, "POST", "/rhythms/haircut/mute")).status_code == 204  # idempotent
+    assert (await _call(app, "GET", "/rhythms/overdue")).json() == {"rhythms": []}
+    review = (await _call(app, "GET", "/weekly-review")).json()
+    assert review["overdue_rhythms"] == []
+
+    assert (await _call(app, "DELETE", "/rhythms/haircut/mute")).status_code == 204
+    assert (await _call(app, "DELETE", "/rhythms/haircut/mute")).status_code == 204
+    assert len((await _call(app, "GET", "/rhythms/overdue")).json()["rhythms"]) == 1
+    review = (await _call(app, "GET", "/weekly-review")).json()
+    assert [r["title"] for r in review["overdue_rhythms"]] == ["Haircut"]
+
+
+async def test_mute_rejects_a_too_long_key(app: FastAPI) -> None:
+    response = await _call(app, "POST", f"/rhythms/{'a' * 201}/mute")
+    assert response.status_code == 422

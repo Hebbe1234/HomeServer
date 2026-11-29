@@ -42,6 +42,7 @@ class Rhythm:
     last_seen: date
     overdue_ratio: float
     source: Source
+    key: str = ""  # normalised cluster key, used to mute the rhythm
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,11 @@ class Cluster:
     tokens: frozenset[str]
     title: str
     days: list[date]  # distinct, ascending
+
+
+def cluster_key(tokens: frozenset[str]) -> str:
+    """Stable key of a cluster: its sorted tokens joined by "-" (tokens hold only word chars)."""
+    return "-".join(sorted(tokens))[:200]
 
 
 def normalise(title: str) -> frozenset[str]:
@@ -105,7 +111,14 @@ def _rhythms(clusters: list[Cluster], today: date, source: Source) -> list[Rhyth
             continue
         last = c.days[-1]
         found.append(
-            Rhythm(c.title, typical, last, round((today - last).days / typical, 2), source)
+            Rhythm(
+                c.title,
+                typical,
+                last,
+                round((today - last).days / typical, 2),
+                source,
+                cluster_key(c.tokens),
+            )
         )
     return found
 
@@ -168,6 +181,8 @@ def get_overdue_rhythms(
 ) -> list[Rhythm]:
     tz = ZoneInfo(settings.timezone)
     today = clock.now().astimezone(tz).date()
-    return detect_overdue(
+    muted = repo.list_muted_rhythms()
+    found = detect_overdue(
         _calendar_occurrences(repo, tz), _todoist_occurrences(repo, tz), today, min_ratio
     )
+    return [r for r in found if r.key not in muted]

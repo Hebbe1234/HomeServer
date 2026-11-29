@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
@@ -19,6 +19,7 @@ class RhythmOut(BaseModel):
     last_seen: date
     overdue_ratio: float
     source: Literal["calendar", "todoist"]
+    key: str
 
 
 class OverdueRhythms(BaseModel):
@@ -40,3 +41,23 @@ def overdue_rhythms(
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return overdue_body(get_overdue_rhythms(repo, settings, clock), limit)
+
+
+@router.post("/rhythms/{key}/mute", status_code=204)
+def mute_rhythm(
+    key: str, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> Response:
+    """Hide a rhythm (by its `key`) from the Day screen, the review and the overdue list."""
+    clock: Clock = request.app.state.clock
+    try:
+        repo.mute_rhythm(key, clock.now())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return Response(status_code=204)
+
+
+@router.delete("/rhythms/{key}/mute", status_code=204)
+def unmute_rhythm(key: str, repo: Annotated[Repository, Depends(get_repo)]) -> Response:
+    """Show a muted rhythm again; unmuting one that is not muted is fine."""
+    repo.unmute_rhythm(key)
+    return Response(status_code=204)

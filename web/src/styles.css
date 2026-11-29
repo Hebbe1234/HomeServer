@@ -2169,3 +2169,27 @@ body {
   padding: 0 0.75rem 0 0;
   cursor: pointer;
 }
+
+.rhythm-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+  font-family: var(--serif);
+}
+
+.rhythm-mute {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  min-height: var(--touch);
+  padding: 0 0.5rem;
+  cursor: pointer;
+}
