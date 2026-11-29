@@ -50,9 +50,31 @@ export async function fetchSessions(): Promise<AccessSession[]> {
 }
 
 export function revokeToken(id: string): Promise<void> {
-  return call<void>(`/auth/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return call<void>(`/auth/tokens/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export function revokeSession(ref: string): Promise<void> {
-  return call<void>(`/auth/sessions/${encodeURIComponent(ref)}`, { method: "DELETE" });
+  return call<void>(`/auth/sessions/${encodeURIComponent(ref)}`, {
+    method: "DELETE",
+  });
+}
+
+export interface FeedSettings {
+  birthdays: boolean;
+  goals: boolean;
+  library: boolean;
+  titles: boolean;
+}
+
+export const FEED_SCOPE = "feed:read";
+
+export async function fetchFeedSettings(): Promise<FeedSettings> {
+  return call<FeedSettings>("/auth/feed");
+}
+
+/** Make (or rotate) the calendar feed token. The secret is in the answer once and never again. */
+export async function createFeedToken(): Promise<{ path: string }> {
+  return call<{ path: string }>("/auth/feed-token", { method: "POST" });
 }

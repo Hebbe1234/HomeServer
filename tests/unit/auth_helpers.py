@@ -92,6 +92,20 @@ class FakeRepo:
                 count += 1
         return count
 
+    def create_api_token(
+        self,
+        *,
+        token_id: str,
+        name: str,
+        scope: str,
+        secret_hash: str,
+        created_at: datetime,
+        expires_at: datetime | None,
+    ) -> None:
+        self.rows[token_id] = ApiToken(
+            token_id, name, scope, secret_hash, created_at, expires_at, None, None
+        )
+
     def list_api_tokens(self) -> list[ApiToken]:
         return sorted(self.rows.values(), key=lambda r: r.created_at)
 

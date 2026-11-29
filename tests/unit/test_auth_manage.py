@@ -86,3 +86,56 @@ async def test_management_needs_a_browser_session_not_a_token_or_the_lan(env: En
         assert (
             await c.delete("/auth/sessions/abcdefabcdef", headers={**headers, **CSRF})
         ).status_code == 401
+
+
+async def test_the_owner_creates_a_feed_url_that_opens_only_the_feed(env: Env) -> None:
+    async with env.client() as c:
+        await sign_in(env, c)
+        assert (await c.post("/auth/feed-token")).status_code == 403  # needs CSRF
+        r = await c.post("/auth/feed-token", headers=CSRF)
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    path = r.json()["path"]
+    assert path.startswith("/feed/calendar.ics?token=hs_")
+    (row,) = env.repo.rows.values()
+    assert row.scope == "feed:read" and row.name.startswith("calendar-feed-")
+    assert r.json()["token"] not in str(env.repo.rows)
+    async with env.client() as phone:
+        assert (await phone.get(path)).status_code != 401  # past auth (no DB in this fake)
+        assert (await phone.get("/openapi.json")).status_code == 401
+    assert "feed_token_created" in [e["event"] for e in env.repo.events]
+
+
+async def test_rotating_the_feed_url_revokes_the_old_one(env: Env) -> None:
+    async with env.client() as c:
+        await sign_in(env, c)
+        old = (await c.post("/auth/feed-token", headers=CSRF)).json()["path"]
+        new = (await c.post("/auth/feed-token", headers=CSRF)).json()["path"]
+    assert old != new
+    assert [r.revoked_at is None for r in env.repo.rows.values()].count(True) == 1
+    async with env.client() as phone:
+        assert (await phone.get(old)).status_code == 401
+        assert (await phone.get(new)).status_code != 401
+
+
+async def test_a_revoked_feed_url_answers_401(env: Env) -> None:
+    async with env.client() as c:
+        await sign_in(env, c)
+        path = (await c.post("/auth/feed-token", headers=CSRF)).json()["path"]
+        (token_id,) = env.repo.rows
+        assert (await c.delete(f"/auth/tokens/{token_id}", headers=CSRF)).status_code == 204
+    async with env.client() as phone:
+        assert (await phone.get(path)).status_code == 401
+
+
+async def test_feed_settings_show_which_kinds_the_feed_carries(tmp_path: Path) -> None:
+    e = Env(tmp_path, feed_include_goals=False, feed_include_titles=True)
+    async with e.client() as c:
+        await sign_in(e, c)
+        body = (await c.get("/auth/feed")).json()
+    assert body == {"birthdays": True, "goals": False, "library": True, "titles": True}
+
+
+async def test_feed_management_needs_a_browser_session(env: Env) -> None:
+    async with env.client(("10.0.0.50", 4000)) as lan:
+        assert (await lan.get("/auth/feed")).status_code == 401
+        assert (await lan.post("/auth/feed-token", headers=CSRF)).status_code == 401
