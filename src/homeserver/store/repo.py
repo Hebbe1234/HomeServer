@@ -1,9 +1,10 @@
 import calendar
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -26,6 +27,9 @@ from homeserver.store.models import (
     SourceStatusRow,
     WhatsOnRunStatRow,
 )
+
+RECOVERY_SOURCE = "hub"  # records written by the hub itself, not fetched from a source
+RECOVERY_KIND = "source_recovered"
 
 
 @dataclass(frozen=True)
@@ -281,6 +285,24 @@ class Repository:
         return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
 
     def mark_success(self, source: str, at: datetime) -> None:
+        before = self._session.get(SourceStatusRow, source)
+        if before is not None and before.last_error is not None:
+            # The source was failing and works again: keep a trace, since status only has "now".
+            failed_at = before.last_attempt or at
+            self.upsert_record(
+                Record(
+                    RECOVERY_SOURCE,
+                    RECOVERY_KIND,
+                    f"{source}:{at.isoformat()}",
+                    {
+                        "source": source,
+                        "failed_at": failed_at.isoformat(),
+                        "recovered_at": at.isoformat(),
+                        "error": before.last_error,
+                    },
+                    at,
+                )
+            )
         stmt = insert(SourceStatusRow).values(
             source=source, last_success=at, last_error=None, last_attempt=at
         )
@@ -297,6 +319,24 @@ class Repository:
             set_={"last_error": error, "last_attempt": at},
         )
         self._session.execute(stmt)
+
+    def list_statuses(self) -> list[SourceStatus]:
+        rows = self._session.scalars(select(SourceStatusRow).order_by(SourceStatusRow.source))
+        return [SourceStatus(r.source, r.last_success, r.last_error, r.last_attempt) for r in rows]
+
+    def count_records_by_kind(
+        self, since: datetime, until: datetime, exclude_sources: Collection[str] = ()
+    ) -> list[tuple[str, str, int]]:
+        """(source, kind, count) of records observed in (since, until], sorted."""
+        stmt = (
+            select(RecordRow.source, RecordRow.kind, func.count())
+            .where(RecordRow.observed_at > since, RecordRow.observed_at <= until)
+            .group_by(RecordRow.source, RecordRow.kind)
+            .order_by(RecordRow.source, RecordRow.kind)
+        )
+        if exclude_sources:
+            stmt = stmt.where(RecordRow.source.not_in(list(exclude_sources)))
+        return [(s, k, int(n)) for s, k, n in self._session.execute(stmt)]
 
     def get_status(self, source: str) -> SourceStatus | None:
         row = self._session.get(SourceStatusRow, source)

@@ -96,6 +96,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_whats_on",
         "get_network_overview",
         "get_reentry",
+        "get_night_shift",
     } <= names
     writes = {"add_birthday", "add_gift_idea", "add_goal", "add_goal_entry"}
     assert writes <= names
@@ -750,6 +751,18 @@ async def test_get_reentry_returns_rest_shape(app: FastAPI) -> None:
     assert body is not None
     assert body["state"] == "none"
     assert set(body) >= {"state", "window", "day_one", "before", "back"}
+
+
+async def test_get_night_shift_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_night_shift", {})
+        bad = await client.call_tool("get_night_shift", {"since": "nonsense"})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert set(body) >= {"since", "until", "clamped"}
+    assert bad.is_error is True
 
 
 async def test_get_timeline_returns_rest_shape_and_guidance(app: FastAPI) -> None:

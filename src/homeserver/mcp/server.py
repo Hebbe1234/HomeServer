@@ -23,6 +23,7 @@ from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.library import LibraryStatus
 from homeserver.api.network import NetworkAggregates
+from homeserver.api.night_shift import build_night_shift
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.reading_list import ReadingList
@@ -281,6 +282,23 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 return build_reentry(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_night_shift(since: str | None = None) -> dict[str, Any]:
+        """What changed since `since` (ISO date or datetime; default the last 24 hours, at most
+        14 days back; a future or unparsable value is an error). Groups, each left out when
+        empty: `shipped` (merged PRs and closed issues with the issues they close), `new_records`
+        (count per source and kind), `recovered` (sources that failed and work again) and
+        `failing` (sources failing now). Every line has a `page` (the source page)."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_night_shift(repo, deps.clock, since)
+
+        try:
+            return await asyncio.to_thread(load)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_timeline(
