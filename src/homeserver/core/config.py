@@ -235,6 +235,12 @@ class Settings(BaseSettings):
     away_min_days: int = Field(default=2, ge=1)
     away_presence_hours: float = Field(default=36, gt=0)
     away_lookback_days: int = Field(default=30, ge=1)
+    # Welfare watch (off by default): when no sign of life (presence, Todoist, check-ins, GitHub,
+    # Claude usage, Garmin, "I'm fine") is seen for welfare_nudge_after_hours the owner is nudged;
+    # still silent welfare_alert_after_hours after the nudge, the alert fires (once per episode).
+    welfare_enabled: bool = False
+    welfare_nudge_after_hours: float = Field(default=36, gt=0)
+    welfare_alert_after_hours: float = Field(default=12, gt=0)
     # Before-you-go card shows this many days ahead of a trip; re-entry card this many days after.
     reentry_lead_days: int = Field(default=3, ge=1)
     reentry_back_days: int = Field(default=2, ge=1)
