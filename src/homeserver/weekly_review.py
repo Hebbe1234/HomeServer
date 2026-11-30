@@ -66,6 +66,7 @@ class WeeklyReview:
     graveyard: Graveyard | None = None  # None when no task is stuck
     forecast_line: str | None = None  # forecast report card; None until enough verified days
     overdue_rhythms: list[Rhythm] = field(default_factory=list)  # top 3, as they stand now
+    quest_line: str | None = None  # side quests done this month; None without any quest
 
 
 def last_full_week_start(today: date) -> date:
@@ -295,6 +296,25 @@ def _graveyard(repo: Repository, settings: Settings, clock: Clock) -> Graveyard 
     )
 
 
+def quest_line(repo: Repository, week_start: date, tz: ZoneInfo) -> str | None:
+    """ "Quests done this month: 3 (last stamp: Title, 25 Nov)"; None when none done or proposed.
+
+    The month is the one the week ends in, counted up to the end of the week.
+    """
+    last_day = week_start + timedelta(days=6)
+    month_start = datetime.combine(last_day.replace(day=1), time.min, tzinfo=tz).astimezone(UTC)
+    end = _bounds(week_start, tz)[1]
+    quests = repo.list_quests_between(month_start, end)
+    if not quests:
+        return None
+    line = f"Quests done this month: {sum(1 for q in quests if q.status == 'went')}"
+    last = repo.last_went_quest(end)
+    if last is not None:
+        day = last.starts_at.astimezone(tz)
+        line += f" (last stamp: {last.title}, {day.day} {day:%b})"
+    return line
+
+
 MODEL_NAMES = {"best_match": "best match", "dmi_seamless": "DMI", "ecmwf_ifs025": "ECMWF"}
 
 
@@ -461,4 +481,5 @@ def get_weekly_review(
         _graveyard(repo, settings, clock),
         forecast_line(get_forecast_skill(repo)),
         get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP],
+        quest_line(repo, week_start, tz),
     )

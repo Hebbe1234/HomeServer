@@ -248,3 +248,26 @@ def test_sky_line_dropped_first_over_the_cap() -> None:
         library_due_soon=[BriefLoan("Dune", date(2026, 11, 25), 2)],
     )
     assert "Aurora" not in render_brief_text(result)
+
+
+def test_quest_line_included_when_present() -> None:
+    line = "Side quest: Wed 19:30 Kunsten late opening"
+    assert render_brief_text(brief(quest=line)).splitlines()[-1] == line
+
+
+def test_no_quest_line_when_null() -> None:
+    assert render_brief_text(brief(quest=None)) == render_brief_text(brief())
+
+
+def test_quest_dropped_after_sky_over_the_cap() -> None:
+    result = brief(
+        sky="Aurora chance tonight",
+        quest="Side quest: Wed 19:30 Kunsten",
+        events=[BriefItem("09:00", "Standup")],
+        weather=BriefWeather(8.4, 61),
+        power=BriefPower("02:00", "04:00", True),
+        birthdays=[BriefBirthday("Ann", 0)],
+    )
+    text = render_brief_text(result)
+    assert "Aurora" not in text
+    assert "Side quest" in text

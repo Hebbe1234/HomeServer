@@ -326,3 +326,25 @@ def swap_quest(repo: Repository, clock: Clock, quest_id: int) -> QuestResult:
     repo.session.add(new)
     repo.session.flush()
     return _result(repo, new)
+
+
+def quest_brief_line(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    """ "Side quest: Wed 19:30 Kunsten late opening" on a quest day while a proposal is open.
+
+    Read only: it never creates a proposal (the Day screen or `get_quest` does) and ignores
+    quests that already started.
+    """
+    now = clock.now()
+    tz = ZoneInfo(settings.timezone)
+    if now.astimezone(tz).weekday() not in PERIOD_DAYS:
+        return None
+    stmt = (
+        select(QuestRow)
+        .where(QuestRow.status.in_(OPEN), QuestRow.starts_at > now)
+        .order_by(QuestRow.created_at.desc(), QuestRow.id.desc())
+        .limit(1)
+    )
+    row = repo.session.scalars(stmt).first()
+    if row is None:
+        return None
+    return f"Side quest: {row.starts_at.astimezone(tz):%a %H:%M} {row.title}"

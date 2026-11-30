@@ -24,13 +24,17 @@ Synthesis and encoding (the whole job, about 15 lines):
 ```python
 import wave, lameenc
 from piper import PiperVoice
+
 v = PiperVoice.load("en_GB-alan-medium.onnx")
 with wave.open("brief.wav", "wb") as w:
     v.synthesize_wav(text, w)
 with wave.open("brief.wav") as w:
     sr, pcm = w.getframerate(), w.readframes(w.getnframes())
-e = lameenc.Encoder(); e.set_bit_rate(48); e.set_in_sample_rate(sr)
-e.set_channels(1); e.set_quality(2)
+e = lameenc.Encoder()
+e.set_bit_rate(48)
+e.set_in_sample_rate(sr)
+e.set_channels(1)
+e.set_quality(2)
 open("brief.mp3", "wb").write(e.encode(pcm) + e.flush())
 ```
 

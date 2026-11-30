@@ -435,6 +435,25 @@ week; otherwise 422) returns the week's aggregates against the week before, per 
 ending with reflection questions); the hub itself never calls an LLM. Delivery v1 is on demand
 through MCP. A web screen and a scheduled Sunday run are out of scope here (separate later issues).
 
+## Side quests
+
+Once per period (Sunday and Thursday) the hub proposes one "side quest" from What's on: an event that
+fits a free weekday evening (18-22) or weekend afternoon (12-18) in the next 7 days over the calendar
+and timed Todoist tasks, scored on your taste profile, kind variety and (for outdoor kinds) the
+weather. Indoor kinds (film, exhibition, concert, theatre) are on by default. There are no
+environment settings: the period days and kinds are constants in `quest.py`.
+`GET /quest` (MCP `get_quest`) returns the pick and one alternative and creates the proposal on the
+first request of a period; `POST /quest/{id}/accept|swap|went` change its state (swap once per
+period; an accepted quest is stamped `went` when a calendar event with the same title has started).
+
+Two lines reuse this state and never create a proposal themselves:
+
+- The daily brief gets `Side quest: Wed 19:30 Kunsten late opening` (also in `sections.heads_up`) on a
+  Sunday or Thursday while a proposal is open (proposed or accepted) and has not started. It is dropped
+  after the sky line when the brief is over six lines.
+- The weekly review gets `quest_line`, e.g. `Quests done this month: 3 (last stamp: Dune, 19 Nov)`,
+  for the month the week ends in. It is `null` when no quest was done or proposed that month.
+
 ## Lifelog timeline
 
 `GET /timeline?from=&to=&sources=&limit=` merges events of weather, calendar, todoist, garmin,

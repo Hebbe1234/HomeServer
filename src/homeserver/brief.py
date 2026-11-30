@@ -129,9 +129,9 @@ def brief_schedule(brief: BriefResult) -> list[tuple[str | None, str, str]]:
     return rows
 
 
-def _heads_up(brief: BriefResult) -> list[tuple[int, str]]:
+def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
     """Other-source lines with their drop priority (higher is dropped first)."""
-    out: list[tuple[int, str]] = []
+    out: list[tuple[float, str]] = []
     if brief.commute is not None:
         out.append(
             (3, f"Commute: about {brief.commute.minutes} min before {brief.commute.before}.")
@@ -142,6 +142,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[int, str]]:
         out.append((2, _library_line(brief.library_due_soon)))
     if brief.sky is not None:
         out.append((5, brief.sky))
+    if brief.quest is not None:
+        out.append((4.5, brief.quest))  # between sky and power
     if brief.power is not None:
         text = f"Power: cheapest {brief.power.cheapest_start}-{brief.power.cheapest_end}."
         if brief.power.expensive_now:
@@ -151,17 +153,18 @@ def _heads_up(brief: BriefResult) -> list[tuple[int, str]]:
 
 
 def brief_heads_up(brief: BriefResult) -> list[str]:
-    """Commute, birthday, library, power and sky lines (uncapped, in display order)."""
+    """Commute, birthday, library, power, sky and quest lines (uncapped, in display order)."""
     return [text for _, text in _heads_up(brief)]
 
 
 def render_brief_text(brief: BriefResult) -> str:
     """A short multi-line English summary (at most six lines); sections without data are omitted.
 
-    Over the cap, the lowest-priority lines go first: sky, power, commute, library, birthdays.
+    Over the cap, the lowest-priority lines go first: sky, side quest, power, commute, library,
+    birthdays.
     """
     # (priority, text); a higher priority number is dropped first; None is never dropped.
-    lines: list[tuple[int | None, str]] = [(None, _lead(brief))]
+    lines: list[tuple[float | None, str]] = [(None, _lead(brief))]
     if brief.weather is not None:
         lines.append((None, _weather_line(brief.weather)))
     items = _items(brief)

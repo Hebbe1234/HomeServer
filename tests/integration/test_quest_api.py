@@ -178,3 +178,28 @@ def test_migration_adds_one_open_quest_per_period(session: Session) -> None:
     session.add(row("accepted"))
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+async def _brief_text(app: FastAPI) -> str:
+    response = await _call(app, "GET", "/brief")
+    assert response.status_code == 200
+    return str(response.json()["text"])
+
+
+async def test_brief_has_side_quest_line_on_a_quest_day(app: FastAPI, events: None) -> None:
+    await _call(app, "GET", "/quest")  # NOW is a Sunday: proposes
+    text = await _brief_text(app)
+    lines = [x for x in text.splitlines() if x.startswith("Side quest: ")]
+    assert lines in (["Side quest: Mon 19:00 Dune"], ["Side quest: Tue 19:00 Jazz Night"])
+
+
+async def test_brief_has_no_side_quest_without_proposal(app: FastAPI, events: None) -> None:
+    assert "Side quest" not in await _brief_text(app)  # the brief never creates a proposal
+
+
+async def test_brief_has_no_side_quest_on_other_days(
+    app: FastAPI, events: None, clock: FixedClock
+) -> None:
+    await _call(app, "GET", "/quest")
+    clock.advance(timedelta(days=2))  # Tuesday
+    assert "Side quest" not in await _brief_text(app)
