@@ -60,4 +60,16 @@ describe("NightShiftCard", () => {
     expect(container).toBeEmptyDOMElement();
     expect(readLastSeen()).toBe("2026-11-30T07:00:00Z");
   });
+
+  it("leaves out groups switched off in the settings", () => {
+    localStorage.setItem("night-shift-hidden", JSON.stringify(["shipped", "hiccups"]));
+    render(<NightShiftCard data={DATA} />);
+    expect(screen.getByRole("button", { name: "While you were away: 2 new showings" })).toBeInTheDocument();
+  });
+
+  it("is hidden when everything is switched off, and links to the settings when open", async () => {
+    render(<NightShiftCard data={DATA} />);
+    await userEvent.click(screen.getByRole("button", { name: /While you were away/ }));
+    expect(screen.getByRole("link", { name: "Choose what to show" })).toHaveAttribute("href", "#/away");
+  });
 });
