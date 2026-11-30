@@ -19,7 +19,12 @@ GOOD: dict[str, Any] = {
         "temperature_2m": 7.4,
         "weather_code": 3,
         "wind_speed_10m": 12.6,
-    }
+        "cloud_cover": 35,
+    },
+    "hourly": {
+        "time": ["2026-11-22T10:00", "2026-11-22T11:00", "2026-11-22T12:00"],
+        "cloud_cover": [35, None, 80],
+    },
 }
 
 
@@ -35,7 +40,14 @@ async def test_fetch_current_parses_open_meteo_response() -> None:
     assert obs.wind_kmh == 12.6
     assert obs.weather_code == 3
     params = route.calls.last.request.url.params
-    assert params["current"] == "temperature_2m,weather_code,wind_speed_10m"
+    assert params["current"] == "temperature_2m,weather_code,wind_speed_10m,cloud_cover"
+    assert params["hourly"] == "cloud_cover"
+    assert params["forecast_hours"] == "48"
+    assert obs.cloud_cover_pct == 35.0
+    assert obs.cloud_hours == (
+        ("2026-11-22T10:00:00+00:00", 35.0),
+        ("2026-11-22T12:00:00+00:00", 80.0),
+    )
     assert params["timezone"] == "UTC"
     assert params["latitude"] == "55.68"
     assert params["longitude"] == "12.57"
@@ -122,3 +134,24 @@ async def test_failed_run_does_not_log_coordinates(
     assert "weather failed" in caplog.text  # the failure was logged ...
     assert str(lat) not in caplog.text  # ... without the coordinates
     assert str(lon) not in caplog.text
+
+
+async def test_fetch_current_without_cloud_data_still_works() -> None:
+    old = {"current": {k: v for k, v in GOOD["current"].items() if k != "cloud_cover"}}
+    with respx.mock:
+        respx.get(URL).respond(json=old)
+        async with httpx.AsyncClient() as client:
+            obs = await fetch_current(client, 55.68, 12.57)
+    assert obs.cloud_cover_pct is None
+    assert obs.cloud_hours == ()
+
+
+async def test_source_stores_cloud_cover_in_the_record() -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=GOOD)
+        records = await WeatherSource(55.68, 12.57, 15, 45).fetch()
+    assert records[0].payload["cloud_cover_pct"] == 35.0
+    assert records[0].payload["cloud_hours"][0] == {
+        "time": "2026-11-22T10:00:00+00:00",
+        "pct": 35.0,
+    }
