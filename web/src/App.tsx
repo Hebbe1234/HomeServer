@@ -18,6 +18,7 @@ import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
 import { CommuteNote } from "./components/CommuteNote";
 import { FreshAirNote } from "./components/FreshAirNote";
+import { SkyNote } from "./components/SkyNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -39,6 +40,7 @@ import { useCheckins } from "./hooks/useCheckins";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useFreshAir } from "./hooks/useFreshAir";
+import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
 import { useGarmin } from "./hooks/useGarmin";
@@ -77,6 +79,7 @@ function DayScreen() {
   const fuel = useFuel();
   const commute = useCommute();
   const freshAir = useFreshAir();
+  const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
   const reentry = useReentry();
@@ -188,6 +191,11 @@ function DayScreen() {
           {freshAir?.text && (
             <div className="slot" data-slot="fresh-air">
               <FreshAirNote freshAir={freshAir} />
+            </div>
+          )}
+          {sky && (
+            <div className="slot" data-slot="sky">
+              <SkyNote sky={sky} />
             </div>
           )}
           <div className="slot" data-slot="library">

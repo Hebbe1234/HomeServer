@@ -44,6 +44,7 @@ beforeEach(() => {
       if (url.startsWith("/rhythms")) return Promise.reject(new TypeError("no rhythms in this test"));
       if (url === "/reentry") return Promise.reject(new TypeError("no reentry in this test"));
       if (url.startsWith("/night-shift")) return Promise.reject(new TypeError("no night shift in this test"));
+      if (url === "/sky-tonight") return Promise.reject(new TypeError("no sky in this test"));
       if (url === "/server/health") return Promise.reject(new TypeError("no health in this test"));
       if (url === "/sources/badges") return Promise.reject(new TypeError("no badges in this test"));
       if (url.startsWith("/checkins")) return Promise.reject(new TypeError("no check-ins in this test"));
