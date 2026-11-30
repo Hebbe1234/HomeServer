@@ -83,4 +83,25 @@ describe("BriefCard", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("shows no play button without audio", () => {
+    render(<BriefCard brief={NEW} />);
+    expect(
+      screen.queryByRole("button", { name: "Play spoken brief" }),
+    ).toBeNull();
+  });
+
+  it("plays today's file after a tap on the play button", async () => {
+    const user = userEvent.setup();
+    const audio_url = "/brief/audio/2026-11-24.mp3";
+    const { container } = render(<BriefCard brief={{ ...NEW, audio_url }} />);
+    expect(container.querySelector("audio")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Play spoken brief" }));
+    const player = container.querySelector("audio");
+    expect(player).not.toBeNull();
+    expect(player).toHaveAttribute("src", audio_url);
+    expect(
+      screen.queryByRole("button", { name: "Play spoken brief" }),
+    ).toBeNull();
+  });
 });

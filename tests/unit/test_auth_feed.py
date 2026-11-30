@@ -161,3 +161,28 @@ def test_access_log_filter_leaves_other_records_alone() -> None:
     other = logging.LogRecord("x", logging.INFO, __file__, 1, "token=abc %s", ("a",), None)
     RedactTokenFilter().filter(other)
     assert other.getMessage() == "token=REDACTED a"
+
+
+PODCAST_ROUTES = ["/brief/feed.xml", "/brief/audio/2026-11-30.mp3"]
+
+
+@pytest.mark.parametrize("path", PODCAST_ROUTES)
+async def test_feed_token_opens_the_podcast_routes_by_query(path: str) -> None:
+    repo = FakeRepo()
+    token = repo.add("feed:read")
+    async with client(build(repo)) as c:
+        r = await c.get(path, params={"token": token})
+        bad = await c.get(path, params={"token": "hs_nope_nope"})
+    assert r.status_code == 200
+    assert bad.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "path", ["/brief", "/brief/audio/x.mp3", "/brief/audio/2026-11-30.mp3/x", "/brief/feed.xml/x"]
+)
+async def test_feed_token_is_rejected_on_other_brief_routes(path: str) -> None:
+    repo = FakeRepo()
+    token = repo.add("feed:read")
+    async with client(build(repo)) as c:
+        r = await c.get(path, params={"token": token})
+    assert r.status_code == 401

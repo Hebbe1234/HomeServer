@@ -185,6 +185,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "What's on: drift status",
         "Forecast report card: temperature error per model (C)",
         "Space weather: Kp index",
+        "Spoken brief: run time (s) and size (KB)",
+        "Spoken brief: last success and source health",
     }
 
 
@@ -521,3 +523,13 @@ def test_space_weather_panel_charts_kp_including_the_forecast() -> None:
     assert "grafana_records" in sql
     assert "payload->>'kp'" in sql
     assert "$__timeFilter(observed_at)" in sql
+
+
+def test_spoken_brief_panels_chart_run_time_size_and_last_success() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    run = panels["Spoken brief: run time (s) and size (KB)"]["targets"][0]["rawSql"]
+    assert "source = 'spoken_brief'" in run and "grafana_records" in run
+    assert "payload->>'seconds'" in run and "payload->>'bytes'" in run
+    assert "$__timeFilter(observed_at)" in run
+    health = panels["Spoken brief: last success and source health"]["targets"][0]["rawSql"]
+    assert "source_status" in health and "last_success" in health

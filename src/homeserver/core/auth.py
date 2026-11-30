@@ -10,6 +10,7 @@ import asyncio
 import ipaddress
 import json
 import logging
+import re
 import socket
 import time
 from collections.abc import Callable, Iterable
@@ -71,6 +72,9 @@ SCOPE_LABELS = {
 # The one route a feed:read token may open, and only through the query string (calendar apps
 # cannot send headers). Every other route rejects such a token; normal tokens are rejected here.
 FEED_PATH = "/feed/calendar.ics"
+# The spoken-brief podcast: its feed and the MP3s it points at (podcast apps cannot send headers).
+PODCAST_FEED_PATH = "/brief/feed.xml"
+PODCAST_AUDIO_RE = re.compile(r"^/brief/audio/\d{4}-\d{2}-\d{2}\.mp3$")
 FEED_QUERY_PARAM = "token"
 
 # Exact public paths and public prefixes (the sign-in endpoints of #547 live under /auth/).
@@ -270,6 +274,11 @@ def bearer(headers: Headers) -> str | None:
     return credentials.strip()
 
 
+def is_feed_path(path: str) -> bool:
+    """The routes a feed:read token may open: the calendar, the podcast feed and its MP3s."""
+    return path in (FEED_PATH, PODCAST_FEED_PATH) or PODCAST_AUDIO_RE.match(path) is not None
+
+
 def feed_query_token(scope: Scope) -> str | None:
     """The `?token=` value of a feed request; None unless this is a GET/HEAD of the feed route.
 
@@ -278,7 +287,7 @@ def feed_query_token(scope: Scope) -> str | None:
     """
     if scope["type"] != "http" or scope["method"] not in ("GET", "HEAD"):
         return None
-    if scope["path"] != FEED_PATH:
+    if not is_feed_path(scope["path"]):
         return None
     values = parse_qs(scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True).get(
         FEED_QUERY_PARAM
@@ -416,7 +425,7 @@ class AuthMiddleware:
         if path == "/mcp" or path.startswith("/mcp/"):
             need, replay = await self._mcp_need(method, receive, need)
         if principal.kind == "feed":
-            if path != FEED_PATH or method not in ("GET", "HEAD"):
+            if not is_feed_path(path) or method not in ("GET", "HEAD"):
                 return Decision(reason="feed token is not valid here")
             return Decision(principal=principal, receive=replay)
         if principal.scope < need:

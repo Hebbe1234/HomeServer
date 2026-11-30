@@ -361,7 +361,11 @@ def create_feed_token(request: Request) -> JSONResponse:
     log.info("auth_feed_token_created client=%s", client_key(request.scope))
     _record(request, "feed_token_created")
     return JSONResponse(
-        {"token": new.token, "path": f"/feed/calendar.ics?token={new.token}"},
+        {
+            "token": new.token,
+            "path": f"/feed/calendar.ics?token={new.token}",
+            "podcast_path": f"/brief/feed.xml?token={new.token}",
+        },
         headers={"Cache-Control": "no-store"},
     )
 

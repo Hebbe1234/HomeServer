@@ -32,6 +32,7 @@ from homeserver.api.network import router as network_router
 from homeserver.api.night_shift import router as night_shift_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
+from homeserver.api.podcast import router as podcast_router
 from homeserver.api.presence import router as presence_router
 from homeserver.api.prices import router as prices_router
 from homeserver.api.quest import router as quest_router
@@ -581,6 +582,7 @@ def create_app(
     app.include_router(today_router)
     app.include_router(brief_router)
     app.include_router(feed_router)
+    app.include_router(podcast_router)
     app.include_router(timeline_router)
     app.include_router(weekly_review_router)
     app.include_router(reentry_router)
