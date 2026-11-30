@@ -17,7 +17,7 @@ from homeserver.history import completions_from_snapshots
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
-from homeserver.sources.whats_on.seen import SeenFilms
+from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
 from homeserver.store.repo import Repository
 
 
@@ -2232,6 +2232,107 @@ def get_whats_on(
     ).astimezone(UTC)
     max_age = timedelta(minutes=settings.whats_on_max_age_minutes)
     return WhatsOnResult(events=events, as_of=as_of, stale=now - as_of > max_age)
+
+
+FILM_NIGHT_DAYS = 7
+
+
+@dataclass(frozen=True)
+class FilmNightItem:
+    title: str
+    year: int | None
+    source: Literal["cinema", "shelf"]
+    seen: bool  # played on Jellyfin or logged in the Letterboxd diary
+    venue: str | None = None
+    start: datetime | None = None
+    url: str | None = None
+
+
+@dataclass(frozen=True)
+class FilmNightResult:
+    cinema_on_watchlist: list[FilmNightItem]  # screenings in the next 7 days, soonest first
+    shelf_on_watchlist: list[FilmNightItem]  # unseen first, then seen
+    shelf_other: list[FilmNightItem]  # shelf films not on the watchlist; watched ones are left out
+    as_of: datetime
+    stale: bool
+
+
+def get_film_night(repo: Repository, settings: Settings, clock: Clock) -> FilmNightResult | None:
+    """Cinema screenings and shelf films worth a film night; None if no source has any data.
+
+    Titles match by normalised title (and year when both sides know it). Missing sources just
+    leave their lists empty.
+    """
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    horizon = now + timedelta(days=FILM_NIGHT_DAYS)
+    events = [
+        r.payload for r in repo.list_records("whats_on", "event") if r.payload.get("kind") == "film"
+    ]
+    shelf = repo.list_records("jellyfin", "film")
+    watchlist = SeenFilms(
+        (r.payload["title"], r.payload.get("year"))
+        for r in repo.list_records("letterboxd", "film_watchlist")
+    )
+    if not events and not shelf and not repo.list_records("letterboxd", "film_watchlist"):
+        return None
+    diary = SeenFilms(
+        (w.payload["title"], w.payload.get("year"))
+        for w in repo.list_records("letterboxd", "film_watch")
+    )
+
+    cinema: list[FilmNightItem] = []
+    for p in events:
+        start = datetime.fromisoformat(p["start"]).astimezone(tz)
+        year = (p.get("extra") or {}).get("year")
+        year = year if isinstance(year, int) else None
+        if not now <= start <= horizon or not watchlist.seen(p["title"], year):
+            continue
+        cinema.append(
+            FilmNightItem(
+                title=p["title"],
+                year=year,
+                source="cinema",
+                seen=diary.seen(p["title"], year),
+                venue=p["venue"],
+                start=start,
+                url=p.get("url"),
+            )
+        )
+    cinema.sort(key=lambda f: (f.seen, f.start or horizon, f.title))
+
+    on_list: list[FilmNightItem] = []
+    other: list[FilmNightItem] = []
+    for r in shelf:
+        title, year = r.payload["title"], r.payload.get("year")
+        seen = bool(r.payload.get("played")) or diary.seen(title, year)
+        item = FilmNightItem(title=title, year=year, source="shelf", seen=seen)
+        if watchlist.seen(title, year):
+            on_list.append(item)
+        elif not seen:
+            other.append(item)
+    on_list.sort(key=lambda f: (f.seen, normalize_title(f.title)))
+    other.sort(key=lambda f: normalize_title(f.title))
+
+    as_of = now
+    stale = False
+    for source, max_minutes in (
+        ("whats_on", settings.whats_on_max_age_minutes),
+        ("jellyfin", settings.jellyfin_max_age_minutes),
+    ):
+        status = repo.get_status(source)
+        if status is None or status.last_success is None:
+            continue
+        stamp = status.last_success.astimezone(UTC)
+        as_of = min(as_of, stamp)
+        stale = stale or now - stamp > timedelta(minutes=max_minutes)
+    return FilmNightResult(
+        cinema_on_watchlist=cinema,
+        shelf_on_watchlist=on_list,
+        shelf_other=other,
+        as_of=as_of,
+        stale=stale,
+    )
 
 
 PRESENT_WINDOW = timedelta(minutes=15)  # phones sleep their Wi-Fi: seen this recently = at home

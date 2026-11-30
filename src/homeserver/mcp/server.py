@@ -18,6 +18,7 @@ from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut
+from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
@@ -70,6 +71,9 @@ from homeserver.queries import (
     list_network_devices,
     network_summary,
     upcoming_birthdays,
+)
+from homeserver.queries import (
+    get_film_night as _get_film_night,
 )
 from homeserver.queries import (
     get_reading_list as _get_reading_list,
@@ -474,6 +478,23 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if last_error:
             data["last_error"] = last_error
         return data
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_film_night() -> dict[str, Any]:
+        """Film night ideas for the coming 7 days: `cinema_on_watchlist` (screenings of films on the
+        Letterboxd watchlist, with venue and start), `shelf_on_watchlist` (films on the Jellyfin
+        shelf that are also on the watchlist) and `shelf_other` (other unwatched shelf films).
+        Unseen films come first; watched shelf films are left out of `shelf_other`. Each item has
+        a `source` tag (cinema or shelf). Includes as_of and a stale flag."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return _get_film_night(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no film night data yet"}
+        return FilmNight.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_network_overview() -> dict[str, Any]:

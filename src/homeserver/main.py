@@ -23,6 +23,7 @@ from homeserver.api.commute import router as commute_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.events import router as events_router
 from homeserver.api.feed import router as feed_router
+from homeserver.api.film_night import router as film_night_router
 from homeserver.api.films import router as films_router
 from homeserver.api.fuel import router as fuel_router
 from homeserver.api.garmin_sleep import router as garmin_sleep_router
@@ -580,6 +581,7 @@ def create_app(
     app.include_router(prices_router)
     app.include_router(commute_router)
     app.include_router(films_router)
+    app.include_router(film_night_router)
     app.include_router(whats_on_router)
     app.include_router(network_router)
     app.include_router(presence_router)
