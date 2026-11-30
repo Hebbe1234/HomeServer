@@ -18,6 +18,7 @@ import { PriceCard } from "./components/PriceCard";
 import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
 import { CommuteNote } from "./components/CommuteNote";
+import { FilmNightCard, visibleFilmNightText } from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
@@ -41,6 +42,7 @@ import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
+import { useFilmNight } from "./hooks/useFilmNight";
 import { useFreshAir } from "./hooks/useFreshAir";
 import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
@@ -81,6 +83,7 @@ function DayScreen() {
   const prices = usePrices();
   const fuel = useFuel();
   const commute = useCommute();
+  const filmNight = useFilmNight();
   const freshAir = useFreshAir();
   const sky = useSky();
   const brief = useBrief();
@@ -190,6 +193,11 @@ function DayScreen() {
           {commute && commute.directions.length > 0 && (
             <div className="slot" data-slot="commute">
               <CommuteNote commute={commute} now={now} />
+            </div>
+          )}
+          {visibleFilmNightText(filmNight, now) && (
+            <div className="slot" data-slot="film-night">
+              <FilmNightCard filmNight={filmNight} now={now} />
             </div>
           )}
           {freshAir?.text && (

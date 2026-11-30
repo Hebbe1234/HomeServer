@@ -1738,6 +1738,20 @@ body {
   color: var(--muted);
 }
 
+.film-night {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.film-night-label {
+  color: var(--muted);
+}
+
+.film-night-text {
+  margin-top: 0.1em;
+}
+
 .fresh-air {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
