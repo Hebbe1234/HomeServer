@@ -340,6 +340,14 @@ feed. `GET /films?days=90` (1-3650 days; 404 until the first fetch) and the MCP 
 `list_films(days=90)` return the recent entries newest first, the number of films per month of the
 current year, the average rating (unrated ignored), plus `as_of` and a `stale` flag.
 
+### Watchlist import
+
+`python -m homeserver.sources.letterboxd.import_csv --watchlist watchlist.csv` imports a Letterboxd
+`watchlist.csv` export (Date, Name, Year, Letterboxd URI) as `film_watchlist` records. The CSV is the
+whole list: re-importing replaces the stored set, so films removed on Letterboxd disappear, and
+importing the same file twice changes nothing. Malformed rows are skipped and counted. Read it with
+`homeserver.queries.get_watchlist`.
+
 ### What next (films and books)
 
 `GET /what-next?kind=film|book&minutes=&mood=` and the MCP tool `what_next(kind="film",

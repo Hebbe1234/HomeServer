@@ -6,6 +6,11 @@ No network. Records use the same external_id as the RSS source (see `keys.watch_
 re-running is idempotent and a later RSS fetch of the same watch updates the row instead of
 duplicating it. Required columns: Date, Name, Year, Letterboxd URI, Rating. Optional: Rewatch,
 Tags, Watched Date (the watched date falls back to Date). Unparseable rows are skipped and counted.
+
+    python -m homeserver.sources.letterboxd.import_csv --watchlist <path>
+
+Imports `watchlist.csv` (Date, Name, Year, Letterboxd URI) as `film_watchlist` records. The CSV is
+the whole list: a re-import replaces the stored set, so films removed on Letterboxd disappear.
 """
 
 import argparse
@@ -22,12 +27,13 @@ from sqlalchemy import delete
 
 from homeserver.core.config import get_settings
 from homeserver.sources.base import Record
-from homeserver.sources.letterboxd.keys import watch_key
+from homeserver.sources.letterboxd.keys import watch_key, watchlist_key
 from homeserver.store.db import make_engine, make_open_repo
 from homeserver.store.models import RecordRow
 from homeserver.store.repo import Repository
 
 REQUIRED_COLUMNS = ("Date", "Name", "Year", "Letterboxd URI", "Rating")
+WATCHLIST_COLUMNS = ("Date", "Name", "Year", "Letterboxd URI")
 
 
 class CsvFormatError(Exception):
@@ -55,6 +61,20 @@ class ParseResult:
 class ImportResult:
     imported: int
     skipped: int
+
+
+@dataclass(frozen=True)
+class WatchlistEntry:
+    title: str
+    year: int | None
+    added: date
+    uri: str
+
+
+@dataclass
+class WatchlistParseResult:
+    entries: list[WatchlistEntry] = field(default_factory=list)
+    skipped: int = 0
 
 
 def parse_diary_csv(text: str) -> ParseResult:
@@ -102,6 +122,78 @@ def _parse_row(row: dict[str, str | None]) -> CsvEntry | None:
         tags=[t.strip() for t in cell("Tags").split(",") if t.strip()],
         uri=cell("Letterboxd URI"),
     )
+
+
+def parse_watchlist_csv(text: str) -> WatchlistParseResult:
+    reader = csv.DictReader(io.StringIO(text))
+    columns = reader.fieldnames or []
+    missing = [c for c in WATCHLIST_COLUMNS if c not in columns]
+    if missing:
+        raise CsvFormatError(f"missing required column(s): {', '.join(missing)}")
+    result = WatchlistParseResult()
+    try:
+        for row in reader:
+            entry = _parse_watchlist_row(row)
+            if entry is None:
+                result.skipped += 1
+            else:
+                result.entries.append(entry)
+    except csv.Error as exc:
+        raise CsvFormatError(f"not valid CSV: {exc}") from None
+    return result
+
+
+def _parse_watchlist_row(row: dict[str, str | None]) -> WatchlistEntry | None:
+    def cell(name: str) -> str:
+        return (row.get(name) or "").strip()
+
+    if any(row.get(c) is None for c in WATCHLIST_COLUMNS):
+        return None  # short row
+    title = cell("Name")
+    if not title:
+        return None
+    try:
+        added = date.fromisoformat(cell("Date"))
+        year = int(cell("Year")) if cell("Year") else None
+    except ValueError:
+        return None
+    return WatchlistEntry(title=title, year=year, added=added, uri=cell("Letterboxd URI"))
+
+
+def watchlist_record(entry: WatchlistEntry, tz: ZoneInfo) -> Record:
+    return Record(
+        source="letterboxd",
+        kind="film_watchlist",
+        external_id=watchlist_key(entry.title, entry.year),
+        payload={"title": entry.title, "year": entry.year, "link": entry.uri},
+        observed_at=datetime.combine(entry.added, time(12, 0), tzinfo=tz).astimezone(UTC),
+    )
+
+
+def import_watchlist(path: Path, repo: Repository, tz: ZoneInfo) -> ImportResult:
+    """Replace the stored watchlist with the CSV's rows; the caller commits."""
+    return import_watchlist_parsed(load_watchlist(path), repo, tz)
+
+
+def load_watchlist(path: Path) -> WatchlistParseResult:
+    return parse_watchlist_csv(path.read_text(encoding="utf-8-sig"))
+
+
+def import_watchlist_parsed(
+    parsed: WatchlistParseResult, repo: Repository, tz: ZoneInfo
+) -> ImportResult:
+    records = [watchlist_record(e, tz) for e in parsed.entries]
+    keys = {r.external_id for r in records}
+    repo.session.execute(
+        delete(RecordRow).where(
+            RecordRow.source == "letterboxd",
+            RecordRow.kind == "film_watchlist",
+            RecordRow.external_id.not_in(keys),
+        )
+    )
+    for record in records:
+        repo.upsert_record(record)
+    return ImportResult(imported=len(records), skipped=parsed.skipped)
 
 
 def to_record(entry: CsvEntry, tz: ZoneInfo) -> Record:
@@ -163,17 +255,26 @@ def _drop_legacy_rows(repo: Repository, keys: set[str], tz: ZoneInfo) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Import a Letterboxd diary.csv")
+    parser = argparse.ArgumentParser(description="Import a Letterboxd diary.csv or watchlist.csv")
     parser.add_argument("path", type=Path)
+    parser.add_argument(
+        "--watchlist", action="store_true", help="the file is watchlist.csv, not diary.csv"
+    )
     args = parser.parse_args(argv)
     try:
-        parsed = load_diary(args.path)  # validate the file before touching config or the DB
+        # validate the file before touching config or the DB
+        parsed: ParseResult | WatchlistParseResult = (
+            load_watchlist(args.path) if args.watchlist else load_diary(args.path)
+        )
         settings = get_settings()
         tz = ZoneInfo(settings.timezone)
         engine = make_engine(settings.database_url)
         try:
             with make_open_repo(engine)() as repo:
-                result = import_parsed(parsed, repo, tz)
+                if isinstance(parsed, WatchlistParseResult):
+                    result = import_watchlist_parsed(parsed, repo, tz)
+                else:
+                    result = import_parsed(parsed, repo, tz)
                 repo.session.commit()
         finally:
             engine.dispose()

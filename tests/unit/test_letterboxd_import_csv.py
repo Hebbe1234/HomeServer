@@ -8,9 +8,11 @@ from homeserver.sources.letterboxd.import_csv import (
     CsvFormatError,
     main,
     parse_diary_csv,
+    parse_watchlist_csv,
     to_record,
+    watchlist_record,
 )
-from homeserver.sources.letterboxd.keys import watch_key
+from homeserver.sources.letterboxd.keys import watch_key, watchlist_key
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "letterboxd"
 TZ = ZoneInfo("Europe/Copenhagen")
@@ -77,3 +79,51 @@ def test_cli_exits_nonzero_on_malformed_file(tmp_path: Path) -> None:
     bad.write_text("foo,bar\n1,2\n", encoding="utf-8")
     assert main([str(bad)]) == 1
     assert main([str(tmp_path / "missing.csv")]) == 1
+
+
+WL_HEADER = "Date,Name,Year,Letterboxd URI\n"
+
+
+def test_parses_watchlist_csv() -> None:
+    result = parse_watchlist_csv((FIXTURES / "watchlist.csv").read_text(encoding="utf-8"))
+
+    assert result.skipped == 0
+    blue, stalker, anora = result.entries
+    assert (blue.title, blue.year, blue.added) == ("Perfect Blue", 1997, date(2026, 10, 1))
+    assert blue.uri == "https://boxd.it/w001"
+    assert (stalker.title, anora.year) == ("Stalker", 2024)
+
+
+def test_watchlist_malformed_rows_are_skipped_and_counted() -> None:
+    text = WL_HEADER + (
+        "2026-09-01,Good,2000,https://boxd.it/a\n"
+        "not-a-date,BadDate,2000,https://boxd.it/b\n"
+        "2026-09-01,,2000,https://boxd.it/c\n"
+        "2026-09-01,BadYear,20x0,https://boxd.it/d\n"
+        "2026-09-01,Short\n"
+    )
+    result = parse_watchlist_csv(text)
+
+    assert [e.title for e in result.entries] == ["Good"]
+    assert result.skipped == 4
+
+
+def test_watchlist_missing_column_is_a_format_error() -> None:
+    with pytest.raises(CsvFormatError):
+        parse_watchlist_csv("Date,Name\n2026-09-01,Heat\n")
+
+
+def test_watchlist_record_shape() -> None:
+    [blue, *_] = parse_watchlist_csv((FIXTURES / "watchlist.csv").read_text("utf-8")).entries
+    record = watchlist_record(blue, TZ)
+
+    assert (record.source, record.kind) == ("letterboxd", "film_watchlist")
+    assert record.external_id == watchlist_key(" PERFECT  blue", 1997)
+    assert record.observed_at == datetime(2026, 10, 1, 10, 0, tzinfo=UTC)
+    assert record.payload == {"title": "Perfect Blue", "year": 1997, "link": "https://boxd.it/w001"}
+
+
+def test_cli_watchlist_exits_nonzero_on_malformed_file(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.csv"
+    bad.write_text("foo,bar\n1,2\n", encoding="utf-8")
+    assert main(["--watchlist", str(bad)]) == 1

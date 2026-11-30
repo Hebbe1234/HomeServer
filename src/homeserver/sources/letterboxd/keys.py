@@ -10,3 +10,8 @@ def watch_key(title: str, year: int | None, watched: date) -> str:
     on one day collapse into one record.
     """
     return f"film:{' '.join(title.lower().split())}|{year if year is not None else ''}|{watched}"
+
+
+def watchlist_key(title: str, year: int | None) -> str:
+    """Stable external_id of one watchlist film (title and year; the add date may change)."""
+    return f"watchlist:{' '.join(title.lower().split())}|{year if year is not None else ''}"

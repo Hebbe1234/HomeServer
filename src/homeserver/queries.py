@@ -738,6 +738,34 @@ def get_films(
 
 
 @dataclass(frozen=True)
+class WatchlistFilm:
+    title: str
+    year: int | None
+    added: date  # home zone
+    link: str
+
+
+def get_watchlist(repo: Repository, tz: ZoneInfo) -> list[WatchlistFilm]:
+    """The imported Letterboxd watchlist, most recently added first (empty if never imported)."""
+    records = repo.list_records("letterboxd", "film_watchlist")
+    films = [
+        (
+            r.observed_at,
+            r.external_id,
+            WatchlistFilm(
+                title=r.payload["title"],
+                year=r.payload.get("year"),
+                added=r.observed_at.astimezone(tz).date(),
+                link=r.payload.get("link") or "",
+            ),
+        )
+        for r in records
+    ]
+    films.sort(key=lambda f: (f[0], f[1]), reverse=True)
+    return [f for _, _, f in films]
+
+
+@dataclass(frozen=True)
 class ReadingItem:
     id: str
     title: str
