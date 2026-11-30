@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { SourceBadge } from "../api/sourceBadges";
@@ -70,5 +70,21 @@ describe("SourcesRow", () => {
   it("hides the row without badges (request failed)", () => {
     const { container } = render(<SourcesRow badges={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows a new dot only for fresh sources whose page exists", () => {
+    const Page = () => null;
+    registerSourcePage({ id: "a", label: "Alpha", Page });
+    registerSourcePage({ id: "b", label: "Beta", Page });
+    render(
+      <SourcesRow
+        badges={[badge({ id: "a", label: "Alpha" }), badge({ id: "b", label: "Beta" }), badge({ id: "c", label: "Gamma" })]}
+        fresh={new Set(["a", "c"])}
+      />,
+    );
+    expect(screen.getByRole("link", { name: /Alpha/ })).toContainElement(screen.getByRole("img", { name: "new" }));
+    expect(within(screen.getByRole("link", { name: "Beta" })).queryByRole("img")).toBeNull();
+    expect(within(screen.getByRole("link", { name: "Gamma" })).queryByRole("img")).toBeNull();
+    expect(screen.getAllByRole("img", { name: "new" })).toHaveLength(1);
   });
 });

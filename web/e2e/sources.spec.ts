@@ -120,3 +120,21 @@ test("an empty night shift renders nothing", async ({ page }) => {
   await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
   await expect(page.getByLabel("Night shift")).toHaveCount(0);
 });
+
+test("a source with new records shows a dot until its page is opened", async ({ page }) => {
+  // The records arrived at NIGHT.until; asking from that instant on (the page was opened then) finds none.
+  await page.route("**/night-shift*", (route) => {
+    const since = new URL(route.request().url()).searchParams.get("since") ?? "";
+    const seenAfter = since !== "" && Date.parse(since) >= Date.parse(NIGHT.until);
+    return route.fulfill({ json: seenAfter ? { ...NIGHT, new_records: [] } : NIGHT });
+  });
+  await open(page);
+  const row = page.getByRole("navigation", { name: "Sources" });
+  await expect(row.getByRole("link", { name: /Fixture/ }).getByRole("img", { name: "new" })).toBeVisible();
+  await expect(row.getByRole("link", { name: /Older/ }).getByRole("img")).toHaveCount(0);
+  await row.getByRole("link", { name: /Fixture/ }).click();
+  await expect(page.getByText("Fixture page content")).toBeVisible();
+  await page.getByRole("link", { name: "← Today" }).click();
+  await expect(row.getByRole("link", { name: /Fixture/ })).toBeVisible();
+  await expect(row.getByRole("link", { name: /Fixture/ }).getByRole("img")).toHaveCount(0);
+});

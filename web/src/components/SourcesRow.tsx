@@ -3,7 +3,14 @@ import { getSourcePage } from "../pages/registry";
 import { sourceHref } from "../route";
 
 /** A quiet row of pills, one per enabled source page. Hidden when there is nothing to show. */
-export function SourcesRow({ badges }: { badges: SourceBadge[] | null }) {
+export function SourcesRow({
+  badges,
+  fresh,
+}: {
+  badges: SourceBadge[] | null;
+  /** Source ids with new records since the page was last opened. */
+  fresh?: ReadonlySet<string>;
+}) {
   const shown = (badges ?? []).filter((b) => b.enabled && getSourcePage(b.id)?.entry !== "card");
   if (shown.length === 0) return null;
   return (
@@ -23,6 +30,9 @@ export function SourcesRow({ badges }: { badges: SourceBadge[] | null }) {
                 {b.stale && <span className="source-pill-age">old</span>}
                 {b.error && <span className="source-pill-dot" role="img" aria-label="error" />}
                 {b.attention && !b.error && <span className="source-pill-dot" role="img" aria-label="needs attention" />}
+                {!b.error && !b.attention && fresh?.has(b.id) && getSourcePage(b.id) && (
+                  <span className="source-pill-dot" role="img" aria-label="new" />
+                )}
               </a>
             </li>
           );

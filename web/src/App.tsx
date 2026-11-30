@@ -32,6 +32,7 @@ import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
+import { markSeen } from "./sourceSeen";
 import { useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
@@ -46,6 +47,7 @@ import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
+import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
 import { useRhythms } from "./hooks/useRhythms";
@@ -81,6 +83,9 @@ function DayScreen() {
   const nightShift = useNightShift();
   const rhythms = useRhythms();
   const badges = useSourceBadges();
+  const newSources = useNewSources(
+    (badges ?? []).filter((b) => b.enabled && getSourcePage(b.id) !== undefined).map((b) => b.id),
+  );
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
@@ -253,7 +258,7 @@ function DayScreen() {
           {offset === 0 && <ReentryCard reentry={reentry} />}
           {offset === 0 && <GraveyardCard graveyard={graveyard} />}
           {offset === 0 && <RhythmNote rhythms={rhythms} now={now} />}
-          <SourcesRow badges={badges} />
+          <SourcesRow badges={badges} fresh={newSources} />
           <AdminLink />
           {data && <SourceNotes sources={data.sources} now={now} />}
         </main>
@@ -271,7 +276,15 @@ export default function App() {
   if (route.kind === "admin") return <AdminPage />;
   if (route.kind === "backlog") return <BacklogPage />;
   if (route.kind === "access") return <AccessPage />;
-  const page = getSourcePage(route.id);
+  return <SourceRoute id={route.id} />;
+}
+
+/** A source page; opening it clears that source's "new" dot. */
+function SourceRoute({ id }: { id: string }) {
+  const page = getSourcePage(id);
+  useEffect(() => {
+    if (page) markSeen(id);
+  }, [id, page]);
   if (!page) return <NotFoundPage />;
   return <page.Page />;
 }

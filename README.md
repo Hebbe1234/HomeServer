@@ -593,6 +593,16 @@ npm run e2e                                     # browser smoke test (needs `npx
 To see it from a local hub: `HOMESERVER_WEB_DIST=web/dist uv run uvicorn ...` (without the
 variable the hub serves only the API), or `npm run dev` for the Vite dev server (it proxies `/health`).
 
+## Night shift card and "new" dots
+
+The Day screen shows "While you were away: 3 merged, 2 new showings" from `GET /night-shift`: one
+collapsed line that expands into shipped / new / hiccups, each line linking to its source page.
+Opening or dismissing it stores the hub's `until` as this browser's `night-shift-last-seen`
+(localStorage), the next visit asks only for what is newer (first visit: 24 h), and the card
+renders nothing when there is nothing new. A source badge in the Sources row gets a small dot when
+`/night-shift` counts new records for it since that page was last opened here (`source-seen:<id>`
+in localStorage, set when the page opens); sources without a page never get a dot.
+
 ## Before you go and re-entry
 
 `GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
