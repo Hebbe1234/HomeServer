@@ -1950,6 +1950,77 @@
           "rawSql": "SELECT observed_at AS time,\n       payload->>'name' AS metric,\n       (payload->>'days_left')::numeric AS days_left\nFROM grafana_records\nWHERE source = 'runway' AND kind = 'days_left' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 41,
+      "type": "timeseries",
+      "title": "Space weather: Kp index",
+      "description": "NOAA planetary Kp index per 3-hour slot (0-9; 5 or more is a geomagnetic storm, G1). Observed and estimated values plus NOAA's 3-day forecast, so set the time range to reach into the future (for example now-2d to now+3d) to see the forecast.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 160
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "unit": "none",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "max": 9,
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 4
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'status' AS metric,\n       (payload->>'kp')::numeric AS kp\nFROM grafana_records\nWHERE source = 'space_weather' AND kind = 'kp' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

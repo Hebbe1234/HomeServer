@@ -83,6 +83,7 @@ from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
+from homeserver.sources.space_weather.source import SpaceWeatherSource
 from homeserver.sources.storygraph import build_storygraph_client
 from homeserver.sources.storygraph.source import StoryGraphSource
 from homeserver.sources.todoist.source import TodoistSource
@@ -151,6 +152,12 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             ZoneInfo(settings.timezone),
             settings.fuel_interval_minutes,
             settings.fuel_max_age_minutes,
+        )
+    )
+    registry.register(
+        SpaceWeatherSource(
+            settings.space_weather_interval_minutes,
+            settings.space_weather_max_age_minutes,
         )
     )
     if settings.todoist_token is not None:

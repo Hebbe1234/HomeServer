@@ -23,7 +23,16 @@ async def test_health_reports_db_up(database_url: str) -> None:
     assert body["status"] == "degraded"
     assert body["db"] == "up"
     assert body["sources"] == {
-        "degraded": ["weather", "weather_forecast", "electricity", "fuel", "whats_on", "server"]
+        "degraded": [
+            "weather",
+            "weather_forecast",
+            "electricity",
+            "fuel",
+            "space_weather",
+            "whats_on",
+            "server",
+            "runway",
+        ]
     }
 
 

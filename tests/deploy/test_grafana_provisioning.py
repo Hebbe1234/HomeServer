@@ -184,6 +184,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "What's on events per adapter per day",
         "What's on: drift status",
         "Forecast report card: temperature error per model (C)",
+        "Space weather: Kp index",
     }
 
 
@@ -511,3 +512,12 @@ def test_runway_panel_charts_days_left_per_item() -> None:
     assert "payload->>'days_left'" in sql
     assert "payload->>'name'" in sql
     assert panel["fieldConfig"]["defaults"]["unit"] == "d"
+
+
+def test_space_weather_panel_charts_kp_including_the_forecast() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Space weather: Kp index"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'space_weather'" in sql
+    assert "grafana_records" in sql
+    assert "payload->>'kp'" in sql
+    assert "$__timeFilter(observed_at)" in sql

@@ -304,6 +304,10 @@ MCP tool `get_commute(days=14)` return, per direction (`home_to_work`, `work_to_
 sample, the typical (median) travel seconds per weekday (0 = Monday) and hour of day in the home
 time zone, and the slowest sample, plus `as_of` and a `stale` flag.
 
+## Space weather
+
+The `space_weather` source reads NOAA's planetary Kp index with its 3-day forecast (no key, every 3 hours) and keeps one record per 3-hour slot, flagged observed, estimated or predicted. It shows on the Hub data Grafana dashboard ("Space weather: Kp index"). Settings: `HOMESERVER_SPACE_WEATHER_INTERVAL_MINUTES`, `HOMESERVER_SPACE_WEATHER_MAX_AGE_MINUTES`.
+
 ## Claude usage
 
 The hub can count Claude Code token usage from the session transcripts (`~/.claude/projects/**/*.jsonl`).
