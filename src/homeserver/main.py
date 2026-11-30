@@ -82,6 +82,7 @@ from homeserver.sources.github.source import GithubSource
 from homeserver.sources.instapaper.archive_job import make_archive_runner
 from homeserver.sources.instapaper.client import InstapaperClient
 from homeserver.sources.instapaper.source import InstapaperSource
+from homeserver.sources.jellyfin.source import JellyfinSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
@@ -199,6 +200,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 ZoneInfo(settings.timezone),
                 settings.letterboxd_interval_minutes,
                 settings.letterboxd_max_age_minutes,
+            )
+        )
+    if settings.jellyfin_url is not None and settings.jellyfin_api_key is not None:
+        registry.register(
+            JellyfinSource(
+                settings.jellyfin_url,
+                settings.jellyfin_api_key.get_secret_value(),
+                settings.jellyfin_interval_minutes,
+                settings.jellyfin_max_age_minutes,
             )
         )
     if settings.github_token is not None:

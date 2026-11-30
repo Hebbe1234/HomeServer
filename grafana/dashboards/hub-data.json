@@ -2113,6 +2113,133 @@
           "rawSql": "SELECT observed_at AS last_run, payload->>'seconds' AS run_seconds, payload->>'bytes' AS size_bytes\nFROM grafana_records\nWHERE source = 'spoken_brief' AND kind = 'run'\nORDER BY observed_at DESC\nLIMIT 1"
         }
       ]
+    },
+    {
+      "id": 44,
+      "type": "stat",
+      "title": "Jellyfin: films on the shelf",
+      "description": "Distinct movies currently known to the Jellyfin source, and how many were played.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 176
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS films,\n       count(*) FILTER (WHERE payload->>'played' = 'true') AS played\nFROM (SELECT DISTINCT ON (external_id) payload\n      FROM grafana_records\n      WHERE source = 'jellyfin' AND kind = 'film'\n      ORDER BY external_id, observed_at DESC) f"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "type": "table",
+      "title": "Jellyfin: source health",
+      "description": "When the Jellyfin source last succeeded or failed.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 176
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'jellyfin'"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "type": "table",
+      "title": "Jellyfin: recently played",
+      "description": "Latest played films on the shelf.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 176
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT * FROM (\n  SELECT DISTINCT ON (external_id)\n         payload->>'title' AS title, payload->>'year' AS year,\n         (payload->>'last_played')::timestamptz AS last_played\n  FROM grafana_records\n  WHERE source = 'jellyfin' AND kind = 'film' AND payload->>'last_played' IS NOT NULL\n  ORDER BY external_id, observed_at DESC\n) f\nORDER BY last_played DESC\nLIMIT 10"
+        }
+      ]
     }
   ]
 }
