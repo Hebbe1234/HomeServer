@@ -224,3 +224,27 @@ def test_cap_of_six_lines_drops_lowest_priority_first() -> None:
     assert any(x.startswith("Library") for x in lines)
     assert any(x.startswith("Birthday") for x in lines)
     assert lines[-1].startswith("No current data")
+
+
+def test_sky_line_included_once_when_present() -> None:
+    line = "Aurora chance tonight 21:00-23:30, clear skies, moon sets 20:40, you are free"
+    text = render_brief_text(brief(sky=line))
+    assert text.splitlines().count(line) == 1
+
+
+def test_no_sky_line_when_null() -> None:
+    assert render_brief_text(brief(sky=None)) == render_brief_text(brief())
+    assert "tonight" not in render_brief_text(brief())
+
+
+def test_sky_line_dropped_first_over_the_cap() -> None:
+    result = brief(
+        sky="Aurora chance tonight 21:00-23:30, clear skies, you are free",
+        events=[BriefItem("09:00", "Standup")],
+        weather=BriefWeather(8.4, 61),
+        power=BriefPower("02:00", "04:00", True),
+        commute=BriefCommute(25, "09:00"),
+        birthdays=[BriefBirthday("Ann", 0)],
+        library_due_soon=[BriefLoan("Dune", date(2026, 11, 25), 2)],
+    )
+    assert "Aurora" not in render_brief_text(result)

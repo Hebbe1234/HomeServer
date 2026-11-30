@@ -138,3 +138,27 @@ def test_full_moon_is_within_a_day_of_24_november() -> None:
         (day + timedelta(hours=h) for h in range(0, 72)), key=lambda t: moon_phase(t).illumination
     )
     assert abs((best - datetime(2026, 11, 24, 15, 0, tzinfo=UTC)).total_seconds()) < 86400
+
+
+def test_sky_line_wording() -> None:
+    from zoneinfo import ZoneInfo
+
+    from homeserver.sky import SkyTonight, sky_line
+
+    tz = ZoneInfo("Europe/Copenhagen")
+    base = {
+        "kind": "aurora",
+        "window_start": datetime(2026, 11, 30, 20, 0, tzinfo=UTC),
+        "window_end": datetime(2026, 11, 30, 22, 30, tzinfo=UTC),
+        "max_kp": 6.0,
+        "cloud_pct": 10.0,
+        "moon_phase": "waning",
+        "moon_illumination": 0.3,
+        "moon_set": datetime(2026, 11, 30, 19, 40, tzinfo=UTC),
+        "free": True,
+    }
+    assert sky_line(SkyTonight(**base), tz) == (  # type: ignore[arg-type]
+        "Aurora chance tonight 21:00-23:30, clear skies, moon sets 20:40, you are free"
+    )
+    busy = SkyTonight(**{**base, "kind": "stars", "moon_set": None, "free": False})  # type: ignore[arg-type]
+    assert sky_line(busy, tz) == "Clear stars tonight 21:00-23:30, clear skies, calendar busy"

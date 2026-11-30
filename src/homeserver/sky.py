@@ -273,3 +273,18 @@ def get_sky_tonight(repo: Repository, settings: Settings, clock: Clock) -> SkyTo
         cloud_max_pct=settings.sky_cloud_max_pct,
         show_stars=settings.sky_show_stars,
     )
+
+
+def sky_line(sky: SkyTonight, tz: ZoneInfo) -> str:
+    """One calm line, e.g. "Aurora chance tonight 21:00-24:00, clear skies, moon sets 20:40, you
+    are free". Mirrors web/src/components/SkyNote.tsx."""
+
+    def hhmm(moment: datetime) -> str:
+        return moment.astimezone(tz).strftime("%H:%M")
+
+    head = "Aurora chance tonight" if sky.kind == "aurora" else "Clear stars tonight"
+    parts = [f"{head} {hhmm(sky.window_start)}-{hhmm(sky.window_end)}", "clear skies"]
+    if sky.moon_set is not None:
+        parts.append(f"moon sets {hhmm(sky.moon_set)}")
+    parts.append("you are free" if sky.free else "calendar busy")
+    return ", ".join(parts)

@@ -31,7 +31,15 @@ def _seed(session: Session, kp: float, cloud: float, event: bool = False) -> Non
         {"time": (NOW.replace(minute=0) + timedelta(hours=i)).isoformat(), "pct": cloud}
         for i in range(30)
     ]
-    repo.upsert_record(Record("weather", "current", NOW.isoformat(), {"cloud_hours": hours}, NOW))
+    repo.upsert_record(
+        Record(
+            "weather",
+            "current",
+            NOW.isoformat(),
+            {"cloud_hours": hours, "temperature_c": 2.0, "wind_kmh": 5.0, "weather_code": 0},
+            NOW,
+        )
+    )
     if event:
         ev = {
             "id": "e1",
@@ -75,3 +83,24 @@ async def test_busy_calendar_marks_not_free(database_url: str, session: Session)
 async def test_cloudy_gives_null(database_url: str, session: Session) -> None:
     _seed(session, kp=6, cloud=90)
     assert await get(database_url, session) is None
+
+
+async def _brief_text(database_url: str, session: Session) -> str:
+    app = _app(database_url, session)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        response = await client.get("/brief")
+    app.state.engine.dispose()
+    assert response.status_code == 200
+    return str(response.json()["text"])
+
+
+async def test_brief_has_sky_line_once_when_present(database_url: str, session: Session) -> None:
+    _seed(session, kp=6, cloud=10)
+    text = await _brief_text(database_url, session)
+    assert sum(1 for line in text.splitlines() if line.startswith("Aurora chance tonight")) == 1
+
+
+async def test_brief_unchanged_when_sky_null(database_url: str, session: Session) -> None:
+    text = await _brief_text(database_url, session)
+    assert "tonight" not in text

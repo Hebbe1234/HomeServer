@@ -1754,6 +1754,7 @@ class BriefResult:
     power: BriefPower | None = None
     commute: BriefCommute | None = None
     birthdays: list[BriefBirthday] = field(default_factory=list)  # today and the next 3 days
+    sky: str | None = None  # tonight's sky line, only when there is something to show
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -1830,6 +1831,17 @@ def _brief_time(item: DayItem) -> str | None:
     return None
 
 
+def _brief_sky(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    from homeserver.sky import get_sky_tonight, sky_line  # sky imports this module
+
+    try:
+        result = get_sky_tonight(repo, settings, clock)
+    except Exception:  # optional garnish: never reported as a missing section
+        logger.warning("brief: sky failed", exc_info=True)
+        return None
+    return None if result is None else sky_line(result, ZoneInfo(settings.timezone))
+
+
 def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult:
     """Today's data assembled from the existing queries; missing or stale sources are listed."""
     tz = ZoneInfo(settings.timezone)
@@ -1850,6 +1862,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
             "commute",
             lambda: _brief_commute(repo, settings, clock, timed[0] if timed else None),
         ),
+        ("sky", "sky", lambda: _brief_sky(repo, settings, clock)),
         (
             "birthdays",
             "birthdays",
@@ -1890,6 +1903,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         power=extras["power"],
         commute=extras["commute"],
         birthdays=extras["birthdays"] or [],
+        sky=extras["sky"],
     )
 
 
