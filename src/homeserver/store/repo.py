@@ -27,6 +27,7 @@ from homeserver.store.models import (
     RhythmMuteRow,
     SearchIndexRow,
     SourceStatusRow,
+    WelfareStateRow,
     WhatsOnRunStatRow,
 )
 
@@ -591,6 +592,28 @@ class Repository:
             .limit(1)
         )
         return self._session.scalars(stmt).first()
+
+    def get_welfare_state(self) -> WelfareStateRow | None:
+        return self._session.get(WelfareStateRow, 1)
+
+    def save_welfare_state(
+        self,
+        level: str,
+        since: datetime,
+        nudged_at: datetime | None,
+        alerted_at: datetime | None,
+        snooze_until: datetime | None,
+    ) -> None:
+        """Replace the single welfare state row."""
+        values = {
+            "level": level,
+            "since": since,
+            "nudged_at": nudged_at,
+            "alerted_at": alerted_at,
+            "snooze_until": snooze_until,
+        }
+        stmt = insert(WelfareStateRow).values(id=1, **values)
+        self._session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=values))
 
     def list_muted_rhythms(self) -> set[str]:
         return set(self._session.scalars(select(RhythmMuteRow.key)))

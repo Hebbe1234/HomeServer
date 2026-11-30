@@ -262,3 +262,20 @@ class QuestRow(Base):
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class WelfareStateRow(Base):
+    """The single row (id 1) holding the welfare episode state (see welfare_job.py)."""
+
+    __tablename__ = "welfare_state"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_welfare_state_single"),
+        CheckConstraint("level IN ('ok', 'nudge', 'alert')", name="ck_welfare_state_level"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    level: Mapped[str] = mapped_column(String(8))
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    nudged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    snooze_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
