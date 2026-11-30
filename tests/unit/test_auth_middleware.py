@@ -48,6 +48,14 @@ def build(repo: FakeRepo, cfg: Settings | None = None, clock: FixedClock | None 
     def feed() -> dict[str, str]:
         return {"ok": "feed"}
 
+    @app.get("/brief/feed.xml")
+    def podcast() -> dict[str, str]:
+        return {"ok": "podcast"}
+
+    @app.get("/brief/audio/{day}.mp3")
+    def podcast_audio(day: str) -> dict[str, str]:
+        return {"ok": day}
+
     @app.post("/do")
     def do() -> dict[str, str]:
         return {"ok": "done"}

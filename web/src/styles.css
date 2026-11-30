@@ -857,6 +857,29 @@ body {
   text-transform: uppercase;
 }
 
+.brief-audio {
+  padding-bottom: 0.5rem;
+}
+
+.brief-listen {
+  appearance: none;
+  background: none;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+}
+
+.brief-audio audio {
+  width: 100%;
+  height: 2.25rem;
+}
+
 .brief-body {
   font-family: var(--serif);
   padding-bottom: 0.75rem;

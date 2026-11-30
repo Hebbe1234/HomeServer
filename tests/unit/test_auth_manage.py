@@ -96,6 +96,7 @@ async def test_the_owner_creates_a_feed_url_that_opens_only_the_feed(env: Env) -
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     path = r.json()["path"]
     assert path.startswith("/feed/calendar.ics?token=hs_")
+    assert r.json()["podcast_path"].startswith("/brief/feed.xml?token=hs_")
     (row,) = env.repo.rows.values()
     assert row.scope == "feed:read" and row.name.startswith("calendar-feed-")
     assert r.json()["token"] not in str(env.repo.rows)

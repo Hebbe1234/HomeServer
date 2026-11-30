@@ -50,6 +50,28 @@ describe("fetchBrief", () => {
     await expect(fetchBrief()).resolves.toEqual(BRIEF);
   });
 
+  it("keeps a hub audio path and ignores anything else", async () => {
+    const audio_url = "/brief/audio/2026-11-24.mp3";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ...BRIEF, audio_url }))),
+    );
+    await expect(fetchBrief()).resolves.toEqual({ ...BRIEF, audio_url });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ...BRIEF,
+              audio_url: "https://evil.example/a.mp3",
+            }),
+          ),
+      ),
+    );
+    await expect(fetchBrief()).resolves.toEqual(BRIEF);
+  });
+
   it("rejects on an HTTP error", async () => {
     vi.stubGlobal(
       "fetch",

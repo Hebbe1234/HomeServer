@@ -300,6 +300,10 @@ Privacy: the archive holds full copies of pages you read, including pages that w
 
 Every day at 06:30 local time (`HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL`, `HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL`, timezone `HOMESERVER_TIMEZONE`) the hub turns today's brief into a 60 to 90 second MP3 with the Piper voice `en_GB-alan-medium` (spike: `docs/spoken-brief-spike.md`). `speech.py` spells out numbers, times ("07:40" becomes "seven forty"), dates and units first. Files are `YYYY-MM-DD.mp3` in `HOMESERVER_BRIEF_DIR` on the host (default `/opt/homeserver-brief`, create it and make it writable by uid 10001), the newest 14 are kept. The result is in the `spoken_brief` source status (last success or last error). A failed run keeps the old files and never affects `/health`. Piper, `lameenc` and the 63 MB voice are installed into `/opt/piper` and `/opt/piper-voices` by the Docker build; if that download fails the build still succeeds and the job reports the error. Set `HOMESERVER_SPOKEN_BRIEF_ENABLED=false` to switch it off. The audio is for private use only (the voice licence), never publish the files.
 
+#### Subscribe in a podcast app
+
+The files are also a private podcast. `GET /brief/feed.xml` is an RSS 2.0 feed (iTunes tags, one item per stored MP3, `itunes:block` so directories ignore it) and `GET /brief/audio/YYYY-MM-DD.mp3` serves a file with range requests (seek and resume). Podcast apps cannot send headers, so both accept the read-only `feed:read` token as `?token=`, exactly like the calendar feed, and nowhere else: mint one with `homeserver token create podcast --scope feed:read` (or use the calendar-feed token from the Access page, which works for both) and add `http://<hub>:8000/brief/feed.xml?token=<token>` as a podcast by URL. The enclosure links in the feed carry the same token. Reachable on the home network until remote access (#484) lands, so let the app download over home Wi-Fi before you leave. The brief card on the Day screen shows a "Listen" button when today's file exists. Run time and size per day are on the Hub data dashboard ("Spoken brief" panels).
+
 
 ## Commute
 

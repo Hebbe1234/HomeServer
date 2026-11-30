@@ -28,6 +28,8 @@ export interface Brief {
   text: string;
   as_of: string;
   sections?: BriefSections;
+  /** Today's spoken brief (MP3), only when the nightly job has made it. */
+  audio_url?: string;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -104,5 +106,16 @@ export async function fetchBrief(signal?: AbortSignal): Promise<Brief> {
   const sections = parseSections(
     (body as unknown as Record<string, unknown>).sections,
   );
-  return sections ? { date, text, as_of, sections } : { date, text, as_of };
+  const raw = (body as unknown as Record<string, unknown>).audio_url;
+  const audio_url =
+    typeof raw === "string" && raw.startsWith("/brief/audio/")
+      ? raw
+      : undefined;
+  return {
+    date,
+    text,
+    as_of,
+    ...(sections ? { sections } : {}),
+    ...(audio_url ? { audio_url } : {}),
+  };
 }

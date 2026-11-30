@@ -23,6 +23,7 @@ const HINTS = { umbrella: "Take an umbrella.", warm: "Dress warm." };
  */
 export function BriefCard({ brief }: Props) {
   const [open, setOpen] = useState(false);
+  const [listening, setListening] = useState(false);
   const bodyId = useId();
   const lines = brief
     ? brief.text.split("\n").filter((line) => line.trim() !== "")
@@ -54,6 +55,28 @@ export function BriefCard({ brief }: Props) {
           </span>
         )}
       </button>
+      {brief.audio_url && (
+        <div className="brief-audio">
+          {listening ? (
+            <audio
+              controls
+              autoPlay
+              preload="none"
+              src={brief.audio_url}
+              aria-label="Spoken brief"
+            />
+          ) : (
+            <button
+              type="button"
+              className="brief-listen"
+              aria-label="Play spoken brief"
+              onClick={() => setListening(true)}
+            >
+              Listen
+            </button>
+          )}
+        </div>
+      )}
       <div id={bodyId} className="brief-body" hidden={!open}>
         {sections ? (
           <>

@@ -1,5 +1,7 @@
 from datetime import date, datetime
+from pathlib import Path
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
@@ -14,6 +16,7 @@ from homeserver.brief import (
 )
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.podcast import todays_audio_url
 from homeserver.queries import get_brief
 from homeserver.store.repo import Repository
 
@@ -81,6 +84,7 @@ class Brief(BaseModel):
     text: str
     as_of: datetime
     sections: BriefSections
+    audio_url: str | None = None  # today's spoken brief (MP3) when it has been made
 
 
 def build_brief(repo: Repository, settings: Settings, clock: Clock) -> Brief:
@@ -125,4 +129,7 @@ def build_brief(repo: Repository, settings: Settings, clock: Clock) -> Brief:
 def brief(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Brief:
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
-    return build_brief(repo, settings, clock)
+    result = build_brief(repo, settings, clock)
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    result.audio_url = todays_audio_url(Path(settings.spoken_brief_dir), today)
+    return result

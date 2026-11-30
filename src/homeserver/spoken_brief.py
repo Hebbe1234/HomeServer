@@ -4,15 +4,16 @@ import asyncio
 import logging
 import re
 import sys
+import time
 from collections.abc import Awaitable, Callable
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from homeserver.api.brief import build_brief
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.sources.base import error_text
+from homeserver.sources.base import Record, error_text
 from homeserver.speech import speakable_brief
 from homeserver.store.db import OpenRepo
 
@@ -22,7 +23,15 @@ SOURCE = "spoken_brief"
 SYNTH_TIMEOUT_SECONDS = 300
 _FILE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.mp3$")
 
+KIND_RUN = "run"
+
 Synth = Callable[[str, Path], Awaitable[None]]
+
+
+def run_record(today: date, size: int, seconds: float, at: datetime) -> Record:
+    """One successful run (size and run time) for the Hub data dashboard; one row per day."""
+    payload = {"day": today.isoformat(), "bytes": size, "seconds": round(seconds, 1)}
+    return Record(SOURCE, KIND_RUN, today.isoformat(), payload, at)
 
 
 def rotate(out_dir: Path, keep: int) -> list[str]:
@@ -41,11 +50,12 @@ async def run_spoken_brief(
     out_dir: Path,
     today: date,
     keep: int,
-    mark_success: Callable[[int], None],
+    mark_success: Callable[[int, float], None],
     mark_error: Callable[[str], None],
 ) -> bool:
     """One run. Never raises. Old files are only rotated after a new one was written."""
     tmp = out_dir / f".{today.isoformat()}.mp3.tmp"
+    started = time.monotonic()
     try:
         text = await asyncio.to_thread(build_text)
         await asyncio.to_thread(out_dir.mkdir, parents=True, exist_ok=True)
@@ -65,7 +75,7 @@ async def run_spoken_brief(
             logger.exception("could not record spoken brief failure")
         return False
     try:
-        await asyncio.to_thread(mark_success, size)
+        await asyncio.to_thread(mark_success, size, time.monotonic() - started)
     except Exception:
         logger.exception("could not record spoken brief success")
     return True
@@ -107,9 +117,12 @@ def make_spoken_brief_runner(
         with open_repo() as repo:
             return speakable_brief(build_brief(repo, settings, clock))
 
-    def mark_success(_size: int) -> None:
+    def mark_success(size: int, seconds: float) -> None:
+        now = clock.now()
+        today = now.astimezone(ZoneInfo(settings.timezone)).date()
         with open_repo() as repo:
-            repo.mark_success(SOURCE, clock.now())
+            repo.upsert_record(run_record(today, size, seconds, now))
+            repo.mark_success(SOURCE, now)
             repo.session.commit()
 
     def mark_error(message: str) -> None:
