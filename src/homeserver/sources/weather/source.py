@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx
 
 from homeserver.sources.base import Record
@@ -16,16 +18,21 @@ class WeatherSource:
     async def fetch(self) -> list[Record]:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
             obs = await fetch_current(client, self._lat, self._lon)
+        payload: dict[str, Any] = {
+            "temperature_c": obs.temperature_c,
+            "wind_kmh": obs.wind_kmh,
+            "weather_code": obs.weather_code,
+        }
+        if obs.cloud_cover_pct is not None:
+            payload["cloud_cover_pct"] = obs.cloud_cover_pct
+        if obs.cloud_hours:
+            payload["cloud_hours"] = [{"time": t, "pct": v} for t, v in obs.cloud_hours]
         return [
             Record(
                 source=self.name,
                 kind="current",
                 external_id=obs.observed_at.isoformat(),
-                payload={
-                    "temperature_c": obs.temperature_c,
-                    "wind_kmh": obs.wind_kmh,
-                    "weather_code": obs.weather_code,
-                },
+                payload=payload,
                 observed_at=obs.observed_at,
             )
         ]

@@ -210,6 +210,11 @@ class Settings(BaseSettings):
     cast_app_id: str | None = None
     cast_devices: str = ""
     log_level: str = "INFO"
+    # Sky tonight: show when Kp reaches the threshold in a dark stretch with cloud below the
+    # limit (percent). sky_show_stars adds a "clear stars" line on clear nights without aurora.
+    sky_kp_threshold: float = Field(default=5.0, ge=0, le=9)
+    sky_cloud_max_pct: float = Field(default=40.0, gt=0, le=100)
+    sky_show_stars: bool = False
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
     # Owner devices (comma separated MACs) whose Wi-Fi presence tells whether the owner is home.

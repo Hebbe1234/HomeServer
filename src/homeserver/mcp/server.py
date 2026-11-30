@@ -31,6 +31,7 @@ from homeserver.api.reading_list import ReadingList
 from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
+from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import SourceStatusOut
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
@@ -314,6 +315,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             return await asyncio.to_thread(load)
         except ValueError as exc:
             raise ToolError(str(exc)) from None
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_sky_tonight() -> dict[str, Any]:
+        """Tonight's sky: `shown` is false when there is nothing worth looking up for. Otherwise
+        `sky` has `kind` (`aurora`: Kp reaches the threshold in a dark, clear window; `stars`: a
+        clear dark night, only when enabled), the `window_start`/`window_end`, `max_kp`,
+        `cloud_pct`, the moon (`moon_phase`, `moon_illumination`, `moon_set`) and `free` (false
+        when a calendar event overlaps the window)."""
+
+        def load() -> dict[str, Any] | None:
+            with deps.open_repo() as repo:
+                return build_sky_tonight(repo, deps.settings, deps.clock)
+
+        sky = await asyncio.to_thread(load)
+        return {"shown": False} if sky is None else {"shown": True, "sky": sky}
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_timeline(

@@ -39,6 +39,7 @@ from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
 from homeserver.api.rhythms import router as rhythms_router
 from homeserver.api.server_health import router as server_health_router
+from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
@@ -565,6 +566,7 @@ def create_app(
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)
+    app.include_router(sky_router)
     app.include_router(source_badges_router)
     app.include_router(sources_router)
     app.include_router(server_health_router)

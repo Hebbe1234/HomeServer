@@ -308,6 +308,8 @@ time zone, and the slowest sample, plus `as_of` and a `stale` flag.
 
 The `space_weather` source reads NOAA's planetary Kp index with its 3-day forecast (no key, every 3 hours) and keeps one record per 3-hour slot, flagged observed, estimated or predicted. It shows on the Hub data Grafana dashboard ("Space weather: Kp index"). Settings: `HOMESERVER_SPACE_WEATHER_INTERVAL_MINUTES`, `HOMESERVER_SPACE_WEATHER_MAX_AGE_MINUTES`.
 
+`GET /sky-tonight` (MCP `get_sky_tonight`) combines that Kp forecast with the hourly cloud cover now kept in the `weather` records, local sun and moon maths and the calendar: it returns an aurora window when Kp reaches `HOMESERVER_SKY_KP_THRESHOLD` (default 5) in a dark stretch with cloud below `HOMESERVER_SKY_CLOUD_MAX_PCT` (default 40), `null` otherwise. `HOMESERVER_SKY_SHOW_STARS=true` also returns a `stars` variant on clear dark nights. `free` is false when a calendar event overlaps the window.
+
 ## Claude usage
 
 The hub can count Claude Code token usage from the session transcripts (`~/.claude/projects/**/*.jsonl`).
