@@ -84,3 +84,39 @@ test("a failing badge request hides the row and leaves the day intact", async ({
   await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Sources" })).toHaveCount(0);
 });
+
+const NIGHT = {
+  since: "2026-11-22T18:42:00Z",
+  until: "2026-11-23T18:42:00Z",
+  clamped: false,
+  shipped: [{ kind: "pr", number: 7, title: "Fix the thing", at: "2026-11-23T02:00:00Z", closes: [], page: "github" }],
+  new_records: [{ page: "fixture", kind: "showing", count: 2 }],
+};
+
+for (const shape of SHAPES) {
+  test.describe(`night shift card, ${shape.name}`, () => {
+    test.use({ viewport: { width: shape.width, height: shape.height } });
+
+    test("collapsed line, expands and remembers last seen", async ({ page, browserName }) => {
+      await page.route("**/night-shift*", (route) => route.fulfill({ json: NIGHT }));
+      await open(page);
+      const toggle = page.getByRole("button", { name: "While you were away: 1 merged, 2 new showings" });
+      await expect(toggle).toBeVisible();
+      await page.screenshot({ path: `e2e-results/night-shift-closed-${shape.name}-${browserName}.png`, fullPage: true });
+      await toggle.click();
+      await expect(page.getByRole("heading", { name: "Shipped" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Fixture" }).first()).toBeVisible();
+      await page.screenshot({ path: `e2e-results/night-shift-open-${shape.name}-${browserName}.png`, fullPage: true });
+      expect(await page.evaluate(() => localStorage.getItem("night-shift-last-seen"))).toBe(NIGHT.until);
+    });
+  });
+}
+
+test("an empty night shift renders nothing", async ({ page }) => {
+  await page.route("**/night-shift*", (route) =>
+    route.fulfill({ json: { since: NIGHT.since, until: NIGHT.until, clamped: false } }),
+  );
+  await open(page);
+  await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+  await expect(page.getByLabel("Night shift")).toHaveCount(0);
+});

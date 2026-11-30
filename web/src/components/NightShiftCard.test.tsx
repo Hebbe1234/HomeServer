@@ -1,0 +1,63 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import type { NightShift } from "../api/nightShift";
+import { readLastSeen } from "../api/nightShift";
+import { clearSourcePages, registerSourcePage } from "../pages/registry";
+import { NightShiftCard } from "./NightShiftCard";
+
+beforeEach(() => {
+  localStorage.clear();
+  clearSourcePages();
+  registerSourcePage({ id: "films", label: "Films", Page: () => null });
+});
+
+const EMPTY: NightShift = { since: "a", until: "2026-11-30T07:00:00Z", shipped: [], newRecords: [], hiccups: [] };
+const DATA: NightShift = {
+  ...EMPTY,
+  shipped: [
+    { kind: "pr", number: 1, title: "One", at: "x", page: "github" },
+    { kind: "pr", number: 2, title: "Two", at: "x", page: "github" },
+    { kind: "issue", number: 3, title: "Three", at: "x", page: "github" },
+  ],
+  newRecords: [{ page: "films", kind: "showing", count: 2 }],
+  hiccups: [{ page: "gcal", error: "boom", recovered: false }],
+};
+
+describe("NightShiftCard", () => {
+  it("renders nothing without data or when nothing is new", () => {
+    const { container, rerender } = render(<NightShiftCard data={null} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<NightShiftCard data={EMPTY} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("is collapsed with a one-line summary", () => {
+    render(<NightShiftCard data={DATA} />);
+    const toggle = screen.getByRole("button", { name: "While you were away: 3 merged, 2 new showings, 1 hiccup" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Shipped")).toBeNull();
+  });
+
+  it("expands into groups with links only for registered pages, and stores last seen", async () => {
+    render(<NightShiftCard data={DATA} />);
+    expect(readLastSeen()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /While you were away/ }));
+    expect(readLastSeen()).toBe("2026-11-30T07:00:00Z");
+    for (const g of ["Shipped", "New", "Hiccups"]) expect(screen.getByRole("heading", { name: g })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Films" })).toHaveAttribute("href", "#/s/films");
+    expect(screen.queryByRole("link", { name: "gcal" })).toBeNull();
+    expect(screen.getByText(/#1 One/)).toBeVisible();
+    expect(screen.getByText(/is failing/)).toBeVisible();
+  });
+
+  it("dismissing hides the card and stores last seen", async () => {
+    const { container } = render(<NightShiftCard data={DATA} />);
+    await userEvent.click(screen.getByRole("button", { name: /While you were away/ }));
+    localStorage.clear();
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(container).toBeEmptyDOMElement();
+    expect(readLastSeen()).toBe("2026-11-30T07:00:00Z");
+  });
+});
