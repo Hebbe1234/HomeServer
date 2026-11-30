@@ -348,3 +348,29 @@ def quest_brief_line(repo: Repository, settings: Settings, clock: Clock) -> str 
     if row is None:
         return None
     return f"Side quest: {row.starts_at.astimezone(tz):%a %H:%M} {row.title}"
+
+
+@dataclass(frozen=True)
+class QuestStamps:
+    stamps: list[QuestItem]  # went quests, newest first
+    month_count: int  # stamps whose event date falls in the current month (home zone)
+
+
+def list_stamps(
+    repo: Repository, settings: Settings, clock: Clock, limit: int = 100
+) -> QuestStamps:
+    tz = ZoneInfo(settings.timezone)
+    rows = list(
+        repo.session.scalars(
+            select(QuestRow)
+            .where(QuestRow.status == "went")
+            .order_by(QuestRow.starts_at.desc(), QuestRow.id.desc())
+        )
+    )
+    today = clock.now().astimezone(tz).date()
+    month = sum(
+        1
+        for r in rows
+        if (d := r.starts_at.astimezone(tz).date()).year == today.year and d.month == today.month
+    )
+    return QuestStamps([_item(r.detail, r) for r in rows[:limit]], month)
