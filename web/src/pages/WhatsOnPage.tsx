@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { fetchWhatsOn, type WhatsOn, type WhatsOnEvent } from "../api/whatsOn";
+import { FilmNightCard } from "../components/FilmNightCard";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, isoDate } from "../format";
+import { useFilmNight } from "../hooks/useFilmNight";
 import { useNow } from "../hooks/useNow";
 import {
   buildLayout,
@@ -115,6 +117,7 @@ export function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date
 /** The What's on source page: the next seven days, grouped by day, with kind chips. */
 export default function WhatsOnPage() {
   const now = useNow();
+  const filmNight = useFilmNight();
   const [data, setData] = useState<WhatsOn | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -141,7 +144,12 @@ export default function WhatsOnPage() {
       empty={data !== null && data.events.length === 0}
       emptyText="No events stored yet"
     >
-      {data && <WhatsOnView events={data.events} now={now} />}
+      {data && (
+        <>
+          <FilmNightCard filmNight={filmNight} now={now} />
+          <WhatsOnView events={data.events} now={now} />
+        </>
+      )}
     </SourcePage>
   );
 }
