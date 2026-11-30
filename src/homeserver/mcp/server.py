@@ -30,6 +30,7 @@ from homeserver.api.quest import build_quest
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
+from homeserver.api.search import build_search
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import SourceStatusOut
@@ -315,6 +316,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             return await asyncio.to_thread(load)
         except ValueError as exc:
             raise ToolError(str(exc)) from None
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def search(query: str, source: str | None = None) -> dict[str, Any]:
+        """Find anything the hub has stored by words: tasks (also completed), calendar events,
+        library loans, films, books, articles, What's on events, GitHub PRs, birthdays and gift
+        ideas. Danish stemming, accents and small typos are tolerated. `source` limits it to one
+        source. Returns `groups` (one per source with `results`: `title`, `snippet` with matches
+        in <mark>, `day`, `page`), newest first inside a group; empty for a very short query."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_search(repo, query, source, 20)
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_sky_tonight() -> dict[str, Any]:
