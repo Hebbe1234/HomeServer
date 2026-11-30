@@ -94,6 +94,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_runway",
         "get_daily_brief",
         "get_whats_on",
+        "get_film_night",
         "get_network_overview",
         "get_reentry",
         "get_night_shift",
