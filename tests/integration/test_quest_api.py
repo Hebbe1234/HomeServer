@@ -224,3 +224,29 @@ async def test_brief_has_no_side_quest_on_other_days(
     await _call(app, "GET", "/quest")
     clock.advance(timedelta(days=2))  # Tuesday
     assert "Side quest" not in await _brief_text(app)
+
+
+async def test_films_already_seen_and_quests_already_done_are_not_proposed(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    _event(session, "Dune", "film", "Biffen", FILM_START)
+    _event(session, "Alien", "film", "Biffen", FILM_START + timedelta(hours=1))
+    _event(session, "Jazz Night", "concert", "Skraaen", FILM_START + timedelta(days=1))
+    Repository(session).upsert_record(
+        Record("letterboxd", "film_watch", "dune", {"title": "Dune", "year": None}, NOW)
+    )
+    session.flush()
+    first = (await _call(app, "GET", "/quest")).json()
+    titles = {first["quest"]["title"], first["alternative"]["title"]}
+    assert titles == {"Alien", "Jazz Night"}  # the seen film is out
+
+    # Go to Jazz Night; next period it must not come back.
+    went = next(q for q in (first["quest"], first["alternative"]) if q["title"] == "Jazz Night")
+    if first["quest"]["title"] != "Jazz Night":
+        await _call(app, "POST", f"/quest/{first['quest']['id']}/swap")
+        went = (await _call(app, "GET", "/quest")).json()["quest"]
+    await _call(app, "POST", f"/quest/{went['id']}/went")
+    clock.advance(timedelta(days=4))
+    _event(session, "Jazz Night", "concert", "Skraaen", NOW + timedelta(days=5, hours=7))
+    nxt = (await _call(app, "GET", "/quest")).json()
+    assert nxt["quest"] is None  # the only upcoming event was already done

@@ -149,3 +149,16 @@ def test_deterministic_for_fixed_inputs() -> None:
     assert first == pick_quests(SLOTS, list(reversed(events)), None, {}, [])
     assert first is not None and first.pick.event.title == "F0"
     assert first.pick.event.start.astimezone(UTC).hour == 18
+
+
+def test_things_already_done_are_never_proposed() -> None:
+    done = ev("Dune (3D)", at(8, 19))
+    fresh = ev("Alien", at(8, 20), venue="Other")
+    picks = pick_quests(SLOTS, [done, fresh], None, {}, [], done_titles=["dune"])
+    assert picks is not None
+    assert picks.pick.event.title == "Alien"
+    assert picks.alternative is None
+
+
+def test_only_done_things_left_means_no_quest() -> None:
+    assert pick_quests(SLOTS, [ev("Dune", at(8, 19))], None, {}, [], done_titles=["dune"]) is None
