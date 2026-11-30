@@ -34,6 +34,7 @@ import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import AccessPage from "./pages/AccessPage";
+import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
 import { AdminLink } from "./components/AdminLink";
@@ -307,6 +308,7 @@ export default function App() {
   if (route.kind === "admin") return <AdminPage />;
   if (route.kind === "backlog") return <BacklogPage />;
   if (route.kind === "access") return <AccessPage />;
+  if (route.kind === "away") return <NightShiftSettingsPage />;
   return <SourceRoute id={route.id} />;
 }
 

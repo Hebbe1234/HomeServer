@@ -1,8 +1,9 @@
 import { useState } from "react";
 
 import { writeLastSeen, type NightShift } from "../api/nightShift";
+import { applyPrefs, readHidden } from "../api/nightShiftPrefs";
 import { getSourcePage } from "../pages/registry";
-import { sourceHref } from "../route";
+import { AWAY_HREF, sourceHref } from "../route";
 
 interface Props {
   data: NightShift | null;
@@ -35,10 +36,11 @@ function PageLink({ page }: { page: string }) {
  * "While you were away": one calm line, expandable into shipped / new / hiccups. Opening or
  * dismissing it stores the hub's `until` as this browser's last-seen time. Hidden when empty.
  */
-export function NightShiftCard({ data, storage }: Props) {
+export function NightShiftCard({ data: all, storage }: Props) {
   const [open, setOpen] = useState(false);
   const [gone, setGone] = useState(false);
-  if (!data || gone) return null;
+  if (!all || gone) return null;
+  const data = applyPrefs(all, readHidden());
   const text = summary(data);
   if (!text) return null;
 
@@ -98,7 +100,10 @@ export function NightShiftCard({ data, storage }: Props) {
           )}
           <button type="button" className="night-shift-dismiss" onClick={dismiss}>
             Dismiss
-          </button>
+          </button>{" "}
+          <a className="night-shift-dismiss" href={AWAY_HREF}>
+            Choose what to show
+          </a>
         </div>
       )}
     </section>

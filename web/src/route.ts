@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 
-export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "source"; id: string };
+export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "source"; id: string };
 
 /** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page, `#/admin` the admin page. */
 export function parseRoute(hash: string): Route {
   if (/^#\/admin\/?$/.test(hash)) return { kind: "admin" };
   if (/^#\/backlog\/?$/.test(hash)) return { kind: "backlog" };
   if (/^#\/access\/?$/.test(hash)) return { kind: "access" };
+  if (/^#\/away\/?$/.test(hash)) return { kind: "away" };
   const match = /^#\/s\/([^/?#]+)\/?$/.exec(hash);
   const raw = match?.[1];
   if (raw) {
@@ -22,6 +23,7 @@ export function parseRoute(hash: string): Route {
 export const ADMIN_HREF = "#/admin";
 export const BACKLOG_HREF = "#/backlog";
 export const ACCESS_HREF = "#/access";
+export const AWAY_HREF = "#/away";
 
 export function sourceHref(id: string): string {
   return `#/s/${encodeURIComponent(id)}`;
