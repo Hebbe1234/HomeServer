@@ -11,7 +11,9 @@ import { RhythmNote } from "./components/RhythmNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { saveCheckin } from "./api/checkin";
+import { sayImFine } from "./api/welfare";
 import { CheckinNote } from "./components/CheckinNote";
+import { WelfareNote } from "./components/WelfareNote";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { PriceCard } from "./components/PriceCard";
@@ -39,6 +41,7 @@ import { markSeen } from "./sourceSeen";
 import { useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
+import { useWelfare } from "./hooks/useWelfare";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useFreshAir } from "./hooks/useFreshAir";
@@ -76,6 +79,7 @@ function DayScreen() {
   const library = useLibrary();
   const garmin = useGarmin();
   const checkins = useCheckins();
+  const welfare = useWelfare();
   const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
   const prices = usePrices();
@@ -208,6 +212,11 @@ function DayScreen() {
           <div className="slot" data-slot="garmin">
             {garmin && <GarminNote garmin={garmin} now={now} />}
           </div>
+          {welfare && welfare.enabled && welfare.state === "nudge" && isToday && offset === 0 && (
+            <div className="slot" data-slot="welfare">
+              <WelfareNote welfare={welfare} confirm={sayImFine} />
+            </div>
+          )}
           {checkins && isToday && offset === 0 && (
             <div className="slot" data-slot="checkin">
               <CheckinNote today={checkins.today} save={saveCheckin} />

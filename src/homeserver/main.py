@@ -50,6 +50,7 @@ from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
 from homeserver.api.weather import router as weather_router
 from homeserver.api.weekly_review import router as weekly_review_router
+from homeserver.api.welfare import router as welfare_router
 from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
 from homeserver.core.auth import AuthMiddleware
@@ -611,6 +612,7 @@ def create_app(
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)
+    app.include_router(welfare_router)
     app.include_router(sky_router)
     app.include_router(search_router)
     app.include_router(source_badges_router)

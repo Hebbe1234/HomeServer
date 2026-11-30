@@ -2240,6 +2240,40 @@
           "rawSql": "SELECT * FROM (\n  SELECT DISTINCT ON (external_id)\n         payload->>'title' AS title, payload->>'year' AS year,\n         (payload->>'last_played')::timestamptz AS last_played\n  FROM grafana_records\n  WHERE source = 'jellyfin' AND kind = 'film' AND payload->>'last_played' IS NOT NULL\n  ORDER BY external_id, observed_at DESC\n) f\nORDER BY last_played DESC\nLIMIT 10"
         }
       ]
+    },
+    {
+      "id": 47,
+      "type": "stat",
+      "title": "Welfare: state",
+      "description": "Welfare watch level (ok, nudge, alert) and since when. Empty while the watch is off or has not run.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 184
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT level, since\nFROM grafana_welfare_state"
+        }
+      ]
     }
   ]
 }
