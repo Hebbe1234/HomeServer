@@ -116,6 +116,7 @@ from homeserver.sources.ynab.source import YnabSource
 from homeserver.spoken_brief import make_spoken_brief_runner
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.web import mount_web
+from homeserver.welfare_job import make_welfare_job
 
 
 class _BareMcpPath:
@@ -524,6 +525,15 @@ def create_app(
                     resolved.spoken_brief_minute_local,
                 )
             )
+        every = []
+        if resolved.welfare_enabled:
+            every.append(
+                (
+                    "welfare",
+                    make_welfare_job(resolved, open_repo, app_clock),
+                    resolved.welfare_check_minutes,
+                )
+            )
         scheduler = build_scheduler(
             sources,
             open_repo,
@@ -532,6 +542,7 @@ def create_app(
             reindex_source,
             local_daily,
             resolved.timezone,
+            every,
         )
         scheduler.start()
         try:

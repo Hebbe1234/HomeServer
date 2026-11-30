@@ -246,6 +246,11 @@ class Settings(BaseSettings):
     welfare_enabled: bool = False
     welfare_nudge_after_hours: float = Field(default=36, gt=0)
     welfare_alert_after_hours: float = Field(default=12, gt=0)
+    # Dry run (default) only logs what would be sent; otherwise welfare_notify_cmd is run through
+    # `bash -c` with the text in $WELFARE_MESSAGE. See docs/welfare.md.
+    welfare_dry_run: bool = True
+    welfare_notify_cmd: str = ""
+    welfare_check_minutes: int = Field(default=15, ge=1)
     # Before-you-go card shows this many days ahead of a trip; re-entry card this many days after.
     reentry_lead_days: int = Field(default=3, ge=1)
     reentry_back_days: int = Field(default=2, ge=1)
