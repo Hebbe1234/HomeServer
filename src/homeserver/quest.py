@@ -29,13 +29,21 @@ TOO_COLD_C = 0.0
 
 
 class _CalendarEvent(Protocol):
-    start: str  # ISO datetime, or ISO date for all-day events
-    end: str
-    all_day: bool
+    @property
+    def start(self) -> str:  # ISO datetime, or ISO date for all-day events
+        ...
+
+    @property
+    def end(self) -> str: ...
+
+    @property
+    def all_day(self) -> bool: ...
 
 
 class _Task(Protocol):
-    due: str | None  # ISO date or datetime
+    @property
+    def due(self) -> str | None:  # ISO date or datetime
+        ...
 
 
 @dataclass(frozen=True)

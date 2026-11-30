@@ -10,10 +10,12 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -231,3 +233,32 @@ class SearchIndexRow(Base):
         TSVECTOR,
         Computed("to_tsvector('danish', immutable_unaccent(title || ' ' || body))", persisted=True),
     )
+
+
+class QuestRow(Base):
+    """One side-quest proposal (see quest_state.py). `week` is the period key: the date of the
+    Sunday or Thursday the proposal belongs to. `detail` holds the event snapshot, the reasons
+    and the one alternative."""
+
+    __tablename__ = "quest"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('proposed', 'accepted', 'swapped', 'went', 'expired')",
+            name="ck_quest_status",
+        ),
+        Index(
+            "uq_quest_open_per_period",
+            "week",
+            unique=True,
+            postgresql_where=text("status IN ('proposed', 'accepted')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    week: Mapped[str] = mapped_column(String(16), index=True)
+    event_ref: Mapped[str] = mapped_column(String(255))
+    title: Mapped[str] = mapped_column(Text)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)

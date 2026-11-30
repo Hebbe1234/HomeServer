@@ -26,6 +26,7 @@ from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
+from homeserver.api.quest import build_quest
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
@@ -280,6 +281,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> ReentryOut:
             with deps.open_repo() as repo:
                 return build_reentry(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_quest() -> dict[str, Any]:
+        """This period's side quest (an event from What's on that fits a free evening or weekend
+        afternoon) with one alternative and the reasons, as `quest` and `alternative`. `quest`
+        has an `id`, a `status` (proposed, accepted, went, expired) and `can_swap`; it is null
+        with a `reason` when nothing fits. The first call after Sunday or Thursday creates the
+        proposal. Accepting or swapping is done in the web app, not here."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_quest(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 
