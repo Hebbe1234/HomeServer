@@ -1,0 +1,29 @@
+# Optional Jellyfin spike (issue #574): measures what a media server costs on this box.
+# Not part of the default stack. Enable it by adding this file in .env:
+#   COMPOSE_FILE=compose.yaml:compose.media.yaml
+# See docs/jellyfin-spike.md for the measurement procedure and the go/no-go checklist.
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:${JELLYFIN_IMAGE_TAG:-10.10.7}
+    # Quick Sync (VAAPI/QSV) needs the render node; the container never gets full privileges.
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - jellyfinconfig:/config
+      - jellyfincache:/cache
+      # Read-only: Jellyfin never needs to write to the library.
+      - ${MEDIA_DIR:-./media}:/media:ro
+    ports:
+      # Same pattern as the app: host side follows JELLYFIN_HOST/JELLYFIN_PORT (default loopback only).
+      - "${JELLYFIN_HOST:-127.0.0.1}:${JELLYFIN_PORT:-8096}:8096"
+    mem_limit: ${JELLYFIN_MEM_LIMIT:-1536m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  jellyfinconfig:
+  jellyfincache:
