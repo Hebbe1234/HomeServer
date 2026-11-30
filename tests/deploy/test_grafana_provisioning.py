@@ -176,6 +176,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Runway (days left)",
         "Letterboxd: average rating",
         "Letterboxd: source health",
+        "Jellyfin: films on the shelf",
+        "Jellyfin: source health",
+        "Jellyfin: recently played",
         "Auth: failures in the last 10 minutes",
         "Auth: active sessions and machine tokens",
         "Auth: denied requests and failed sign-ins per hour",
@@ -292,6 +295,10 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "review" not in recent.lower()
     assert "payload->>'rating'" in by_title["Letterboxd: average rating"]
     assert "source = 'letterboxd'" in by_title["Letterboxd: source health"]
+    jelly = by_title["Jellyfin: films on the shelf"]
+    assert "source = 'jellyfin'" in jelly and "kind = 'film'" in jelly
+    assert "source = 'jellyfin'" in by_title["Jellyfin: source health"]
+    assert "payload->>'last_played'" in by_title["Jellyfin: recently played"]
     network = by_title["Network: source health"]
     assert "source = 'network'" in network
     assert "online" in network

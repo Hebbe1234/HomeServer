@@ -90,6 +90,11 @@ class Settings(BaseSettings):
     letterboxd_user: str | None = None
     letterboxd_interval_minutes: int = Field(default=360, gt=0)
     letterboxd_max_age_minutes: int = Field(default=1440, gt=0)
+    # Jellyfin shelf (movies and play state). Both the URL and an API key are needed; blank: off.
+    jellyfin_url: str | None = None
+    jellyfin_api_key: SecretStr | None = None
+    jellyfin_interval_minutes: int = Field(default=360, gt=0)
+    jellyfin_max_age_minutes: int = Field(default=1440, gt=0)
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"
@@ -298,6 +303,8 @@ class Settings(BaseSettings):
         "commute_home",
         "commute_work",
         "letterboxd_user",
+        "jellyfin_url",
+        "jellyfin_api_key",
         "library_card",
         "library_pin",
         "storygraph_cookie",
