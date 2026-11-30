@@ -1,0 +1,90 @@
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.orm import Session
+
+from homeserver.api.weather import get_repo
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+from homeserver.sources.base import Record
+from homeserver.store.repo import Repository
+from tests.helpers import FixedClock
+
+NOW = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
+
+
+def _app(database_url: str, session: Session) -> FastAPI:
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    app = create_app(settings, clock=FixedClock(NOW))
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    return app
+
+
+@pytest.fixture
+def seeded(session: Session) -> Session:
+    repo = Repository(session)
+    t = NOW - timedelta(hours=3)
+    pr = {"number": 7, "title": "Add night shift", "merged_at": t.isoformat(), "closes": [706]}
+    repo.upsert_record(Record("github", "pull_request", "7", pr, t))
+    repo.upsert_record(Record("todoist", "task_snapshot", "s", {"tasks": []}, t))
+    repo.upsert_record(
+        Record("todoist", "task_snapshot", "old", {"tasks": []}, NOW - timedelta(days=3))
+    )
+    repo.mark_error("garmin", NOW - timedelta(hours=6), "HTTP 500")
+    repo.mark_success("garmin", NOW - timedelta(hours=5))
+    repo.mark_error("ynab", NOW - timedelta(hours=1), "down")
+    session.flush()
+    return session
+
+
+async def get(app: FastAPI, query: str = "") -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get(f"/night-shift{query}")
+
+
+async def test_groups(database_url: str, seeded: Session) -> None:
+    app = _app(database_url, seeded)
+    response = await get(app, "?since=2026-12-01T00:00:00Z")
+    app.state.engine.dispose()
+    body = response.json()
+    assert response.status_code == 200
+    assert body["shipped"] == [
+        {
+            "kind": "pr",
+            "number": 7,
+            "title": "Add night shift",
+            "at": "2026-12-01T05:00:00Z",
+            "closes": [706],
+            "page": "github",
+        }
+    ]
+    counts = {(n["page"], n["kind"]): n["count"] for n in body["new_records"]}
+    assert counts == {("github", "pull_request"): 1, ("todoist", "task_snapshot"): 1}
+    assert [r["page"] for r in body["recovered"]] == ["garmin"]
+    assert body["recovered"][0]["error"] == "HTTP 500"
+    assert [f["page"] for f in body["failing"]] == ["ynab"]
+
+
+async def test_empty_groups_are_omitted(database_url: str, session: Session) -> None:
+    app = _app(database_url, session)
+    body = (await get(app)).json()
+    app.state.engine.dispose()
+    assert set(body) == {"since", "until", "clamped"}
+
+
+async def test_old_since_is_clamped(database_url: str, session: Session) -> None:
+    app = _app(database_url, session)
+    body = (await get(app, "?since=2020-01-01")).json()
+    app.state.engine.dispose()
+    assert body["clamped"] is True and body["since"].startswith("2026-11-17T08:00")
+
+
+@pytest.mark.parametrize("since", ["2027-01-01", "nonsense"])
+async def test_bad_since_is_422(database_url: str, session: Session, since: str) -> None:
+    app = _app(database_url, session)
+    response = await get(app, f"?since={since}")
+    app.state.engine.dispose()
+    assert response.status_code == 422

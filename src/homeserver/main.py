@@ -29,6 +29,7 @@ from homeserver.api.garmin_sleep import router as garmin_sleep_router
 from homeserver.api.goals import router as goals_router
 from homeserver.api.library import router as library_router
 from homeserver.api.network import router as network_router
+from homeserver.api.night_shift import router as night_shift_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.presence import router as presence_router
@@ -551,6 +552,7 @@ def create_app(
     app.include_router(timeline_router)
     app.include_router(weekly_review_router)
     app.include_router(reentry_router)
+    app.include_router(night_shift_router)
     app.include_router(source_badges_router)
     app.include_router(sources_router)
     app.include_router(server_health_router)

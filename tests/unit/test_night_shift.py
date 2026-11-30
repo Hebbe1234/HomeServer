@@ -1,0 +1,61 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from homeserver.night_shift import (
+    InvalidSince,
+    Recovery,
+    Shipped,
+    build_night_shift,
+    clamp_since,
+)
+from homeserver.sources.base import SourceStatus
+
+NOW = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
+SINCE = NOW - timedelta(hours=10)
+
+
+def pr(number: int, hours_ago: float, closes: list[int] | None = None) -> Shipped:
+    return Shipped("pr", number, f"PR {number}", NOW - timedelta(hours=hours_ago), closes or [])
+
+
+def test_clamp_older_than_14_days() -> None:
+    since, clamped = clamp_since(NOW - timedelta(days=30), NOW)
+    assert clamped and since == NOW - timedelta(days=14)
+    assert clamp_since(SINCE, NOW) == (SINCE, False)
+
+
+def test_future_and_naive_since_are_rejected() -> None:
+    with pytest.raises(InvalidSince):
+        clamp_since(NOW + timedelta(seconds=1), NOW)
+    with pytest.raises(InvalidSince):
+        clamp_since(datetime(2026, 12, 1), NOW)
+
+
+def test_groups_and_ordering() -> None:
+    result = build_night_shift(
+        SINCE,
+        NOW,
+        [pr(2, 1, [5]), pr(1, 3), pr(9, 20)],  # #9 is before the window
+        [("todoist", "task_snapshot", 2), ("weather", "forecast", 0)],
+        [Recovery("garmin", "boom", NOW - timedelta(hours=6), NOW - timedelta(hours=5))],
+        [SourceStatus("ynab", None, "HTTP 500", NOW - timedelta(hours=1))],
+    )
+    assert [s.number for s in result.shipped] == [1, 2]
+    assert result.shipped[1].closes == [5] and result.shipped[0].page == "github"
+    assert [(n.page, n.count) for n in result.new_records] == [("todoist", 2)]
+    assert [r.page for r in result.recovered] == ["garmin"]
+    assert [f.page for f in result.failing] == ["ynab"]
+
+
+def test_recovered_source_that_fails_again_is_only_failing() -> None:
+    back = Recovery("garmin", "x", NOW - timedelta(hours=3), NOW - timedelta(hours=2))
+    result = build_night_shift(
+        SINCE, NOW, [], [], [back], [SourceStatus("garmin", None, "again", NOW)]
+    )
+    assert result.recovered == [] and [f.page for f in result.failing] == ["garmin"]
+
+
+def test_empty_when_nothing_happened() -> None:
+    result = build_night_shift(SINCE, NOW, [], [], [], [SourceStatus("ynab", NOW, None, NOW)])
+    assert not (result.shipped or result.new_records or result.recovered or result.failing)
