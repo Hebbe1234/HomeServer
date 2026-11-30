@@ -68,8 +68,8 @@ class SourceRegistry:
         return list(self._sources)
 
 
-async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None:
-    """Fetch once and store the result atomically; never raises.
+async def run_source(source: Source, repo: "Repository", clock: "Clock") -> bool:
+    """Fetch once and store the result atomically; never raises. Returns whether it succeeded.
 
     All upserts and the success mark share one transaction. On any failure that work is
     rolled back (previously stored data is untouched) and the error is recorded separately.
@@ -98,6 +98,7 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None
         records = await source.fetch()
         await asyncio.to_thread(store, records)
         logger.info("source %s fetched %d records", source.name, len(records))
+        return True
     except Exception as exc:
         logger.exception("source %s failed", source.name)
         try:
@@ -105,3 +106,4 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> None
         except Exception:
             logger.exception("could not record error for source %s", source.name)
             await asyncio.to_thread(session.rollback)
+    return False

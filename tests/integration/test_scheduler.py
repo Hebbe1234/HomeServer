@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from homeserver.core.config import Settings
@@ -76,3 +76,62 @@ def test_nightly_job_is_a_daily_cron_at_the_given_hour(engine: Engine) -> None:
     (job,) = scheduler.get_jobs()
     fields = {f.name: str(f) for f in job.trigger.fields}
     assert job.id == "nightly" and fields["hour"] == "2" and fields["minute"] == "30"
+
+
+async def test_after_success_hook_runs_only_for_successful_runs(engine: Engine) -> None:
+    class Failing(NamedSource):
+        async def fetch(self) -> list[Record]:
+            raise RuntimeError("down")
+
+    seen: list[str] = []
+
+    async def hook(name: str) -> None:
+        seen.append(name)
+
+    from homeserver.core.scheduler import _run_job
+
+    open_repo = make_open_repo(engine)
+    await _run_job(NamedSource("ok-src", 5), open_repo, SystemLikeClock(), hook)
+    await _run_job(Failing("bad-src", 5), open_repo, SystemLikeClock(), hook)
+    assert seen == ["ok-src"]
+
+
+def test_app_registers_nightly_search_reindex(engine: Engine, database_url: str) -> None:
+    from homeserver.search.indexer import make_reindex_jobs
+
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    nightly, after = make_reindex_jobs(settings, make_open_repo(engine))
+    scheduler = build_scheduler(
+        SourceRegistry(),
+        make_open_repo(engine),
+        SystemLikeClock(),
+        [("search_reindex", nightly, 3)],
+        after,
+    )
+    (job,) = scheduler.get_jobs()
+    assert job.id == "search_reindex"
+
+
+async def test_reindex_after_success_projects_only_that_source(
+    engine: Engine, database_url: str
+) -> None:
+    from homeserver.search.indexer import make_reindex_jobs
+
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    with Session(engine) as s:
+        Repository(s).upsert_record(
+            Record(
+                "github",
+                "dev_activity",
+                "g",
+                {"merged_24h": 2},
+                datetime(2026, 11, 28, 12, tzinfo=UTC),
+            )
+        )
+        s.commit()
+    _, after = make_reindex_jobs(settings, make_open_repo(engine))
+    await after("github")
+    await after("nonexistent")  # no projection: ignored
+    with Session(engine) as s:
+        titles = [r[0] for r in s.execute(text("SELECT title FROM search_index"))]
+    assert titles == ["2 PRs merged"]

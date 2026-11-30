@@ -5,13 +5,17 @@ drops rows whose record is gone. Modelled on the lifelog timeline adapters (time
 titles and short text leave a projection, never raw payloads.
 """
 
+import asyncio
 import logging
-from collections.abc import Callable, Iterable
-from datetime import UTC, date, datetime
+from collections.abc import Awaitable, Callable, Iterable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
+from homeserver.core.config import Settings
 from homeserver.history import completions_from_snapshots
 from homeserver.queries import DEDUP_WINDOW
+from homeserver.store.db import OpenRepo
 from homeserver.store.repo import Repository, SearchDoc
 
 logger = logging.getLogger(__name__)
@@ -83,10 +87,149 @@ def calendar_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
         yield SearchDoc(ref=ref, title=str(e.get("summary") or ""), body=when, day=day)
 
 
+def _short(text: object, limit: int = 200) -> str:
+    one_line = " ".join(str(text or "").split())
+    return one_line if len(one_line) <= limit else one_line[: limit - 1] + "…"
+
+
+def library_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """Loans of the last year of snapshots (by loan date) and the latest reservations."""
+    since = datetime.now(UTC) - timedelta(days=365)
+    loans: dict[str, dict[str, Any]] = {}
+    for r in repo.list_records("library", "library_snapshot", since):
+        for x in r.payload.get("loans", []):
+            loans[str(x["id"])] = x
+    for loan_id, x in loans.items():
+        raw = x.get("loan_date") or x.get("due")
+        yield SearchDoc(
+            ref=f"loan:{loan_id}",
+            title=str(x.get("title") or ""),
+            body=_short(x.get("author")),
+            day=date.fromisoformat(str(raw)) if raw else None,
+            url_hint="library",
+        )
+    latest = repo.latest_record("library", "library_snapshot")
+    for x in latest.payload.get("reservations", []) if latest is not None else []:
+        raw = x.get("reserved_on")
+        yield SearchDoc(
+            ref=f"reservation:{x['id']}",
+            title=str(x.get("title") or ""),
+            body=_short(f"reserved {x.get('state') or ''}"),
+            day=date.fromisoformat(str(raw)) if raw else None,
+            url_hint="library",
+        )
+
+
+def letterboxd_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """Watched films (with the review text when there is one), by watch day."""
+    for r in repo.list_records("letterboxd", "film_watch"):
+        p = r.payload
+        year = f" ({p['year']})" if p.get("year") else ""
+        rating = f"{p['rating']} stars " if p.get("rating") else ""
+        yield SearchDoc(
+            ref=r.external_id,
+            title=f"{p.get('title') or ''}{year}",
+            body=_short(f"{rating}{p.get('review_text') or ''}".strip(), 400),
+            day=_local_day(r.observed_at, tz),
+            url_hint="letterboxd",
+        )
+
+
+def storygraph_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """Books with author and read status, dated by the last read day."""
+    for r in repo.list_records("storygraph", "book"):
+        p = r.payload
+        last = p.get("last_date_read")
+        authors = ", ".join(str(a) for a in p.get("authors") or [])
+        yield SearchDoc(
+            ref=r.external_id,
+            title=str(p.get("title") or ""),
+            body=_short(f"{authors} {p.get('read_status') or ''}".strip()),
+            day=date.fromisoformat(str(last)[:10]) if last else None,
+            url_hint="storygraph",
+        )
+
+
+def instapaper_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """Saved articles that still exist, title only, by the day they were saved."""
+    for r in repo.list_records("instapaper", "bookmark"):
+        p = r.payload
+        if p.get("gone") or not p.get("title"):
+            continue
+        saved = p.get("saved_at")
+        yield SearchDoc(
+            ref=r.external_id,
+            title=str(p["title"]),
+            day=_local_day(datetime.fromisoformat(str(saved)), tz) if saved else None,
+            url_hint="instapaper",
+        )
+
+
+def whats_on_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """Events by their start day, with venue and kind as body."""
+    for r in repo.list_records("whats_on", "event"):
+        p = r.payload
+        start = datetime.fromisoformat(str(p["start"]))
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=tz)
+        yield SearchDoc(
+            ref=r.external_id,
+            title=str(p.get("title") or ""),
+            body=_short(f"{p.get('kind') or ''} {p.get('venue') or ''}".strip()),
+            day=_local_day(start, tz),
+            url_hint="whats_on",
+        )
+
+
+def github_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """One row per local day with merged PRs (the day's last fetch of the 24h count)."""
+    per_day: dict[date, int] = {}
+    for r in repo.list_records("github", "dev_activity"):
+        per_day[_local_day(r.observed_at, tz)] = int(r.payload.get("merged_24h") or 0)
+    for day, n in sorted(per_day.items()):
+        if n > 0:
+            yield SearchDoc(
+                ref=f"merged:{day.isoformat()}",
+                title=f"{n} PR{'s' if n != 1 else ''} merged",
+                body="github pull requests merged",
+                day=day,
+                url_hint="github",
+            )
+
+
+def birthdays_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """People (name and birthday) and their open gift ideas; notes stay out of the index."""
+    for p in repo.list_people():
+        yield SearchDoc(
+            ref=f"person:{p.id}",
+            title=p.name,
+            body=f"birthday {p.birth_day}/{p.birth_month}",
+            url_hint="birthdays",
+        )
+        for g in repo.list_gift_ideas(p.id):
+            if not g.done:
+                yield SearchDoc(
+                    ref=f"gift:{g.id}",
+                    title=_short(g.text),
+                    body=f"gift idea for {p.name}",
+                    url_hint="birthdays",
+                )
+
+
 PROJECTIONS: dict[str, Projection] = {
     "todoist": todoist_projection,
     "calendar": calendar_projection,
+    "library": library_projection,
+    "letterboxd": letterboxd_projection,
+    "storygraph": storygraph_projection,
+    "instapaper": instapaper_projection,
+    "whats_on": whats_on_projection,
+    "github": github_projection,
+    "birthdays": birthdays_projection,
 }
+
+# Source (record source name) -> projection name, where they differ.
+SOURCE_PROJECTION = {"gcal": "calendar"}
 
 
 def reindex(
@@ -94,7 +237,10 @@ def reindex(
     sources: Iterable[str] | None = None,
     tz: ZoneInfo | None = None,
 ) -> dict[str, tuple[int, int]]:
-    """Re-project the sources (all when None); returns {source: (upserted, deleted)}."""
+    """Re-project the sources (all when None); returns {source: (upserted, deleted)}.
+
+    A projection that fails is logged and left out of the result; the others still run.
+    """
     zone = tz or ZoneInfo("UTC")
     wanted = list(PROJECTIONS) if sources is None else list(sources)
     unknown = [s for s in wanted if s not in PROJECTIONS]
@@ -102,7 +248,34 @@ def reindex(
         raise ValueError(f"no search projection for: {', '.join(sorted(unknown))}")
     result: dict[str, tuple[int, int]] = {}
     for source in wanted:
-        docs = list(PROJECTIONS[source](repo, zone))
-        result[source] = repo.sync_search_source(source, docs)
+        try:
+            with repo.session.begin_nested():  # a failing projection leaves no half-written rows
+                docs = list(PROJECTIONS[source](repo, zone))
+                result[source] = repo.sync_search_source(source, docs)
+        except Exception:
+            logger.exception("search projection %s failed", source)
+            continue
         logger.info("search index %s: %d upserted, %d deleted", source, *result[source])
     return result
+
+
+def make_reindex_jobs(
+    settings: Settings, open_repo: OpenRepo
+) -> tuple[Callable[[], Awaitable[None]], Callable[[str], Awaitable[None]]]:
+    """(nightly full reindex, reindex of one source by its record-source name)."""
+    tz = ZoneInfo(settings.timezone)
+
+    def run(sources: list[str] | None) -> None:
+        with open_repo() as repo:
+            reindex(repo, sources, tz)
+            repo.session.commit()
+
+    async def nightly() -> None:
+        await asyncio.to_thread(run, None)
+
+    async def after_source(source: str) -> None:
+        name = SOURCE_PROJECTION.get(source, source)
+        if name in PROJECTIONS:
+            await asyncio.to_thread(run, [name])
+
+    return nightly, after_source
