@@ -99,6 +99,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_night_shift",
         "get_quest",
         "get_sky_tonight",
+        "search",
     } <= names
     writes = {"add_birthday", "add_gift_idea", "add_goal", "add_goal_entry"}
     assert writes <= names
@@ -907,3 +908,13 @@ async def test_get_runway_matches_the_rest_endpoint(app: FastAPI, session: Sessi
     assert mcp_items == rest
     assert rest[0]["name"] == "backup"
     assert rest[0]["urgent"] is True
+
+
+async def test_search_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("search", {"query": "lighthouse"})
+        short = await client.call_tool("search", {"query": "a"})
+
+    assert result.is_error is False
+    assert result.structured_content == {"query": "lighthouse", "total": 0, "groups": []}
+    assert short.is_error is False
