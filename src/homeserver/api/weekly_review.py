@@ -26,7 +26,8 @@ GUIDANCE = (
     "Weather when present. List `overdue_rhythms` (things you do at a steady interval that "
     'are overdue, at most 3) as one row "Overdue rhythms" when present. Put a short '
     "free-form commentary on top, then the sections. "
-    "Keep it to about "
+    "Add `quest_line` (side quests done this month, with the last stamp) as one line when "
+    "present. Keep it to about "
     "300 words, short, plain and pattern-oriented: name what changed against the week before "
     "and what repeats, not every number. A null delta means the previous week is unknown. "
     "Say which sections are missing and why, using `sources_missing` (a source had no data in "
@@ -67,6 +68,7 @@ class WeeklyReviewOut(BaseModel):
     graveyard: GraveyardOut | None = None
     forecast_line: str | None = None
     overdue_rhythms: list[RhythmOut] = []
+    quest_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -83,6 +85,7 @@ class WeeklyReviewOut(BaseModel):
             else None,
             forecast_line=result.forecast_line,
             overdue_rhythms=[RhythmOut(**vars(r)) for r in result.overdue_rhythms],
+            quest_line=result.quest_line,
         )
 
 

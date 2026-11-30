@@ -22,6 +22,7 @@ from homeserver.store.models import (
     NetworkDeviceLabelRow,
     OAuthTokenRow,
     PersonRow,
+    QuestRow,
     RecordRow,
     RhythmMuteRow,
     SearchIndexRow,
@@ -568,6 +569,28 @@ class Repository:
             delete(RhythmMuteRow).where(RhythmMuteRow.key == key.strip())
         )
         return bool(getattr(result, "rowcount", 0))
+
+    def list_quests_between(self, start: datetime, end: datetime) -> list[QuestRow]:
+        """Quests proposed (created) or scheduled to start in [start, end), oldest first."""
+        stmt = (
+            select(QuestRow)
+            .where(
+                (QuestRow.created_at >= start) & (QuestRow.created_at < end)
+                | (QuestRow.starts_at >= start) & (QuestRow.starts_at < end)
+            )
+            .order_by(QuestRow.starts_at, QuestRow.id)
+        )
+        return list(self._session.scalars(stmt))
+
+    def last_went_quest(self, before: datetime) -> QuestRow | None:
+        """The quest with the latest start before `before` that was stamped as went."""
+        stmt = (
+            select(QuestRow)
+            .where(QuestRow.status == "went", QuestRow.starts_at < before)
+            .order_by(QuestRow.starts_at.desc(), QuestRow.id.desc())
+            .limit(1)
+        )
+        return self._session.scalars(stmt).first()
 
     def list_muted_rhythms(self) -> set[str]:
         return set(self._session.scalars(select(RhythmMuteRow.key)))

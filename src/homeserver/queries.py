@@ -1755,6 +1755,7 @@ class BriefResult:
     commute: BriefCommute | None = None
     birthdays: list[BriefBirthday] = field(default_factory=list)  # today and the next 3 days
     sky: str | None = None  # tonight's sky line, only when there is something to show
+    quest: str | None = None  # open side quest line, only on a quest day
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -1842,6 +1843,16 @@ def _brief_sky(repo: Repository, settings: Settings, clock: Clock) -> str | None
     return None if result is None else sky_line(result, ZoneInfo(settings.timezone))
 
 
+def _brief_quest(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    from homeserver.quest_state import quest_brief_line  # quest_state imports this module
+
+    try:
+        return quest_brief_line(repo, settings, clock)
+    except Exception:  # optional garnish: never reported as a missing section
+        logger.warning("brief: quest failed", exc_info=True)
+        return None
+
+
 def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult:
     """Today's data assembled from the existing queries; missing or stale sources are listed."""
     tz = ZoneInfo(settings.timezone)
@@ -1904,6 +1915,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         commute=extras["commute"],
         birthdays=extras["birthdays"] or [],
         sky=extras["sky"],
+        quest=_brief_quest(repo, settings, clock),
     )
 
 

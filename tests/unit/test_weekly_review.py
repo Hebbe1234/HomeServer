@@ -18,6 +18,7 @@ class FakeRepo:
     def __init__(self, records: list[Record], success: dict[str, datetime]) -> None:
         self._records = records
         self._success = success
+        self.quests: list[Any] = []
 
     def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
         return sorted(
@@ -37,6 +38,13 @@ class FakeRepo:
 
     def list_muted_rhythms(self) -> set[str]:
         return set()
+
+    def list_quests_between(self, start: datetime, end: datetime) -> list[Any]:
+        return [q for q in self.quests if start <= q.created_at < end or start <= q.starts_at < end]
+
+    def last_went_quest(self, before: datetime) -> Any:
+        went = [q for q in self.quests if q.status == "went" and q.starts_at < before]
+        return max(went, key=lambda q: q.starts_at, default=None)
 
     def get_status(self, source: str) -> Any:
         at = self._success.get(source)
@@ -75,6 +83,7 @@ def _review(
     now: datetime = NOW,
     fetched: bool = True,
     settings: Settings = SETTINGS,
+    quests: list[Any] | None = None,
 ):
     success = (
         dict.fromkeys(
@@ -83,7 +92,9 @@ def _review(
         if fetched
         else {}
     )
-    return get_weekly_review(FakeRepo(records, success), settings, FixedClock(now), week)  # type: ignore[arg-type]
+    repo = FakeRepo(records, success)
+    repo.quests = quests or []
+    return get_weekly_review(repo, settings, FixedClock(now), week)  # type: ignore[arg-type]
 
 
 def test_default_week_is_last_full_monday_to_sunday() -> None:
@@ -451,3 +462,35 @@ def test_forecast_line_names_the_best_model_once_there_is_enough_data() -> None:
 def test_forecast_line_absent_before_enough_data() -> None:
     assert _review(_forecast_records(5)).forecast_line is None
     assert _review([]).forecast_line is None
+
+
+def _quest(status: str, day: int, title: str = "Kunsten late opening") -> Any:
+    at = datetime(2026, 11, day, 18, 30, tzinfo=UTC)
+    created = at - timedelta(days=3) if day < 20 else at
+    return SimpleNamespace(status=status, title=title, starts_at=at, created_at=created)
+
+
+def test_quest_line_counts_done_this_month_with_last_stamp() -> None:
+    quests = [
+        _quest("went", 5, "Old one"),
+        _quest("went", 12),
+        _quest("expired", 15),
+        _quest("went", 19, "Dune"),
+    ]
+    assert (
+        _review([], quests=quests).quest_line
+        == "Quests done this month: 3 (last stamp: Dune, 19 Nov)"
+    )
+
+
+def test_quest_line_zero_done_but_proposed_is_shown() -> None:
+    line = _review([], quests=[_quest("expired", 15)]).quest_line
+    assert line == "Quests done this month: 0"
+
+
+def test_quest_line_omitted_without_quests() -> None:
+    assert _review([]).quest_line is None
+
+
+def test_quest_line_ignores_quests_after_the_week() -> None:
+    assert _review([], quests=[_quest("went", 24)]).quest_line is None
