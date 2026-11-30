@@ -18,6 +18,7 @@ import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
 import { CommuteNote } from "./components/CommuteNote";
 import { FreshAirNote } from "./components/FreshAirNote";
+import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
@@ -234,6 +235,7 @@ function DayScreen() {
             swipe.current = null;
           }}
         >
+          <SearchBox />
           <div className="slot brief-slot" data-slot="brief">
             {offset === 0 && <BriefCard brief={brief} />}
           </div>
