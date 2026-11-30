@@ -31,3 +31,14 @@ BEGIN
     GRANT SELECT ON grafana_whats_on_run_stat TO grafana_ro;
   END IF;
 END $$;
+
+-- Welfare watch (#755): the current level and since when only, never signals or timestamps of
+-- the owner's activity. The table comes from migration 0015.
+CREATE OR REPLACE VIEW grafana_welfare_state AS
+  SELECT level, since FROM welfare_state;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_welfare_state TO grafana_ro;
+  END IF;
+END $$;

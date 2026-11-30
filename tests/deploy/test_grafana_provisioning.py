@@ -190,6 +190,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Space weather: Kp index",
         "Spoken brief: run time (s) and size (KB)",
         "Spoken brief: last success and source health",
+        "Welfare: state",
     }
 
 
@@ -209,6 +210,7 @@ READABLE = {
     "grafana_auth_tokens",
     "grafana_auth_sessions",
     "grafana_whats_on_run_stat",
+    "grafana_welfare_state",
 }
 
 
@@ -540,3 +542,18 @@ def test_spoken_brief_panels_chart_run_time_size_and_last_success() -> None:
     assert "$__timeFilter(observed_at)" in run
     health = panels["Spoken brief: last success and source health"]["targets"][0]["rawSql"]
     assert "source_status" in health and "last_success" in health
+
+
+def test_welfare_view_exposes_only_level_and_since() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_welfare_state") :].split(";")[0]
+    assert "FROM welfare_state" in view
+    assert "SELECT *" not in view
+    assert "nudged_at" not in view and "snooze_until" not in view
+
+
+def test_welfare_panel_reads_the_welfare_view() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Welfare: state"]
+    assert panel["type"] == "stat"
+    sql = panel["targets"][0]["rawSql"]
+    assert "grafana_welfare_state" in sql and "level" in sql

@@ -20,3 +20,13 @@ def test_every_job_is_scheduled() -> None:
 
     sched = build_scheduler(SourceRegistry(), lambda: None, C(), every=[("welfare", job, 15)])  # type: ignore[arg-type]
     assert sched.get_job("welfare") is not None
+
+
+def test_welfare_routes_sit_behind_the_default_deny_auth() -> None:
+    from homeserver.core.auth import PUBLIC_PATHS, PUBLIC_PREFIXES, AuthScope, required_scope
+
+    for path in ("/welfare/status", "/welfare/ok", "/welfare/away"):
+        assert path not in PUBLIC_PATHS and not path.startswith(PUBLIC_PREFIXES)
+    assert required_scope("GET", "/welfare/status") == AuthScope.READ
+    assert required_scope("POST", "/welfare/ok") == AuthScope.WRITE_ADDITIVE
+    assert required_scope("POST", "/welfare/away") == AuthScope.WRITE_ADDITIVE

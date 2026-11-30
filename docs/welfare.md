@@ -32,3 +32,16 @@ No data, timestamps or signal names are included. Who receives it is decided by 
 `HOMESERVER_WELFARE_DRY_RUN` defaults to `true`: the message is only logged (warning level) and
 the command is never executed. Set it to `false` only after choosing the contact and channel.
 A failing or slow command (30 s limit) is logged and never breaks the scheduler.
+
+## API and Day screen
+
+- `GET /welfare/status`: `enabled`, `state` (ok, nudge, alert), `since`, `hours_since_last_sign`,
+  `last_signal`, `snooze_until`.
+- `POST /welfare/ok`: "I'm fine". Stores a sign of life and resets the state to `ok`.
+- `POST /welfare/away` with `{"until": "YYYY-MM-DD"}`: snooze the watch until that date (start of
+  the day, local time zone, at most 90 days ahead). Silence is counted from then on.
+
+All three sit behind the normal authentication (read scope for GET, additive write for POST). The
+Day screen shows a calm "Are you OK? I'm fine" card only while the state is `nudge`; when the
+watch is off or the state is `ok` nothing is shown. The Hub data dashboard has a "Welfare: state"
+panel (level and since when, never the signals).

@@ -20,6 +20,7 @@ from homeserver.away import AwayWindow
 from homeserver.core.config import Settings
 from homeserver.history import completions_from_snapshots
 from homeserver.presence import owner_changes
+from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 
 Level = Literal["ok", "nudge", "alert"]
@@ -130,3 +131,44 @@ def evaluate(
             return Evaluation(WelfareState("alert", nudged_at, now), ("alert",))
         return Evaluation(WelfareState("nudge", nudged_at), ())
     return Evaluation(state, ())
+
+
+@dataclass(frozen=True)
+class WelfareStatus:
+    enabled: bool
+    level: Level
+    since: datetime | None
+    last_sign_at: datetime | None
+    last_signal: str | None
+    hours_since_last_sign: float | None
+    snooze_until: datetime | None
+
+
+def welfare_status(repo: Repository, settings: Settings, now: datetime) -> WelfareStatus:
+    """The stored episode state plus the freshest sign of life (for the status API)."""
+    row = repo.get_welfare_state()
+    signals = last_signs_of_life(repo, settings, now) if settings.welfare_enabled else {}
+    seen = {name: at for name, at in signals.items() if at is not None}
+    signal = max(seen, key=lambda name: seen[name]) if seen else None
+    last = seen[signal] if signal else None
+    snooze = row.snooze_until if row and row.snooze_until and row.snooze_until > now else None
+    return WelfareStatus(
+        enabled=settings.welfare_enabled,
+        level=(row.level if row else "ok") if settings.welfare_enabled else "ok",  # type: ignore[arg-type]
+        since=row.since if row else None,
+        last_sign_at=last,
+        last_signal=signal,
+        hours_since_last_sign=round((now - last).total_seconds() / 3600, 1) if last else None,
+        snooze_until=snooze,
+    )
+
+
+def record_im_fine(repo: Repository, now: datetime) -> None:
+    """The owner tapped "I'm fine": a sign of life, and the episode starts over."""
+    repo.upsert_record(Record(IM_FINE_SOURCE, IM_FINE_KIND, now.isoformat(), {}, now))
+    repo.save_welfare_state("ok", now, None, None, None)
+
+
+def set_away_until(repo: Repository, now: datetime, until: datetime) -> None:
+    """Snooze the watch until `until`; silence is counted from then on."""
+    repo.save_welfare_state("ok", now, None, None, until)

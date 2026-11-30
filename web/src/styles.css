@@ -2426,3 +2426,27 @@ body {
   flex: none;
   color: var(--muted);
 }
+
+.welfare {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.welfare-text {
+  margin: 0 0 0.5em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-style: italic;
+}
+
+.welfare-error {
+  margin: 0 0 0.4em;
+}
+
+.welfare-ok {
+  min-height: 44px;
+  padding: 0.5em 1.4em;
+  font: inherit;
+  cursor: pointer;
+}
