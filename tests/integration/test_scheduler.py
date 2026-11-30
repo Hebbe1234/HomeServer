@@ -135,3 +135,22 @@ async def test_reindex_after_success_projects_only_that_source(
     with Session(engine) as s:
         titles = [r[0] for r in s.execute(text("SELECT title FROM search_index"))]
     assert titles == ["2 PRs merged"]
+
+
+def test_local_daily_job_runs_at_local_time(engine: Engine) -> None:
+    async def job() -> None:
+        pass
+
+    scheduler = build_scheduler(
+        SourceRegistry(),
+        make_open_repo(engine),
+        SystemLikeClock(),
+        local_daily=[("spoken_brief", job, 6, 30)],
+        timezone="Europe/Copenhagen",
+    )
+    (found,) = scheduler.get_jobs()
+    assert found.id == "spoken_brief"
+    fields = {f.name: str(f) for f in found.trigger.fields}
+    assert fields["hour"] == "6"
+    assert fields["minute"] == "30"
+    assert str(found.trigger.timezone) == "Europe/Copenhagen"

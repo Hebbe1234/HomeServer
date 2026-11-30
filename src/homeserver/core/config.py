@@ -190,6 +190,14 @@ class Settings(BaseSettings):
     # fetches per run, and the disk guard (stop below the free space or at the archive size cap).
     archive_hour_utc: int = Field(default=2, ge=0, le=23)
     search_reindex_hour_utc: int = Field(default=3, ge=0, le=23)
+    # Nightly spoken brief (MP3 via Piper in its own virtualenv): local time, folder, files kept.
+    spoken_brief_enabled: bool = True
+    spoken_brief_hour_local: int = Field(default=6, ge=0, le=23)
+    spoken_brief_minute_local: int = Field(default=30, ge=0, le=59)
+    spoken_brief_dir: str = "/data/brief"
+    spoken_brief_keep: int = Field(default=14, gt=0)
+    piper_python: str | None = "/opt/piper/bin/python"
+    piper_voice: str = "/opt/piper-voices/en_GB-alan-medium.onnx"
     archive_rate_per_minute: int = Field(default=5, gt=0)
     archive_run_cap: int = Field(default=500, gt=0)
     archive_min_free_mb: int = Field(default=5000, ge=0)

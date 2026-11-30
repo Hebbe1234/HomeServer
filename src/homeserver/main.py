@@ -111,6 +111,7 @@ from homeserver.sources.whats_on.vendelbohus import VendelbohusAdapter
 from homeserver.sources.whats_on.visit_aalborg import VisitAalborgAdapter
 from homeserver.sources.ynab.client import YnabClient
 from homeserver.sources.ynab.source import YnabSource
+from homeserver.spoken_brief import make_spoken_brief_runner
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.web import mount_web
 
@@ -502,7 +503,25 @@ def create_app(
             )
         reindex_nightly, reindex_source = make_reindex_jobs(resolved, open_repo)
         nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
-        scheduler = build_scheduler(sources, open_repo, app_clock, nightly, reindex_source)
+        local_daily = []
+        if resolved.spoken_brief_enabled:
+            local_daily.append(
+                (
+                    "spoken_brief",
+                    make_spoken_brief_runner(resolved, open_repo, app_clock),
+                    resolved.spoken_brief_hour_local,
+                    resolved.spoken_brief_minute_local,
+                )
+            )
+        scheduler = build_scheduler(
+            sources,
+            open_repo,
+            app_clock,
+            nightly,
+            reindex_source,
+            local_daily,
+            resolved.timezone,
+        )
         scheduler.start()
         try:
             async with mcp.session_manager.run():

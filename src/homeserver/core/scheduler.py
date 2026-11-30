@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -31,10 +32,13 @@ def build_scheduler(
     clock: Clock,
     nightly: Sequence[tuple[str, Callable[[], Awaitable[None]], int]] = (),
     on_success: Callable[[str], Awaitable[None]] | None = None,
+    local_daily: Sequence[tuple[str, Callable[[], Awaitable[None]], int, int]] = (),
+    timezone: str = "UTC",
 ) -> AsyncIOScheduler:
     """One interval job per source; each also runs once as soon as the scheduler starts.
 
     `nightly` jobs are (id, coroutine function, UTC hour) and run once a day at that hour.
+    `local_daily` jobs are (id, coroutine function, hour, minute) in `timezone` (DST aware).
     `on_success(source_name)` is awaited after a source run stored its records.
     """
     scheduler = AsyncIOScheduler(timezone="UTC")
@@ -58,6 +62,18 @@ def build_scheduler(
             "cron",
             hour=hour,
             minute=30,
+            id=job_id,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
+        )
+    for job_id, func, hour, minute in local_daily:
+        scheduler.add_job(
+            func,
+            "cron",
+            hour=hour,
+            minute=minute,
+            timezone=ZoneInfo(timezone),
             id=job_id,
             max_instances=1,
             coalesce=True,

@@ -296,6 +296,11 @@ Disk guard: the run stops cleanly when free space is below `HOMESERVER_ARCHIVE_M
 
 Privacy: the archive holds full copies of pages you read, including pages that were behind a login in your browser only if they were publicly fetchable; only the server (and its backups) has them, nothing is sent anywhere, and the Grafana read-only view sees only run counts.
 
+### Spoken brief
+
+Every day at 06:30 local time (`HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL`, `HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL`, timezone `HOMESERVER_TIMEZONE`) the hub turns today's brief into a 60 to 90 second MP3 with the Piper voice `en_GB-alan-medium` (spike: `docs/spoken-brief-spike.md`). `speech.py` spells out numbers, times ("07:40" becomes "seven forty"), dates and units first. Files are `YYYY-MM-DD.mp3` in `HOMESERVER_BRIEF_DIR` on the host (default `/opt/homeserver-brief`, create it and make it writable by uid 10001), the newest 14 are kept. The result is in the `spoken_brief` source status (last success or last error). A failed run keeps the old files and never affects `/health`. Piper, `lameenc` and the 63 MB voice are installed into `/opt/piper` and `/opt/piper-voices` by the Docker build; if that download fails the build still succeeds and the job reports the error. Set `HOMESERVER_SPOKEN_BRIEF_ENABLED=false` to switch it off. The audio is for private use only (the voice licence), never publish the files.
+
+
 ## Commute
 
 With a TomTom key and home/work coordinates set, the hub samples the drive time every 5 minutes in the
