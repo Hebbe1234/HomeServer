@@ -24,12 +24,24 @@ from homeserver.store.models import (
     PersonRow,
     RecordRow,
     RhythmMuteRow,
+    SearchIndexRow,
     SourceStatusRow,
     WhatsOnRunStatRow,
 )
 
 RECOVERY_SOURCE = "hub"  # records written by the hub itself, not fetched from a source
 RECOVERY_KIND = "source_recovered"
+
+
+@dataclass(frozen=True)
+class SearchDoc:
+    """One searchable thing, as a projection hands it to the search index."""
+
+    ref: str  # unique within its source
+    title: str
+    body: str = ""
+    day: date | None = None
+    url_hint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -582,6 +594,39 @@ class Repository:
         self._session.execute(
             stmt.on_conflict_do_update(index_elements=["bookmark_id"], set_=values)
         )
+
+    def sync_search_source(self, source: str, docs: list[SearchDoc]) -> tuple[int, int]:
+        """Make the index rows of `source` exactly `docs`; returns (upserted, deleted)."""
+        unique = {d.ref: d for d in docs}
+        rows = [
+            {
+                "source": source,
+                "ref": d.ref,
+                "title": d.title,
+                "body": d.body,
+                "day": d.day,
+                "url_hint": d.url_hint,
+            }
+            for d in unique.values()
+        ]
+        for i in range(0, len(rows), 1000):  # stay far below the bind-parameter limit
+            stmt = insert(SearchIndexRow).values(rows[i : i + 1000])
+            self._session.execute(
+                stmt.on_conflict_do_update(
+                    constraint="uq_search_index_key",
+                    set_={
+                        "title": stmt.excluded.title,
+                        "body": stmt.excluded.body,
+                        "day": stmt.excluded.day,
+                        "url_hint": stmt.excluded.url_hint,
+                    },
+                )
+            )
+        gone = delete(SearchIndexRow).where(SearchIndexRow.source == source)
+        if unique:
+            gone = gone.where(SearchIndexRow.ref.not_in(list(unique)))
+        deleted = int(self._session.execute(gone).rowcount)  # type: ignore[attr-defined]
+        return len(unique), deleted
 
     def list_archive_statuses(self) -> dict[int, str]:
         rows = self._session.execute(select(ArchiveItemRow.bookmark_id, ArchiveItemRow.status))
