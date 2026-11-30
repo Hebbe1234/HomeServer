@@ -171,6 +171,9 @@ class Settings(BaseSettings):
     # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.
     runway_interval_minutes: int = Field(default=60, gt=0)
     runway_max_age_minutes: int = Field(default=180, gt=0)
+    # NOAA Kp index and forecast (space weather), one small JSON file every 3 hours.
+    space_weather_interval_minutes: int = Field(default=180, gt=0)
+    space_weather_max_age_minutes: int = Field(default=540, gt=0)
     # Calendar feed (GET /feed/calendar.ics): which hub-derived events it carries. Library titles
     # are personal, so they stay out of the feed unless feed_include_titles is set.
     feed_include_birthdays: bool = True
