@@ -33,4 +33,13 @@ describe("App routing", () => {
     go("#/");
     expect(screen.getByLabelText("Timeline")).toBeInTheDocument();
   });
+
+  it("stores seenAt when a source page opens, but not for an unknown page", () => {
+    localStorage.clear();
+    render(<App />);
+    go("#/s/unknown");
+    expect(localStorage.getItem("source-seen:unknown")).toBeNull();
+    go("#/s/films");
+    expect(localStorage.getItem("source-seen:films")).not.toBeNull();
+  });
 });
