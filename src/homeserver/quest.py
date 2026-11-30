@@ -218,16 +218,19 @@ def pick_quests(
     history: Sequence[PastQuest],
     kinds: Sequence[str] = QUEST_KINDS,
     tz: ZoneInfo = DEFAULT_TZ,
+    done_titles: Iterable[str] = (),
 ) -> QuestPicks | None:
     """One pick and one alternative with reasons, or None when nothing fits.
 
     An event is a candidate when it starts inside a free slot and its kind is enabled. Outdoor
     kinds additionally need a dry, non-freezing forecast for that day. `history` is oldest
-    first. Ties break on start time then title so the result is stable.
+    first. Ties break on start time then title so the result is stable. Events whose title matches
+    `done_titles` (things already done) are never candidates.
     """
     quests: list[Quest] = []
+    done = {normalize_title(t) for t in done_titles}
     for event in whats_on_events:
-        if event.kind not in kinds:
+        if event.kind not in kinds or normalize_title(event.title) in done:
             continue
         slot = next((s for s in slots if s.start <= event.start < s.end), None)
         if slot is None:

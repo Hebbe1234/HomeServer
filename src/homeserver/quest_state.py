@@ -183,6 +183,12 @@ def _history(repo: Repository) -> list[PastQuest]:
     return [PastQuest(r.detail.get("kind", ""), r.detail.get("venue", "")) for r in rows]
 
 
+def _done_titles(repo: Repository) -> list[str]:
+    """Titles of quests already gone to (or accepted): never propose the same thing twice."""
+    stmt = select(QuestRow.title).where(QuestRow.status.in_(("accepted", "went")))
+    return list(repo.session.scalars(stmt))
+
+
 def _propose(
     repo: Repository, settings: Settings, clock: Clock, tz: ZoneInfo, week: str
 ) -> QuestRow | None:
@@ -212,9 +218,12 @@ def _propose(
             price=e.price,
         )
         for e in whats_on.events
+        if not e.seen  # a film already in the Letterboxd diary is not a new adventure
     ]
     taste = get_taste_profile(repo, settings, clock, "film")
-    picks = pick_quests(slots, events, taste, {}, _history(repo), tz=tz)
+    picks = pick_quests(
+        slots, events, taste, {}, _history(repo), tz=tz, done_titles=_done_titles(repo)
+    )
     if picks is None:
         return None
     snap = _snapshot(picks.pick)
