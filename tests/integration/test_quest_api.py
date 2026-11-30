@@ -157,6 +157,27 @@ async def test_new_period_proposes_again(
     assert body["quest"]["id"] != first["id"]
 
 
+async def test_stamps_list_went_quests_with_month_count(
+    app: FastAPI, events: None, clock: FixedClock
+) -> None:
+    empty = (await _call(app, "GET", "/quest/stamps")).json()
+    assert empty == {"stamps": [], "month_count": 0}
+    qid = (await _call(app, "GET", "/quest")).json()["quest"]["id"]
+    await _call(app, "POST", f"/quest/{qid}/accept")
+    body = (await _call(app, "GET", "/quest/stamps")).json()
+    assert body["stamps"] == []  # accepted is not yet a stamp
+    await _call(app, "POST", f"/quest/{qid}/went")
+    body = (await _call(app, "GET", "/quest/stamps")).json()
+    assert body["month_count"] == 1
+    [stamp] = body["stamps"]
+    assert stamp["id"] == qid
+    assert {"title", "kind", "venue", "starts_at"} <= stamp.keys()
+    clock.advance(timedelta(days=40))  # next month: still listed, no longer counted
+    later = (await _call(app, "GET", "/quest/stamps")).json()
+    assert len(later["stamps"]) == 1
+    assert later["month_count"] == 0
+
+
 def test_migration_adds_one_open_quest_per_period(session: Session) -> None:
     from sqlalchemy.exc import IntegrityError
 

@@ -2321,4 +2321,85 @@ body {
   display: block;
   color: var(--muted);
   font-size: 0.9em;
+
+/* Side quest card and Quests page: paper look, same rules as the graveyard card. */
+.quest {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.5rem 0 0.75rem;
+}
+
+.quest-heading {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.quest-pick p {
+  margin: 0.15rem 0;
+}
+
+.quest-title {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.quest-meta,
+.quest-reasons,
+.quest-alt,
+.quest-when,
+.quest-stamped {
+  color: var(--muted);
+  font-family: var(--serif);
+}
+
+.quest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.quest-actions button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.quest-link {
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+.quests-count {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+}
+
+.quests-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.quests-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.quests-title {
+  font-family: var(--serif);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quests-meta {
+  flex: none;
+  color: var(--muted);
 }

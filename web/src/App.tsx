@@ -4,6 +4,7 @@ import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
+import { QuestCard } from "./components/QuestCard";
 import { NightShiftCard } from "./components/NightShiftCard";
 import { ReentryCard } from "./components/ReentryCard";
 import { RhythmNote } from "./components/RhythmNote";
@@ -50,6 +51,7 @@ import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
+import { useQuest } from "./hooks/useQuest";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
@@ -83,6 +85,7 @@ function DayScreen() {
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
+  const quest = useQuest();
   const reentry = useReentry();
   const nightShift = useNightShift();
   const rhythms = useRhythms();
@@ -267,6 +270,7 @@ function DayScreen() {
           {offset === 0 && <NightShiftCard data={nightShift} />}
           {offset === 0 && <ReentryCard reentry={reentry} />}
           {offset === 0 && <GraveyardCard graveyard={graveyard} />}
+          {offset === 0 && <QuestCard state={quest} />}
           {offset === 0 && <RhythmNote rhythms={rhythms} now={now} />}
           <SourcesRow badges={badges} fresh={newSources} />
           <AdminLink />

@@ -14,6 +14,7 @@ from homeserver.quest_state import (
     QuestResult,
     accept_quest,
     get_quest,
+    list_stamps,
     swap_quest,
     went_quest,
 )
@@ -70,6 +71,20 @@ def quest(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Q
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return QuestOut.model_validate(build_quest(repo, settings, clock))
+
+
+class StampsOut(BaseModel):
+    stamps: list[QuestItemOut]
+    month_count: int
+
+
+@router.get("/quest/stamps")
+def stamps(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> StampsOut:
+    """The quests marked as went, newest first, and how many fall in the current month."""
+    result = list_stamps(repo, request.app.state.settings, request.app.state.clock)
+    return StampsOut(
+        stamps=[QuestItemOut.from_item(i) for i in result.stamps], month_count=result.month_count
+    )
 
 
 def _run(repo: Repository, action: Any) -> QuestOut:
