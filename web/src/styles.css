@@ -2170,6 +2170,58 @@ body {
   cursor: pointer;
 }
 
+/* Night shift card: one quiet line, expands on tap. */
+.night-shift {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.25rem 0;
+}
+
+.night-shift-toggle,
+.night-shift-dismiss {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  min-height: var(--touch);
+  padding: 0;
+  text-align: left;
+}
+
+.night-shift-toggle {
+  font-family: var(--serif);
+  width: 100%;
+}
+
+.night-shift-group-title {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.night-shift-list {
+  margin: 0.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.night-shift-list li {
+  padding: 0.15rem 0;
+}
+
+.night-shift a {
+  color: var(--accent);
+}
+
+.night-shift-note {
+  color: var(--muted);
+  font-family: var(--serif);
+}
+
 .rhythm-note {
   display: flex;
   flex-wrap: wrap;

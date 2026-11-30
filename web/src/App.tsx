@@ -4,6 +4,7 @@ import { completeTask } from "./api/complete";
 import type { DayItem } from "./api/today";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
+import { NightShiftCard } from "./components/NightShiftCard";
 import { ReentryCard } from "./components/ReentryCard";
 import { RhythmNote } from "./components/RhythmNote";
 import { Clock } from "./components/Clock";
@@ -45,6 +46,7 @@ import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
+import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
 import { useRhythms } from "./hooks/useRhythms";
 import { useNow } from "./hooks/useNow";
@@ -76,6 +78,7 @@ function DayScreen() {
   const brief = useBrief();
   const graveyard = useGraveyard();
   const reentry = useReentry();
+  const nightShift = useNightShift();
   const rhythms = useRhythms();
   const badges = useSourceBadges();
   const liveWeather = useWeather();
@@ -246,6 +249,7 @@ function DayScreen() {
             )}
           </div>
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
+          {offset === 0 && <NightShiftCard data={nightShift} />}
           {offset === 0 && <ReentryCard reentry={reentry} />}
           {offset === 0 && <GraveyardCard graveyard={graveyard} />}
           {offset === 0 && <RhythmNote rhythms={rhythms} now={now} />}
