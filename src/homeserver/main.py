@@ -56,6 +56,7 @@ from homeserver.core.logging import configure_logging
 from homeserver.core.ratelimit import FailureLimiter
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
+from homeserver.search.indexer import make_reindex_jobs
 from homeserver.source_pages import default_badges
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.checkin.source import CheckinSource
@@ -496,7 +497,9 @@ def create_app(
                     resolved.archive_hour_utc,
                 )
             )
-        scheduler = build_scheduler(sources, open_repo, app_clock, nightly)
+        reindex_nightly, reindex_source = make_reindex_jobs(resolved, open_repo)
+        nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
+        scheduler = build_scheduler(sources, open_repo, app_clock, nightly, reindex_source)
         scheduler.start()
         try:
             async with mcp.session_manager.run():

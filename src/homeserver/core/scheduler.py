@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Awaitable, Callable, Sequence
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -6,10 +7,22 @@ from homeserver.core.clock import Clock
 from homeserver.sources.base import Source, SourceRegistry, run_source
 from homeserver.store.db import OpenRepo
 
+logger = logging.getLogger(__name__)
 
-async def _run_job(source: Source, open_repo: OpenRepo, clock: Clock) -> None:
+
+async def _run_job(
+    source: Source,
+    open_repo: OpenRepo,
+    clock: Clock,
+    on_success: Callable[[str], Awaitable[None]] | None = None,
+) -> None:
     with open_repo() as repo:
-        await run_source(source, repo, clock)
+        ok = await run_source(source, repo, clock)
+    if ok and on_success is not None:
+        try:
+            await on_success(source.name)
+        except Exception:
+            logger.exception("after-success hook failed for %s", source.name)
 
 
 def build_scheduler(
@@ -17,10 +30,12 @@ def build_scheduler(
     open_repo: OpenRepo,
     clock: Clock,
     nightly: Sequence[tuple[str, Callable[[], Awaitable[None]], int]] = (),
+    on_success: Callable[[str], Awaitable[None]] | None = None,
 ) -> AsyncIOScheduler:
     """One interval job per source; each also runs once as soon as the scheduler starts.
 
     `nightly` jobs are (id, coroutine function, UTC hour) and run once a day at that hour.
+    `on_success(source_name)` is awaited after a source run stored its records.
     """
     scheduler = AsyncIOScheduler(timezone="UTC")
     for source in registry.all():
@@ -29,7 +44,7 @@ def build_scheduler(
         scheduler.add_job(
             _run_job,
             "interval",
-            args=[source, open_repo, clock],
+            args=[source, open_repo, clock, on_success],
             minutes=source.interval_minutes,
             id=source.name,
             next_run_time=clock.now(),
