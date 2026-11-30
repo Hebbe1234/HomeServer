@@ -31,6 +31,9 @@ services:
       HOMESERVER_ELECTRICITY_AREA: ${HOMESERVER_ELECTRICITY_AREA:-DK1}
       HOMESERVER_ELECTRICITY_INTERVAL_MINUTES: ${HOMESERVER_ELECTRICITY_INTERVAL_MINUTES:-60}
       HOMESERVER_ELECTRICITY_MAX_AGE_MINUTES: ${HOMESERVER_ELECTRICITY_MAX_AGE_MINUTES:-180}
+      HOMESERVER_SPOKEN_BRIEF_ENABLED: ${HOMESERVER_SPOKEN_BRIEF_ENABLED:-true}
+      HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL: ${HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL:-6}
+      HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL: ${HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL:-30}
       HOMESERVER_TODOIST_TOKEN: ${HOMESERVER_TODOIST_TOKEN:-}
       # No colon on purpose: a blank value in .env means "hide nothing", only an unset one means gemt.
       HOMESERVER_TODOIST_HIDDEN_LABEL: ${HOMESERVER_TODOIST_HIDDEN_LABEL-gemt}
@@ -104,6 +107,8 @@ services:
       # Local copies of saved Instapaper pages (the nightly archive job). Writable (owner uid 10001);
       # deploy/backup.sh includes it while it is under its size cap.
       - ${HOMESERVER_ARCHIVE_DIR:-/opt/homeserver-archive}:/data/archive
+      # The nightly spoken brief (MP3 per day, last 14 kept). Writable (owner uid 10001).
+      - ${HOMESERVER_BRIEF_DIR:-/opt/homeserver-brief}:/data/brief
       # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
       - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
     depends_on:
