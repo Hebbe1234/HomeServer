@@ -150,3 +150,50 @@ def build_calendar(
         lines += _all_day(f"reservation-{r.id}", stamp, r.pickup_by, label)
     lines.append("END:VCALENDAR")
     return "".join(fold_line(line) + "\r\n" for line in lines)
+
+
+EVENT_DEFAULT_LENGTH = timedelta(hours=2)  # an event without an end time is shown as this long
+
+
+def _local(moment: datetime, tz: TzInfo) -> str:
+    return moment.astimezone(tz).strftime("%Y%m%dT%H%M%S")
+
+
+def build_event_ics(
+    now: datetime,
+    tz: TzInfo,
+    *,
+    uid: str,
+    summary: str,
+    start: datetime,
+    end: datetime | None,
+    location: str | None,
+    url: str | None,
+) -> str:
+    """One event as a stand-alone iCalendar file (CRLF-terminated), times in the home zone."""
+    zone = getattr(tz, "key", None)
+    tzid = f";TZID={zone}" if zone else ""
+    stop = end if end is not None and end > start else start + EVENT_DEFAULT_LENGTH
+    if zone:
+        starts, stops = _local(start, tz), _local(stop, tz)
+    else:
+        tzid, starts, stops = "", _utc(start), _utc(stop)
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        f"PRODID:{PRODID}",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "BEGIN:VEVENT",
+        f"UID:{uid}@{UID_DOMAIN}",
+        f"DTSTAMP:{_utc(now)}",
+        f"DTSTART{tzid}:{starts}",
+        f"DTEND{tzid}:{stops}",
+        f"SUMMARY:{escape_text(summary)}",
+    ]
+    if location:
+        lines.append(f"LOCATION:{escape_text(location)}")
+    if url:
+        lines.append(f"URL:{url}")
+    lines += ["END:VEVENT", "END:VCALENDAR"]
+    return "".join(fold_line(line) + "\r\n" for line in lines)

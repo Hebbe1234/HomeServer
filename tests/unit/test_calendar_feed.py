@@ -134,3 +134,28 @@ def test_special_characters_round_trip_through_the_parser() -> None:
     _, (e,) = parse(text)
     assert e["SUMMARY"] == "Goal ends: " + name
     assert unfold(text)
+
+
+def test_event_ics_golden_text() -> None:
+    from homeserver.calendar_feed import build_event_ics
+
+    text = build_event_ics(
+        NOW,
+        TZ,
+        uid="whatson-abc",
+        summary="Dune, part 2; late",
+        start=datetime(2026, 12, 11, 18, 30, tzinfo=UTC),
+        end=None,
+        location="Biffen, Aalborg",
+        url="https://example.org/dune",
+    )
+    assert text == (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//HomeServer//Hub calendar//EN\r\n"
+        "CALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\n"
+        "UID:whatson-abc@homeserver\r\nDTSTAMP:20261124T120000Z\r\n"
+        "DTSTART;TZID=Europe/Copenhagen:20261211T193000\r\n"
+        "DTEND;TZID=Europe/Copenhagen:20261211T213000\r\n"
+        "SUMMARY:Dune\\, part 2\\; late\r\nLOCATION:Biffen\\, Aalborg\r\n"
+        "URL:https://example.org/dune\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    unfold(text)  # CRLF and line-length rules hold
