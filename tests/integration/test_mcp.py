@@ -100,6 +100,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_night_shift",
         "get_quest",
         "get_horizon",
+        "get_event_dossier",
         "get_sky_tonight",
         "search",
     } <= names
@@ -767,6 +768,32 @@ async def test_get_quest_returns_rest_shape(app: FastAPI) -> None:
     assert body is not None
     assert body["quest"] is None  # no What's on events stored
     assert body["reason"]
+
+
+async def test_get_event_dossier_matches_rest(app: FastAPI, session: Session) -> None:
+    from datetime import date
+
+    from homeserver.store.repo import SearchDoc
+
+    repo = Repository(session)
+    event = {
+        "id": "d1",
+        "summary": "Fyrtårn besøg",
+        "start": "2026-11-25T18:00:00+01:00",
+        "end": "2026-11-25T19:00:00+01:00",
+        "all_day": False,
+    }
+    repo.upsert_record(Record("gcal", "event_snapshot", "s", {"events": [event]}, T0))
+    repo.sync_search_source("todoist", [SearchDoc("t1", "Køb fyrtårn", "", date(2026, 11, 1))])
+    session.flush()
+    async with connect(app) as client:
+        result = await client.call_tool("get_event_dossier", {"event_id": "d1"})
+        bad = await client.call_tool("get_event_dossier", {"event_id": "nope"})
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["related"][0]["ref"] == "t1"
+    assert bad.is_error is True
 
 
 async def test_get_horizon_returns_rest_shape(app: FastAPI) -> None:

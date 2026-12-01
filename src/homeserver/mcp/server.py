@@ -17,7 +17,7 @@ from homeserver.api.checkin import Checkins
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
 from homeserver.api.dev_activity import DevActivity
-from homeserver.api.events import EventList, EventOut
+from homeserver.api.events import EventList, EventOut, build_dossier_body
 from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.garmin_sleep import SleepOut
@@ -304,6 +304,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 return build_quest(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_event_dossier(event_id: str) -> dict[str, Any]:
+        """What the hub knows about one calendar event (`id` from list_events): `previous` (how
+        often and when it happened before, typical length), `birthday` (a person named in the
+        title), `weather` (forecast and sunset for a timed upcoming event) and `related` (up to 3
+        search hits: tasks, books, films, library items with `title`, `ref`, `day`). Sections
+        with nothing to show are left out. An unknown id is an error."""
+
+        def load() -> dict[str, Any] | None:
+            with deps.open_repo() as repo:
+                body = build_dossier_body(repo, deps.settings, deps.clock, event_id)
+                return body.model_dump(mode="json", exclude_none=True) if body else None
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            raise ToolError(f"unknown event: {event_id}")
+        return result
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_horizon() -> dict[str, Any]:

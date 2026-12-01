@@ -112,3 +112,42 @@ async def test_events_chronological_across_offsets_and_all_day(
     body = (await get_events(app)).json()
 
     assert [e["id"] for e in body["events"]] == ["allday", "early", "late"]
+
+
+async def test_dossier_endpoint_has_related_and_omits_empty(app: FastAPI, session: Session) -> None:
+    from datetime import date
+
+    from homeserver.store.repo import SearchDoc
+
+    repo = Repository(session)
+    event = {
+        "id": "d1",
+        "summary": "Fyrtårn besøg",
+        "start": "2026-11-25T18:00:00+01:00",
+        "end": "2026-11-25T19:00:00+01:00",
+        "all_day": False,
+    }
+    _store(session, T0, [event])
+    repo.sync_search_source("todoist", [SearchDoc("t1", "Køb fyrtårn", "", date(2026, 11, 1))])
+    session.flush()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        hit = await client.get("/events/d1/dossier")
+        missing = await client.get("/events/nope/dossier")
+
+    assert hit.status_code == 200
+    body = hit.json()
+    assert body["related"] == [
+        {"title": "Køb fyrtårn", "ref": "t1", "day": "2026-11-01", "source": "todoist"}
+    ]
+    assert "previous" not in body and "birthday" not in body
+    assert missing.status_code == 404
+
+
+async def test_dossier_endpoint_without_hits_has_no_related(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_event("d2", "2026-11-25T18:00:00+01:00")])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        response = await client.get("/events/d2/dossier")
+
+    assert response.json() == {"event_id": "d2"}

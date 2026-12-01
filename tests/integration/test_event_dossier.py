@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy.orm import Session
 
 from homeserver.core.config import Settings
@@ -62,3 +63,85 @@ def test_dossier_gathers_history_people_and_forecast(database_url: str, session:
 def test_unknown_event_id_gives_none(database_url: str, session: Session) -> None:
     settings = Settings(database_url=database_url, home_lat=57.05, home_lon=9.92)
     assert get_event_dossier(Repository(session), settings, FixedClock(NOW), "nope") is None
+
+
+def _seed_related(session: Session) -> Repository:
+    from datetime import date
+
+    from homeserver.store.repo import SearchDoc
+
+    repo = Repository(session)
+    event = {
+        "id": "e1",
+        "summary": "Fyrtårn besøg",
+        "start": "2026-12-02T18:00:00+01:00",
+        "end": "2026-12-02T20:00:00+01:00",
+        "all_day": False,
+    }
+    repo.upsert_record(Record("gcal", "event_snapshot", "s", {"events": [event]}, NOW))
+    repo.sync_search_source(
+        "calendar",
+        [
+            SearchDoc("e1@2026-12-02T18:00:00+01:00", "Fyrtårn besøg", "18:00", date(2026, 12, 2)),
+            SearchDoc("old@x", "Fyrtårn besøg", "18:00", date(2026, 10, 1)),
+            SearchDoc("new@x", "Fyrtårn middag", "18:00", date(2026, 12, 20)),
+        ],
+    )
+    repo.sync_search_source(
+        "todoist", [SearchDoc("t1", "Køb bog om fyrtårne", "", date(2026, 11, 1), None)]
+    )
+    session.flush()
+    return repo
+
+
+def test_related_hits_exclude_self_and_past_calendar(database_url: str, session: Session) -> None:
+    repo = _seed_related(session)
+    settings = Settings(database_url=database_url, home_lat=57.05, home_lon=9.92)
+
+    dossier = get_event_dossier(repo, settings, FixedClock(NOW), "e1")
+
+    assert dossier is not None
+    refs = {r.ref for r in dossier.related}
+    assert refs == {"new@x", "t1"}
+
+
+def test_related_empty_without_hits(database_url: str, session: Session) -> None:
+    repo = Repository(session)
+    event = {
+        "id": "e2",
+        "summary": "Zzyzx",
+        "start": "2026-12-02T18:00:00+01:00",
+        "end": "2026-12-02T20:00:00+01:00",
+        "all_day": False,
+    }
+    repo.upsert_record(Record("gcal", "event_snapshot", "s", {"events": [event]}, NOW))
+    session.flush()
+
+    dossier = get_event_dossier(
+        repo,
+        Settings(database_url=database_url, home_lat=57.05, home_lon=9.92),
+        FixedClock(NOW),
+        "e2",
+    )
+
+    assert dossier is not None and dossier.related == ()
+
+
+def test_related_search_failure_degrades(
+    database_url: str, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _seed_related(session)
+
+    def boom(*a: object, **k: object) -> None:
+        raise RuntimeError("search down")
+
+    monkeypatch.setattr("homeserver.search.query.search", boom)
+
+    dossier = get_event_dossier(
+        repo,
+        Settings(database_url=database_url, home_lat=57.05, home_lon=9.92),
+        FixedClock(NOW),
+        "e1",
+    )
+
+    assert dossier is not None and dossier.related == ()

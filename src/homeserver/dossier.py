@@ -70,15 +70,29 @@ class WeatherSection:
 
 
 @dataclass(frozen=True)
+class RelatedHit:
+    title: str
+    ref: str
+    day: date | None
+    source: str
+
+
+@dataclass(frozen=True)
 class Dossier:
     event_id: str
     previous: PreviousSection | None = None
     birthday: BirthdaySection | None = None
     weather: WeatherSection | None = None
+    related: tuple[RelatedHit, ...] = ()
 
     @property
     def empty(self) -> bool:
-        return self.previous is None and self.birthday is None and self.weather is None
+        return (
+            self.previous is None
+            and self.birthday is None
+            and self.weather is None
+            and not self.related
+        )
 
 
 def normalise_title(title: str) -> str:
