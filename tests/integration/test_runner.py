@@ -129,3 +129,46 @@ async def test_run_source_reports_partial_error_but_keeps_success(session: Sessi
     assert status is not None
     assert status.last_success == T0
     assert status.last_error == "adapter x: down"
+
+
+async def test_run_source_logs_a_run_row_on_success_and_on_failure(session: Session) -> None:
+    from homeserver.store.models import SourceRunRow
+
+    repo = Repository(session)
+    await run_source(FakeSource([rec("a", 1), rec("b", 2)]), repo, FixedClock(T0))
+    later = T0 + timedelta(minutes=5)
+    await run_source(FakeSource([], RuntimeError("boom")), repo, FixedClock(later))
+
+    rows = list(session.scalars(select(SourceRunRow).order_by(SourceRunRow.started_at)))
+    assert [(r.source, r.ok, r.records, r.error) for r in rows] == [
+        ("fake", True, 2, None),
+        ("fake", False, 0, "boom"),
+    ]
+    assert [r.started_at for r in rows] == [T0, later]
+
+
+async def test_run_log_failure_never_breaks_the_run(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from homeserver.store import repo as repo_module
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise SQLAlchemyError("log table gone")
+
+    monkeypatch.setattr(repo_module.SourceRunRow, "__init__", boom)
+    repo = Repository(session)
+    assert await run_source(FakeSource([rec("a", 1)]), repo, FixedClock(T0)) is True
+
+    assert count(session) == 1
+    status = repo.get_status("fake")
+    assert status is not None and status.last_success == T0
+
+
+def test_prune_runs_deletes_only_old_rows(session: Session) -> None:
+    repo = Repository(session)
+    repo.add_run("fake", T0 - timedelta(days=500), True, 1, None)
+    repo.add_run("fake", T0, True, 1, None)
+    assert repo.prune_runs(T0 - timedelta(days=400)) == 1
+    assert len(repo.list_runs("fake", T0 - timedelta(days=1))) == 1

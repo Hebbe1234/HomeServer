@@ -35,7 +35,7 @@ from homeserver.api.rhythms import overdue_body
 from homeserver.api.search import build_search
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sky import build_sky_tonight
-from homeserver.api.sources import SourceStatusOut
+from homeserver.api.sources import SourceStatusOut, build_gaps_body
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
@@ -167,6 +167,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             with deps.open_repo() as repo:
                 results = get_source_statuses(repo, deps.clock, deps.sources())
             return [SourceStatusOut.from_result(r).model_dump(mode="json") for r in results]
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_data_gaps(days: int = 90) -> dict[str, Any]:
+        """Data coverage per source and local day for the last `days` days (1-400, default 90).
+        Each day has a `state`: complete, partial (some runs failed), missing (no successful
+        run), unknown (before the first logged run) or permanent (a gap in a source whose past
+        cannot be fetched again). Frequently polled sources also have an hourly `hours` grid.
+        `counts` summarises the states per source."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_gaps_body(repo, deps.settings, deps.clock, deps.sources(), days)
 
         return await asyncio.to_thread(load)
 

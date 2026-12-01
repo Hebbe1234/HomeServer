@@ -101,6 +101,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_quest",
         "get_horizon",
         "get_event_dossier",
+        "get_data_gaps",
         "get_sky_tonight",
         "search",
     } <= names
@@ -959,3 +960,16 @@ async def test_search_returns_rest_shape(app: FastAPI) -> None:
     assert result.is_error is False
     assert result.structured_content == {"query": "lighthouse", "total": 0, "groups": []}
     assert short.is_error is False
+
+
+async def test_get_data_gaps_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_data_gaps", {"days": 3})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["days"] == 3
+    [weather] = body["sources"]
+    assert weather["source"] == "weather"
+    assert {d["state"] for d in weather["days"]} == {"unknown"}  # nothing logged yet

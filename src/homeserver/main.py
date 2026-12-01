@@ -94,6 +94,7 @@ from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
+from homeserver.sources.run_log import make_run_prune_job
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.space_weather.source import SpaceWeatherSource
@@ -520,6 +521,7 @@ def create_app(
                 )
             )
         reindex_nightly, reindex_source = make_reindex_jobs(resolved, open_repo)
+        nightly.append(("source_run_prune", make_run_prune_job(open_repo, app_clock), 3))
         nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
         nightly.append(
             ("ui_event_cleanup", make_ui_event_cleanup(resolved, open_repo, app_clock), 3)

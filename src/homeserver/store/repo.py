@@ -1,4 +1,5 @@
 import calendar
+import logging
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -26,11 +27,14 @@ from homeserver.store.models import (
     RecordRow,
     RhythmMuteRow,
     SearchIndexRow,
+    SourceRunRow,
     SourceStatusRow,
     UiEventDailyRow,
     WelfareStateRow,
     WhatsOnRunStatRow,
 )
+
+logger = logging.getLogger(__name__)
 
 RECOVERY_SOURCE = "hub"  # records written by the hub itself, not fetched from a source
 RECOVERY_KIND = "source_recovered"
@@ -334,6 +338,45 @@ class Repository:
             set_={"last_error": error, "last_attempt": at},
         )
         self._session.execute(stmt)
+
+    def add_run(
+        self, source: str, started_at: datetime, ok: bool, records: int, error: str | None
+    ) -> None:
+        """Log one run. Never breaks the caller's transaction: the insert runs in a savepoint
+        and a failure is swallowed."""
+        try:
+            with self._session.begin_nested():
+                self._session.add(
+                    SourceRunRow(
+                        source=source, started_at=started_at, ok=ok, records=records, error=error
+                    )
+                )
+        except SQLAlchemyError:
+            logger.exception("could not log run of source %s", source)
+
+    def list_runs(self, source: str, since: datetime) -> list[SourceRunRow]:
+        """Runs of `source` started at or after `since`, oldest first, plus the very first run
+        ever logged (so coverage knows when the log begins)."""
+        first = self._session.scalar(
+            select(SourceRunRow)
+            .where(SourceRunRow.source == source)
+            .order_by(SourceRunRow.started_at)
+            .limit(1)
+        )
+        rows = list(
+            self._session.scalars(
+                select(SourceRunRow)
+                .where(SourceRunRow.source == source, SourceRunRow.started_at >= since)
+                .order_by(SourceRunRow.started_at)
+            )
+        )
+        if first is not None and (not rows or rows[0].id != first.id) and first.started_at < since:
+            rows.insert(0, first)
+        return rows
+
+    def prune_runs(self, before: datetime) -> int:
+        result = self._session.execute(delete(SourceRunRow).where(SourceRunRow.started_at < before))
+        return int(getattr(result, "rowcount", 0) or 0)
 
     def list_statuses(self) -> list[SourceStatus]:
         rows = self._session.scalars(select(SourceStatusRow).order_by(SourceStatusRow.source))
