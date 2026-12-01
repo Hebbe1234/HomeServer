@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
-from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.gaps import incomplete_days, incomplete_note
+from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
