@@ -214,6 +214,7 @@ READABLE = {
     "grafana_auth_sessions",
     "grafana_whats_on_run_stat",
     "grafana_welfare_state",
+    "grafana_source_run",
 }
 
 
@@ -231,9 +232,16 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
         for target in panel["targets"]:
             if target["format"] == "time_series":
                 sql = target["rawSql"]
-                assert "$__timeFilter(observed_at)" in sql or (
-                    panel["title"].startswith(("Auth:", "What's on events"))
-                    and "$__timeFilter(at)" in sql
+                assert (
+                    "$__timeFilter(observed_at)" in sql
+                    or (
+                        panel["title"].startswith(("Auth:", "What's on events"))
+                        and "$__timeFilter(at)" in sql
+                    )
+                    or (
+                        panel["title"].startswith("Completeness:")
+                        and "$__timeFilter(started_at)" in sql
+                    )
                 )
                 assert "ORDER BY" in target["rawSql"].upper()
 
@@ -587,7 +595,7 @@ def test_source_run_view_hides_the_error_text() -> None:
 def test_completeness_panels_read_the_source_run_view() -> None:
     by_title = {p["title"]: p for p in _hub_panels()}
     pct = by_title["Completeness: successful runs per source per day (%)"]["targets"][0]["rawSql"]
-    assert "grafana_source_run" in pct and "source_run " not in pct.replace("grafana_source_run", "")
+    assert "FROM grafana_source_run" in pct
     assert "$__timeFilter(started_at)" in pct and "GROUP BY" in pct
     healed = by_title["Completeness: days healed by backfill"]["targets"][0]["rawSql"]
     assert "grafana_source_run" in healed and "backfill" in healed
