@@ -55,8 +55,18 @@ class Source(Protocol):
     async def fetch(self) -> list[Record]: ...
 
 
-# Sources that only observe "now": a missed run cannot be fetched again later.
-NON_REPLAYABLE = frozenset({"weather", "fuel", "network", "server", "commute", "space_weather"})
+# Sources whose past cannot be fetched again, with the reason (a missed run is a permanent gap).
+NON_REPLAYABLE_REASONS = {
+    "weather": "observes only the current conditions",
+    "fuel": "the price feed has no history",
+    "network": "observes only the current state of the network",
+    "server": "observes only the current health of the server",
+    "commute": "observes only the current travel time",
+    "space_weather": "observes only the current conditions",
+    "todoist": "the task list is a live snapshot; history cannot be asked for",
+    "checkin": "answers are given by the owner at the time and cannot be re-asked",
+}
+NON_REPLAYABLE = frozenset(NON_REPLAYABLE_REASONS)
 
 
 def is_replayable(source: object) -> bool:

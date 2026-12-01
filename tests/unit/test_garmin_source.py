@@ -162,3 +162,24 @@ def test_registry_with_token_file_has_garmin(tmp_path: object) -> None:
     settings = _settings(garmin_token_file=str(token))
     [source] = [s for s in default_registry(settings).all() if s.name == "garmin"]
     assert (source.interval_minutes, source.max_age_minutes) == (120, 720)
+
+
+async def test_backfill_fetches_activities_and_each_day_of_the_window() -> None:
+    client = FakeClient()
+    start = datetime(2026, 11, 20, 23, 0, tzinfo=UTC)  # 2026-11-21 00:00 local
+    end = datetime(2026, 11, 23, 23, 0, tzinfo=UTC)  # 2026-11-24 00:00 local, exclusive
+    records = await _source(client).backfill(start, end)
+
+    assert client.activity_calls == [("2026-11-21", "2026-11-23")]
+    assert client.daily_calls == ["2026-11-21", "2026-11-22", "2026-11-23"]
+    assert sorted(r.external_id for r in records if r.kind == "daily_summary") == client.daily_calls
+    assert {r.external_id for r in records if r.kind == "activity"} == {"1", "2"}
+
+
+async def test_backfill_keeps_progress_on_a_rate_limit() -> None:
+    client = FakeClient()
+    client.fail_daily_after = 1
+    start = datetime(2026, 11, 20, 23, 0, tzinfo=UTC)
+    end = datetime(2026, 11, 23, 23, 0, tzinfo=UTC)
+    records = await _source(client).backfill(start, end)
+    assert [r.external_id for r in records if r.kind == "daily_summary"] == ["2026-11-21"]
