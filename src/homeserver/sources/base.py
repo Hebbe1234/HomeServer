@@ -75,6 +75,7 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> bool
     rolled back (previously stored data is untouched) and the error is recorded separately.
     """
     session = repo.session
+    started_at = clock.now()
 
     def store(records: list[Record]) -> None:
         for record in records:
@@ -85,11 +86,14 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> bool
         partial = getattr(source, "partial_error", None)
         if isinstance(partial, str) and partial:
             repo.mark_error(source.name, clock.now(), error_text(RuntimeError(partial)))
+        # Run log (a failed insert is swallowed by add_run, it never breaks the run).
+        repo.add_run(source.name, started_at, True, len(records), None)
         session.commit()
 
     def store_error(exc: Exception) -> None:
         session.rollback()
         repo.mark_error(source.name, clock.now(), error_text(exc))
+        repo.add_run(source.name, started_at, False, 0, error_text(exc))
         session.commit()
 
     # The repository is synchronous: run its calls in a worker thread so they never block the

@@ -122,3 +122,30 @@ async def test_sources_omits_unregistered_source_status(app: FastAPI, session: S
     names = [e["source"] for e in (await get_sources(app)).json()]
 
     assert names == ["weather"]
+
+
+async def test_gaps_reports_missing_unknown_and_permanent_days(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    # Weather is polled but cannot be fetched again later: gaps are permanent.
+    for hour in range(0, 24):
+        repo.add_run("weather", T0 - timedelta(days=1) + timedelta(hours=hour - 10), True, 1, None)
+    session.flush()
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        response = await client.get("/sources/gaps", params={"days": 4})
+        bad = await client.get("/sources/gaps", params={"days": 0})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["days"] == 4
+    [weather] = body["sources"]
+    assert weather["source"] == "weather"
+    assert weather["replayable"] is False
+    states = {d["day"]: d["state"] for d in weather["days"]}
+    assert list(states.values())[:2] == ["unknown", "unknown"]
+    assert "permanent" in states.values()
+    assert weather["counts"]["unknown"] == 2
+    assert bad.status_code == 422

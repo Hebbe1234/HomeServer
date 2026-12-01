@@ -11,6 +11,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     SmallInteger,
     String,
     Text,
@@ -295,3 +296,17 @@ class UiEventDailyRow(Base):
     kind: Mapped[str] = mapped_column(String(16))
     device_id: Mapped[str] = mapped_column(String(64))
     count: Mapped[int] = mapped_column(default=0, server_default="0")
+
+
+class SourceRunRow(Base):
+    """One run of a source: the run log behind the coverage view (GET /sources/gaps)."""
+
+    __tablename__ = "source_run"
+    __table_args__ = (Index("ix_source_run_source_started_at", "source", "started_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(64))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    records: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
