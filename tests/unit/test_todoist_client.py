@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 import httpx
@@ -11,6 +12,7 @@ from homeserver.sources.todoist.client import (
     TodoistWriteError,
     close_task,
     fetch_active_tasks,
+    set_due_date,
 )
 
 URL = "https://api.todoist.com/api/v1/tasks"
@@ -232,3 +234,38 @@ async def test_flags_recurring_due() -> None:
         respx.get(URL).respond(json=body)
         tasks = await _fetch()
     assert tasks[0].recurring is True
+
+
+# --- due date ---------------------------------------------------------------------------------
+
+
+async def _set_due(task_id: str = "8001") -> None:
+    async with httpx.AsyncClient() as client:
+        await set_due_date(client, TOKEN, task_id, "2026-12-05")
+
+
+async def test_set_due_date_posts_only_the_due_date() -> None:
+    with respx.mock:
+        route = respx.post("https://api.todoist.com/api/v1/tasks/8001").respond(200, json={})
+        await _set_due()
+
+    assert json.loads(route.calls.last.request.content) == {"due_date": "2026-12-05"}
+    assert route.calls.last.request.headers["authorization"] == f"Bearer {TOKEN}"
+
+
+async def test_set_due_date_404_means_the_task_is_gone() -> None:
+    with respx.mock:
+        respx.post("https://api.todoist.com/api/v1/tasks/8001").respond(404)
+        with pytest.raises(TodoistTaskGone):
+            await _set_due()
+
+
+@pytest.mark.parametrize("status", [400, 500, 503])
+async def test_set_due_date_failures_are_write_errors_without_the_body(status: int) -> None:
+    with respx.mock:
+        respx.post("https://api.todoist.com/api/v1/tasks/8001").respond(status, text=TOKEN)
+        with pytest.raises(TodoistWriteError) as caught:
+            await _set_due()
+
+    assert TOKEN not in str(caught.value)
+    assert str(status) in str(caught.value)
