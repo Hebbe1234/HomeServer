@@ -6,7 +6,14 @@ from datetime import UTC, datetime
 import httpx
 
 from homeserver.sources.base import Record
-from homeserver.sources.gcal.client import TIMEOUT_SECONDS, fetch_events, refresh_access_token
+from homeserver.sources.gcal.backfill import history_record
+from homeserver.sources.gcal.client import (
+    BACKFILL_MAX_PAGES,
+    TIMEOUT_SECONDS,
+    GcalFetchError,
+    fetch_events,
+    refresh_access_token,
+)
 
 SNAPSHOT_KIND = "event_snapshot"
 DAYS_AHEAD = 14
@@ -38,6 +45,27 @@ class GcalSource:
         self.interval_minutes = interval_minutes
         self.max_age_minutes = max_age_minutes
         self._now = now
+
+    async def backfill(self, start: datetime, end: datetime) -> list[Record]:
+        """Past events starting in [start, end) as idempotent `event_history` records (the gap
+        healer); the same paging and upsert key as the one-off `backfill-calendar` command."""
+        refresh_token = await asyncio.to_thread(self._get_refresh_token)
+        if refresh_token is None:
+            raise GcalFetchError("no google refresh token stored; run the consent flow first")
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            access_token = await refresh_access_token(
+                client, self._client_id, self._client_secret, refresh_token
+            )
+            events = await fetch_events(
+                client,
+                access_token,
+                end,
+                0,
+                time_min=start,
+                time_max=end,
+                max_pages=BACKFILL_MAX_PAGES,
+            )
+        return [history_record(e) for e in events]
 
     async def fetch(self) -> list[Record]:
         # The token lookup hits the synchronous database layer, so keep it off the event loop.

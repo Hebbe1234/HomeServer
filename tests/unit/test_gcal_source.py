@@ -7,7 +7,7 @@ from pydantic import SecretStr
 
 from homeserver.core.config import Settings
 from homeserver.main import default_registry
-from homeserver.sources.gcal.client import EVENTS_URL, TOKEN_URL, GcalAuthError
+from homeserver.sources.gcal.client import EVENTS_URL, TOKEN_URL, GcalAuthError, GcalFetchError
 from homeserver.sources.gcal.source import SNAPSHOT_KIND, GcalSource
 
 NOW = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
@@ -83,3 +83,35 @@ def test_registered_only_with_client_id_and_secret() -> None:
     assert "gcal" not in [s.name for s in only_id.all()]
     full = default_registry(_settings(google_client_id="cid", google_client_secret=SecretStr("s")))
     assert "gcal" in [s.name for s in full.all()]
+
+
+async def test_backfill_stores_event_history_for_the_window_idempotently() -> None:
+    body = {
+        "items": [
+            {
+                "id": "e1",
+                "summary": "Dentist",
+                "start": {"dateTime": "2026-11-20T09:00:00+01:00"},
+                "end": {"dateTime": "2026-11-20T10:00:00+01:00"},
+            }
+        ]
+    }
+    start = datetime(2026, 11, 19, 23, 0, tzinfo=UTC)
+    end = datetime(2026, 11, 20, 23, 0, tzinfo=UTC)
+    with respx.mock:
+        respx.post(TOKEN_URL).respond(json={"access_token": "at"})
+        route = respx.get(EVENTS_URL).respond(json=body)
+        first = await _source().backfill(start, end)
+        second = await _source().backfill(start, end)
+    params = route.calls[0].request.url.params
+    assert params["timeMin"].startswith("2026-11-19T23:00:00")
+    assert params["timeMax"].startswith("2026-11-20T23:00:00")
+    assert [(r.kind, r.external_id) for r in first] == [
+        ("event_history", "e1@2026-11-20T09:00:00+01:00")
+    ]
+    assert [r.external_id for r in second] == [r.external_id for r in first]
+
+
+async def test_backfill_without_a_refresh_token_fails() -> None:
+    with pytest.raises(GcalFetchError):
+        await _source(token=None).backfill(NOW, NOW)

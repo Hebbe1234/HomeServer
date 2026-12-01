@@ -86,6 +86,32 @@ class GarminSource:
             records.append(self._daily_record(summary))
         return records
 
+    async def backfill(self, start: datetime, end: datetime) -> list[Record]:
+        """Activities and daily summaries for the local days in [start, end) (the gap healer).
+
+        Unlike `fetch` this is not capped per run; a rate limit ends it with what was fetched,
+        and the days still without a record are tried again the next night.
+        """
+        first = start.astimezone(self._tz).date()
+        last = (end.astimezone(self._tz) - timedelta(microseconds=1)).date()
+        records: list[Record] = []
+        activities = await asyncio.to_thread(
+            self._client.fetch_activities, first.isoformat(), last.isoformat()
+        )
+        records.extend(self._activity_record(a) for a in activities)
+        day = first
+        while day <= last:
+            try:
+                summary = await asyncio.to_thread(self._client.fetch_daily, day.isoformat())
+            except GarminRateLimitError:
+                if not records:
+                    raise
+                log.warning("garmin rate limit hit; keeping %d backfilled records", len(records))
+                break
+            records.append(self._daily_record(summary))
+            day += timedelta(days=1)
+        return records
+
     def _activity_record(self, a: Activity) -> Record:
         started = datetime.fromisoformat(a.start_local).replace(tzinfo=self._tz)
         return Record(SOURCE, KIND_ACTIVITY, str(a.id), asdict(a), started)
