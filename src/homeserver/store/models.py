@@ -310,3 +310,5 @@ class SourceRunRow(Base):
     ok: Mapped[bool] = mapped_column(Boolean)
     records: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+    # A run by the gap healer: started_at is then the start of the day it filled in.
+    backfill: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

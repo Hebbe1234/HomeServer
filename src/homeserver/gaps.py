@@ -22,6 +22,7 @@ COMPLETE_RATIO = 0.8
 class Run:
     started_at: datetime  # timezone-aware
     ok: bool
+    backfill: bool = False  # written by the gap healer; started_at is the day it filled
 
 
 @dataclass(frozen=True)
@@ -82,9 +83,13 @@ def coverage(
         covered = max(0.0, (hi - lo).total_seconds())
         known = first is not None and first < end
         expected = expected_runs_per_day * covered / 86400 if known else 0.0
-        ok = sum(1 for r in run_list if r.ok and start <= r.started_at < end)
+        in_day = [r for r in run_list if r.ok and start <= r.started_at < end]
+        healed = any(r.backfill for r in in_day)
+        ok = sum(1 for r in in_day if not r.backfill)
+        if healed:  # a backfilled day counts as fully collected
+            ok = max(ok, math.ceil(expected_runs_per_day * (end - start).total_seconds() / 86400))
         state = _classify(ok, expected, known, replayable)
-        hours = _hours(run_list, start, end, first, now, replayable) if dense else None
+        hours = _hours(run_list, start, end, first, now, replayable, healed) if dense else None
         result.append(DayCoverage(day, state, ok, round(expected), hours))
     return result
 
@@ -96,6 +101,7 @@ def _hours(
     first: datetime | None,
     now: datetime,
     replayable: bool,
+    healed: bool = False,
 ) -> list[State]:
     states: list[State] = []
     hour_start = start
@@ -103,7 +109,7 @@ def _hours(
         hour_end = hour_start + timedelta(hours=1)
         if first is None or first >= hour_end or hour_start >= now:
             states.append("unknown")
-        elif any(r.ok and hour_start <= r.started_at < hour_end for r in runs):
+        elif healed or any(r.ok and hour_start <= r.started_at < hour_end for r in runs):
             states.append("complete")
         else:
             states.append("missing" if replayable else "permanent")

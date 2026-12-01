@@ -85,3 +85,13 @@ def test_dense_hours_grid() -> None:
     assert hours is not None and len(hours) == 24
     assert hours[:13].count("missing") == 1  # local hours 0-12 passed; one was skipped
     assert hours[13:] == ["unknown"] * 11  # the future
+
+
+def test_backfill_run_makes_a_missing_day_complete() -> None:
+    day_start = datetime(2026, 12, 8, 23, 0, tzinfo=UTC)  # local midnight of Dec 9
+    runs = [Run(datetime(2026, 12, 7, 10, 0, tzinfo=UTC), True)]
+    assert coverage(runs, 24, 2, TZ, NOW)[0].state == "missing"
+    runs.append(Run(day_start, True, backfill=True))
+    healed = coverage(runs, 24, 2, TZ, NOW, dense=True)[0]
+    assert healed.state == "complete"
+    assert healed.hours is not None and set(healed.hours) == {"complete"}

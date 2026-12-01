@@ -55,6 +55,23 @@ class Source(Protocol):
     async def fetch(self) -> list[Record]: ...
 
 
+# Sources that only observe "now": a missed run cannot be fetched again later.
+NON_REPLAYABLE = frozenset({"weather", "fuel", "network", "server", "commute", "space_weather"})
+
+
+def is_replayable(source: object) -> bool:
+    """Whether a missed run can be made up later. A source may set `replayable` itself
+    (the non_replayable marker); otherwise the known observe-only sources are non-replayable."""
+    name = getattr(source, "name", "")
+    return bool(getattr(source, "replayable", name not in NON_REPLAYABLE))
+
+
+class Backfillable(Protocol):
+    """Optional: a source whose history can be fetched again, detected like partial_error."""
+
+    async def backfill(self, start: datetime, end: datetime) -> list["Record"]: ...
+
+
 class SourceRegistry:
     def __init__(self) -> None:
         self._sources: list[Source] = []
