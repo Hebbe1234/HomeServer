@@ -2483,3 +2483,29 @@ body {
   font: inherit;
   cursor: pointer;
 }
+
+.horizon {
+  margin: 0.5rem 0;
+  color: var(--muted, #6b6b6b);
+  font-size: 0.95rem;
+}
+.horizon-line,
+.horizon-picks {
+  margin: 0.2rem 0;
+}
+.horizon-picks {
+  list-style: none;
+  padding: 0;
+  font-size: 0.9rem;
+}
+.horizon-ics,
+.horizon-dismiss {
+  font: inherit;
+  font-size: 0.85rem;
+  background: none;
+  border: none;
+  padding: 0.4rem 0.2rem;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
