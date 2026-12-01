@@ -87,3 +87,15 @@ def test_future_occurrences_are_ignored() -> None:
 def test_normalise_strips_noise() -> None:
     assert normalise("Dentist 14:30 - Dr. Smith") == frozenset({"dentist"})
     assert normalise("") == frozenset()
+
+
+def test_skipped_days_do_not_count_towards_overdue_ratio() -> None:
+    occurrences = _every("Haircut", [42, 42, 42], 60)
+    [plain] = detect_overdue(occurrences, [], TODAY)
+    skip = {TODAY - timedelta(days=n) for n in range(5, 20)}  # 15 days without data
+    [skipped] = detect_overdue(occurrences, [], TODAY, 0, skip_calendar=skip)
+    assert skipped.overdue_ratio == round((60 - 15) / 42, 2)
+    assert skipped.overdue_ratio < plain.overdue_ratio
+    assert detect_overdue(occurrences, [], TODAY, 0, skip_todoist=skip)[0].overdue_ratio == (
+        plain.overdue_ratio
+    )

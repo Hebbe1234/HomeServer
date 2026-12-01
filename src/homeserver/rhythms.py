@@ -11,13 +11,15 @@ import itertools
 import re
 import statistics
 from collections import Counter
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.history import completions_from_snapshots
 from homeserver.store.repo import Repository
 
@@ -89,11 +91,16 @@ def cluster_titles(occurrences: list[tuple[str, date]]) -> list[Cluster]:
     return clusters
 
 
-def _regular_interval(days: list[date]) -> float | None:
+def _span(a: date, b: date, skip: Collection[date]) -> int:
+    """Days from a to b, not counting `skip` days (days the source has no data for)."""
+    return (b - a).days - sum(1 for d in skip if a < d <= b)
+
+
+def _regular_interval(days: list[date], skip: Collection[date] = ()) -> float | None:
     """The median interval when the days form a steady rhythm, else None."""
     if len(days) < MIN_OCCURRENCES:
         return None
-    gaps = [(b - a).days for a, b in itertools.pairwise(days)]
+    gaps = [_span(a, b, skip) for a, b in itertools.pairwise(days)]
     median = statistics.median(gaps)
     if not MIN_INTERVAL_DAYS <= median <= MAX_INTERVAL_DAYS:
         return None
@@ -103,10 +110,12 @@ def _regular_interval(days: list[date]) -> float | None:
     return float(median)
 
 
-def _rhythms(clusters: list[Cluster], today: date, source: Source) -> list[Rhythm]:
+def _rhythms(
+    clusters: list[Cluster], today: date, source: Source, skip: Collection[date] = ()
+) -> list[Rhythm]:
     found = []
     for c in clusters:
-        typical = _regular_interval(c.days)
+        typical = _regular_interval(c.days, skip)
         if typical is None:
             continue
         last = c.days[-1]
@@ -115,7 +124,7 @@ def _rhythms(clusters: list[Cluster], today: date, source: Source) -> list[Rhyth
                 c.title,
                 typical,
                 last,
-                round((today - last).days / typical, 2),
+                round(_span(last, today, skip) / typical, 2),
                 source,
                 cluster_key(c.tokens),
             )
@@ -128,8 +137,13 @@ def detect_overdue(
     todoist: list[tuple[str, date]],
     today: date,
     min_ratio: float = OVERDUE_RATIO,
+    skip_calendar: Collection[date] = (),
+    skip_todoist: Collection[date] = (),
 ) -> list[Rhythm]:
     """Rhythms whose overdue ratio exceeds `min_ratio`, most overdue first.
+
+    Days in `skip_calendar` / `skip_todoist` (data missing for that source) do not count towards
+    intervals or the time since the last occurrence.
 
     Calendar clusters win; a Todoist completion cluster is only used when no calendar cluster
     with enough occurrences has a similar title. Occurrences after `today` are ignored.
@@ -141,8 +155,8 @@ def detect_overdue(
         for c in cluster_titles([o for o in todoist if o[1] <= today])
         if not any(_similar(c.tokens, k) for k in covered)
     ]
-    rhythms = _rhythms(calendar_clusters, today, "calendar") + _rhythms(
-        todoist_clusters, today, "todoist"
+    rhythms = _rhythms(calendar_clusters, today, "calendar", skip_calendar) + _rhythms(
+        todoist_clusters, today, "todoist", skip_todoist
     )
     overdue = [r for r in rhythms if r.overdue_ratio > min_ratio]
     overdue.sort(key=lambda r: (-r.overdue_ratio, r.title))
@@ -176,13 +190,40 @@ def _todoist_occurrences(repo: Repository, tz: ZoneInfo) -> list[tuple[str, date
     return found
 
 
+_SOURCES = {"calendar": "gcal", "todoist": "todoist"}
+_LOOKBACK = timedelta(days=400)
+
+
+def _skipped(
+    repo: Repository, settings: Settings, clock: Clock, today: date
+) -> dict[str, set[date]]:
+    return {
+        name: incomplete_days(repo, settings, clock, src, today - _LOOKBACK, today)
+        for name, src in _SOURCES.items()
+    }
+
+
+def rhythm_notes(repo: Repository, settings: Settings, clock: Clock) -> list[str]:
+    """Notes on days left out of the rhythm analysis because gcal or todoist data was incomplete."""
+    tz = ZoneInfo(settings.timezone)
+    skips = _skipped(repo, settings, clock, clock.now().astimezone(tz).date())
+    notes = (incomplete_note(src, len(skips[name])) for name, src in _SOURCES.items())
+    return [n for n in notes if n]
+
+
 def get_overdue_rhythms(
     repo: Repository, settings: Settings, clock: Clock, min_ratio: float = OVERDUE_RATIO
 ) -> list[Rhythm]:
     tz = ZoneInfo(settings.timezone)
     today = clock.now().astimezone(tz).date()
     muted = repo.list_muted_rhythms()
+    skips = _skipped(repo, settings, clock, today)
     found = detect_overdue(
-        _calendar_occurrences(repo, tz), _todoist_occurrences(repo, tz), today, min_ratio
+        _calendar_occurrences(repo, tz),
+        _todoist_occurrences(repo, tz),
+        today,
+        min_ratio,
+        skips["calendar"],
+        skips["todoist"],
     )
     return [r for r in found if r.key not in muted]

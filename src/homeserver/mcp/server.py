@@ -83,6 +83,7 @@ from homeserver.queries import (
     get_whats_on as _get_whats_on,
 )
 from homeserver.rhythms import get_overdue_rhythms as compute_overdue_rhythms
+from homeserver.rhythms import rhythm_notes as compute_rhythm_notes
 from homeserver.runway import runway
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
@@ -155,7 +156,9 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         def load() -> ForecastSkillOut:
             with deps.open_repo() as repo:
-                return ForecastSkillOut.from_skill(compute_forecast_skill(repo))
+                return ForecastSkillOut.from_skill(
+                    compute_forecast_skill(repo, deps.settings, deps.clock)
+                )
 
         return (await asyncio.to_thread(load)).model_dump(mode="json")
 
@@ -249,10 +252,13 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         def load() -> Any:
             with deps.open_repo() as repo:
-                return compute_overdue_rhythms(repo, deps.settings, deps.clock)
+                return (
+                    compute_overdue_rhythms(repo, deps.settings, deps.clock),
+                    compute_rhythm_notes(repo, deps.settings, deps.clock),
+                )
 
-        rhythms = await asyncio.to_thread(load)
-        return overdue_body(rhythms, limit).model_dump(mode="json")
+        rhythms, notes = await asyncio.to_thread(load)
+        return overdue_body(rhythms, limit, notes).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_daily_brief() -> dict[str, Any]:

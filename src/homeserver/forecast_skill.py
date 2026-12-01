@@ -8,10 +8,15 @@ compared only on days every compared model has a verdict, so a model that missed
 punished or favoured. The best model per variable is named once MIN_DAYS such days exist.
 """
 
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.store.repo import Repository
 
 SOURCE = "weather_forecast"
@@ -40,6 +45,7 @@ class ForecastSkill:
     models: list[str]
     message: str
     variables: list[VariableSkill]
+    note: str | None = None  # e.g. "2 days of weather_forecast data are incomplete and left out"
 
 
 def _verify_day(
@@ -73,10 +79,16 @@ def compute_skill(
     snapshots: Iterable[Mapping[str, Any]],
     observed: Mapping[str, Mapping[str, float | None]],
     min_days: int = MIN_DAYS,
+    skip_days: Collection[str] = (),
 ) -> ForecastSkill:
-    """`snapshots` are snapshot payloads ({day, model, hours}); `observed` maps hour -> values."""
+    """`snapshots` are snapshot payloads ({day, model, hours}); `observed` maps hour -> values.
+
+    Snapshot days in `skip_days` (ISO dates the source was not fully collected) are left out.
+    """
     verdicts: dict[str, dict[str, dict[str, float]]] = {}  # model -> day -> variable -> value
     for snap in snapshots:
+        if snap.get("day") in skip_days:
+            continue
         verdict = _verify_day(snap, observed)
         if verdict is not None:
             verdicts.setdefault(snap["model"], {})[snap["day"]] = verdict
@@ -114,10 +126,22 @@ def compute_skill(
     return ForecastSkill(True, days, min_days, models, "ok", variables)
 
 
-def get_forecast_skill(repo: Repository) -> ForecastSkill:
+def get_forecast_skill(
+    repo: Repository, settings: Settings | None = None, clock: Clock | None = None
+) -> ForecastSkill:
+    """Report card over the stored days; with settings and clock, days on which the forecast
+    source was missing or partly collected are left out (and named in `note`)."""
     snapshots = [r.payload for r in repo.list_records(SOURCE, "forecast_snapshot")]
     observed: dict[str, dict[str, float | None]] = {}
     for rec in repo.list_records(SOURCE, "observed_hours"):
         for h in rec.payload.get("hours", []):
             observed[h["time"]] = h
-    return compute_skill(snapshots, observed)
+    bad: set[str] = set()
+    if settings is not None and clock is not None and snapshots:
+        days = sorted(str(s["day"]) for s in snapshots if "day" in s)
+        today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+        first = date.fromisoformat(days[0]) if days else today
+        found = incomplete_days(repo, settings, clock, SOURCE, first, today)
+        bad = {d.isoformat() for d in found}
+    skill = compute_skill(snapshots, observed, skip_days=bad)
+    return replace(skill, note=incomplete_note(SOURCE, len(bad)))

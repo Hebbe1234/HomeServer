@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.rhythms import Rhythm, get_overdue_rhythms
+from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -24,10 +24,15 @@ class RhythmOut(BaseModel):
 
 class OverdueRhythms(BaseModel):
     rhythms: list[RhythmOut]
+    notes: list[str] = []
 
 
-def overdue_body(rhythms: list[Rhythm], limit: int) -> OverdueRhythms:
-    return OverdueRhythms(rhythms=[RhythmOut(**vars(r)) for r in rhythms[:limit]])
+def overdue_body(
+    rhythms: list[Rhythm], limit: int, notes: list[str] | None = None
+) -> OverdueRhythms:
+    return OverdueRhythms(
+        rhythms=[RhythmOut(**vars(r)) for r in rhythms[:limit]], notes=notes or []
+    )
 
 
 @router.get("/rhythms/overdue")
@@ -40,7 +45,9 @@ def overdue_rhythms(
     (also rhythms that quietly stopped), most overdue first."""
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
-    return overdue_body(get_overdue_rhythms(repo, settings, clock), limit)
+    return overdue_body(
+        get_overdue_rhythms(repo, settings, clock), limit, rhythm_notes(repo, settings, clock)
+    )
 
 
 @router.post("/rhythms/{key}/mute", status_code=204)
