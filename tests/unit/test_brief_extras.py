@@ -226,3 +226,34 @@ def test_failing_weather_history_keeps_current() -> None:
 
     assert brief.weather is not None
     assert brief.weather.temperature_c == 5.0
+
+
+def _dinner_repo() -> Repo:
+    tomorrow = {
+        "id": "n1",
+        "summary": "Dinner Jonas",
+        "start": "2026-11-24T18:00:00+01:00",
+        "end": "2026-11-24T20:00:00+01:00",
+        "all_day": False,
+    }
+    past = {
+        "id": "o1",
+        "summary": "Dinner Jonas",
+        "start": "2026-09-20T18:00:00+02:00",
+        "end": "2026-09-20T20:00:00+02:00",
+        "all_day": False,
+    }
+    return Repo(
+        {
+            ("gcal", "event_snapshot"): [(FRESH, {"events": [tomorrow]})],
+            ("gcal", "event_history"): [(FRESH, past)],
+        }
+    )
+
+
+def test_dossier_lines_only_in_the_evening() -> None:
+    settings = Settings(database_url="postgresql://x", home_lat=1.0, home_lon=2.0)
+    evening = NOW.replace(hour=18)  # 19:00 in Copenhagen
+    brief = get_brief(_dinner_repo(), settings, FixedClock(evening))  # type: ignore[arg-type]
+    assert brief.dossier_lines == ["Dinner Jonas: last time 9 weeks ago"]
+    assert run(_dinner_repo()).dossier_lines == []  # 12:00

@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from homeserver.brief import render_brief_text
+from homeserver.brief import dossier_lines, render_brief_text
+from homeserver.dossier import BirthdaySection, Dossier, PreviousSection, WeatherSection
 from homeserver.queries import (
     BriefBirthday,
     BriefCommute,
@@ -271,3 +272,59 @@ def test_quest_dropped_after_sky_over_the_cap() -> None:
     text = render_brief_text(result)
     assert "Aurora" not in text
     assert "Side quest" in text
+
+
+def _dossier(previous_days: int | None = None, birthday_after: int | None = None) -> Dossier:
+    return Dossier(
+        "e",
+        previous=(
+            PreviousSection(2, date(2026, 9, 1), previous_days, 90)
+            if previous_days is not None
+            else None
+        ),
+        birthday=(
+            BirthdaySection(1, "Jonas", date(2026, 12, 10), birthday_after, 40)
+            if birthday_after is not None
+            else None
+        ),
+        weather=WeatherSection(5.0, 0.0, 10.0, None),
+    )
+
+
+def test_dossier_lines_zero_candidates() -> None:
+    assert dossier_lines([]) == []
+    assert dossier_lines([("Walk", Dossier("e", weather=WeatherSection(5.0, 0, 1, None)))]) == []
+
+
+def test_dossier_lines_one_candidate() -> None:
+    assert dossier_lines([("Dinner Jonas", _dossier(previous_days=63))]) == [
+        "Dinner Jonas: last time 9 weeks ago"
+    ]
+
+
+def test_dossier_lines_three_candidates_cap_two_and_prefer_informative() -> None:
+    lines = dossier_lines(
+        [
+            ("A", _dossier(previous_days=3)),
+            ("B", _dossier(previous_days=20, birthday_after=9)),
+            ("C", _dossier(birthday_after=0)),
+        ]
+    )
+    assert lines == [
+        "B: last time 2 weeks ago; Jonas's birthday in 9 days after",
+        "C: Jonas's birthday on the day",
+    ]
+
+
+def test_dossier_lines_keep_time_order_on_ties() -> None:
+    lines = dossier_lines([("A", _dossier(previous_days=3)), ("B", _dossier(previous_days=4))])
+    assert [x.split(":")[0] for x in lines] == ["A", "B"]
+
+
+def test_dossier_lines_rendered_in_text() -> None:
+    text = render_brief_text(brief(dossier_lines=["Dinner Jonas: last time 9 weeks ago"]))
+    assert "Tomorrow, Dinner Jonas: last time 9 weeks ago." in text.splitlines()
+
+
+def test_no_dossier_lines_changes_nothing() -> None:
+    assert render_brief_text(brief(dossier_lines=[])) == render_brief_text(brief())
