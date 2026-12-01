@@ -65,6 +65,8 @@ import { useQuest } from "./hooks/useQuest";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
+import { useHorizon } from "./hooks/useHorizon";
+import { HorizonNote } from "./components/HorizonNote";
 import { useRhythms } from "./hooks/useRhythms";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
@@ -99,6 +101,7 @@ function DayScreen() {
   const graveyard = useGraveyard();
   const quest = useQuest();
   const reentry = useReentry();
+  const horizon = useHorizon();
   const nightShift = useNightShift();
   const rhythms = useRhythms();
   const badges = useSourceBadges();
@@ -302,6 +305,11 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
+          {offset === 0 && (
+            <TrackedCard id="horizon">
+              <HorizonNote horizon={horizon} today={isoDate(now)} />
+            </TrackedCard>
+          )}
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
           {failure && (
             <p className="failure" role="alert">
