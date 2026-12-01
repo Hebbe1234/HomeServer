@@ -22,6 +22,7 @@ from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
+from homeserver.api.horizon import build_horizon_body
 from homeserver.api.library import LibraryStatus
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
@@ -301,6 +302,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_quest(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_horizon() -> dict[str, Any]:
+        """What there is to look forward to: `next` (title, date, days_until, source) and `items`
+        (the next 5, soonest first) from calendar events with a nice keyword (concert, dinner,
+        trip ...), birthdays and accepted side quests. `empty` is true when nothing falls within
+        `empty_days` days; `calendar_stale` warns that the calendar snapshot is old or missing."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_horizon_body(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

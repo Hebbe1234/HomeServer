@@ -99,6 +99,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_reentry",
         "get_night_shift",
         "get_quest",
+        "get_horizon",
         "get_sky_tonight",
         "search",
     } <= names
@@ -766,6 +767,18 @@ async def test_get_quest_returns_rest_shape(app: FastAPI) -> None:
     assert body is not None
     assert body["quest"] is None  # no What's on events stored
     assert body["reason"]
+
+
+async def test_get_horizon_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_horizon", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["empty"] is True
+    assert body["next"] is None
+    assert body["calendar_stale"] is True  # no calendar snapshot yet
 
 
 async def test_get_night_shift_returns_rest_shape(app: FastAPI) -> None:
