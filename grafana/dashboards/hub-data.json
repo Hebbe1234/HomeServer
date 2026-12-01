@@ -2274,6 +2274,47 @@
           "rawSql": "SELECT level, since\nFROM grafana_welfare_state"
         }
       ]
+    },
+    {
+      "id": 48,
+      "type": "barchart",
+      "title": "UI engagement: views and actions per card",
+      "description": "Latest weekly ranking over 28 days: how often each web card was seen and acted on. Counts only, no content.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 190
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "xField": "card",
+        "orientation": "horizontal",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT c->>'card' AS card,\n       (c->>'views')::int AS views,\n       (c->>'actions')::int AS actions\nFROM (SELECT payload FROM grafana_records\n      WHERE source = 'ui_engagement' AND kind = 'weekly'\n      ORDER BY observed_at DESC LIMIT 1) w,\n     jsonb_array_elements(w.payload->'cards') AS c\nORDER BY views DESC"
+        }
+      ]
     }
   ]
 }
