@@ -14,6 +14,7 @@ from homeserver.queries import (
     get_completion_history,
     get_task_drift,
     get_tasks,
+    get_triage,
 )
 from homeserver.sources.base import Record
 from homeserver.sources.todoist.client import (
@@ -58,6 +59,54 @@ def list_tasks(request: Request, repo: Annotated[Repository, Depends(get_repo)])
         raise HTTPException(status_code=404, detail="no task data yet")
     return TaskList(
         tasks=[TaskOut(**vars(t)) for t in result.tasks],
+        as_of=result.as_of,
+        stale=result.stale,
+    )
+
+
+class TriageTaskOut(BaseModel):
+    id: str
+    content: str
+    due: str | None
+    priority: int
+    project_id: str
+    labels: list[str]
+    suggested: date
+
+
+class DayLoadOut(BaseModel):
+    day: date
+    event_hours: float
+    task_count: int
+
+
+class ShortcutsOut(BaseModel):
+    tomorrow: date
+    weekend: date
+    next_week: date
+
+
+class Triage(BaseModel):
+    tasks: list[TriageTaskOut]
+    load: list[DayLoadOut]
+    shortcuts: ShortcutsOut
+    as_of: datetime
+    stale: bool
+
+
+# Declared before any /tasks/{task_id} route so the literal path is never read as an id.
+@router.get("/tasks/triage")
+def task_triage(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Triage:
+    """Overdue and due-today tasks with per-day load for the next 7 days and a suggested day."""
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    result = get_triage(repo, settings, clock)
+    if result is None:
+        raise HTTPException(status_code=404, detail="no task data yet")
+    return Triage(
+        tasks=[TriageTaskOut(**vars(t)) for t in result.tasks],
+        load=[DayLoadOut(**vars(d)) for d in result.load],
+        shortcuts=ShortcutsOut(**vars(result.shortcuts)),
         as_of=result.as_of,
         stale=result.stale,
     )

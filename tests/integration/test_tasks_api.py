@@ -590,3 +590,31 @@ async def test_triage_source_logs_complete_and_bury(app: FastAPI, session: Sessi
     assert {(a["task_id"], a["action"]) for a in actions} == {("1", "bury"), ("2", "complete")}
     assert all(a["from"] == "2026-11-23" for a in actions)
     assert all(a["to"] is None for a in actions)
+
+
+async def test_triage_404_when_empty(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        response = await client.get("/tasks/triage")
+
+    assert response.status_code == 404
+
+
+async def test_triage_shape(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_task("1", "2026-11-21", 2), _task("2", "2026-11-30", 1)])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        response = await client.get("/tasks/triage")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [t["id"] for t in body["tasks"]] == ["1"]
+    assert body["tasks"][0]["suggested"] == "2026-11-23"
+    assert body["shortcuts"] == {
+        "tomorrow": "2026-11-23",
+        "weekend": "2026-11-28",
+        "next_week": "2026-11-23",
+    }
+    assert len(body["load"]) == 7
+    assert body["load"][0] == {"day": "2026-11-23", "event_hours": 0.0, "task_count": 0}
+    assert body["stale"] is False
