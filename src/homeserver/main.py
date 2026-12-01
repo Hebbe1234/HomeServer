@@ -65,6 +65,7 @@ from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
 from homeserver.core.ratelimit import FailureLimiter, RateLimiter
 from homeserver.core.scheduler import build_scheduler
+from homeserver.gap_healer import make_gap_healer_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.source_pages import default_badges
@@ -521,6 +522,9 @@ def create_app(
                 )
             )
         reindex_nightly, reindex_source = make_reindex_jobs(resolved, open_repo)
+        nightly.append(
+            ("gap_healer", make_gap_healer_job(resolved, open_repo, app_clock, sources.all), 4)
+        )
         nightly.append(("source_run_prune", make_run_prune_job(open_repo, app_clock), 3))
         nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
         nightly.append(

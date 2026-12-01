@@ -340,7 +340,13 @@ class Repository:
         self._session.execute(stmt)
 
     def add_run(
-        self, source: str, started_at: datetime, ok: bool, records: int, error: str | None
+        self,
+        source: str,
+        started_at: datetime,
+        ok: bool,
+        records: int,
+        error: str | None,
+        backfill: bool = False,
     ) -> None:
         """Log one run. Never breaks the caller's transaction: the insert runs in a savepoint
         and a failure is swallowed."""
@@ -348,7 +354,12 @@ class Repository:
             with self._session.begin_nested():
                 self._session.add(
                     SourceRunRow(
-                        source=source, started_at=started_at, ok=ok, records=records, error=error
+                        source=source,
+                        started_at=started_at,
+                        ok=ok,
+                        records=records,
+                        error=error,
+                        backfill=backfill,
                     )
                 )
         except SQLAlchemyError:

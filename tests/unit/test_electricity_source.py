@@ -120,3 +120,19 @@ async def test_source_external_ids_are_stable_across_fetches() -> None:
 def test_source_exposes_schedule() -> None:
     src = ElectricitySource("DK2", 60, 180)
     assert (src.name, src.interval_minutes, src.max_age_minutes) == ("electricity", 60, 180)
+
+
+async def test_backfill_fetches_the_window_in_chunks() -> None:
+    source = ElectricitySource("DK1", 60, 180)
+    start = datetime(2026, 11, 10, 0, 0, tzinfo=UTC)
+    end = datetime(2026, 11, 20, 0, 0, tzinfo=UTC)  # 10 days: two requests of at most 7
+    with respx.mock:
+        route = respx.get(URL).respond(json=GOOD)
+        records = await source.backfill(start, end)
+
+    assert route.call_count == 2
+    assert route.calls[0].request.url.params["start"] == "2026-11-10T00:00"
+    assert route.calls[0].request.url.params["end"] == "2026-11-17T00:00"
+    assert route.calls[1].request.url.params["start"] == "2026-11-17T00:00"
+    assert [r.kind for r in records] == ["spot_price"] * 4
+    assert records[0].external_id == "2026-11-24T00:00:00+00:00"

@@ -11,7 +11,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.gaps import DayCoverage, Run, State, coverage, expected_per_day
 from homeserver.queries import SourceStatusResult, get_source_statuses
-from homeserver.sources.base import Source, SourceRegistry
+from homeserver.sources.base import Source, SourceRegistry, is_replayable
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -46,8 +46,6 @@ def list_sources(
     ]
 
 
-# Sources that only observe "now": a missed run cannot be fetched again later.
-NON_REPLAYABLE = frozenset({"weather", "fuel", "network", "server", "commute", "space_weather"})
 DENSE_MAX_INTERVAL_MINUTES = 15  # sources polled this often also get an hourly grid
 MAX_GAP_DAYS = 400  # the run log is pruned beyond this
 
@@ -98,8 +96,8 @@ def build_gaps_body(
     for source in sources:
         if getattr(source, "manual", False):  # user-fed: no runs to expect
             continue
-        runs = [Run(r.started_at, r.ok) for r in repo.list_runs(source.name, since)]
-        replayable = bool(getattr(source, "replayable", source.name not in NON_REPLAYABLE))
+        runs = [Run(r.started_at, r.ok, r.backfill) for r in repo.list_runs(source.name, since)]
+        replayable = bool(is_replayable(source))
         dense = source.interval_minutes <= DENSE_MAX_INTERVAL_MINUTES
         cov = coverage(
             runs,
