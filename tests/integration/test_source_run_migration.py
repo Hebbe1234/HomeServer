@@ -32,7 +32,7 @@ def test_migration_creates_and_drops_ui_card_retired(engine: Engine, database_ur
     config = _config(database_url)
     assert "ui_card_retired" in inspect(engine).get_table_names()
     try:
-        command.downgrade(config, "0017")
+        command.downgrade(config, "0018")
         assert "ui_card_retired" not in inspect(engine).get_table_names()
     finally:
         command.upgrade(config, "head")
