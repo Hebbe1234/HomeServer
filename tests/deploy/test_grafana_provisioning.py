@@ -192,6 +192,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Spoken brief: last success and source health",
         "Welfare: state",
         "UI engagement: views and actions per card",
+        "Completeness: successful runs per source per day (%)",
+        "Completeness: days healed by backfill",
     }
 
 
@@ -568,3 +570,25 @@ def test_ui_engagement_panel_charts_views_and_actions_per_card() -> None:
     assert "views" in sql and "actions" in sql
     assert "LIMIT 1" in sql  # latest weekly record only
     assert "ui_engagement" in _whitelisted_sources()
+
+
+def test_source_run_view_hides_the_error_text() -> None:
+    sql = VIEW_SQL.read_text()
+    assert "CREATE OR REPLACE VIEW grafana_source_run" in sql
+    view = sql[sql.index("VIEW grafana_source_run") :].split(";")[0]
+    assert "FROM source_run" in view
+    assert "SELECT *" not in view
+    assert "error" not in view
+    for column in ("source", "started_at", "ok", "records", "backfill"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_source_run TO grafana_ro" in sql
+
+
+def test_completeness_panels_read_the_source_run_view() -> None:
+    by_title = {p["title"]: p for p in _hub_panels()}
+    pct = by_title["Completeness: successful runs per source per day (%)"]["targets"][0]["rawSql"]
+    assert "grafana_source_run" in pct and "source_run " not in pct.replace("grafana_source_run", "")
+    assert "$__timeFilter(started_at)" in pct and "GROUP BY" in pct
+    healed = by_title["Completeness: days healed by backfill"]["targets"][0]["rawSql"]
+    assert "grafana_source_run" in healed and "backfill" in healed
+    assert "$__timeFilter(started_at)" in healed

@@ -2509,3 +2509,76 @@ body {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Data completeness grid: Okabe-Ito colours plus a symbol per state, so colour is never the only cue. */
+.gap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.gap-grid {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.gap-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 4px;
+}
+
+.gap-name {
+  flex: 0 0 7rem;
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  font-size: 0.85rem;
+}
+
+.gap-cells,
+.gap-hours {
+  display: flex;
+  gap: 2px;
+}
+
+.gap-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font-size: 0.65rem;
+  line-height: 1;
+  color: #fff;
+}
+
+button.gap-cell {
+  cursor: pointer;
+}
+
+.gap-complete { background: #0072b2; }
+.gap-partial { background: #e69f00; color: #25221c; }
+.gap-missing { background: #d55e00; }
+.gap-permanent { background: #4a4a4a; }
+.gap-unknown { background: #ddd8cc; color: #6b665b; }
+
+.gap-selected {
+  border-color: var(--ink);
+  outline: 2px solid var(--ink);
+}
+
+.gap-detail {
+  margin-top: 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--rule);
+}
