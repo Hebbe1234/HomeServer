@@ -19,6 +19,10 @@ export interface Engagement {
   cards: CardEngagement[];
   dead: string[];
   retired: string[];
+  /** HOMESERVER_UI_COLLAPSE_ENABLED: the Day screen note budget is on. */
+  collapse_enabled: boolean;
+  /** HOMESERVER_UI_NOTE_BUDGET: unsolicited notes shown before "More". */
+  note_budget: number;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -58,7 +62,13 @@ export async function fetchEngagement(signal?: AbortSignal): Promise<Engagement>
     !isStrings(body.retired)
   )
     throw new Error("not an engagement answer");
-  return body as unknown as Engagement;
+  return {
+    ...(body as unknown as Engagement),
+    // An older hub does not send these: the budget stays off.
+    collapse_enabled: body.collapse_enabled === true,
+    note_budget:
+      typeof body.note_budget === "number" && body.note_budget >= 1 ? body.note_budget : 3,
+  };
 }
 
 async function post(card: string, verb: "retire" | "restore"): Promise<void> {

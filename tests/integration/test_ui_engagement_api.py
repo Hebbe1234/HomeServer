@@ -64,6 +64,18 @@ async def test_engagement_lists_dead_cards(app: FastAPI, session: Session) -> No
     assert by["welfare"]["protected"] and not by["welfare"]["dead"]
 
 
+async def test_engagement_exposes_note_budget_flag(app: FastAPI) -> None:
+    data = (await call(app, "GET", "/ui-engagement")).json()
+    assert data["collapse_enabled"] is False
+    assert data["note_budget"] == 3
+    app.state.settings = app.state.settings.model_copy(
+        update={"ui_collapse_enabled": True, "ui_note_budget": 2}
+    )
+    data = (await call(app, "GET", "/ui-engagement")).json()
+    assert data["collapse_enabled"] is True
+    assert data["note_budget"] == 2
+
+
 async def test_retire_restore_and_audit(app: FastAPI, session: Session) -> None:
     seed(session)
     assert (await call(app, "POST", "/ui-engagement/dead-card/retire")).status_code == 204

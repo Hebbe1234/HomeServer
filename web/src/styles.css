@@ -2582,3 +2582,13 @@ button.gap-cell {
   padding-top: 0.6rem;
   border-top: 1px solid var(--rule);
 }
+.note-more {
+  font: inherit;
+  font-size: 0.9rem;
+  background: none;
+  border: none;
+  padding: 0.5rem 0.2rem;
+  color: var(--muted, #6b6b6b);
+  text-decoration: underline;
+  cursor: pointer;
+}
