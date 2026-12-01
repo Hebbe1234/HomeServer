@@ -210,7 +210,7 @@ def _score(
     return Quest(event, slot, round(score, 4), tuple(reasons))
 
 
-def pick_quests(
+def rank_quests(
     slots: Sequence[Slot],
     whats_on_events: Iterable[Event],
     taste: TasteProfile | None,
@@ -219,8 +219,8 @@ def pick_quests(
     kinds: Sequence[str] = QUEST_KINDS,
     tz: ZoneInfo = DEFAULT_TZ,
     done_titles: Iterable[str] = (),
-) -> QuestPicks | None:
-    """One pick and one alternative with reasons, or None when nothing fits.
+) -> list[Quest]:
+    """Every candidate quest, best first.
 
     An event is a candidate when it starts inside a free slot and its kind is enabled. Outdoor
     kinds additionally need a dry, non-freezing forecast for that day. `history` is oldest
@@ -239,9 +239,24 @@ def pick_quests(
         if not _weather_ok(event.kind, day_forecast):
             continue
         quests.append(_score(event, slot, taste, forecast, history, tz))
+    quests.sort(key=lambda q: (-q.score, q.event.start.astimezone(UTC), q.event.title))
+    return quests
+
+
+def pick_quests(
+    slots: Sequence[Slot],
+    whats_on_events: Iterable[Event],
+    taste: TasteProfile | None,
+    forecast: dict[date, DayForecast],
+    history: Sequence[PastQuest],
+    kinds: Sequence[str] = QUEST_KINDS,
+    tz: ZoneInfo = DEFAULT_TZ,
+    done_titles: Iterable[str] = (),
+) -> QuestPicks | None:
+    """One pick and one alternative with reasons, or None when nothing fits (see `rank_quests`)."""
+    quests = rank_quests(slots, whats_on_events, taste, forecast, history, kinds, tz, done_titles)
     if not quests:
         return None
-    quests.sort(key=lambda q: (-q.score, q.event.start.astimezone(UTC), q.event.title))
     pick = quests[0]
     same = (pick.event.kind, pick.event.venue)
     rest = quests[1:]

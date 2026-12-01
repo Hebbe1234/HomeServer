@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
@@ -11,6 +11,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.horizon import Horizon, HorizonItem, HorizonPick, build_horizon
 from homeserver.queries import list_events
+from homeserver.quest_state import HorizonSuggestion, horizon_suggestions
 from homeserver.store.models import QuestRow
 from homeserver.store.repo import Repository
 
@@ -28,25 +29,47 @@ class HorizonItemOut(BaseModel):
         return cls(**vars(item))
 
 
+class HorizonPickOut(BaseModel):
+    id: str  # What's-on event id; its calendar file is `/whats-on/{id}/event.ics`
+    title: str
+    kind: str
+    venue: str
+    starts_at: datetime
+    ends_at: datetime | None
+    url: str | None
+    price: float | None
+    reasons: list[str]
+    ics_url: str
+
+    @classmethod
+    def from_suggestion(cls, s: HorizonSuggestion) -> "HorizonPickOut":
+        return cls(**vars(s), ics_url=f"/whats-on/{s.id}/event.ics")
+
+
 class HorizonOut(BaseModel):
     """`next` is null when nothing nice is known at all; `empty` is true when nothing falls
     within `empty_days` days. `calendar_stale` warns that the calendar snapshot is old (or
-    missing), so an empty horizon may be wrong."""
+    missing), so an empty horizon may be wrong. `picks` holds up to 3 What's-on suggestions for
+    free evenings, only when the horizon is empty."""
 
     next: HorizonItemOut | None
     items: list[HorizonItemOut]
     empty: bool
     empty_days: int
     calendar_stale: bool
+    picks: list[HorizonPickOut] = []
 
     @classmethod
-    def from_horizon(cls, h: Horizon, calendar_stale: bool) -> "HorizonOut":
+    def from_horizon(
+        cls, h: Horizon, calendar_stale: bool, picks: list[HorizonSuggestion] | None = None
+    ) -> "HorizonOut":
         return cls(
             next=HorizonItemOut.from_item(h.next) if h.next else None,
             items=[HorizonItemOut.from_item(i) for i in h.items],
             empty=h.empty,
             empty_days=h.empty_days,
             calendar_stale=calendar_stale,
+            picks=[HorizonPickOut.from_suggestion(p) for p in picks or []],
         )
 
 
@@ -68,7 +91,8 @@ def build_horizon_body(repo: Repository, settings: Settings, clock: Clock) -> di
         now.astimezone(tz).date(),
     )
     stale = snapshot is None or snapshot.stale
-    return HorizonOut.from_horizon(horizon, stale).model_dump(mode="json")
+    suggestions = horizon_suggestions(repo, settings, clock) if horizon.empty else []
+    return HorizonOut.from_horizon(horizon, stale, suggestions).model_dump(mode="json")
 
 
 @router.get("/horizon")

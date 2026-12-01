@@ -72,3 +72,64 @@ async def test_calendar_keyword_and_birthday(app: FastAPI, session: Session) -> 
     }
     assert [i["title"] for i in body["items"]] == ["Anna's birthday", "Koncert: Symfoniorkestret"]
     assert body["items"][1]["days_until"] == 10
+
+
+def _show(session: Session, title: str, start: datetime, kind: str = "concert") -> str:
+    from datetime import timedelta
+
+    from homeserver.sources.whats_on.event import Event, dedupe_key
+    from homeserver.sources.whats_on.source import event_payload
+
+    event = Event(kind, title, f"Venue {title}", start, end=start + timedelta(hours=2))
+    key = dedupe_key(event)
+    Repository(session).upsert_record(Record("whats_on", "event", key, event_payload(event), NOW))
+    session.flush()
+    return key
+
+
+async def test_empty_horizon_gets_up_to_three_distinct_future_picks(
+    app: FastAPI, session: Session
+) -> None:
+    from datetime import timedelta
+
+    evening = datetime(2026, 12, 2, 19, 0, tzinfo=UTC)  # 20:00 home time, a free slot
+    for i, title in enumerate(["A", "B", "C", "D"]):
+        _show(session, title, evening + timedelta(days=i))
+    _show(session, "A", evening + timedelta(days=5))  # same title again: not distinct
+    _show(session, "Past", NOW - timedelta(days=1))
+
+    body = (await _get(app)).json()
+    assert body["empty"] is True
+    assert len(body["picks"]) == 3
+    titles = [p["title"] for p in body["picks"]]
+    assert len(set(titles)) == 3 and "Past" not in titles
+    assert all(p["ics_url"] == f"/whats-on/{p['id']}/event.ics" for p in body["picks"])
+
+
+async def test_no_picks_without_events_or_when_horizon_not_empty(
+    app: FastAPI, session: Session
+) -> None:
+    assert (await _get(app)).json()["picks"] == []
+    _show(session, "A", datetime(2026, 12, 2, 19, 0, tzinfo=UTC))
+    Repository(session).add_person("Anna", 12, 5, None, None, NOW)
+    session.flush()
+    body = (await _get(app)).json()
+    assert body["empty"] is False
+    assert body["picks"] == []
+
+
+async def test_event_ics_download_and_404(app: FastAPI, session: Session) -> None:
+    from homeserver.api.whats_on import get_repo as whats_on_repo
+
+    app.dependency_overrides[whats_on_repo] = lambda: Repository(session)
+    key = _show(session, "Jazz, live", datetime(2026, 12, 2, 19, 0, tzinfo=UTC))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ) as http:
+        ok = await http.get(f"/whats-on/{key}/event.ics")
+        missing = await http.get("/whats-on/nope/event.ics")
+    assert ok.status_code == 200, ok.text
+    assert ok.headers["content-type"].startswith("text/calendar")
+    assert "SUMMARY:Jazz\\, live\r\n" in ok.text
+    assert "DTSTART;TZID=Europe/Copenhagen:20261202T200000\r\n" in ok.text
+    assert missing.status_code == 404
