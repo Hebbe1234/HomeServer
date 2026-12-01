@@ -20,6 +20,7 @@ describe("parseRoute", () => {
     expect(parseRoute("#/")).toEqual({ kind: "day" });
     expect(parseRoute("#/admin")).toEqual({ kind: "admin" });
     expect(parseRoute("#/backlog")).toEqual({ kind: "backlog" });
+    expect(parseRoute("#/triage")).toEqual({ kind: "triage" });
     expect(parseRoute("#/access")).toEqual({ kind: "access" });
     expect(parseRoute("#/away")).toEqual({ kind: "away" });
     expect(parseRoute("#/s/instapaper")).toEqual({ kind: "source", id: "instapaper" });

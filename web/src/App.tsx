@@ -41,6 +41,9 @@ import AccessPage from "./pages/AccessPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
+import TriagePage from "./pages/TriagePage";
+import { TriageLink } from "./components/TriageLink";
+import { useTriage } from "./hooks/useTriage";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
 import { markSeen } from "./sourceSeen";
@@ -101,6 +104,7 @@ function DayScreen() {
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
+  const triage = useTriage();
   const quest = useQuest();
   const reentry = useReentry();
   const horizon = useHorizon();
@@ -373,6 +377,7 @@ function DayScreen() {
               <ReentryCard reentry={reentry} />
             </TrackedCard>
           )}
+          {offset === 0 && <TriageLink triage={triage} />}
           {offset === 0 && budget.show("graveyard") && (
             <TrackedCard id="graveyard">
               <GraveyardCard graveyard={graveyard} />
@@ -411,6 +416,7 @@ export default function App() {
   if (route.kind === "admin") return <AdminPage />;
   if (route.kind === "backlog") return <BacklogPage />;
   if (route.kind === "access") return <AccessPage />;
+  if (route.kind === "triage") return <TriagePage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   return <SourceRoute id={route.id} />;
 }

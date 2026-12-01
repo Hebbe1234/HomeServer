@@ -2592,3 +2592,75 @@ button.gap-cell {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Triage card stack: one task at a time, big tap targets, portrait first. */
+.triage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0;
+  max-width: 28rem;
+}
+
+.triage-count,
+.triage-due {
+  margin: 0;
+  color: var(--muted);
+}
+
+.triage-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 1.6rem;
+  overflow-wrap: anywhere;
+}
+
+.triage-primary,
+.triage-btn {
+  appearance: none;
+  min-height: 3rem;
+  min-width: 3rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.triage-primary {
+  min-height: 3.5rem;
+  color: var(--paper, #fff);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-size: 1.1rem;
+}
+
+.triage-primary-hint {
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.triage-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.triage-row .triage-btn {
+  flex: 1 1 6rem;
+}
+
+.triage-undo,
+.triage-done {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+}
+
+.triage .failure .triage-btn {
+  margin-left: 0.75rem;
+}

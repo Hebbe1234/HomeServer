@@ -1,0 +1,178 @@
+import { useState } from "react";
+
+import {
+  buryTriaged,
+  completeTriaged,
+  rescheduleTask,
+  type TriageShortcuts,
+  type TriageTask,
+} from "../api/triage";
+
+interface Props {
+  tasks: TriageTask[];
+  shortcuts: TriageShortcuts;
+}
+
+interface Undo {
+  task: TriageTask;
+  label: string;
+}
+
+const dayName = (iso: string): string =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+/**
+ * One overdue task at a time. The suggested day is the big button; Tomorrow, Weekend, Next week,
+ * Bury and Done sit below. A choice advances to the next card at once; if the write fails the
+ * card comes back with an error and a retry. Only a reschedule can be undone.
+ */
+export function TriageCard({ tasks, shortcuts }: Props) {
+  const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [retry, setRetry] = useState<(() => void) | null>(null);
+
+  const rest = tasks.filter((t) => !handled.has(t.id));
+  const task = rest[0];
+
+  const mark = (id: string, on: boolean) =>
+    setHandled((old) => {
+      const next = new Set(old);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const run = (
+    t: TriageTask,
+    write: () => Promise<void>,
+    undoLabel: string | null,
+  ) => {
+    setFailure(null);
+    setRetry(null);
+    mark(t.id, true);
+    write().then(
+      () => setUndo(undoLabel ? { task: t, label: undoLabel } : null),
+      () => {
+        mark(t.id, false);
+        setFailure(`Could not update “${t.content}”.`);
+        setRetry(() => () => run(t, write, undoLabel));
+      },
+    );
+  };
+
+  const moveTo = (t: TriageTask, day: string) =>
+    run(t, () => rescheduleTask(t.id, day), `Moved to ${dayName(day)}`);
+
+  const undoLast = () => {
+    if (!undo || !undo.task.due) return;
+    const { task: t } = undo;
+    const old = t.due as string;
+    setUndo(null);
+    setFailure(null);
+    // The card comes back at once; a failed write puts it away again with a retry.
+    mark(t.id, false);
+    rescheduleTask(t.id, old.slice(0, 10)).catch(() => {
+      mark(t.id, true);
+      setUndo({ task: t, label: undo.label });
+      setFailure("Could not undo. Try again.");
+    });
+  };
+
+  const undoBar = undo && (
+    <p className="triage-undo">
+      {undo.label}
+      {undo.task.due && (
+        <button type="button" className="triage-btn" onClick={undoLast}>
+          Undo
+        </button>
+      )}
+    </p>
+  );
+  const alert = failure && (
+    <p className="failure" role="alert">
+      {failure}
+      {retry && (
+        <button type="button" className="triage-btn" onClick={retry}>
+          Retry
+        </button>
+      )}
+    </p>
+  );
+
+  if (!task) {
+    if (!undo && !failure) return null;
+    return (
+      <section className="triage" aria-label="Triage">
+        <p className="triage-done">All sorted.</p>
+        {alert}
+        {undoBar}
+      </section>
+    );
+  }
+
+  return (
+    <section className="triage" aria-label="Triage">
+      <p className="triage-count">
+        {rest.length} left
+      </p>
+      <h2 className="triage-title">{task.content}</h2>
+      {task.due && (
+        <p className="triage-due">Due {dayName(task.due.slice(0, 10))}</p>
+      )}
+      <button
+        type="button"
+        className="triage-primary"
+        onClick={() => moveTo(task, task.suggested)}
+      >
+        {dayName(task.suggested)}
+        <span className="triage-primary-hint"> suggested</span>
+      </button>
+      <div className="triage-row">
+        <button
+          type="button"
+          className="triage-btn"
+          onClick={() => moveTo(task, shortcuts.tomorrow)}
+        >
+          Tomorrow
+        </button>
+        <button
+          type="button"
+          className="triage-btn"
+          onClick={() => moveTo(task, shortcuts.weekend)}
+        >
+          Weekend
+        </button>
+        <button
+          type="button"
+          className="triage-btn"
+          onClick={() => moveTo(task, shortcuts.next_week)}
+        >
+          Next week
+        </button>
+      </div>
+      <div className="triage-row">
+        <button
+          type="button"
+          className="triage-btn"
+          onClick={() => run(task, () => buryTriaged(task.id), null)}
+        >
+          Bury
+        </button>
+        <button
+          type="button"
+          className="triage-btn"
+          onClick={() => run(task, () => completeTriaged(task.id), null)}
+        >
+          Done
+        </button>
+      </div>
+      {alert}
+      {undoBar}
+    </section>
+  );
+}
