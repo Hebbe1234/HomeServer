@@ -5,7 +5,7 @@ import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,9 @@ from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
 from homeserver.store.repo import Repository
+
+if TYPE_CHECKING:  # dossier imports sky, which imports this module
+    from homeserver.dossier import Dossier, ForecastHour
 
 
 @dataclass(frozen=True)
@@ -239,6 +242,70 @@ def list_events(repo: Repository, settings: Settings, clock: Clock) -> EventList
     max_age = timedelta(minutes=settings.gcal_max_age_minutes)
     return EventListResult(
         events=events, as_of=observed_at, stale=clock.now() - observed_at > max_age
+    )
+
+
+def _dossier_forecast(repo: Repository, now: datetime) -> "list[ForecastHour]":
+    from homeserver.dossier import ForecastHour
+
+    records = [
+        r
+        for r in repo.list_records(
+            "weather_forecast", "forecast_snapshot", now - timedelta(hours=36)
+        )
+        if r.payload.get("model") == "best_match"
+    ]
+    if not records:
+        return []
+    hours: list[ForecastHour] = []
+    for row in max(records, key=lambda r: r.observed_at).payload.get("hours", []):
+        try:
+            hours.append(
+                ForecastHour(
+                    datetime.fromisoformat(row["time"]).replace(tzinfo=UTC),
+                    float(row["temp_c"]),
+                    float(row["precip_mm"]),
+                    float(row["wind_kmh"]),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    return hours
+
+
+def get_event_dossier(
+    repo: Repository, settings: Settings, clock: Clock, event_id: str
+) -> "Dossier | None":
+    """The dossier for a calendar event, or None when no stored event has that id."""
+    from homeserver.dossier import build_dossier
+
+    snapshot = list_events(repo, settings, clock)
+    current = snapshot.events if snapshot else []
+    history = [
+        EventResult(
+            id=str(p["id"]),
+            summary=str(p["summary"]),
+            start=str(p["start"]),
+            end=str(p["end"]),
+            all_day=bool(p["all_day"]),
+        )
+        for p in (r.payload for r in repo.list_records("gcal", "event_history"))
+        if all(k in p for k in ("id", "summary", "start", "end", "all_day"))
+    ]
+    event = next((e for e in current if e.id == event_id), None) or next(
+        (e for e in history if e.id == event_id), None
+    )
+    if event is None:
+        return None
+    return build_dossier(
+        event,
+        [*history, *current],
+        repo.list_people(),
+        _dossier_forecast(repo, clock.now()),
+        clock,
+        ZoneInfo(settings.timezone),
+        settings.home_lat,
+        settings.home_lon,
     )
 
 
