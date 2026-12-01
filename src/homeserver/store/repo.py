@@ -29,6 +29,7 @@ from homeserver.store.models import (
     SearchIndexRow,
     SourceRunRow,
     SourceStatusRow,
+    UiCardRetiredRow,
     UiEventDailyRow,
     WelfareStateRow,
     WhatsOnRunStatRow,
@@ -888,6 +889,40 @@ class Repository:
                 set_={"count": UiEventDailyRow.count + stmt.excluded.count},
             )
             self._session.execute(stmt)
+
+    def list_ui_event_rows(self, since: date) -> list[tuple[date, str, str, int]]:
+        """Daily counts since `since`, summed over devices: (day, card_id, kind, count)."""
+        stmt = (
+            select(
+                UiEventDailyRow.day,
+                UiEventDailyRow.card_id,
+                UiEventDailyRow.kind,
+                func.sum(UiEventDailyRow.count),
+            )
+            .where(UiEventDailyRow.day >= since)
+            .group_by(UiEventDailyRow.day, UiEventDailyRow.card_id, UiEventDailyRow.kind)
+            .order_by(UiEventDailyRow.day, UiEventDailyRow.card_id, UiEventDailyRow.kind)
+        )
+        return [(d, c, k, int(n)) for d, c, k, n in self._session.execute(stmt)]
+
+    def retire_ui_card(self, card_id: str, at: datetime) -> bool:
+        """Retire a card; True when it was not retired before (the first time is kept)."""
+        stmt = (
+            insert(UiCardRetiredRow)
+            .values(card_id=card_id, retired_at=at)
+            .on_conflict_do_nothing(index_elements=["card_id"])
+            .returning(UiCardRetiredRow.card_id)
+        )
+        return self._session.execute(stmt).first() is not None
+
+    def restore_ui_card(self, card_id: str) -> bool:
+        result = self._session.execute(
+            delete(UiCardRetiredRow).where(UiCardRetiredRow.card_id == card_id)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
+    def list_retired_ui_cards(self) -> list[str]:
+        return list(self._session.scalars(select(UiCardRetiredRow.card_id).order_by("card_id")))
 
     def prune_ui_events(self, before: date) -> int:
         result = self._session.execute(delete(UiEventDailyRow).where(UiEventDailyRow.day < before))

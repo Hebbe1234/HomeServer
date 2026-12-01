@@ -17,6 +17,7 @@ import {
   type IdeaAction,
 } from "../api/admin";
 import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
+import DeadCards from "../components/DeadCards";
 import { BackLink } from "../components/SourcePage";
 
 const POLL_MS = 60_000;
@@ -360,6 +361,7 @@ export default function AdminPage() {
       </div>
       {error && <p className="net-error" role="alert">{error}</p>}
       <AddForm onDone={refresh} onError={setError} />
+      <DeadCards />
       <div className="adm-filters">
         <Select label="Origin" value={filters.origin} options={["agent", "owner"]} onChange={(origin) => setFilters({ ...filters, origin })} />
         <Select label="Status" value={filters.status} options={["inbox", "breakdown", "parked", "ready"]} onChange={(s) => setFilters({ ...filters, status: s })} />

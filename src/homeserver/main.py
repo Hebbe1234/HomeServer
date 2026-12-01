@@ -49,6 +49,8 @@ from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
+from homeserver.api.ui_engagement import make_weekly_job as make_ui_engagement_job
+from homeserver.api.ui_engagement import router as ui_engagement_router
 from homeserver.api.ui_events import RATE_MAX_BATCHES, RATE_WINDOW
 from homeserver.api.ui_events import make_cleanup as make_ui_event_cleanup
 from homeserver.api.ui_events import router as ui_events_router
@@ -558,6 +560,7 @@ def create_app(
             local_daily,
             resolved.timezone,
             every,
+            [("ui_engagement", make_ui_engagement_job(resolved, open_repo, app_clock), 4)],
         )
         scheduler.start()
         try:
@@ -614,6 +617,7 @@ def create_app(
     app.include_router(fuel_router)
     app.include_router(checkin_router)
     app.include_router(ui_events_router)
+    app.include_router(ui_engagement_router)
     app.include_router(tasks_router)
     app.include_router(rhythms_router)
     app.include_router(library_router)
