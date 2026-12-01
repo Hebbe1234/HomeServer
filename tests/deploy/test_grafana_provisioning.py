@@ -191,6 +191,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Spoken brief: run time (s) and size (KB)",
         "Spoken brief: last success and source health",
         "Welfare: state",
+        "UI engagement: views and actions per card",
     }
 
 
@@ -557,3 +558,13 @@ def test_welfare_panel_reads_the_welfare_view() -> None:
     assert panel["type"] == "stat"
     sql = panel["targets"][0]["rawSql"]
     assert "grafana_welfare_state" in sql and "level" in sql
+
+
+def test_ui_engagement_panel_charts_views_and_actions_per_card() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["UI engagement: views and actions per card"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'ui_engagement'" in sql and "kind = 'weekly'" in sql
+    assert "grafana_records" in sql
+    assert "views" in sql and "actions" in sql
+    assert "LIMIT 1" in sql  # latest weekly record only
+    assert "ui_engagement" in _whitelisted_sources()
