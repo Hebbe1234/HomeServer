@@ -1889,6 +1889,7 @@ class BriefResult:
     birthdays: list[BriefBirthday] = field(default_factory=list)  # today and the next 3 days
     sky: str | None = None  # tonight's sky line, only when there is something to show
     quest: str | None = None  # open side quest line, only on a quest day
+    dossier_lines: list[str] = field(default_factory=list)  # evening: tomorrow's dossier hints
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -1986,6 +1987,38 @@ def _brief_quest(repo: Repository, settings: Settings, clock: Clock) -> str | No
         return None
 
 
+EVENING_HOUR = 17
+
+
+def _safe_dossier_lines(repo: Repository, settings: Settings, clock: Clock) -> list[str]:
+    try:
+        return _brief_dossier_lines(repo, settings, clock)
+    except Exception:
+        logger.warning("brief: dossier lines failed", exc_info=True)
+        return []
+
+
+def _brief_dossier_lines(repo: Repository, settings: Settings, clock: Clock) -> list[str]:
+    """In the evening: dossier lines for at most two of tomorrow's events (else empty)."""
+    from homeserver.brief import dossier_lines
+
+    tz = ZoneInfo(settings.timezone)
+    local = clock.now().astimezone(tz)
+    if local.hour < EVENING_HOUR:
+        return []
+    snapshot = list_events(repo, settings, clock)
+    tomorrow = (local + timedelta(days=1)).date()
+    events = [
+        e for e in (snapshot.events if snapshot else []) if e.start[:10] == tomorrow.isoformat()
+    ]
+    candidates = []
+    for e in events:
+        dossier = get_event_dossier(repo, settings, clock, e.id)
+        if dossier is not None:
+            candidates.append((e.summary, dossier))
+    return dossier_lines(candidates)
+
+
 def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult:
     """Today's data assembled from the existing queries; missing or stale sources are listed."""
     tz = ZoneInfo(settings.timezone)
@@ -2049,6 +2082,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         birthdays=extras["birthdays"] or [],
         sky=extras["sky"],
         quest=_brief_quest(repo, settings, clock),
+        dossier_lines=_safe_dossier_lines(repo, settings, clock),
     )
 
 

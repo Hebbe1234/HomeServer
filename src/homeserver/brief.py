@@ -1,5 +1,8 @@
 """Plain-text rendering of the daily brief (deterministic, no LLM)."""
 
+from collections.abc import Sequence
+
+from homeserver.dossier import Dossier
 from homeserver.queries import BriefLoan, BriefResult, BriefWeather
 
 # WMO weather codes as sent by Open-Meteo (mirrors web/src/weather.ts, lower case).
@@ -90,6 +93,46 @@ def _lead(brief: BriefResult) -> str:
     return "Nothing planned today."
 
 
+MAX_DOSSIER_LINES = 2
+
+
+def _ago(days: int) -> str:
+    if days < 14:
+        return "today" if days <= 0 else "yesterday" if days == 1 else f"{days} days ago"
+    if days < 100:
+        return f"{days // 7} weeks ago"
+    return f"{days // 30} months ago"
+
+
+def _dossier_line(title: str, dossier: Dossier) -> tuple[int, str] | None:
+    """(informativeness, line) for one event, or None when nothing is worth knowing."""
+    parts: list[str] = []
+    score = 0
+    if dossier.previous is not None:
+        parts.append(f"last time {_ago(dossier.previous.days_ago)}")
+        score += 1
+    if dossier.birthday is not None:
+        b = dossier.birthday
+        when = "on the day" if b.days_after_event == 0 else f"{_days(b.days_after_event)} after"
+        parts.append(f"{b.name}'s birthday {when}")
+        score += 2
+    if not parts:
+        return None
+    return score, f"{title}: {'; '.join(parts)}"
+
+
+def dossier_lines(
+    candidates: Sequence[tuple[str, Dossier]], limit: int = MAX_DOSSIER_LINES
+) -> list[str]:
+    """One line for each of the (at most `limit`) events with the most informative dossier.
+
+    Only the previous-occurrence and birthday sections count; ties keep the given (time) order.
+    """
+    scored = [x for t, d in candidates if (x := _dossier_line(t, d)) is not None]
+    best = sorted(range(len(scored)), key=lambda i: (-scored[i][0], i))[:limit]
+    return [scored[i][1] for i in sorted(best)]
+
+
 MAX_LINES = 6
 HINTS = {"umbrella": "Take an umbrella.", "warm": "Dress warm."}
 
@@ -138,6 +181,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         )
     if brief.birthdays:
         out.append((1, _birthday_line(brief)))
+    for line in brief.dossier_lines[:MAX_DOSSIER_LINES]:
+        out.append((3.5, f"Tomorrow, {line}."))
     if brief.library_due_soon:
         out.append((2, _library_line(brief.library_due_soon)))
     if brief.sky is not None:
