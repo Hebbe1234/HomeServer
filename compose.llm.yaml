@@ -1,0 +1,27 @@
+# Optional "night scribe" spike (issue #777): a local LLM (Ollama) that could write gists of archived articles.
+# Not part of the default stack. Enable it by adding this file in .env:
+#   COMPOSE_FILE=compose.yaml:compose.llm.yaml
+# See docs/llm-spike.md for the measurement procedure and the go/no-go checklist.
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-0.6.5}
+    volumes:
+      - ollamamodels:/root/.ollama
+    ports:
+      # Loopback only by default; the app reaches it on the compose network as http://ollama:11434.
+      - "${LLM_HOST:-127.0.0.1}:${LLM_PORT:-11434}:11434"
+    environment:
+      # One model, one request at a time, unload when idle: keeps peak RAM predictable.
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: ${LLM_KEEP_ALIVE:-5m}
+    mem_limit: ${LLM_MEM_LIMIT:-3g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  ollamamodels:
