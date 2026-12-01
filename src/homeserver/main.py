@@ -49,6 +49,9 @@ from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
+from homeserver.api.ui_events import RATE_MAX_BATCHES, RATE_WINDOW
+from homeserver.api.ui_events import make_cleanup as make_ui_event_cleanup
+from homeserver.api.ui_events import router as ui_events_router
 from homeserver.api.weather import router as weather_router
 from homeserver.api.weekly_review import router as weekly_review_router
 from homeserver.api.welfare import router as welfare_router
@@ -60,7 +63,7 @@ from homeserver.core.config import Settings, get_settings
 from homeserver.core.headers import SecurityHeadersMiddleware
 from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
-from homeserver.core.ratelimit import FailureLimiter
+from homeserver.core.ratelimit import FailureLimiter, RateLimiter
 from homeserver.core.scheduler import build_scheduler
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.search.indexer import make_reindex_jobs
@@ -518,6 +521,9 @@ def create_app(
             )
         reindex_nightly, reindex_source = make_reindex_jobs(resolved, open_repo)
         nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
+        nightly.append(
+            ("ui_event_cleanup", make_ui_event_cleanup(resolved, open_repo, app_clock), 3)
+        )
         local_daily = []
         if resolved.spoken_brief_enabled:
             local_daily.append(
@@ -578,6 +584,7 @@ def create_app(
     app.state.open_repo = open_repo
     app.state.mcp = mcp
     app.state.auth_limiter = limiter
+    app.state.ui_event_limiter = RateLimiter(RATE_MAX_BATCHES, RATE_WINDOW)
     app.include_router(health_router)
     app.include_router(weather_router)
     app.include_router(prices_router)
@@ -600,6 +607,7 @@ def create_app(
     app.include_router(goals_router)
     app.include_router(fuel_router)
     app.include_router(checkin_router)
+    app.include_router(ui_events_router)
     app.include_router(tasks_router)
     app.include_router(rhythms_router)
     app.include_router(library_router)
