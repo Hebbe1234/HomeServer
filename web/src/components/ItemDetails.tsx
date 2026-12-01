@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 
+import { dossierLines } from "../api/dossier";
 import type { DayItem } from "../api/today";
 import { formatDayMonth } from "../format";
+import { useDossier } from "../hooks/useDossier";
 
 const GROUPS: Record<DayItem["group"], string> = {
   overdue: "Overdue",
@@ -43,6 +45,8 @@ export function ItemDetails({ item, onClose }: Props) {
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const dossier = useDossier(item.kind === "event" ? item.id : null);
+  const lines = dossier ? dossierLines(dossier) : [];
   const priority = item.kind === "task" ? priorityText(item.priority) : null;
   return (
     <div className="details-backdrop" onClick={onClose}>
@@ -68,6 +72,16 @@ export function ItemDetails({ item, onClose }: Props) {
             </>
           )}
         </dl>
+        {lines.length > 0 && (
+          <section className="dossier">
+            <h3>What the hub knows</h3>
+            <ul>
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <button type="button" onClick={onClose} autoFocus>
           Close
         </button>

@@ -601,6 +601,25 @@ body {
   margin: 0;
 }
 
+.details .dossier {
+  margin: 0 0 1.2em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--rule);
+}
+
+.details .dossier h3 {
+  margin: 0 0 0.4em;
+  font-size: 0.85em;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.details .dossier ul {
+  margin: 0;
+  padding-left: 1.1em;
+  overflow-wrap: anywhere;
+}
+
 .details button {
   min-height: var(--touch);
   padding: 0 1.4em;
