@@ -207,6 +207,13 @@ class Settings(BaseSettings):
     archive_run_cap: int = Field(default=500, gt=0)
     archive_min_free_mb: int = Field(default=5000, ge=0)
     archive_max_mb: int = Field(default=10000, gt=0)
+    # Night scribe spike (issue #777): a local LLM (Ollama, compose.llm.yaml) that writes one-line
+    # gists of archived articles. Off by default; see docs/llm-spike.md.
+    llm_enabled: bool = False
+    llm_base_url: str = "http://ollama:11434"
+    llm_model: str = "qwen2.5:3b"
+    llm_gist_hour_utc: int = Field(default=4, ge=0, le=23)
+    llm_max_per_night: int = Field(default=50, gt=0)
     # HTTPS name served by Caddy (compose.https.yaml); the runway reads its certificate expiry.
     # runway_cert_address ("host:port", e.g. "caddy:443") is where to connect when the name is not
     # reachable from the app container. Neither set: the certificate item is "unknown".

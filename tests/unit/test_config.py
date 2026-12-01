@@ -211,3 +211,13 @@ def test_storygraph_defaults_blank_and_interval_cap(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("HOMESERVER_STORYGRAPH_INTERVAL_MINUTES", "721")
     with pytest.raises(ValueError):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_llm_settings_default_to_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.llm_enabled is False
+    assert settings.llm_base_url == "http://ollama:11434"
+    assert settings.llm_model
+    assert settings.llm_gist_hour_utc == 4
+    assert settings.llm_max_per_night == 50
