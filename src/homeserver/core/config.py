@@ -247,6 +247,13 @@ class Settings(BaseSettings):
     away_min_days: int = Field(default=2, ge=1)
     away_presence_hours: float = Field(default=36, gt=0)
     away_lookback_days: int = Field(default=30, ge=1)
+    # Horizon (things to look forward to): calendar titles containing one of these words (comma
+    # separated, case insensitive) count as nice; the horizon is empty when nothing nice falls
+    # within horizon_empty_days days.
+    horizon_keywords: str = (
+        "concert,koncert,teater,theatre,trip,rejse,ferie,middag,dinner,fest,party,besøg"
+    )
+    horizon_empty_days: int = Field(default=14, ge=1)
     # Welfare watch (off by default): when no sign of life (presence, Todoist, check-ins, GitHub,
     # Claude usage, Garmin, "I'm fine") is seen for welfare_nudge_after_hours the owner is nudged;
     # still silent welfare_alert_after_hours after the nudge, the alert fires (once per episode).
@@ -381,6 +388,10 @@ class Settings(BaseSettings):
     @property
     def presence_device_mac_list(self) -> list[str]:
         return [p.strip().lower() for p in self.presence_device_macs.split(",") if p.strip()]
+
+    @property
+    def horizon_keyword_list(self) -> list[str]:
+        return [p.strip() for p in self.horizon_keywords.split(",") if p.strip()]
 
     @property
     def away_keyword_list(self) -> list[str]:
