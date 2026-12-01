@@ -362,6 +362,9 @@ export default function AdminPage() {
       {error && <p className="net-error" role="alert">{error}</p>}
       <AddForm onDone={refresh} onError={setError} />
       <DeadCards />
+      <p className="adm-sub">
+        <a href="#/s/gaps">Data completeness</a>: which days each source collected data
+      </p>
       <div className="adm-filters">
         <Select label="Origin" value={filters.origin} options={["agent", "owner"]} onChange={(origin) => setFilters({ ...filters, origin })} />
         <Select label="Status" value={filters.status} options={["inbox", "breakdown", "parked", "ready"]} onChange={(s) => setFilters({ ...filters, status: s })} />

@@ -42,3 +42,14 @@ BEGIN
     GRANT SELECT ON grafana_welfare_state TO grafana_ro;
   END IF;
 END $$;
+
+-- Data completeness (#793): one row per source run, without the error text (it can quote
+-- responses or paths). The table comes from migrations 0017 and 0018.
+CREATE OR REPLACE VIEW grafana_source_run AS
+  SELECT source, started_at, ok, records, backfill FROM source_run;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_source_run TO grafana_ro;
+  END IF;
+END $$;

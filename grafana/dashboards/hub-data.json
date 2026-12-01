@@ -2315,6 +2315,74 @@
           "rawSql": "SELECT c->>'card' AS card,\n       (c->>'views')::int AS views,\n       (c->>'actions')::int AS actions\nFROM (SELECT payload FROM grafana_records\n      WHERE source = 'ui_engagement' AND kind = 'weekly'\n      ORDER BY observed_at DESC LIMIT 1) w,\n     jsonb_array_elements(w.payload->'cards') AS c\nORDER BY views DESC"
         }
       ]
+    },
+    {
+      "id": 49,
+      "type": "timeseries",
+      "title": "Completeness: successful runs per source per day (%)",
+      "description": "Share of scheduled runs that succeeded, per source and day (UTC days). The exact per-day state with the cadence rules is on the Data completeness page of the web app.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 199
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(started_at, '1d'),\n       source AS metric,\n       100.0 * count(*) FILTER (WHERE ok) / count(*) AS success_pct\nFROM grafana_source_run\nWHERE NOT backfill AND $__timeFilter(started_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "type": "timeseries",
+      "title": "Completeness: days healed by backfill",
+      "description": "Days the nightly gap healer filled by fetching history again, per source and day it ran.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 199
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(started_at, '1d'),\n       source AS metric,\n       count(*) AS days_healed\nFROM grafana_source_run\nWHERE backfill AND ok AND $__timeFilter(started_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
