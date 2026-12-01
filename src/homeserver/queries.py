@@ -3,7 +3,7 @@ import itertools
 import logging
 import statistics
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
@@ -21,7 +21,7 @@ from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
 from homeserver.store.repo import Repository
 
 if TYPE_CHECKING:  # dossier imports sky, which imports this module
-    from homeserver.dossier import Dossier, ForecastHour
+    from homeserver.dossier import Dossier, ForecastHour, RelatedHit
 
 
 @dataclass(frozen=True)
@@ -273,6 +273,41 @@ def _dossier_forecast(repo: Repository, now: datetime) -> "list[ForecastHour]":
     return hours
 
 
+RELATED_MAX = 3
+RELATED_WORDS = 6
+RELATED_MIN_WORD = 3
+
+
+def _related_hits(
+    repo: Repository, event: EventResult, today: date, tz: ZoneInfo
+) -> "tuple[RelatedHit, ...]":
+    """Search-index hits for the title words of `event`: not the event itself and no past
+    calendar events. Any search failure gives no hits."""
+    from homeserver.dossier import RelatedHit, normalise_title
+    from homeserver.search.query import search
+
+    words = [w for w in normalise_title(event.summary).split() if len(w) >= RELATED_MIN_WORD]
+    if not words:
+        return ()
+    query = " or ".join(dict.fromkeys(words[:RELATED_WORDS]))
+    try:
+        with repo.session.begin_nested():  # a failing query must not poison the transaction
+            found = search(repo.session, query, None, RELATED_MAX + 10)
+    except Exception:
+        logger.exception("dossier related search failed")
+        return ()
+    hits: list[RelatedHit] = []
+    for group in found["groups"]:
+        for r in group["results"]:
+            day = date.fromisoformat(r["day"]) if r["day"] else None
+            if str(r["ref"]).startswith(f"{event.id}@"):
+                continue
+            if group["source"] == "calendar" and (day is None or day < today):
+                continue
+            hits.append(RelatedHit(r["title"], r["ref"], day, group["source"]))
+    return tuple(hits[:RELATED_MAX])
+
+
 def get_event_dossier(
     repo: Repository, settings: Settings, clock: Clock, event_id: str
 ) -> "Dossier | None":
@@ -297,16 +332,19 @@ def get_event_dossier(
     )
     if event is None:
         return None
-    return build_dossier(
+    tz = ZoneInfo(settings.timezone)
+    dossier = build_dossier(
         event,
         [*history, *current],
         repo.list_people(),
         _dossier_forecast(repo, clock.now()),
         clock,
-        ZoneInfo(settings.timezone),
+        tz,
         settings.home_lat,
         settings.home_lon,
     )
+    related = _related_hits(repo, event, clock.now().astimezone(tz).date(), tz)
+    return replace(dossier, related=related)
 
 
 def away_windows(repo: Repository, settings: Settings, clock: Clock) -> list[AwayWindow]:
