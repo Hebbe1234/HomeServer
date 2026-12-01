@@ -234,12 +234,37 @@ class TriageShortcuts:
 
 
 @dataclass(frozen=True)
+class FixedItem:
+    summary: str
+    start: str  # local HH:MM
+
+
+@dataclass(frozen=True)
 class TriageResult:
     tasks: list[TriageTask]
     load: list[DayLoad]  # tomorrow .. TRIAGE_DAYS days ahead
     shortcuts: TriageShortcuts
     as_of: datetime
     stale: bool
+    trigger_time: str  # local HH:MM from which the Day screen opens the triage by itself
+    tomorrow_first: FixedItem | None  # first timed calendar event tomorrow
+
+
+def _first_timed_event(
+    events: Sequence[dict[str, Any]], day: date, tz: ZoneInfo
+) -> FixedItem | None:
+    best: tuple[datetime, str] | None = None
+    for e in events:
+        if e.get("all_day"):
+            continue
+        try:
+            start = datetime.fromisoformat(e["start"])
+        except (KeyError, ValueError):
+            continue
+        start = start.astimezone(tz) if start.tzinfo else start.replace(tzinfo=tz)
+        if start.date() == day and (best is None or start < best[0]):
+            best = (start, str(e.get("summary", "")))
+    return FixedItem(best[1], f"{best[0]:%H:%M}") if best else None
 
 
 def triage_shortcuts(today: date) -> TriageShortcuts:
@@ -297,7 +322,8 @@ def get_triage(repo: Repository, settings: Settings, clock: Clock) -> TriageResu
         if due and date.fromisoformat(due) in counts:
             counts[date.fromisoformat(due)] += 1
     events = repo.latest_record("gcal", "event_snapshot")
-    hours = _event_hours_per_day(events.payload["events"] if events else [], days, tz)
+    event_list = events.payload["events"] if events else []
+    hours = _event_hours_per_day(event_list, days, tz)
     load = [DayLoad(day=d, event_hours=round(hours[d], 2), task_count=counts[d]) for d in days]
     suggested = min(load, key=lambda x: (x.event_hours + x.task_count, x.day)).day
     due_now = [
@@ -327,6 +353,8 @@ def get_triage(repo: Repository, settings: Settings, clock: Clock) -> TriageResu
         shortcuts=triage_shortcuts(today),
         as_of=observed_at,
         stale=clock.now() - observed_at > max_age,
+        trigger_time=settings.triage_time,
+        tomorrow_first=_first_timed_event(event_list, today + timedelta(days=1), tz),
     )
 
 

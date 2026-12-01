@@ -16,7 +16,11 @@ export default function TriagePage() {
       ) : triage.tasks.length === 0 ? (
         <p className="empty">Nothing to triage</p>
       ) : (
-        <TriageCard tasks={triage.tasks} shortcuts={triage.shortcuts} />
+        <TriageCard
+          tasks={triage.tasks}
+          shortcuts={triage.shortcuts}
+          tomorrowFirst={triage.tomorrowFirst}
+        />
       )}
     </div>
   );

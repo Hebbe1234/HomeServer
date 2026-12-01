@@ -44,10 +44,11 @@ import BacklogPage from "./pages/BacklogPage";
 import TriagePage from "./pages/TriagePage";
 import { TriageLink } from "./components/TriageLink";
 import { useTriage } from "./hooks/useTriage";
+import { readOpenedDay, rememberOpened, shouldAutoOpenTriage } from "./triageGate";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
 import { markSeen } from "./sourceSeen";
-import { useEscapeToDay, useRoute } from "./route";
+import { TRIAGE_HREF, useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
 import { useWelfare } from "./hooks/useWelfare";
@@ -118,6 +119,16 @@ function DayScreen() {
       .map((b) => b.id),
   );
   const liveWeather = useWeather();
+  // From the set evening time the triage opens by itself, once per day; back returns here.
+  const triageDue =
+    offset === 0 &&
+    triage !== null &&
+    shouldAutoOpenTriage(now, triage.triggerTime, triage.tasks.length, readOpenedDay());
+  useEffect(() => {
+    if (!triageDue) return;
+    rememberOpened(new Date());
+    window.location.hash = TRIAGE_HREF;
+  }, [triageDue]);
   const [opened, setOpened] = useState<DayItem | null>(null);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees

@@ -71,6 +71,7 @@ class WeeklyReview:
     quest_line: str | None = None  # side quests done this month; None without any quest
     horizon_line: str | None = None  # longest stretch without a nice item; None without calendar
     notes: list[str] = field(default_factory=list)  # days of a source left out as incomplete
+    triage_line: str | None = None  # "triaged 14 tasks, 3 buried"; None without triage actions
 
 
 def last_full_week_start(today: date) -> date:
@@ -307,6 +308,19 @@ def _graveyard(repo: Repository, settings: Settings, clock: Clock) -> Graveyard 
         top_label=WorstRate(**vars(drift.by_label[0])) if drift.by_label else None,
         top_project=WorstRate(**vars(drift.by_project[0])) if drift.by_project else None,
     )
+
+
+def triage_line(repo: Repository, start: datetime, end: datetime) -> str | None:
+    """ "triaged 14 tasks, 3 buried" from the week's triage_action records; None when none.
+
+    Tasks are counted once however many actions they got; buried are those with a bury action.
+    """
+    actions = repo.list_records_between("todoist", "triage_action", start, end)
+    if not actions:
+        return None
+    tasks = {str(a.payload.get("task_id")) for a in actions}
+    buried = {str(a.payload.get("task_id")) for a in actions if a.payload.get("action") == "bury"}
+    return f"triaged {len(tasks)} task{'' if len(tasks) == 1 else 's'}, {len(buried)} buried"
 
 
 def quest_line(repo: Repository, week_start: date, tz: ZoneInfo) -> str | None:
@@ -546,4 +560,5 @@ def get_weekly_review(
         quest_line(repo, week_start, tz),
         horizon_review_line(snaps, repo, settings, week_start),
         notes,
+        triage_line(repo, start, end),
     )

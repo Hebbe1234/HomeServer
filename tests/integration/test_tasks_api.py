@@ -618,3 +618,35 @@ async def test_triage_shape(app: FastAPI, session: Session) -> None:
     assert len(body["load"]) == 7
     assert body["load"][0] == {"day": "2026-11-23", "event_hours": 0.0, "task_count": 0}
     assert body["stale"] is False
+
+
+async def test_triage_exposes_trigger_time_and_tomorrow_first(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_task("1", "2026-11-21", 2)])
+    Repository(session).upsert_record(
+        Record(
+            "gcal",
+            "event_snapshot",
+            "e",
+            {
+                "events": [
+                    {
+                        "id": "a",
+                        "summary": "Dentist",
+                        "start": "2026-11-23T08:15:00+01:00",
+                        "end": "2026-11-23T09:00:00+01:00",
+                        "all_day": False,
+                    }
+                ]
+            },
+            T0,
+        )
+    )
+    session.commit()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        body = (await client.get("/tasks/triage")).json()
+
+    assert body["trigger_time"] == "16:30"
+    assert body["tomorrow_first"] == {"summary": "Dentist", "start": "08:15"}

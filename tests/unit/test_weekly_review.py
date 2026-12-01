@@ -560,3 +560,28 @@ def test_missing_garmin_day_is_left_out_with_a_note() -> None:
     assert gap.sections["activities"]["distance_km"].this_week == 5.0
     assert "1 day of garmin data is incomplete and left out" in gap.notes
     assert not any("garmin" in n for n in full.notes)
+
+
+def _triage(at: datetime, task: str, action: str) -> Record:
+    payload = {"task_id": task, "action": action, "from": None, "to": None}
+    return Record("todoist", "triage_action", f"{task}@{at.isoformat()}@{action}", payload, at)
+
+
+def test_triage_line_counts_tasks_and_buried_in_the_week() -> None:
+    mon = datetime(2026, 11, 17, 16, 0, tzinfo=UTC)
+    records = [
+        _triage(mon, "a", "reschedule"),
+        _triage(mon + timedelta(minutes=1), "b", "bury"),
+        _triage(mon + timedelta(minutes=2), "c", "complete"),
+        _triage(mon + timedelta(minutes=3), "d", "bury"),
+        _triage(mon + timedelta(minutes=4), "a", "reschedule"),  # same task again (e.g. undo)
+        _triage(datetime(2026, 11, 10, 16, 0, tzinfo=UTC), "x", "bury"),  # week before
+        _triage(datetime(2026, 11, 24, 16, 0, tzinfo=UTC), "y", "bury"),  # after the week
+    ]
+    assert _review(records).triage_line == "triaged 4 tasks, 2 buried"
+
+
+def test_triage_line_singular_and_omitted_without_actions() -> None:
+    at = datetime(2026, 11, 18, 16, 0, tzinfo=UTC)
+    assert _review([_triage(at, "a", "complete")]).triage_line == "triaged 1 task, 0 buried"
+    assert _review([]).triage_line is None

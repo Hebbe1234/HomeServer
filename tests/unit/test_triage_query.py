@@ -134,3 +134,26 @@ def test_uses_local_day_near_midnight() -> None:
     result = get_triage(Repo([_t("o", "2026-11-26")], []), SETTINGS, FixedClock(late))  # type: ignore[arg-type]
     assert result.load[0].day == date(2026, 11, 27)
     assert [t.id for t in result.tasks] == ["o"]
+
+
+def test_trigger_time_comes_from_settings() -> None:
+    assert _run([_t("o", "2026-11-20")]).trigger_time == "16:30"
+
+
+def test_tomorrow_first_is_the_earliest_timed_event_tomorrow() -> None:
+    events = [
+        _ev("2026-11-26T14:00:00+01:00", "2026-11-26T15:00:00+01:00"),
+        {**_ev("2026-11-26T09:30:00+01:00", "2026-11-26T10:00:00+01:00"), "summary": "Standup"},
+        _ev("2026-11-26", "2026-11-27", all_day=True),
+        _ev("2026-11-27T08:00:00+01:00", "2026-11-27T09:00:00+01:00"),
+        _ev("2026-11-25T20:00:00+01:00", "2026-11-25T21:00:00+01:00"),
+    ]
+    first = _run([_t("o", "2026-11-20")], events).tomorrow_first
+    assert first is not None
+    assert (first.summary, first.start) == ("Standup", "09:30")
+
+
+def test_tomorrow_first_is_none_without_a_timed_event_tomorrow() -> None:
+    events = [_ev("2026-11-26", "2026-11-27", all_day=True)]
+    assert _run([_t("o", "2026-11-20")], events).tomorrow_first is None
+    assert _run([_t("o", "2026-11-20")]).tomorrow_first is None
