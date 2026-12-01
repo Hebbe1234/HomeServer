@@ -205,6 +205,131 @@ def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDr
     )
 
 
+TRIAGE_DAYS = 7  # local days after today that triage can move a task to
+
+
+@dataclass(frozen=True)
+class TriageTask:
+    id: str
+    content: str
+    due: str | None
+    priority: int
+    project_id: str
+    labels: list[str]
+    suggested: date
+
+
+@dataclass(frozen=True)
+class DayLoad:
+    day: date
+    event_hours: float  # timed calendar hours on this local day (all-day events count 0)
+    task_count: int  # open Todoist tasks due this day
+
+
+@dataclass(frozen=True)
+class TriageShortcuts:
+    tomorrow: date
+    weekend: date  # next Saturday or Sunday after today
+    next_week: date  # next Monday after today
+
+
+@dataclass(frozen=True)
+class TriageResult:
+    tasks: list[TriageTask]
+    load: list[DayLoad]  # tomorrow .. TRIAGE_DAYS days ahead
+    shortcuts: TriageShortcuts
+    as_of: datetime
+    stale: bool
+
+
+def triage_shortcuts(today: date) -> TriageShortcuts:
+    """Tomorrow, the next weekend day and the next Monday, all strictly after `today`."""
+    weekday = today.weekday()  # Monday 0 .. Sunday 6
+    to_weekend = 1 if weekday == 5 else (5 - weekday) % 7 or 6  # Sat -> Sun, Sun -> next Sat
+    return TriageShortcuts(
+        tomorrow=today + timedelta(days=1),
+        weekend=today + timedelta(days=to_weekend),
+        next_week=today + timedelta(days=7 - weekday),
+    )
+
+
+def _event_hours_per_day(
+    events: Sequence[dict[str, Any]], days: list[date], tz: ZoneInfo
+) -> dict[date, float]:
+    hours = dict.fromkeys(days, 0.0)
+    for e in events:
+        if e.get("all_day"):
+            continue
+        try:
+            start = datetime.fromisoformat(e["start"])
+            end = datetime.fromisoformat(e["end"])
+        except (KeyError, ValueError):
+            continue
+        start = start.astimezone(tz) if start.tzinfo else start.replace(tzinfo=tz)
+        end = end.astimezone(tz) if end.tzinfo else end.replace(tzinfo=tz)
+        for day in days:
+            lo = datetime.combine(day, time.min, tzinfo=tz)
+            hi = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz)
+            overlap = (min(end, hi) - max(start, lo)).total_seconds()
+            if overlap > 0:
+                hours[day] += overlap / 3600
+    return hours
+
+
+def get_triage(repo: Repository, settings: Settings, clock: Clock) -> TriageResult | None:
+    """Overdue and due-today tasks for the evening triage, with per-day load and a suggestion.
+
+    Hidden-label and recurring tasks are left out of the list. A day's load is its timed
+    calendar hours plus the open (non-hidden) tasks due on it; the suggested day is the
+    lightest of the next TRIAGE_DAYS days by hours + tasks, earliest on a tie, never today.
+    None when there is no task snapshot yet.
+    """
+    record = repo.latest_record("todoist", "task_snapshot")
+    if record is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    today = clock.now().astimezone(tz).date()
+    days = [today + timedelta(days=i) for i in range(1, TRIAGE_DAYS + 1)]
+    raw = [t for t in record.payload["tasks"] if not _is_hidden(t, settings.todoist_hidden_label)]
+    counts = dict.fromkeys(days, 0)
+    for t in raw:
+        due = (t.get("due") or "")[:10]
+        if due and date.fromisoformat(due) in counts:
+            counts[date.fromisoformat(due)] += 1
+    events = repo.latest_record("gcal", "event_snapshot")
+    hours = _event_hours_per_day(events.payload["events"] if events else [], days, tz)
+    load = [DayLoad(day=d, event_hours=round(hours[d], 2), task_count=counts[d]) for d in days]
+    suggested = min(load, key=lambda x: (x.event_hours + x.task_count, x.day)).day
+    due_now = [
+        t
+        for t in raw
+        if not t.get("recurring")
+        and (t.get("due") or "")[:10]
+        and date.fromisoformat(t["due"][:10]) <= today
+    ]
+    due_now.sort(key=lambda t: (-t["priority"], t["due"][:10], t["due"], t["content"], t["id"]))
+    observed_at = record.observed_at.astimezone(UTC)
+    max_age = timedelta(minutes=settings.todoist_max_age_minutes)
+    return TriageResult(
+        tasks=[
+            TriageTask(
+                id=t["id"],
+                content=t["content"],
+                due=t["due"],
+                priority=t["priority"],
+                project_id=t["project_id"],
+                labels=list(t.get("labels", [])),
+                suggested=suggested,
+            )
+            for t in due_now
+        ],
+        load=load,
+        shortcuts=triage_shortcuts(today),
+        as_of=observed_at,
+        stale=clock.now() - observed_at > max_age,
+    )
+
+
 @dataclass(frozen=True)
 class EventResult:
     id: str
