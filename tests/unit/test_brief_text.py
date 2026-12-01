@@ -4,6 +4,7 @@ import pytest
 
 from homeserver.brief import dossier_lines, render_brief_text
 from homeserver.dossier import BirthdaySection, Dossier, PreviousSection, WeatherSection
+from homeserver.horizon import Horizon, HorizonItem
 from homeserver.queries import (
     BriefBirthday,
     BriefCommute,
@@ -328,3 +329,23 @@ def test_dossier_lines_rendered_in_text() -> None:
 
 def test_no_dossier_lines_changes_nothing() -> None:
     assert render_brief_text(brief(dossier_lines=[])) == render_brief_text(brief())
+
+
+def _horizon(days: int | None, empty: bool = False) -> Horizon:
+    item = HorizonItem("Symfoniorkestret", TODAY, days, "calendar") if days is not None else None
+    return Horizon(item, [item] if item else [], empty, 14)
+
+
+def test_horizon_next_up_line() -> None:
+    text = render_brief_text(brief(horizon=_horizon(10)))
+    assert "Next up: Symfoniorkestret in 10 days." in text.splitlines()
+    assert "Next up: Symfoniorkestret today." in render_brief_text(brief(horizon=_horizon(0)))
+
+
+def test_horizon_empty_line() -> None:
+    for h in (_horizon(None, True), _horizon(30, True)):
+        assert "Nothing planned to look forward to." in render_brief_text(brief(horizon=h))
+
+
+def test_horizon_no_data_has_no_line() -> None:
+    assert render_brief_text(brief(horizon=None)) == render_brief_text(brief())

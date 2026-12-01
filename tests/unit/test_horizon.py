@@ -113,3 +113,19 @@ def test_items_are_capped_at_five() -> None:
     result = build_horizon(events, [], [], _settings(), TODAY)
     assert len(result.items) == 5
     assert result.items[0].days_until == 1
+
+
+def test_nice_days_and_longest_empty_stretch() -> None:
+    from homeserver.horizon import longest_empty_stretch, nice_days
+
+    first, last = date(2026, 11, 16), date(2026, 11, 22)
+    events = [
+        Ev("Koncert", "2026-11-18T20:00:00+01:00"),  # day 3
+        Ev("Meeting", "2026-11-17T10:00:00+01:00"),
+        Ev("Fest", "2026-11-30T20:00:00+01:00"),  # outside
+    ]
+    nice = nice_days(events, [Person("Lise", 11, 22)], _settings(), first, last)
+    assert nice == {date(2026, 11, 18), date(2026, 11, 22)}
+    assert longest_empty_stretch(first, last, nice) == 3  # Thu-Sat
+    assert longest_empty_stretch(first, last, set()) == 7
+    assert longest_empty_stretch(first, last, {first, last}) == 5

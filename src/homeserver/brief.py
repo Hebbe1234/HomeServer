@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from homeserver.dossier import Dossier
+from homeserver.horizon import Horizon
 from homeserver.queries import BriefLoan, BriefResult, BriefWeather
 
 # WMO weather codes as sent by Open-Meteo (mirrors web/src/weather.ts, lower case).
@@ -133,6 +134,17 @@ def dossier_lines(
     return [scored[i][1] for i in sorted(best)]
 
 
+def horizon_line(horizon: Horizon | None) -> str | None:
+    """ "Next up: ..." or the empty-horizon sentence; None without calendar data."""
+    if horizon is None:
+        return None
+    if horizon.empty or horizon.next is None:
+        return "Nothing planned to look forward to."
+    item = horizon.next
+    when = "today" if item.days_until == 0 else _days(item.days_until)
+    return f"Next up: {item.title} {when}."
+
+
 MAX_LINES = 6
 HINTS = {"umbrella": "Take an umbrella.", "warm": "Dress warm."}
 
@@ -183,6 +195,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((1, _birthday_line(brief)))
     for line in brief.dossier_lines[:MAX_DOSSIER_LINES]:
         out.append((3.5, f"Tomorrow, {line}."))
+    if (hline := horizon_line(brief.horizon)) is not None:
+        out.append((3.2, hline))
     if brief.library_due_soon:
         out.append((2, _library_line(brief.library_due_soon)))
     if brief.sky is not None:

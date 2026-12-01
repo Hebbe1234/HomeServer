@@ -257,3 +257,18 @@ def test_dossier_lines_only_in_the_evening() -> None:
     brief = get_brief(_dinner_repo(), settings, FixedClock(evening))  # type: ignore[arg-type]
     assert brief.dossier_lines == ["Dinner Jonas: last time 9 weeks ago"]
     assert run(_dinner_repo()).dossier_lines == []  # 12:00
+
+
+def test_horizon_in_brief_only_with_fresh_calendar() -> None:
+    koncert = {
+        "id": "k",
+        "summary": "Koncert",
+        "start": "2026-12-01",
+        "end": "2026-12-02",
+        "all_day": True,
+    }
+    brief = run(Repo({("gcal", "event_snapshot"): [(FRESH, {"events": [koncert]})]}))
+    assert brief.horizon is not None
+    assert brief.horizon.next is not None
+    assert brief.horizon.next.days_until == 8
+    assert run(Repo({})).horizon is None
