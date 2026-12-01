@@ -4,6 +4,7 @@ import {
   buryTriaged,
   completeTriaged,
   rescheduleTask,
+  type FixedItem,
   type TriageShortcuts,
   type TriageTask,
 } from "../api/triage";
@@ -11,6 +12,8 @@ import {
 interface Props {
   tasks: TriageTask[];
   shortcuts: TriageShortcuts;
+  /** Tomorrow's first fixed item, shown on the shut-down card; null or absent when none. */
+  tomorrowFirst?: FixedItem | null;
 }
 
 interface Undo {
@@ -30,7 +33,7 @@ const dayName = (iso: string): string =>
  * Bury and Done sit below. A choice advances to the next card at once; if the write fails the
  * card comes back with an error and a retry. Only a reschedule can be undone.
  */
-export function TriageCard({ tasks, shortcuts }: Props) {
+export function TriageCard({ tasks, shortcuts, tomorrowFirst = null }: Props) {
   const [handled, setHandled] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<Undo | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -105,10 +108,15 @@ export function TriageCard({ tasks, shortcuts }: Props) {
   );
 
   if (!task) {
-    if (!undo && !failure) return null;
+    if (tasks.length === 0) return null;
     return (
       <section className="triage" aria-label="Triage">
-        <p className="triage-done">All sorted.</p>
+        <h2 className="triage-title">Shut down</h2>
+        <p className="triage-done">
+          {tomorrowFirst
+            ? `Tomorrow starts with ${tomorrowFirst.summary} at ${tomorrowFirst.start}.`
+            : "Nothing fixed tomorrow."}
+        </p>
         {alert}
         {undoBar}
       </section>

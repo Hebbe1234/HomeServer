@@ -26,6 +26,10 @@ Edit `.env`:
 - `HOMESERVER_HOME_LAT` / `HOMESERVER_HOME_LON`: your home coordinates (used for the weather).
 - `HOMESERVER_TIMEZONE` (optional): IANA time zone that decides where a day starts and ends in
   `GET /today` (default `Europe/Copenhagen`).
+- `HOMESERVER_TRIAGE_TIME` (optional): local time `HH:MM` (default `16:30`; a bad value falls back to it) from which
+  the Day screen opens the evening triage card by itself, once a day, while overdue tasks remain; the "Triage (N)"
+  link opens it any time. `GET /tasks/triage` carries `trigger_time` and `tomorrow_first` (first timed event
+  tomorrow, for the "Shut down" card); the weekly review has a `triage_line` ("triaged 14 tasks, 3 buried").
 - `HOMESERVER_PRESENCE_DEVICE_MACS` (optional): comma separated MACs of the owner's phone(s). Home while any
   is on the Wi-Fi; `GET /presence/streak` (and MCP `get_indoor_streak`) gives days since the last time out
   for 30+ minutes (gaps under 20 minutes ignored). Blank: status `unknown`.

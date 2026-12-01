@@ -15,11 +15,21 @@ export interface TriageShortcuts {
   next_week: string;
 }
 
+/** Tomorrow's first timed calendar event; `start` is local HH:MM. */
+export interface FixedItem {
+  summary: string;
+  start: string;
+}
+
 export interface Triage {
   tasks: TriageTask[];
   shortcuts: TriageShortcuts;
   stale: boolean;
+  triggerTime: string; // local HH:MM from which the Day screen opens the triage
+  tomorrowFirst: FixedItem | null;
 }
+
+export const DEFAULT_TRIGGER_TIME = "16:30";
 
 const TIMEOUT_MS = 15_000;
 
@@ -41,6 +51,13 @@ function isShortcuts(value: unknown): value is TriageShortcuts {
     typeof v.weekend === "string" &&
     typeof v.next_week === "string"
   );
+}
+
+function parseFixed(value: unknown): FixedItem | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.summary !== "string" || typeof v.start !== "string") return null;
+  return { summary: v.summary, start: v.start };
 }
 
 /** Load the tasks to triage. Rejects on any failure (a 404 means no task data yet). */
@@ -66,6 +83,9 @@ export async function fetchTriage(signal?: AbortSignal): Promise<Triage> {
     })),
     shortcuts: body.shortcuts,
     stale: body.stale === true,
+    triggerTime:
+      typeof body.trigger_time === "string" ? body.trigger_time : DEFAULT_TRIGGER_TIME,
+    tomorrowFirst: parseFixed(body.tomorrow_first),
   };
 }
 

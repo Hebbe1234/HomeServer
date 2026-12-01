@@ -99,12 +99,38 @@ describe("TriageCard", () => {
 
 describe("TriageLink", () => {
   it("shows the count and hides at zero", () => {
-    const base = { shortcuts: SHORTCUTS, stale: false };
+    const base = { shortcuts: SHORTCUTS, stale: false, triggerTime: "16:30", tomorrowFirst: null };
     const { container, rerender } = render(<TriageLink triage={{ ...base, tasks: TASKS }} />);
     expect(screen.getByRole("link", { name: "Triage (2)" })).toHaveAttribute("href", "#/triage");
     rerender(<TriageLink triage={{ ...base, tasks: [] }} />);
     expect(container).toBeEmptyDOMElement();
     rerender(<TriageLink triage={null} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("TriageCard shut-down state", () => {
+  const finish = async (tomorrowFirst: { summary: string; start: string } | null) => {
+    stubFetch();
+    render(<TriageCard tasks={TASKS} shortcuts={SHORTCUTS} tomorrowFirst={tomorrowFirst} />);
+    await userEvent.click(screen.getByRole("button", { name: "Bury" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+  };
+
+  it("says Shut down with tomorrow's first fixed item", async () => {
+    await finish({ summary: "Dentist", start: "08:15" });
+    expect(screen.getByRole("heading", { name: "Shut down" })).toBeVisible();
+    expect(screen.getByText("Tomorrow starts with Dentist at 08:15.")).toBeVisible();
+  });
+
+  it("says nothing fixed tomorrow when there is no timed event", async () => {
+    await finish(null);
+    expect(screen.getByRole("heading", { name: "Shut down" })).toBeVisible();
+    expect(screen.getByText("Nothing fixed tomorrow.")).toBeVisible();
+  });
+
+  it("is not shown while a task remains", () => {
+    card();
+    expect(screen.queryByText("Shut down")).toBeNull();
   });
 });

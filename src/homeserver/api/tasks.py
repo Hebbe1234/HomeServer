@@ -86,12 +86,19 @@ class ShortcutsOut(BaseModel):
     next_week: date
 
 
+class FixedItemOut(BaseModel):
+    summary: str
+    start: str
+
+
 class Triage(BaseModel):
     tasks: list[TriageTaskOut]
     load: list[DayLoadOut]
     shortcuts: ShortcutsOut
     as_of: datetime
     stale: bool
+    trigger_time: str
+    tomorrow_first: FixedItemOut | None
 
 
 # Declared before any /tasks/{task_id} route so the literal path is never read as an id.
@@ -109,6 +116,10 @@ def task_triage(request: Request, repo: Annotated[Repository, Depends(get_repo)]
         shortcuts=ShortcutsOut(**vars(result.shortcuts)),
         as_of=result.as_of,
         stale=result.stale,
+        trigger_time=result.trigger_time,
+        tomorrow_first=FixedItemOut(**vars(result.tomorrow_first))
+        if result.tomorrow_first
+        else None,
     )
 
 

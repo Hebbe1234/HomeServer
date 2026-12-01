@@ -15,6 +15,9 @@ def parse_networks(value: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Net
     return [ipaddress.ip_network(p.strip()) for p in value.split(",") if p.strip()]
 
 
+DEFAULT_TRIAGE_TIME = "16:30"
+
+
 class ModelPrice(BaseModel):
     """USD per million tokens, for each token kind."""
 
@@ -237,6 +240,9 @@ class Settings(BaseSettings):
     sky_kp_threshold: float = Field(default=5.0, ge=0, le=9)
     sky_cloud_max_pct: float = Field(default=40.0, gt=0, le=100)
     sky_show_stars: bool = False
+    # Evening triage: from this local time (HH:MM) the Day screen opens the triage card by itself
+    # while overdue tasks remain. A bad value falls back to 16:30.
+    triage_time: str = "16:30"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
     timezone: str = "Europe/Copenhagen"
     # Owner devices (comma separated MACs) whose Wi-Fi presence tells whether the owner is home.
@@ -402,6 +408,16 @@ class Settings(BaseSettings):
     @property
     def away_keyword_list(self) -> list[str]:
         return [p.strip() for p in self.away_keywords.split(",") if p.strip()]
+
+    @field_validator("triage_time", mode="before")
+    @classmethod
+    def _triage_time_or_default(cls, value: object) -> str:
+        match = (
+            re.fullmatch(r"(\d{1,2}):(\d{2})", value.strip()) if isinstance(value, str) else None
+        )
+        if match and int(match[1]) <= 23 and int(match[2]) <= 59:
+            return f"{int(match[1]):02d}:{match[2]}"
+        return DEFAULT_TRIAGE_TIME
 
     @field_validator("timezone")
     @classmethod

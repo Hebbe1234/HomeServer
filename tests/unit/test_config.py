@@ -221,3 +221,26 @@ def test_llm_settings_default_to_disabled(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.llm_model
     assert settings.llm_gist_hour_utc == 4
     assert settings.llm_max_per_night == 50
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, "16:30"),
+        ("18:05", "18:05"),
+        ("7:00", "07:00"),
+        (" 20:15 ", "20:15"),
+        ("", "16:30"),
+        ("25:00", "16:30"),
+        ("16:61", "16:30"),
+        ("evening", "16:30"),
+        ("16", "16:30"),
+    ],
+)
+def test_triage_time_parses_and_falls_back_to_default(
+    monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: str
+) -> None:
+    _base_env(monkeypatch)
+    if raw is not None:
+        monkeypatch.setenv("HOMESERVER_TRIAGE_TIME", raw)
+    assert Settings(_env_file=None).triage_time == expected  # type: ignore[call-arg]

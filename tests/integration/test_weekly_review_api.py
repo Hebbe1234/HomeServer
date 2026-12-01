@@ -64,3 +64,20 @@ async def test_invalid_week_start_is_422(app: FastAPI, value: str) -> None:
     response = await get(app, {"week_start": value})
 
     assert response.status_code == 422
+
+
+async def test_review_has_triage_line_from_triage_actions(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    for i, action in enumerate(["reschedule", "bury", "bury", "complete"]):
+        at = datetime(2026, 11, 18, 16, i, tzinfo=UTC)
+        payload = {"task_id": f"t{i}", "action": action, "from": None, "to": None}
+        repo.upsert_record(Record("todoist", "triage_action", f"t{i}@{at}@{action}", payload, at))
+    session.commit()
+
+    body = (await get(app)).json()
+
+    assert body["triage_line"] == "triaged 4 tasks, 2 buried"
+
+
+async def test_review_triage_line_is_null_without_actions(app: FastAPI) -> None:
+    assert (await get(app)).json()["triage_line"] is None

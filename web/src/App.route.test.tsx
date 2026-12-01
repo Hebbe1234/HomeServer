@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -41,5 +41,58 @@ describe("App routing", () => {
     expect(localStorage.getItem("source-seen:unknown")).toBeNull();
     go("#/s/films");
     expect(localStorage.getItem("source-seen:films")).not.toBeNull();
+  });
+});
+
+describe("evening triage auto-open", () => {
+  const triageBody = {
+    tasks: [{ id: "1", content: "Fix bike", due: "2026-11-20", priority: 1, labels: [], suggested: "2026-12-03" }],
+    shortcuts: { tomorrow: "2026-12-02", weekend: "2026-12-05", next_week: "2026-12-07" },
+    stale: false,
+    trigger_time: "16:30",
+    tomorrow_first: null,
+  };
+
+  function stub() {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url === "/tasks/triage"
+          ? Promise.resolve(new Response(JSON.stringify(triageBody)))
+          : new Promise(() => {}),
+      ),
+    );
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it.each([
+    ["before the time", 16, 0, false],
+    ["after the time", 17, 0, true],
+  ])("%s", async (_name, hour, minute, opened) => {
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 1, hour, minute));
+    stub();
+    window.location.hash = "";
+    render(<App />);
+    await waitFor(() => expect(window.location.hash === "#/triage").toBe(opened));
+    if (opened) expect(localStorage.getItem("triage-auto-opened")).toBe("2026-12-01");
+    else await act(async () => {});
+    expect(window.location.hash === "#/triage").toBe(opened);
+  });
+
+  it("does not open again the same day", async () => {
+    localStorage.setItem("triage-auto-opened", "2026-12-01");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 1, 17, 0));
+    stub();
+    window.location.hash = "";
+    render(<App />);
+    await act(async () => {});
+    expect(window.location.hash).not.toBe("#/triage");
   });
 });
