@@ -27,6 +27,7 @@ from homeserver.store.models import (
     RhythmMuteRow,
     SearchIndexRow,
     SourceStatusRow,
+    UiEventDailyRow,
     WelfareStateRow,
     WhatsOnRunStatRow,
 )
@@ -821,6 +822,22 @@ class Repository:
             )
         )
         self._session.flush()
+
+    def add_ui_events(self, counts: dict[tuple[date, str, str, str], int]) -> None:
+        """Add to the daily counts, keyed (day, card_id, kind, device_id); upserts."""
+        for (day, card_id, kind, device_id), n in sorted(counts.items()):
+            stmt = insert(UiEventDailyRow).values(
+                day=day, card_id=card_id, kind=kind, device_id=device_id, count=n
+            )
+            stmt = stmt.on_conflict_do_update(
+                constraint="uq_ui_event_daily_key",
+                set_={"count": UiEventDailyRow.count + stmt.excluded.count},
+            )
+            self._session.execute(stmt)
+
+    def prune_ui_events(self, before: date) -> int:
+        result = self._session.execute(delete(UiEventDailyRow).where(UiEventDailyRow.day < before))
+        return int(getattr(result, "rowcount", 0) or 0)
 
     def prune_auth_events(self, before: datetime) -> int:
         result = self._session.execute(delete(AuthEventRow).where(AuthEventRow.at < before))

@@ -279,3 +279,19 @@ class WelfareStateRow(Base):
     nudged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     snooze_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UiEventDailyRow(Base):
+    """UI interaction counts per day, card, kind and device (hashed id). No raw events."""
+
+    __tablename__ = "ui_event_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "card_id", "kind", "device_id", name="uq_ui_event_daily_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    card_id: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(16))
+    device_id: Mapped[str] = mapped_column(String(64))
+    count: Mapped[int] = mapped_column(default=0, server_default="0")

@@ -48,3 +48,31 @@ class FailureLimiter:
     def reset(self, key: str) -> None:
         self._failures.pop(key, None)
         self._locked_until.pop(key, None)
+
+
+class RateLimiter:
+    """At most `max_hits` allowed calls per key within a sliding `window`. In memory."""
+
+    def __init__(self, max_hits: int = 30, window: timedelta = timedelta(minutes=1)) -> None:
+        self._max = max_hits
+        self._window = window
+        self._hits: dict[str, deque[datetime]] = {}
+
+    def allow(self, key: str, now: datetime) -> bool:
+        """Count the call and return True, or return False (not counted) when over the limit."""
+        if len(self._hits) >= MAX_KEYS and key not in self._hits:
+            self._hits.clear()  # bounded memory beats perfect accounting under attack
+        hits = self._hits.setdefault(key, deque())
+        while hits and now - hits[0] >= self._window:
+            hits.popleft()
+        if len(hits) >= self._max:
+            return False
+        hits.append(now)
+        return True
+
+    def retry_after(self, key: str, now: datetime) -> int:
+        """Whole seconds until the oldest counted call leaves the window (at least 1)."""
+        hits = self._hits.get(key)
+        if not hits:
+            return 1
+        return max(1, int((hits[0] + self._window - now).total_seconds()) + 1)
