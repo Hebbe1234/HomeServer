@@ -21,6 +21,8 @@ class FakeRepo:
         self.quests: list[Any] = []
         self.people: list[Any] = []
 
+        self.list_runs = lambda source, since: []
+
     def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
         return sorted(
             (
@@ -521,3 +523,40 @@ def test_horizon_line_whole_week_empty() -> None:
 
 def test_horizon_line_omitted_without_calendar_data() -> None:
     assert _review([]).horizon_line is None
+
+
+def _runs_repo(repo: FakeRepo, missing: dict[str, set[date]]) -> None:
+    """Hourly-ish run log from Nov 1; days in `missing[source]` have no successful run."""
+
+    def list_runs(source: str, since: datetime) -> list[Any]:
+        out = []
+        t = datetime(2026, 11, 1, tzinfo=UTC)
+        while t < NOW:
+            if t.date() not in missing.get(source, set()):
+                out.append(SimpleNamespace(started_at=t, ok=True))
+            t += timedelta(minutes=30)
+        return out
+
+    repo.list_runs = list_runs  # type: ignore[attr-defined]
+
+
+def test_missing_garmin_day_is_left_out_with_a_note() -> None:
+    records = [
+        _act(datetime(2026, 11, 17, 10, tzinfo=UTC), km=5),
+        _act(datetime(2026, 11, 18, 10, tzinfo=UTC), km=7),
+    ]
+    settings = Settings(
+        database_url="postgresql://x", home_lat=1.0, home_lon=2.0, garmin_interval_minutes=30
+    )
+
+    def run(missing: dict[str, set[date]]):
+        repo = FakeRepo(records, dict.fromkeys(("garmin", "todoist", "weather"), NOW))
+        _runs_repo(repo, missing)
+        return get_weekly_review(repo, settings, FixedClock(NOW), THIS)  # type: ignore[arg-type]
+
+    full = run({})
+    gap = run({"garmin": {date(2026, 11, 18)}})
+    assert full.sections["activities"]["distance_km"].this_week == 12.0
+    assert gap.sections["activities"]["distance_km"].this_week == 5.0
+    assert "1 day of garmin data is incomplete and left out" in gap.notes
+    assert not any("garmin" in n for n in full.notes)

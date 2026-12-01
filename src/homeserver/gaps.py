@@ -10,8 +10,13 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo
+
+if TYPE_CHECKING:
+    from homeserver.core.clock import Clock
+    from homeserver.core.config import Settings
+    from homeserver.store.repo import Repository
 
 State = Literal["complete", "partial", "missing", "unknown", "permanent"]
 
@@ -115,3 +120,45 @@ def _hours(
             states.append("missing" if replayable else "permanent")
         hour_start = hour_end
     return states
+
+
+# Days in these states have no (or too little) data for the source and are left out of analysis.
+INCOMPLETE_STATES = frozenset({"missing", "partial", "permanent"})
+_MAX_LOOKBACK_DAYS = 400  # the run log is pruned beyond this
+
+
+def incomplete_days(
+    repo: "Repository",
+    settings: "Settings",
+    clock: "Clock",
+    source: str,
+    start: date,
+    end: date,
+) -> set[date]:
+    """Local days in [start, end] on which `source` was missing or partly collected.
+
+    Days before the first logged run (unknown) and sources without a configured interval are not
+    incomplete: nothing is known, so nothing is left out.
+    """
+    minutes = getattr(settings, f"{source}_interval_minutes", None)
+    if not isinstance(minutes, int):
+        return set()
+    tz = ZoneInfo(settings.timezone)
+    now = clock.now()
+    today = now.astimezone(tz).date()
+    days = min((today - start).days + 1, _MAX_LOOKBACK_DAYS)
+    if days < 1:
+        return set()
+    since = datetime.combine(today - timedelta(days=days), time.min, tzinfo=tz)
+    runs = [Run(r.started_at, r.ok) for r in repo.list_runs(source, since)]
+    cov = coverage(runs, expected_per_day(minutes), days, tz, now)
+    return {c.day for c in cov if c.state in INCOMPLETE_STATES and start <= c.day <= end}
+
+
+def incomplete_note(source: str, count: int) -> str | None:
+    """ "N days of <source> data are incomplete and left out"; None when nothing was left out."""
+    if count < 1:
+        return None
+    noun = "day" if count == 1 else "days"
+    verb = "is" if count == 1 else "are"
+    return f"{count} {noun} of {source} data {verb} incomplete and left out"

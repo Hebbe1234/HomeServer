@@ -86,3 +86,31 @@ def test_best_days_counts_days_each_model_was_among_the_best() -> None:
     assert by["temperature"].best_days == {"a": 21, "b": 0}
     assert by["wind"].best_days == {"a": 0, "b": 21}
     assert by["rain"].best_days == {"a": 21, "b": 0}
+
+
+def test_skip_days_leave_snapshot_days_out() -> None:
+    from homeserver.forecast_skill import compute_skill
+
+    obs = {
+        f"2026-11-0{d}T{h:02d}:00": {"temp_c": 5.0, "precip_mm": 0.0, "wind_kmh": 3.0}
+        for d in (1, 2)
+        for h in range(24)
+    }
+    snaps = [
+        {
+            "day": f"2026-11-0{d}",
+            "model": "m",
+            "hours": [
+                {
+                    "time": f"2026-11-0{d}T{h:02d}:00",
+                    "temp_c": 5.0,
+                    "precip_mm": 0.0,
+                    "wind_kmh": 3.0,
+                }
+                for h in range(24)
+            ],
+        }
+        for d in (1, 2)
+    ]
+    assert compute_skill(snaps, obs, min_days=1).days == 2
+    assert compute_skill(snaps, obs, min_days=1, skip_days={"2026-11-02"}).days == 1

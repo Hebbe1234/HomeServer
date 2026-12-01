@@ -32,7 +32,9 @@ GUIDANCE = (
     "300 words, short, plain and pattern-oriented: name what changed against the week before "
     "and what repeats, not every number. A null delta means the previous week is unknown. "
     "Say which sections are missing and why, using `sources_missing` (a source had no data in "
-    "the week or was not fetched to its end). End with a few questions to reflect on."
+    "the week or was not fetched to its end). Repeat each line of `notes` (days of a source left "
+    "out because its data was incomplete) as a short footnote. "
+    "End with a few questions to reflect on."
 )
 
 
@@ -71,6 +73,7 @@ class WeeklyReviewOut(BaseModel):
     overdue_rhythms: list[RhythmOut] = []
     quest_line: str | None = None
     horizon_line: str | None = None
+    notes: list[str] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -89,6 +92,7 @@ class WeeklyReviewOut(BaseModel):
             overdue_rhythms=[RhythmOut(**vars(r)) for r in result.overdue_rhythms],
             quest_line=result.quest_line,
             horizon_line=result.horizon_line,
+            notes=result.notes,
         )
 
 

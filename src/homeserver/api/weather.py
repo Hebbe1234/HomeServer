@@ -63,6 +63,7 @@ class ForecastSkillOut(BaseModel):
     models: list[str]
     message: str
     variables: list[VariableSkillOut]
+    note: str | None = None
 
     @classmethod
     def from_skill(cls, s: ForecastSkill) -> "ForecastSkillOut":
@@ -72,6 +73,7 @@ class ForecastSkillOut(BaseModel):
             days_needed=s.days_needed,
             models=s.models,
             message=s.message,
+            note=s.note,
             variables=[
                 VariableSkillOut(
                     variable=v.variable,
@@ -87,5 +89,9 @@ class ForecastSkillOut(BaseModel):
 
 
 @router.get("/weather/skill")
-def weather_skill(repo: Annotated[Repository, Depends(get_repo)]) -> ForecastSkillOut:
-    return ForecastSkillOut.from_skill(get_forecast_skill(repo))
+def weather_skill(
+    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> ForecastSkillOut:
+    return ForecastSkillOut.from_skill(
+        get_forecast_skill(repo, request.app.state.settings, request.app.state.clock)
+    )

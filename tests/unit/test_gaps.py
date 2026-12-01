@@ -95,3 +95,33 @@ def test_backfill_run_makes_a_missing_day_complete() -> None:
     healed = coverage(runs, 24, 2, TZ, NOW, dense=True)[0]
     assert healed.state == "complete"
     assert healed.hours is not None and set(healed.hours) == {"complete"}
+
+
+def test_incomplete_days_and_note() -> None:
+    from datetime import date
+    from types import SimpleNamespace
+
+    from homeserver.core.config import Settings
+    from homeserver.gaps import incomplete_days, incomplete_note
+    from tests.helpers import FixedClock
+
+    runs = hourly(datetime(2026, 12, 1, 0, 0, tzinfo=UTC), NOW, skip=set(range(48, 72)))
+    repo = SimpleNamespace(
+        list_runs=lambda source, since: [SimpleNamespace(**vars(r)) for r in runs]
+    )
+    settings = Settings(
+        database_url="postgresql://x", home_lat=1.0, home_lon=2.0, todoist_interval_minutes=60
+    )
+    bad = incomplete_days(
+        repo, settings, FixedClock(NOW), "todoist", date(2026, 12, 1), date(2026, 12, 9)
+    )  # type: ignore[arg-type]
+    assert bad == {date(2026, 12, 3)}
+    assert (
+        incomplete_days(
+            repo, settings, FixedClock(NOW), "nosuch", date(2026, 12, 1), date(2026, 12, 9)
+        )
+        == set()
+    )  # type: ignore[arg-type]
+    assert incomplete_note("garmin", 0) is None
+    assert incomplete_note("garmin", 1) == "1 day of garmin data is incomplete and left out"
+    assert incomplete_note("garmin", 3) == "3 days of garmin data are incomplete and left out"

@@ -4,7 +4,7 @@ The hub only assembles numbers (no LLM, no payees or names); Claude writes the n
 exception is the task graveyard, which lists the titles of the top 5 stuck tasks.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -12,10 +12,11 @@ from zoneinfo import ZoneInfo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
+from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
-from homeserver.rhythms import Rhythm, get_overdue_rhythms
+from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 
@@ -69,6 +70,7 @@ class WeeklyReview:
     overdue_rhythms: list[Rhythm] = field(default_factory=list)  # top 3, as they stand now
     quest_line: str | None = None  # side quests done this month; None without any quest
     horizon_line: str | None = None  # longest stretch without a nice item; None without calendar
+    notes: list[str] = field(default_factory=list)  # days of a source left out as incomplete
 
 
 def last_full_week_start(today: date) -> date:
@@ -90,6 +92,11 @@ def _metric(this: float | None, previous: float | None) -> Metric:
 
 def _num(value: object) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _on_good_days(records: list[Record], bad: set[date], tz: ZoneInfo) -> list[Record]:
+    """Records not observed on one of the `bad` (incomplete) local days."""
+    return [r for r in records if r.observed_at.astimezone(tz).date() not in bad]
 
 
 def _activities(records: list[Record]) -> dict[str, float]:
@@ -227,11 +234,15 @@ def _library(
     }
 
 
-def _merged_prs(records: list[Record], tz: ZoneInfo) -> dict[str, float] | None:
+def _merged_prs(
+    records: list[Record], tz: ZoneInfo, bad: Collection[date] = ()
+) -> dict[str, float] | None:
     """Merged PRs: the last 24h count of each local day's last fetch, summed over the week."""
     per_day: dict[date, float] = {}
     for r in records:  # oldest first, so a later run overwrites the day
-        per_day[r.observed_at.astimezone(tz).date()] = _num(r.payload.get("merged_24h")) or 0.0
+        day = r.observed_at.astimezone(tz).date()
+        if day not in bad:
+            per_day[day] = _num(r.payload.get("merged_24h")) or 0.0
     if not per_day:
         return None
     return {"prs_merged": sum(per_day.values())}
@@ -392,20 +403,33 @@ def get_weekly_review(
 
     sections: dict[str, dict[str, Metric]] = {}
     missing: list[str] = []
+    notes: list[str] = []
+    first_day, last_day = prev_start, week_start + timedelta(days=6)
+
+    def left_out(source: str) -> set[date]:
+        """Incomplete days of the two weeks; adds the note line when there are any."""
+        bad = incomplete_days(repo, settings, clock, source, first_day, last_day)
+        if note := incomplete_note(source, len(bad)):
+            notes.append(note)
+        return bad
 
     def week_days(first: date) -> set[str]:
         return {(first + timedelta(days=n)).isoformat() for n in range(7)}
 
     # Garmin: activities and sleep.
-    acts = between("garmin", "activity", start, end)
-    acts_prev = between("garmin", "activity", prev_start_utc, prev_end)
+    bad_garmin = left_out("garmin")
+    acts = _on_good_days(between("garmin", "activity", start, end), bad_garmin, tz)
+    acts_prev = _on_good_days(
+        between("garmin", "activity", prev_start_utc, prev_end), bad_garmin, tz
+    )
     sleep = repo.list_records("garmin", "daily_summary")
-    sleep_this = _sleep(sleep, week_days(week_start))
+    bad_iso = {d.isoformat() for d in bad_garmin}
+    sleep_this = _sleep(sleep, week_days(week_start) - bad_iso)
     garmin_stale = _stale(repo, "garmin", end)
     if acts:
         sections["activities"] = _compare(_activities(acts), _activities(acts_prev))
     if sleep_this["nights_recorded"]:
-        sections["sleep"] = _compare(sleep_this, _sleep(sleep, week_days(prev_start)))
+        sections["sleep"] = _compare(sleep_this, _sleep(sleep, week_days(prev_start) - bad_iso))
     if garmin_stale or not (acts or sleep_this["nights_recorded"]):
         missing.append("garmin")
 
@@ -415,7 +439,8 @@ def get_weekly_review(
     )
     if todoist_has:
         history = get_completion_history(repo, settings, clock, (today - prev_start).days + 1)
-        counts = {h.day: h.count for h in history}
+        bad_todoist = left_out("todoist")
+        counts = {h.day: h.count for h in history if h.day not in bad_todoist}
 
         def total(first: date) -> float:
             return float(sum(counts.get(first + timedelta(days=n), 0) for n in range(7)))
@@ -425,11 +450,13 @@ def get_weekly_review(
         missing.append("todoist")
 
     # Weather: observations of the week.
-    obs = between("weather", "current", start, end)
+    bad_weather = left_out("weather")
+    obs = _on_good_days(between("weather", "current", start, end), bad_weather, tz)
     if obs:
-        sections["weather"] = _compare(
-            _weather(obs, tz), _weather(between("weather", "current", prev_start_utc, prev_end), tz)
+        prev_obs = _on_good_days(
+            between("weather", "current", prev_start_utc, prev_end), bad_weather, tz
         )
+        sections["weather"] = _compare(_weather(obs, tz), _weather(prev_obs, tz))
     if not obs or _stale(repo, "weather", end):
         missing.append("weather")
 
@@ -480,11 +507,13 @@ def get_weekly_review(
         missing.append("library")
 
     # GitHub: merged PRs.
-    devs = _merged_prs(between("github", "dev_activity", start, end), tz)
+    bad_github = left_out("github")
+    devs = _merged_prs(between("github", "dev_activity", start, end), tz, bad_github)
     if devs:
-        sections["dev_activity"] = _compare(
-            devs, _merged_prs(between("github", "dev_activity", prev_start_utc, prev_end), tz) or {}
+        prev_devs = _merged_prs(
+            between("github", "dev_activity", prev_start_utc, prev_end), tz, bad_github
         )
+        sections["dev_activity"] = _compare(devs, prev_devs or {})
     if not devs or _stale(repo, "github", end):
         missing.append("github")
 
@@ -503,14 +532,18 @@ def get_weekly_review(
     if settings.presence_device_mac_list and (not here or _stale(repo, "network", end)):
         missing.append("network")
 
+    skill = get_forecast_skill(repo, settings, clock)
+    rhythms = get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP]
+    notes += [n for n in (skill.note, *rhythm_notes(repo, settings, clock)) if n]
     return WeeklyReview(
         week_start,
         week_start + timedelta(days=6),
         sections,
         missing,
         _graveyard(repo, settings, clock),
-        forecast_line(get_forecast_skill(repo)),
-        get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP],
+        forecast_line(skill),
+        rhythms,
         quest_line(repo, week_start, tz),
         horizon_review_line(snaps, repo, settings, week_start),
+        notes,
     )
