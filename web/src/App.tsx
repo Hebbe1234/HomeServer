@@ -65,6 +65,8 @@ import { useQuest } from "./hooks/useQuest";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
+import { NoteBudget, useNoteBudget, type BudgetNote } from "./components/NoteBudget";
+import { useEngagement } from "./hooks/useEngagement";
 import { useHorizon } from "./hooks/useHorizon";
 import { HorizonNote } from "./components/HorizonNote";
 import { useRhythms } from "./hooks/useRhythms";
@@ -102,6 +104,7 @@ function DayScreen() {
   const quest = useQuest();
   const reentry = useReentry();
   const horizon = useHorizon();
+  const engagement = useEngagement();
   const nightShift = useNightShift();
   const rhythms = useRhythms();
   const badges = useSourceBadges();
@@ -175,6 +178,31 @@ function DayScreen() {
   const noFeed =
     data && !data.sources.gcal.available && !data.sources.todoist.available;
 
+  const hasFilmNight = visibleFilmNightText(filmNight, now) !== null;
+  const budgetNotes: BudgetNote[] = [
+    { id: "price", present: !!(prices || fuel) },
+    { id: "commute", present: !!commute && commute.directions.length > 0 },
+    { id: "film-night", present: hasFilmNight },
+    { id: "fresh-air", present: !!freshAir?.text },
+    { id: "sky", present: !!sky },
+    { id: "library", present: !!library },
+    { id: "garmin", present: !!garmin },
+    {
+      id: "birthday",
+      present: !!birthdays && birthdays.length > 0,
+      urgent: !!birthdays?.some((b) => b.days_until <= 1),
+    },
+    { id: "horizon", present: offset === 0 && !!horizon && !horizon.calendar_stale },
+    {
+      id: "reentry",
+      present: offset === 0 && (reentry?.state === "before" || reentry?.state === "back"),
+      urgent: true,
+    },
+    { id: "graveyard", present: offset === 0 && !!graveyard && graveyard.tasks.length > 0 },
+    { id: "rhythms", present: offset === 0 && !!rhythms && rhythms.length > 0 },
+  ];
+  const budget = useNoteBudget(budgetNotes, engagement);
+
   return (
     <>
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
@@ -203,35 +231,35 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
-          {(prices || fuel) && (
+          {(prices || fuel) && budget.show("price") && (
             <div className="slot" data-slot="prices">
               <TrackedCard id="price">
                 <PriceCard prices={prices} fuel={fuel} now={now} />
               </TrackedCard>
             </div>
           )}
-          {commute && commute.directions.length > 0 && (
+          {commute && commute.directions.length > 0 && budget.show("commute") && (
             <div className="slot" data-slot="commute">
               <TrackedCard id="commute">
                 <CommuteNote commute={commute} now={now} />
               </TrackedCard>
             </div>
           )}
-          {visibleFilmNightText(filmNight, now) && (
+          {hasFilmNight && budget.show("film-night") && (
             <div className="slot" data-slot="film-night">
               <TrackedCard id="film-night">
                 <FilmNightCard filmNight={filmNight} now={now} />
               </TrackedCard>
             </div>
           )}
-          {freshAir?.text && (
+          {freshAir?.text && budget.show("fresh-air") && (
             <div className="slot" data-slot="fresh-air">
               <TrackedCard id="fresh-air">
                 <FreshAirNote freshAir={freshAir} />
               </TrackedCard>
             </div>
           )}
-          {sky && (
+          {sky && budget.show("sky") && (
             <div className="slot" data-slot="sky">
               <TrackedCard id="sky">
                 <SkyNote sky={sky} />
@@ -239,14 +267,14 @@ function DayScreen() {
             </div>
           )}
           <div className="slot" data-slot="library">
-            {library && (
+            {library && budget.show("library") && (
               <TrackedCard id="library">
                 <LibraryNote library={library} now={now} />
               </TrackedCard>
             )}
           </div>
           <div className="slot" data-slot="garmin">
-            {garmin && (
+            {garmin && budget.show("garmin") && (
               <TrackedCard id="garmin">
                 <GarminNote garmin={garmin} now={now} />
               </TrackedCard>
@@ -270,7 +298,7 @@ function DayScreen() {
               </TrackedCard>
             </div>
           )}
-          {birthdays && birthdays.length > 0 && (
+          {birthdays && birthdays.length > 0 && budget.show("birthday") && (
             <div className="slot" data-slot="birthdays">
               <TrackedCard id="birthday">
                 <BirthdayNote birthdays={birthdays} />
@@ -305,7 +333,7 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
-          {offset === 0 && (
+          {offset === 0 && budget.show("horizon") && (
             <TrackedCard id="horizon">
               <HorizonNote horizon={horizon} today={isoDate(now)} />
             </TrackedCard>
@@ -340,12 +368,12 @@ function DayScreen() {
               <NightShiftCard data={nightShift} />
             </TrackedCard>
           )}
-          {offset === 0 && (
+          {offset === 0 && budget.show("reentry") && (
             <TrackedCard id="reentry">
               <ReentryCard reentry={reentry} />
             </TrackedCard>
           )}
-          {offset === 0 && (
+          {offset === 0 && budget.show("graveyard") && (
             <TrackedCard id="graveyard">
               <GraveyardCard graveyard={graveyard} />
             </TrackedCard>
@@ -355,11 +383,12 @@ function DayScreen() {
               <QuestCard state={quest} />
             </TrackedCard>
           )}
-          {offset === 0 && (
+          {offset === 0 && budget.show("rhythms") && (
             <TrackedCard id="rhythms">
               <RhythmNote rhythms={rhythms} now={now} />
             </TrackedCard>
           )}
+          <NoteBudget budget={budget} />
           <SourcesRow badges={badges} fresh={newSources} />
           <AdminLink />
           {data && (

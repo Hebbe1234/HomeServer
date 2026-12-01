@@ -54,6 +54,8 @@ class EngagementOut(BaseModel):
     cards: list[CardOut]
     dead: list[str]  # dead and not yet retired, for the Admin list
     retired: list[str]  # hidden by the web app
+    collapse_enabled: bool = False  # HOMESERVER_UI_COLLAPSE_ENABLED: Day screen note budget on
+    note_budget: int = 3  # HOMESERVER_UI_NOTE_BUDGET
 
 
 def get_repo(request: Request) -> Iterator[Repository]:
@@ -89,7 +91,11 @@ def get_ui_engagement(
 ) -> EngagementOut:
     """Per card: views and actions over 28 days, action rate, dead flag, and retired cards."""
     today = local_today(request.app.state.settings, request.app.state.clock)
-    return body(*compute(repo, today))
+    settings: Settings = request.app.state.settings
+    out = body(*compute(repo, today))
+    out.collapse_enabled = settings.ui_collapse_enabled
+    out.note_budget = settings.ui_note_budget
+    return out
 
 
 def _audit(repo: Repository, clock: Clock, action: str, card: str) -> None:
