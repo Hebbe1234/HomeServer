@@ -26,3 +26,13 @@ def test_migration_creates_and_drops_source_run(engine: Engine, database_url: st
     finally:
         command.upgrade(config, "head")
     assert "source_run" in inspect(engine).get_table_names()
+
+
+def test_migration_creates_and_drops_ui_card_retired(engine: Engine, database_url: str) -> None:
+    config = _config(database_url)
+    assert "ui_card_retired" in inspect(engine).get_table_names()
+    try:
+        command.downgrade(config, "0017")
+        assert "ui_card_retired" not in inspect(engine).get_table_names()
+    finally:
+        command.upgrade(config, "head")

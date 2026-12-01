@@ -35,12 +35,14 @@ def build_scheduler(
     local_daily: Sequence[tuple[str, Callable[[], Awaitable[None]], int, int]] = (),
     timezone: str = "UTC",
     every: Sequence[tuple[str, Callable[[], Awaitable[None]], int]] = (),
+    weekly: Sequence[tuple[str, Callable[[], Awaitable[None]], int]] = (),
 ) -> AsyncIOScheduler:
     """One interval job per source; each also runs once as soon as the scheduler starts.
 
     `nightly` jobs are (id, coroutine function, UTC hour) and run once a day at that hour.
     `local_daily` jobs are (id, coroutine function, hour, minute) in `timezone` (DST aware).
     `every` jobs are (id, coroutine function, minutes) and run on a fixed interval.
+    `weekly` jobs are (id, coroutine function, hour) and run on Mondays at that local hour.
     `on_success(source_name)` is awaited after a source run stored its records.
     """
     scheduler = AsyncIOScheduler(timezone="UTC")
@@ -90,5 +92,18 @@ def build_scheduler(
             max_instances=1,
             coalesce=True,
             misfire_grace_time=60,
+        )
+    for job_id, func, hour in weekly:
+        scheduler.add_job(
+            func,
+            "cron",
+            day_of_week="mon",
+            hour=hour,
+            minute=15,
+            timezone=ZoneInfo(timezone),
+            id=job_id,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=3600,
         )
     return scheduler

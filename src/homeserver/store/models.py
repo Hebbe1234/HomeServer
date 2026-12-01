@@ -298,6 +298,15 @@ class UiEventDailyRow(Base):
     count: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
+class UiCardRetiredRow(Base):
+    """A UI card the owner retired; the web app hides it (see GET /ui-engagement)."""
+
+    __tablename__ = "ui_card_retired"
+
+    card_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    retired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class SourceRunRow(Base):
     """One run of a source: the run log behind the coverage view (GET /sources/gaps)."""
 
