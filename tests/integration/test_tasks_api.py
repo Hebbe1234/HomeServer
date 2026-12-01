@@ -458,3 +458,135 @@ async def test_graveyard_leaves_out_buried_tasks(app: FastAPI, session: Session)
 
     assert [t["id"] for t in before["tasks"]] == ["1"]
     assert after["tasks"] == []
+
+
+# --- POST /tasks/{id}/reschedule ----------------------------------------------------------------
+
+
+async def reschedule(app: FastAPI, task_id: str, due: str) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(f"/tasks/{task_id}/reschedule", json={"due": due})
+
+
+def _actions(session: Session) -> list[dict[str, object]]:
+    records = Repository(session).list_records("todoist", "triage_action")
+    return [r.payload for r in sorted(records, key=lambda r: r.observed_at)]
+
+
+async def test_reschedule_updates_todoist_snapshot_and_logs(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [_open_task("1"), _open_task("2")])
+
+    with respx.mock:
+        route = respx.post(UPDATE.format("1")).respond(200, json={})
+        response = await reschedule(app, "1", "2026-12-05")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": "1", "due": "2026-12-05", "previous_due": "2026-11-23"}
+    assert json.loads(route.calls[0].request.content) == {"due_date": "2026-12-05"}
+    tasks = {t["id"]: t["due"] for t in (await listed(app)).json()["tasks"]}
+    assert tasks == {"1": "2026-12-05", "2": "2026-11-23"}
+    assert (await listed(app)).json()["as_of"].startswith("2026-11-22T10:00:00")
+    assert _actions(session) == [
+        {"task_id": "1", "action": "reschedule", "from": "2026-11-23", "to": "2026-12-05"}
+    ]
+
+
+async def test_reschedule_undo_round_trip(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(UPDATE.format("1")).respond(200, json={})
+        first = await reschedule(app, "1", "2026-12-05")
+        clock.advance(timedelta(minutes=1))
+        undo = await reschedule(app, "1", first.json()["previous_due"])
+
+    assert undo.json()["due"] == "2026-11-23"
+    assert undo.json()["previous_due"] == "2026-12-05"
+    tasks = {t["id"]: t["due"] for t in (await listed(app)).json()["tasks"]}
+    assert tasks == {"1": "2026-11-23"}
+    assert [a["to"] for a in _actions(session)] == ["2026-12-05", "2026-11-23"]
+
+
+async def test_reschedule_unknown_task_is_404_and_calls_nothing(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(url__regex=r"https://api\.todoist\.com/.*").respond(200)
+        response = await reschedule(app, "999", "2026-12-05")
+
+    assert response.status_code == 404
+    assert route.call_count == 0
+    assert _actions(session) == []
+
+
+async def test_reschedule_without_token_is_503(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+    app.state.settings = app.state.settings.model_copy(update={"todoist_token": None})
+
+    assert (await reschedule(app, "1", "2026-12-05")).status_code == 503
+
+
+async def test_reschedule_todoist_failure_is_502_and_changes_nothing(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(UPDATE.format("1")).respond(500, text="tok")
+        response = await reschedule(app, "1", "2026-12-05")
+
+    assert response.status_code == 502
+    assert "tok" not in response.text
+    tasks = {t["id"]: t["due"] for t in (await listed(app)).json()["tasks"]}
+    assert tasks == {"1": "2026-11-23"}
+    assert _actions(session) == []
+
+
+@pytest.mark.parametrize("due", ["tomorrow", "2026-13-01", "2026-12-05T10:00:00", ""])
+async def test_reschedule_bad_date_is_422(app: FastAPI, session: Session, due: str) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(url__regex=r"https://api\.todoist\.com/.*").respond(200)
+        response = await reschedule(app, "1", due)
+
+    assert response.status_code == 422
+    assert route.call_count == 0
+
+
+async def test_reschedule_recurring_task_is_409(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [{**_open_task("1"), "recurring": True}])
+
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.post(url__regex=r"https://api\.todoist\.com/.*").respond(200)
+        response = await reschedule(app, "1", "2026-12-05")
+
+    assert response.status_code == 409
+    assert "recurring" in response.json()["detail"]
+    assert route.call_count == 0
+
+
+async def test_triage_source_logs_complete_and_bury(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1"), _open_task("2"), _open_task("3")])
+    transport = httpx.ASGITransport(app=app)
+
+    with respx.mock:
+        respx.post(UPDATE.format("1")).respond(200, json={})
+        respx.post(UPDATE.format("2") + "/close").respond(204)
+        respx.post(UPDATE.format("3")).respond(200, json={})
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+            await client.post("/tasks/1/bury", params={"source": "triage"})
+            await client.post("/tasks/2/complete", params={"source": "triage"})
+            await client.post("/tasks/3/bury")  # no source: not logged
+
+    actions = _actions(session)
+    assert {(a["task_id"], a["action"]) for a in actions} == {("1", "bury"), ("2", "complete")}
+    assert all(a["from"] == "2026-11-23" for a in actions)
+    assert all(a["to"] is None for a in actions)

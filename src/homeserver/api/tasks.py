@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
@@ -21,12 +21,15 @@ from homeserver.sources.todoist.client import (
     TodoistTaskGone,
     TodoistWriteError,
     close_task,
+    set_due_date,
     set_labels,
 )
 from homeserver.sources.todoist.source import SNAPSHOT_KIND
 from homeserver.store.repo import Repository
 
 COMPLETED_KIND = "task_completed"
+TRIAGE_ACTION_KIND = "triage_action"
+TRIAGE_SOURCE = "triage"
 
 router = APIRouter()
 
@@ -172,6 +175,29 @@ def _record_completion(repo: Repository, task_id: str, now: datetime) -> None:
     )
 
 
+def _log_triage_action(
+    repo: Repository, task_id: str, action: str, now: datetime, from_due: str | None, to: str | None
+) -> None:
+    """Store one triage_action event (the caller commits)."""
+    payload = {"task_id": task_id, "action": action, "from": from_due, "to": to}
+    repo.upsert_record(
+        Record(
+            "todoist",
+            TRIAGE_ACTION_KIND,
+            f"{task_id}@{now.isoformat()}@{action}@{to}",
+            payload,
+            now,
+        )
+    )
+
+
+def _log_and_commit(
+    repo: Repository, task_id: str, action: str, now: datetime, from_due: str | None, to: str | None
+) -> None:
+    _log_triage_action(repo, task_id, action, now, from_due, to)
+    repo.session.commit()
+
+
 class Buried(BaseModel):
     id: str
     buried: bool
@@ -194,7 +220,10 @@ def _add_label_to_snapshot(repo: Repository, task_id: str, label: str) -> None:
 
 @router.post("/tasks/{task_id}/bury")
 async def bury_task(
-    task_id: str, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+    task_id: str,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    source: str | None = None,
 ) -> Buried:
     """Hide a task by adding the hidden label (default "gemt") to it in Todoist.
 
@@ -222,12 +251,17 @@ async def bury_task(
     except TodoistWriteError:
         raise HTTPException(status_code=502, detail="todoist request failed") from None
     await asyncio.to_thread(_add_label_to_snapshot, repo, task_id, label)
+    if source == TRIAGE_SOURCE:
+        await asyncio.to_thread(_log_and_commit, repo, task_id, "bury", clock.now(), task.due, None)
     return Buried(id=task_id, buried=True)
 
 
 @router.post("/tasks/{task_id}/complete")
 async def complete_task(
-    task_id: str, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+    task_id: str,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    source: str | None = None,
 ) -> Completed:
     """Complete a task in Todoist and drop it from the stored list right away.
 
@@ -239,7 +273,8 @@ async def complete_task(
     if settings.todoist_token is None:
         raise HTTPException(status_code=503, detail="todoist is not configured")
     current = await asyncio.to_thread(get_tasks, repo, settings, clock)
-    if current is None or not any(t.id == task_id for t in current.tasks):
+    task = next((t for t in current.tasks if t.id == task_id), None) if current else None
+    if task is None:
         raise HTTPException(status_code=404, detail="unknown task")
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
@@ -249,4 +284,88 @@ async def complete_task(
     except TodoistWriteError:
         raise HTTPException(status_code=502, detail="todoist request failed") from None
     await asyncio.to_thread(_record_and_drop, repo, task_id, clock.now())
+    if source == TRIAGE_SOURCE:
+        await asyncio.to_thread(
+            _log_and_commit, repo, task_id, "complete", clock.now(), task.due, None
+        )
     return Completed(id=task_id, completed=True)
+
+
+class RescheduleIn(BaseModel):
+    due: str
+
+    @field_validator("due")
+    @classmethod
+    def _plain_date(cls, value: str) -> str:
+        if len(value) != 10:
+            raise ValueError("due must be a date as YYYY-MM-DD")
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            raise ValueError("due must be a date as YYYY-MM-DD") from None
+        return value
+
+
+class Rescheduled(BaseModel):
+    id: str
+    due: str
+    previous_due: str | None  # the day part only; send it back to undo
+
+
+def _set_due_in_snapshot(repo: Repository, task_id: str, due: str) -> None:
+    """Set the task's due date in the latest snapshot, keeping the snapshot's own age."""
+    latest = repo.latest_record("todoist", SNAPSHOT_KIND)
+    if latest is None:
+        return
+    tasks = [{**t, "due": due} if t["id"] == task_id else t for t in latest.payload["tasks"]]
+    repo.upsert_record(
+        Record(latest.source, latest.kind, latest.external_id, {"tasks": tasks}, latest.observed_at)
+    )
+
+
+def _store_reschedule(
+    repo: Repository, task_id: str, now: datetime, previous: str | None, due: str
+) -> None:
+    _set_due_in_snapshot(repo, task_id, due)
+    _log_triage_action(repo, task_id, "reschedule", now, previous, due)
+    repo.session.commit()
+
+
+@router.post("/tasks/{task_id}/reschedule")
+async def reschedule_task(
+    task_id: str,
+    body: RescheduleIn,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+) -> Rescheduled:
+    """Move a task to another day in Todoist and in the stored list, and log the triage action.
+
+    Undo is this same call with `previous_due` from the response. A recurring task is refused
+    with 409: sending a plain date would replace its recurrence rule.
+    """
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    if settings.todoist_token is None:
+        raise HTTPException(status_code=503, detail="todoist is not configured")
+    latest = await asyncio.to_thread(repo.latest_record, "todoist", SNAPSHOT_KIND)
+    task = (
+        next((t for t in latest.payload["tasks"] if t["id"] == task_id), None) if latest else None
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="unknown task")
+    if task.get("recurring"):
+        raise HTTPException(
+            status_code=409,
+            detail="recurring tasks cannot be rescheduled without losing the repeat",
+        )
+    previous = task.get("due")
+    previous_day = previous[:10] if isinstance(previous, str) else None
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            await set_due_date(client, settings.todoist_token.get_secret_value(), task_id, body.due)
+    except TodoistTaskGone:
+        raise HTTPException(status_code=404, detail="unknown task") from None
+    except TodoistWriteError:
+        raise HTTPException(status_code=502, detail="todoist request failed") from None
+    await asyncio.to_thread(_store_reschedule, repo, task_id, clock.now(), previous_day, body.due)
+    return Rescheduled(id=task_id, due=body.due, previous_due=previous_day)
