@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
+from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms
@@ -67,6 +68,7 @@ class WeeklyReview:
     forecast_line: str | None = None  # forecast report card; None until enough verified days
     overdue_rhythms: list[Rhythm] = field(default_factory=list)  # top 3, as they stand now
     quest_line: str | None = None  # side quests done this month; None without any quest
+    horizon_line: str | None = None  # longest stretch without a nice item; None without calendar
 
 
 def last_full_week_start(today: date) -> date:
@@ -315,6 +317,34 @@ def quest_line(repo: Repository, week_start: date, tz: ZoneInfo) -> str | None:
     return line
 
 
+def horizon_review_line(
+    snapshots: list[Record], repo: Repository, settings: Settings, week_start: date
+) -> str | None:
+    """ "Longest stretch with nothing to look forward to: N days" for the review week; None when
+    the calendar has no data (no snapshot before the end of the week)."""
+    if not snapshots:
+        return None
+    events: dict[str, _Event] = {}
+    for snap in snapshots:  # oldest first, latest snapshot wins per id
+        for e in snap.payload.get("events", []):
+            events[str(e["id"])] = _Event(str(e["summary"]), str(e["start"]), bool(e["all_day"]))
+    last = week_start + timedelta(days=6)
+    nice = nice_days(events.values(), repo.list_people(), settings, week_start, last)
+    n = longest_empty_stretch(week_start, last, nice)
+    return f"Longest stretch with nothing to look forward to: {_count_days(n)}"
+
+
+def _count_days(n: int) -> str:
+    return f"{n} day" if n == 1 else f"{n} days"
+
+
+@dataclass(frozen=True)
+class _Event:
+    summary: str
+    start: str
+    all_day: bool
+
+
 MODEL_NAMES = {"best_match": "best match", "dmi_seamless": "DMI", "ecmwf_ifs025": "ECMWF"}
 
 
@@ -482,4 +512,5 @@ def get_weekly_review(
         forecast_line(get_forecast_skill(repo)),
         get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP],
         quest_line(repo, week_start, tz),
+        horizon_review_line(snaps, repo, settings, week_start),
     )

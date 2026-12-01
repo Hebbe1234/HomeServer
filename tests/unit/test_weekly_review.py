@@ -19,6 +19,7 @@ class FakeRepo:
         self._records = records
         self._success = success
         self.quests: list[Any] = []
+        self.people: list[Any] = []
 
     def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
         return sorted(
@@ -35,6 +36,9 @@ class FakeRepo:
         self, source: str, kind: str, start: datetime, end: datetime
     ) -> list[Record]:
         return [r for r in self.list_records(source, kind, start) if r.observed_at < end]
+
+    def list_people(self) -> list[Any]:
+        return self.people
 
     def list_muted_rhythms(self) -> set[str]:
         return set()
@@ -84,6 +88,7 @@ def _review(
     fetched: bool = True,
     settings: Settings = SETTINGS,
     quests: list[Any] | None = None,
+    people: list[Any] | None = None,
 ):
     success = (
         dict.fromkeys(
@@ -94,6 +99,7 @@ def _review(
     )
     repo = FakeRepo(records, success)
     repo.quests = quests or []
+    repo.people = people or []
     return get_weekly_review(repo, settings, FixedClock(now), week)  # type: ignore[arg-type]
 
 
@@ -494,3 +500,24 @@ def test_quest_line_omitted_without_quests() -> None:
 
 def test_quest_line_ignores_quests_after_the_week() -> None:
     assert _review([], quests=[_quest("went", 24)]).quest_line is None
+
+
+def _nice(id: str, start: str) -> dict[str, Any]:
+    return {**_ev(id, start, start, all_day=True), "summary": "Koncert"}
+
+
+def test_horizon_line_longest_stretch_with_nice_item_on_day_three() -> None:
+    records = [_snap(datetime(2026, 11, 19, 6, tzinfo=UTC), [_nice("a", "2026-11-18")])]
+    review = _review(records)
+    assert review.horizon_line == "Longest stretch with nothing to look forward to: 4 days"
+
+
+def test_horizon_line_whole_week_empty() -> None:
+    records = [_snap(datetime(2026, 11, 19, 6, tzinfo=UTC), [_ev("a", "2026-11-18", "2026-11-19")])]
+    assert (
+        _review(records).horizon_line == "Longest stretch with nothing to look forward to: 7 days"
+    )
+
+
+def test_horizon_line_omitted_without_calendar_data() -> None:
+    assert _review([]).horizon_line is None

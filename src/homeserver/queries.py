@@ -22,6 +22,7 @@ from homeserver.store.repo import Repository
 
 if TYPE_CHECKING:  # dossier imports sky, which imports this module
     from homeserver.dossier import Dossier, ForecastHour, RelatedHit
+    from homeserver.horizon import Horizon
 
 
 @dataclass(frozen=True)
@@ -1890,6 +1891,7 @@ class BriefResult:
     sky: str | None = None  # tonight's sky line, only when there is something to show
     quest: str | None = None  # open side quest line, only on a quest day
     dossier_lines: list[str] = field(default_factory=list)  # evening: tomorrow's dossier hints
+    horizon: "Horizon | None" = None  # None without fresh calendar data
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -1987,7 +1989,25 @@ def _brief_quest(repo: Repository, settings: Settings, clock: Clock) -> str | No
         return None
 
 
+def _brief_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horizon | None":
+    from homeserver.horizon import build_horizon
+
+    snapshot = list_events(repo, settings, clock)
+    if snapshot is None or snapshot.stale:
+        return None
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    return build_horizon(snapshot.events, repo.list_people(), [], settings, today)
+
+
 EVENING_HOUR = 17
+
+
+def _safe_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horizon | None":
+    try:
+        return _brief_horizon(repo, settings, clock)
+    except Exception:
+        logger.warning("brief: horizon failed", exc_info=True)
+        return None
 
 
 def _safe_dossier_lines(repo: Repository, settings: Settings, clock: Clock) -> list[str]:
@@ -2083,6 +2103,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         sky=extras["sky"],
         quest=_brief_quest(repo, settings, clock),
         dossier_lines=_safe_dossier_lines(repo, settings, clock),
+        horizon=_safe_horizon(repo, settings, clock),
     )
 
 

@@ -9,7 +9,7 @@ threshold day itself still counts).
 import calendar
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -73,6 +73,43 @@ def _birthday(month: int, day: int, year: int) -> date:
     return date(year, month, day)
 
 
+def _is_nice(summary: str, keywords: list[str]) -> bool:
+    title = summary.casefold()
+    return any(k in title for k in keywords)
+
+
+def nice_days(
+    events: Iterable[_CalendarEvent],
+    people: Iterable[_Person],
+    settings: Settings,
+    first: date,
+    last: date,
+) -> set[date]:
+    """The days in [first, last] with a keyword calendar event or a birthday (same classifier
+    as `build_horizon`, but also for past days)."""
+    tz = ZoneInfo(settings.timezone)
+    keywords = [k.casefold() for k in settings.horizon_keyword_list]
+    days = {
+        d
+        for e in events
+        if _is_nice(e.summary, keywords) and first <= (d := _event_date(e, tz)) <= last
+    }
+    for person in people:
+        for year in range(first.year, last.year + 1):
+            if first <= (d := _birthday(person.birth_month, person.birth_day, year)) <= last:
+                days.add(d)
+    return days
+
+
+def longest_empty_stretch(first: date, last: date, nice: set[date]) -> int:
+    """The most consecutive days in [first, last] without a nice day."""
+    best = run = 0
+    for n in range((last - first).days + 1):
+        run = 0 if first + timedelta(days=n) in nice else run + 1
+        best = max(best, run)
+    return best
+
+
 def build_horizon(
     events: Iterable[_CalendarEvent],
     people: Iterable[_Person],
@@ -89,8 +126,7 @@ def build_horizon(
             found.append(HorizonItem(title, day, (day - today).days, source))
 
     for event in events:
-        title = event.summary.casefold()
-        if any(k in title for k in keywords):
+        if _is_nice(event.summary, keywords):
             add(event.summary, _event_date(event, tz), "calendar")
     for person in people:
         when = _birthday(person.birth_month, person.birth_day, today.year)
