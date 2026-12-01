@@ -20,7 +20,10 @@ import { PriceCard } from "./components/PriceCard";
 import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
 import { CommuteNote } from "./components/CommuteNote";
-import { FilmNightCard, visibleFilmNightText } from "./components/FilmNightCard";
+import {
+  FilmNightCard,
+  visibleFilmNightText,
+} from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
@@ -30,6 +33,7 @@ import { SourceNotes } from "./components/SourceNotes";
 import { SourcesRow } from "./components/SourcesRow";
 import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
+import { TrackedCard } from "./components/TrackedCard";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
@@ -99,7 +103,9 @@ function DayScreen() {
   const rhythms = useRhythms();
   const badges = useSourceBadges();
   const newSources = useNewSources(
-    (badges ?? []).filter((b) => b.enabled && getSourcePage(b.id) !== undefined).map((b) => b.id),
+    (badges ?? [])
+      .filter((b) => b.enabled && getSourcePage(b.id) !== undefined)
+      .map((b) => b.id),
   );
   const liveWeather = useWeather();
   const [opened, setOpened] = useState<DayItem | null>(null);
@@ -169,7 +175,9 @@ function DayScreen() {
   return (
     <>
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
-      <HealthNote health={serverHealth} />
+      <TrackedCard id="health">
+        <HealthNote health={serverHealth} />
+      </TrackedCard>
       <div className="screen">
         <aside className="side" aria-label="Date and weather">
           <div className="when">
@@ -183,57 +191,87 @@ function DayScreen() {
           <div className="slot" data-slot="weather">
             {/* The sidebar always shows now: the list changes day (and is empty while a day loads), the sidebar does not. */}
             {(liveWeather || (data && isToday)) && (
-              <WeatherNote
-                weather={liveWeather ?? data?.weather ?? null}
-                isToday
-                now={now}
-              />
+              <TrackedCard id="weather">
+                <WeatherNote
+                  weather={liveWeather ?? data?.weather ?? null}
+                  isToday
+                  now={now}
+                />
+              </TrackedCard>
             )}
           </div>
           {(prices || fuel) && (
             <div className="slot" data-slot="prices">
-              <PriceCard prices={prices} fuel={fuel} now={now} />
+              <TrackedCard id="price">
+                <PriceCard prices={prices} fuel={fuel} now={now} />
+              </TrackedCard>
             </div>
           )}
           {commute && commute.directions.length > 0 && (
             <div className="slot" data-slot="commute">
-              <CommuteNote commute={commute} now={now} />
+              <TrackedCard id="commute">
+                <CommuteNote commute={commute} now={now} />
+              </TrackedCard>
             </div>
           )}
           {visibleFilmNightText(filmNight, now) && (
             <div className="slot" data-slot="film-night">
-              <FilmNightCard filmNight={filmNight} now={now} />
+              <TrackedCard id="film-night">
+                <FilmNightCard filmNight={filmNight} now={now} />
+              </TrackedCard>
             </div>
           )}
           {freshAir?.text && (
             <div className="slot" data-slot="fresh-air">
-              <FreshAirNote freshAir={freshAir} />
+              <TrackedCard id="fresh-air">
+                <FreshAirNote freshAir={freshAir} />
+              </TrackedCard>
             </div>
           )}
           {sky && (
             <div className="slot" data-slot="sky">
-              <SkyNote sky={sky} />
+              <TrackedCard id="sky">
+                <SkyNote sky={sky} />
+              </TrackedCard>
             </div>
           )}
           <div className="slot" data-slot="library">
-            {library && <LibraryNote library={library} now={now} />}
+            {library && (
+              <TrackedCard id="library">
+                <LibraryNote library={library} now={now} />
+              </TrackedCard>
+            )}
           </div>
           <div className="slot" data-slot="garmin">
-            {garmin && <GarminNote garmin={garmin} now={now} />}
+            {garmin && (
+              <TrackedCard id="garmin">
+                <GarminNote garmin={garmin} now={now} />
+              </TrackedCard>
+            )}
           </div>
-          {welfare && welfare.enabled && welfare.state === "nudge" && isToday && offset === 0 && (
-            <div className="slot" data-slot="welfare">
-              <WelfareNote welfare={welfare} confirm={sayImFine} />
-            </div>
-          )}
+          {welfare &&
+            welfare.enabled &&
+            welfare.state === "nudge" &&
+            isToday &&
+            offset === 0 && (
+              <div className="slot" data-slot="welfare">
+                <TrackedCard id="welfare">
+                  <WelfareNote welfare={welfare} confirm={sayImFine} />
+                </TrackedCard>
+              </div>
+            )}
           {checkins && isToday && offset === 0 && (
             <div className="slot" data-slot="checkin">
-              <CheckinNote today={checkins.today} save={saveCheckin} />
+              <TrackedCard id="checkin">
+                <CheckinNote today={checkins.today} save={saveCheckin} />
+              </TrackedCard>
             </div>
           )}
           {birthdays && birthdays.length > 0 && (
             <div className="slot" data-slot="birthdays">
-              <BirthdayNote birthdays={birthdays} />
+              <TrackedCard id="birthday">
+                <BirthdayNote birthdays={birthdays} />
+              </TrackedCard>
             </div>
           )}
         </aside>
@@ -258,7 +296,11 @@ function DayScreen() {
         >
           <SearchBox />
           <div className="slot brief-slot" data-slot="brief">
-            {offset === 0 && <BriefCard brief={brief} />}
+            {offset === 0 && (
+              <TrackedCard id="brief">
+                <BriefCard brief={brief} />
+              </TrackedCard>
+            )}
           </div>
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
           {failure && (
@@ -285,14 +327,38 @@ function DayScreen() {
             )}
           </div>
           {data && <TomorrowPreview items={data.tomorrow_preview} />}
-          {offset === 0 && <NightShiftCard data={nightShift} />}
-          {offset === 0 && <ReentryCard reentry={reentry} />}
-          {offset === 0 && <GraveyardCard graveyard={graveyard} />}
-          {offset === 0 && <QuestCard state={quest} />}
-          {offset === 0 && <RhythmNote rhythms={rhythms} now={now} />}
+          {offset === 0 && (
+            <TrackedCard id="night-shift">
+              <NightShiftCard data={nightShift} />
+            </TrackedCard>
+          )}
+          {offset === 0 && (
+            <TrackedCard id="reentry">
+              <ReentryCard reentry={reentry} />
+            </TrackedCard>
+          )}
+          {offset === 0 && (
+            <TrackedCard id="graveyard">
+              <GraveyardCard graveyard={graveyard} />
+            </TrackedCard>
+          )}
+          {offset === 0 && (
+            <TrackedCard id="quest">
+              <QuestCard state={quest} />
+            </TrackedCard>
+          )}
+          {offset === 0 && (
+            <TrackedCard id="rhythms">
+              <RhythmNote rhythms={rhythms} now={now} />
+            </TrackedCard>
+          )}
           <SourcesRow badges={badges} fresh={newSources} />
           <AdminLink />
-          {data && <SourceNotes sources={data.sources} now={now} />}
+          {data && (
+            <TrackedCard id="source-notes">
+              <SourceNotes sources={data.sources} now={now} />
+            </TrackedCard>
+          )}
         </main>
       </div>
       {opened && <ItemDetails item={opened} onClose={() => setOpened(null)} />}
