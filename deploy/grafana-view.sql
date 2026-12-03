@@ -53,3 +53,14 @@ BEGIN
     GRANT SELECT ON grafana_source_run TO grafana_ro;
   END IF;
 END $$;
+
+-- Tripwires (#876): when a rule was set, fired or cancelled, never its text, predicate or value.
+-- The table comes from migrations 0020 and 0022.
+CREATE OR REPLACE VIEW grafana_tripwire AS
+  SELECT id, source, created_at, fired_at, cancelled_at, rearm FROM tripwire;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_tripwire TO grafana_ro;
+  END IF;
+END $$;
