@@ -363,6 +363,8 @@ class TripwireRow(Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The value that made the latest firing true.
     fired_value: Mapped[float | None] = mapped_column(Float)
+    # When the Day screen last showed the firing; earlier than fired_at means not shown yet.
+    shown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TripwireSampleRow(Base):

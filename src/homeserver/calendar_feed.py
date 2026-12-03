@@ -3,6 +3,7 @@
 Pure: records in, text out. The route (`api/feed.py`) gathers the records and caches the result.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from datetime import tzinfo as TzInfo
@@ -45,6 +46,13 @@ class FeedReservation:
     id: str
     title: str
     pickup_by: date
+
+
+@dataclass(frozen=True)
+class FeedTripwire:
+    id: int
+    text: str
+    fired_on: date  # local day it fired
 
 
 def escape_text(value: str) -> str:
@@ -105,6 +113,7 @@ def build_calendar(
     reservations: list[FeedReservation],
     include_titles: bool,
     gift_nudge_days: int,
+    tripwires: Sequence[FeedTripwire] = (),
 ) -> str:
     """The calendar as CRLF-terminated text. Library titles appear only if `include_titles`."""
     stamp = _utc(now)
@@ -148,6 +157,9 @@ def build_calendar(
     for r in reservations:
         label = _with_title("Library: reservation ready", r.title, include_titles)
         lines += _all_day(f"reservation-{r.id}", stamp, r.pickup_by, label)
+    for t in tripwires:
+        label = _with_title("You asked me to watch", t.text, include_titles)
+        lines += _all_day(f"tripwire-{t.id}-{_day(t.fired_on)}", stamp, t.fired_on, label)
     lines.append("END:VCALENDAR")
     return "".join(fold_line(line) + "\r\n" for line in lines)
 
