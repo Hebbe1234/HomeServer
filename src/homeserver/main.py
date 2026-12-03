@@ -128,6 +128,7 @@ from homeserver.sources.ynab.client import YnabClient
 from homeserver.sources.ynab.source import YnabSource
 from homeserver.spoken_brief import make_spoken_brief_runner
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
+from homeserver.tripwires import make_tripwire_hook
 from homeserver.web import mount_web
 from homeserver.welfare_job import make_welfare_job
 
@@ -554,12 +555,20 @@ def create_app(
                     resolved.welfare_check_minutes,
                 )
             )
+        tripwire_hook = make_tripwire_hook(resolved, open_repo, app_clock)
+
+        async def after_source(name: str) -> None:
+            try:
+                await reindex_source(name)
+            finally:
+                await tripwire_hook(name)
+
         scheduler = build_scheduler(
             sources,
             open_repo,
             app_clock,
             nightly,
-            reindex_source,
+            after_source,
             local_daily,
             resolved.timezone,
             every,

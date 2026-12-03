@@ -2,7 +2,7 @@ import calendar
 import logging
 from collections.abc import Collection
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, text, update
@@ -31,6 +31,7 @@ from homeserver.store.models import (
     SourceRunRow,
     SourceStatusRow,
     TripwireRow,
+    TripwireSampleRow,
     UiCardRetiredRow,
     UiEventDailyRow,
     WelfareStateRow,
@@ -64,6 +65,7 @@ class Tripwire:
     fired_at: datetime | None
     rearm: bool
     cancelled_at: datetime | None
+    fired_value: float | None = None
 
 
 def _tripwire(row: TripwireRow) -> Tripwire:
@@ -76,6 +78,7 @@ def _tripwire(row: TripwireRow) -> Tripwire:
         fired_at=row.fired_at,
         rearm=row.rearm,
         cancelled_at=row.cancelled_at,
+        fired_value=row.fired_value,
     )
 
 
@@ -578,6 +581,60 @@ class Repository:
             .values(cancelled_at=at)
         )
         return bool(getattr(result, "rowcount", 0))
+
+    def fire_tripwire(
+        self, tripwire_id: int, at: datetime, value: float, rearm_after: timedelta
+    ) -> bool:
+        """Fire a tripwire exactly once: a conditional update that only one caller can win.
+
+        It applies to an uncancelled tripwire that never fired, or one with `rearm` that fired
+        at least `rearm_after` ago. False when it did not apply (so no second notification).
+        """
+        result = self._session.execute(
+            update(TripwireRow)
+            .where(
+                TripwireRow.id == tripwire_id,
+                TripwireRow.cancelled_at.is_(None),
+                TripwireRow.fired_at.is_(None)
+                | (TripwireRow.rearm.is_(True) & (TripwireRow.fired_at <= at - rearm_after)),
+            )
+            .values(fired_at=at, fired_value=value)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
+    def add_tripwire_sample(self, tripwire_id: int, at: datetime, value: float | None) -> None:
+        self._session.add(TripwireSampleRow(tripwire_id=tripwire_id, at=at, value=value))
+        self._session.flush()
+
+    def tripwire_samples(
+        self, tripwire_id: int, window_start: datetime
+    ) -> list[tuple[datetime, float | None]]:
+        """Samples from the latest one at or before `window_start` (the value then in force)
+        onwards, oldest first."""
+        anchor = self._session.scalars(
+            select(TripwireSampleRow.at)
+            .where(
+                TripwireSampleRow.tripwire_id == tripwire_id, TripwireSampleRow.at <= window_start
+            )
+            .order_by(TripwireSampleRow.at.desc(), TripwireSampleRow.id.desc())
+            .limit(1)
+        ).first()
+        stmt = select(TripwireSampleRow).where(TripwireSampleRow.tripwire_id == tripwire_id)
+        if anchor is not None:
+            stmt = stmt.where(TripwireSampleRow.at >= anchor)
+        rows = self._session.scalars(stmt.order_by(TripwireSampleRow.at, TripwireSampleRow.id))
+        return [(r.at, r.value) for r in rows]
+
+    def prune_tripwire_samples(self, tripwire_id: int, window_start: datetime) -> None:
+        """Drop samples older than the one anchoring the window."""
+        keep = self.tripwire_samples(tripwire_id, window_start)
+        if keep:
+            self._session.execute(
+                delete(TripwireSampleRow).where(
+                    TripwireSampleRow.tripwire_id == tripwire_id,
+                    TripwireSampleRow.at < keep[0][0],
+                )
+            )
 
     def add_goal(
         self,
