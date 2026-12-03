@@ -321,3 +321,18 @@ class SourceRunRow(Base):
     error: Mapped[str | None] = mapped_column(Text)
     # A run by the gap healer: started_at is then the start of the day it filled in.
     backfill: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class TripwireRow(Base):
+    """A "tell me when" rule: a predicate over the latest value of one source field."""
+
+    __tablename__ = "tripwire"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(64))
+    predicate: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rearm: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

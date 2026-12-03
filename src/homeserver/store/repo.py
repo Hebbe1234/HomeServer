@@ -29,6 +29,7 @@ from homeserver.store.models import (
     SearchIndexRow,
     SourceRunRow,
     SourceStatusRow,
+    TripwireRow,
     UiCardRetiredRow,
     UiEventDailyRow,
     WelfareStateRow,
@@ -50,6 +51,31 @@ class SearchDoc:
     body: str = ""
     day: date | None = None
     url_hint: str | None = None
+
+
+@dataclass(frozen=True)
+class Tripwire:
+    id: int
+    text: str
+    source: str
+    predicate: dict[str, Any]
+    created_at: datetime
+    fired_at: datetime | None
+    rearm: bool
+    cancelled_at: datetime | None
+
+
+def _tripwire(row: TripwireRow) -> Tripwire:
+    return Tripwire(
+        id=row.id,
+        text=row.text,
+        source=row.source,
+        predicate=dict(row.predicate),
+        created_at=row.created_at,
+        fired_at=row.fired_at,
+        rearm=row.rearm,
+        cancelled_at=row.cancelled_at,
+    )
 
 
 @dataclass(frozen=True)
@@ -517,6 +543,40 @@ class Repository:
             update(GiftIdeaRow).where(GiftIdeaRow.id == gift_idea_id).values(done=True)
         )
         return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_tripwire(
+        self, text: str, source: str, predicate: dict[str, Any], rearm: bool, at: datetime
+    ) -> Tripwire:
+        """Store a tripwire as given; validation of the predicate is homeserver.tripwires'."""
+        row = TripwireRow(text=text, source=source, predicate=predicate, created_at=at, rearm=rearm)
+        self._session.add(row)
+        self._session.flush()
+        return _tripwire(row)
+
+    def list_tripwires(self, state: str = "open") -> list[Tripwire]:
+        """`open`: not cancelled and not fired (or re-arming); `fired`: fired at least once.
+
+        Cancelled tripwires are in neither list. Oldest first.
+        """
+        if state not in ("open", "fired"):
+            raise ValueError("state must be 'open' or 'fired'")
+        stmt = (
+            select(TripwireRow).where(TripwireRow.cancelled_at.is_(None)).order_by(TripwireRow.id)
+        )
+        if state == "fired":
+            stmt = stmt.where(TripwireRow.fired_at.is_not(None))
+        else:
+            stmt = stmt.where(TripwireRow.fired_at.is_(None) | TripwireRow.rearm.is_(True))
+        return [_tripwire(r) for r in self._session.scalars(stmt)]
+
+    def cancel_tripwire(self, tripwire_id: int, at: datetime) -> bool:
+        """Cancel an uncancelled tripwire; False if it is unknown or already cancelled."""
+        result = self._session.execute(
+            update(TripwireRow)
+            .where(TripwireRow.id == tripwire_id, TripwireRow.cancelled_at.is_(None))
+            .values(cancelled_at=at)
+        )
+        return bool(getattr(result, "rowcount", 0))
 
     def add_goal(
         self,
