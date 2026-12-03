@@ -1,10 +1,11 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from homeserver.calendar_feed import (
     FeedBirthday,
     FeedGoal,
     FeedLoan,
+    FeedPencil,
     FeedReservation,
     FeedTripwire,
     build_calendar,
@@ -172,3 +173,29 @@ def test_fired_tripwire_is_an_all_day_event_on_its_day() -> None:
     assert "SUMMARY:You asked me to watch: petrol cheap" in build(
         tripwires=[tw], include_titles=True
     )
+
+
+def test_pencilled_blocks_are_tentative_transparent_with_stable_uid() -> None:
+    start = datetime(2026, 11, 25, 8, 0, tzinfo=UTC)
+    block = FeedPencil("t1", "Call; the bank", start, start + timedelta(minutes=30))
+    first = build(pencilled=[block], include_titles=True)
+    _, events = parse(first)
+    (event,) = events
+    assert event["UID"] == "pencil-t1@homeserver"
+    assert event["STATUS"] == "TENTATIVE"
+    assert event["TRANSP"] == "TRANSPARENT"
+    assert event["SUMMARY"] == r"Pencilled: Call; the bank"
+    assert event["DTSTART"] == "20261125T080000Z"
+    assert event["DTEND"] == "20261125T083000Z"
+    # a moved block keeps its UID, so calendars update instead of duplicating
+    moved = FeedPencil("t1", "Call; the bank", start + timedelta(days=1), start + timedelta(days=2))
+    _, again = parse(build(pencilled=[moved], include_titles=True))
+    assert again[0]["UID"] == event["UID"] and again[0]["DTSTART"] != event["DTSTART"]
+
+
+def test_pencilled_title_is_hidden_unless_titles_are_included() -> None:
+    start = datetime(2026, 11, 25, 8, 0, tzinfo=UTC)
+    block = FeedPencil("t1", "Secret", start, start + timedelta(minutes=30))
+    text = build(pencilled=[block])
+    assert "Secret" not in text
+    assert parse(text)[1][0]["SUMMARY"] == "Pencilled"

@@ -102,6 +102,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_horizon",
         "get_event_dossier",
         "get_data_gaps",
+        "get_pencilled",
         "get_sky_tonight",
         "search",
     } <= names
@@ -1007,3 +1008,35 @@ async def test_tripwires_add_list_and_cancel(app: FastAPI) -> None:
         listed = await client.call_tool("list_tripwires", {})
         assert listed.structured_content is not None
         assert listed.structured_content["tripwires"] == []
+
+
+async def test_get_pencilled_returns_the_blocks(app: FastAPI, session: Session) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "todoist",
+            "task_snapshot",
+            "x",
+            {
+                "tasks": [
+                    {
+                        "id": "a",
+                        "content": "Task a",
+                        "due": None,
+                        "priority": 1,
+                        "project_id": "p",
+                        "duration_minutes": 30,
+                    }
+                ]
+            },
+            T0,
+        )
+    )
+    session.commit()
+    async with connect(app) as client:
+        result = await client.call_tool("get_pencilled", {})
+        listed = await client.list_tools()
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert [b["task_id"] for b in result.structured_content["blocks"]] == ["a"]
+    assert "get_pencilled" in {t.name for t in listed.tools}

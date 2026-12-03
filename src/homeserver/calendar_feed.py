@@ -55,6 +55,14 @@ class FeedTripwire:
     fired_on: date  # local day it fired
 
 
+@dataclass(frozen=True)
+class FeedPencil:
+    task_id: str
+    title: str
+    start: datetime
+    end: datetime
+
+
 def escape_text(value: str) -> str:
     """Escape a TEXT value: backslash, semicolon, comma and newlines."""
     value = value.replace("\r\n", "\n").replace("\r", "\n")
@@ -114,6 +122,7 @@ def build_calendar(
     include_titles: bool,
     gift_nudge_days: int,
     tripwires: Sequence[FeedTripwire] = (),
+    pencilled: Sequence[FeedPencil] = (),
 ) -> str:
     """The calendar as CRLF-terminated text. Library titles appear only if `include_titles`."""
     stamp = _utc(now)
@@ -160,6 +169,18 @@ def build_calendar(
     for t in tripwires:
         label = _with_title("You asked me to watch", t.text, include_titles)
         lines += _all_day(f"tripwire-{t.id}-{_day(t.fired_on)}", stamp, t.fired_on, label)
+    for p in pencilled:
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:pencil-{p.task_id}@{UID_DOMAIN}",
+            f"DTSTAMP:{stamp}",
+            f"DTSTART:{_utc(p.start)}",
+            f"DTEND:{_utc(p.end)}",
+            f"SUMMARY:{escape_text(_with_title('Pencilled', p.title, include_titles))}",
+            "STATUS:TENTATIVE",
+            "TRANSP:TRANSPARENT",
+            "END:VEVENT",
+        ]
     lines.append("END:VCALENDAR")
     return "".join(fold_line(line) + "\r\n" for line in lines)
 
