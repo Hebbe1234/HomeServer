@@ -110,6 +110,29 @@ async def close_task(client: httpx.AsyncClient, token: str, task_id: str) -> Non
         raise TodoistWriteError(f"todoist close failed: {type(exc).__name__}") from None
 
 
+async def create_task(
+    client: httpx.AsyncClient, token: str, content: str, description: str | None = None
+) -> str:
+    """Create a task in the inbox and return its id."""
+    payload = {"content": content}
+    if description:
+        payload["description"] = description
+    try:
+        response = await client.post(
+            TODOIST_TASKS_URL, headers={"Authorization": f"Bearer {token}"}, json=payload
+        )
+        response.raise_for_status()
+        task_id = response.json().get("id")
+    except httpx.HTTPStatusError as exc:
+        raise TodoistWriteError(f"todoist create failed: HTTP {exc.response.status_code}") from None
+    except (httpx.HTTPError, ValueError, AttributeError) as exc:
+        # The chained exception text may echo request details, so it is not kept.
+        raise TodoistWriteError(f"todoist create failed: {type(exc).__name__}") from None
+    if not isinstance(task_id, str) or not task_id:
+        raise TodoistWriteError("todoist create failed: no task id in the answer")
+    return task_id
+
+
 async def set_labels(
     client: httpx.AsyncClient, token: str, task_id: str, labels: list[str]
 ) -> None:

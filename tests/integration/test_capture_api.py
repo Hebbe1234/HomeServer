@@ -1,10 +1,13 @@
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+import respx
 from fastapi import FastAPI
+from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -233,3 +236,94 @@ async def test_share_with_nothing_usable_redirects_without_storing(
         r = await c.post("/share", data={"title": " ", "text": "", "url": ""})
     assert r.status_code == 303
     assert count(session) == 0
+
+
+TODOIST_TASKS = "https://api.todoist.com/api/v1/tasks"
+
+
+def status_of(session: Session, capture_id: int) -> str:
+    return str(
+        session.execute(
+            text("SELECT status FROM capture WHERE id=:i"), {"i": capture_id}
+        ).scalar_one()
+    )
+
+
+@pytest.mark.parametrize(("action", "status"), [("dismiss", "dismissed"), ("archive", "archived")])
+async def test_dismiss_and_archive_leave_the_new_list(
+    app: FastAPI, session: Session, action: str, status: str
+) -> None:
+    async with client(app) as c:
+        keep = (await c.post("/capture", json={"text": "keep"})).json()["id"]
+        gone = (await c.post("/capture", json={"text": "gone"})).json()["id"]
+        r = await c.post(f"/capture/{gone}/{action}")
+        assert r.status_code == 200
+        assert r.json()["status"] == status
+        new = [i["id"] for i in (await c.get("/capture?status=new")).json()["items"]]
+        again = await c.post(f"/capture/{gone}/{action}")
+    assert new == [keep]
+    assert again.status_code == 409
+    assert status_of(session, gone) == status
+
+
+async def test_unknown_item_is_404(app: FastAPI) -> None:
+    async with client(app) as c:
+        for action in ("dismiss", "archive", "task"):
+            assert (await c.post(f"/capture/999/{action}")).status_code == 404
+
+
+async def test_make_task_creates_a_todoist_task_and_marks_the_item(
+    database_url: str, session: Session
+) -> None:
+    app = next(make_app(database_url, session, todoist_token=SecretStr("tok")))
+    async with client(app) as c:
+        link = (
+            await c.post("/capture", json={"url": "https://example.com/x", "text": "Read this"})
+        ).json()
+        with respx.mock:
+            route = respx.post(TODOIST_TASKS).respond(200, json={"id": "77"})
+            r = await c.post(f"/capture/{link['id']}/task")
+        body = json.loads(route.calls.last.request.content)
+        assert route.calls.last.request.headers["Authorization"] == "Bearer tok"
+        new = (await c.get("/capture?status=new")).json()["items"]
+    assert r.status_code == 200
+    assert r.json()["status"] == "task"
+    assert body == {"content": "Read this", "description": "https://example.com/x"}
+    assert new == []
+    assert status_of(session, link["id"]) == "task"
+
+
+async def test_make_task_from_a_bare_link_uses_the_url_as_content(
+    database_url: str, session: Session
+) -> None:
+    app = next(make_app(database_url, session, todoist_token=SecretStr("tok")))
+    async with client(app) as c:
+        link = (await c.post("/capture", json={"url": "https://example.com/y"})).json()
+        with respx.mock:
+            route = respx.post(TODOIST_TASKS).respond(200, json={"id": "78"})
+            await c.post(f"/capture/{link['id']}/task")
+    assert json.loads(route.calls.last.request.content) == {
+        "content": "https://example.com/y",
+        "description": "https://example.com/y",
+    }
+
+
+async def test_make_task_failure_leaves_the_item_unchanged(
+    database_url: str, session: Session
+) -> None:
+    app = next(make_app(database_url, session, todoist_token=SecretStr("tok")))
+    async with client(app) as c:
+        note = (await c.post("/capture", json={"text": "buy milk"})).json()
+        with respx.mock:
+            respx.post(TODOIST_TASKS).respond(500)
+            r = await c.post(f"/capture/{note['id']}/task")
+    assert r.status_code == 502
+    assert status_of(session, note["id"]) == "new"
+
+
+async def test_make_task_without_a_token_is_503(app: FastAPI, session: Session) -> None:
+    async with client(app) as c:
+        note = (await c.post("/capture", json={"text": "buy milk"})).json()
+        r = await c.post(f"/capture/{note['id']}/task")
+    assert r.status_code == 503
+    assert status_of(session, note["id"]) == "new"
