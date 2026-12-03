@@ -273,6 +273,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name in COMMANDS:
         p = sub.add_parser(name)
         p.add_argument("--json", action="store_true", help="print the raw JSON response")
+        if name == "brief":
+            p.add_argument("--short", action="store_true", help="only the first line")
         if name == "next":
             p.add_argument("--kind", choices=["film", "book"], default="film")
             p.add_argument("--minutes", type=int)
@@ -307,7 +309,12 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     except HubError as exc:
         print(f"hub: {exc}", file=sys.stderr)
         return exc.code
-    print(json.dumps(data, indent=2) if args.json else formatter(data))
+    if args.json:
+        print(json.dumps(data, indent=2))
+    elif getattr(args, "short", False):
+        print(formatter(data).splitlines()[0])
+    else:
+        print(formatter(data))
     return EXIT_OK
 
 
