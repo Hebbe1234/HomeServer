@@ -454,6 +454,10 @@ Google loads is `/cast-receiver.html` (served by the hub, see HTTPS above).
 
 An optional Grafana + Loki stack shows the cron agent logs; see [docs/observability.md](docs/observability.md).
 
+## Command line client
+
+The `hub` command (today, brief, next, tasks, health, runway, status-line) is documented in [docs/hubctl.md](docs/hubctl.md).
+
 ## Weekly review
 
 `GET /weekly-review?week_start=YYYY-MM-DD` (a Monday not in the future, default the last full
