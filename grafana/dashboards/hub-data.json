@@ -2417,6 +2417,40 @@
           "rawSql": "SELECT w AS time, 'set' AS metric, count(*) AS n\nFROM (SELECT date_trunc('week', created_at) AS w FROM grafana_tripwire WHERE $__timeFilter(created_at)) s\nGROUP BY 1\nUNION ALL\nSELECT w, 'fired', count(*)\nFROM (SELECT date_trunc('week', fired_at) AS w FROM grafana_tripwire WHERE fired_at IS NOT NULL AND $__timeFilter(fired_at)) f\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 52,
+      "type": "timeseries",
+      "title": "Drop box: captures per week",
+      "description": "Links and notes shared to the hub per week, by what became of them (new, archived, task, dismissed). Counts only, never the content.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 208
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       status AS metric,\n       count(*) AS captures\nFROM grafana_capture\nWHERE $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

@@ -85,3 +85,10 @@ share sheet cannot add headers; the `SameSite=Lax` cookie keeps other sites from
 It needs the same `write:additive` access as `/capture` and can only add captures.
 
 Share target only works for the installed app, not for a plain browser tab.
+
+## Weekly review and the Hub data panel
+The weekly review has a "From your inbox" section (`inbox` and `inbox_total` in `GET /weekly-review`):
+the oldest five items still unprocessed after more than a day, and how many there are. It is absent
+when nothing qualifies. The Hub data dashboard has "Drop box: captures per week" (by status), read
+from the `grafana_capture` view, which never exposes the text, URL or app of a capture.
+

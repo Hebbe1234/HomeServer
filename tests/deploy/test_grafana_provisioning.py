@@ -195,6 +195,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Completeness: successful runs per source per day (%)",
         "Completeness: days healed by backfill",
         "Tripwires: set vs fired per week",
+        "Drop box: captures per week",
     }
 
 
@@ -217,6 +218,7 @@ READABLE = {
     "grafana_welfare_state",
     "grafana_source_run",
     "grafana_tripwire",
+    "grafana_capture",
 }
 
 
@@ -245,7 +247,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(started_at)" in sql
                     )
                     or (
-                        panel["title"].startswith("Tripwires:")
+                        panel["title"].startswith(("Tripwires:", "Drop box:"))
                         and "$__timeFilter(created_at)" in sql
                     )
                 )
@@ -626,3 +628,23 @@ def test_tripwire_panel_charts_open_versus_fired_per_week() -> None:
     assert "FROM grafana_tripwire" in sql
     assert "date_trunc('week'" in sql and "fired_at" in sql and "created_at" in sql
     assert "$__timeFilter" in sql
+
+
+def test_capture_view_exposes_no_content_columns() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_capture") :].split(";")[0]
+    assert "FROM capture" in view
+    assert "SELECT *" not in view
+    for hidden in ("text", "url", "app", "archive"):
+        assert hidden not in view
+    for column in ("kind", "created_at", "status"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_capture TO grafana_ro" in sql
+
+
+def test_drop_box_panel_charts_captures_per_week_and_status() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Drop box: captures per week"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_capture" in sql
+    assert "date_trunc('week', created_at)" in sql and "status" in sql
+    assert "$__timeFilter(created_at)" in sql

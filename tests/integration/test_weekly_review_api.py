@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -81,3 +81,31 @@ async def test_review_has_triage_line_from_triage_actions(app: FastAPI, session:
 
 async def test_review_triage_line_is_null_without_actions(app: FastAPI) -> None:
     assert (await get(app)).json()["triage_line"] is None
+
+
+async def test_review_lists_unprocessed_inbox_items_older_than_a_day(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    old = repo.add_capture(
+        kind="link", text=None, url="https://example.com/a", app=None, at=NOW - timedelta(days=3)
+    )
+    repo.add_capture(kind="text", text="fresh", url=None, app=None, at=NOW - timedelta(hours=2))
+    done = repo.add_capture(
+        kind="text", text="done", url=None, app=None, at=NOW - timedelta(days=4)
+    )
+    repo.set_capture_status(done.id, "dismissed")
+    session.commit()
+
+    body = (await get(app)).json()
+
+    assert body["inbox_total"] == 1
+    (item,) = body["inbox"]
+    assert item["id"] == old.id and item["url"] == "https://example.com/a"
+    assert item["age_days"] == 3
+
+
+async def test_review_inbox_is_empty_without_old_items(app: FastAPI) -> None:
+    body = (await get(app)).json()
+
+    assert body["inbox"] == [] and body["inbox_total"] == 0
