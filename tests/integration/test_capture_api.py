@@ -1,0 +1,162 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from homeserver.api.capture import get_repo
+from homeserver.core import tokens
+from homeserver.core.config import Settings
+from homeserver.main import create_app
+from homeserver.store.repo import Repository
+from tests.helpers import FixedClock
+
+NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
+
+
+def make_app(
+    database_url: str, session: Session, clock: FixedClock | None = None, **extra: object
+) -> Iterator[FastAPI]:
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57, **extra)  # type: ignore[arg-type]
+    app = create_app(settings, clock=clock or FixedClock(NOW))
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+
+    @contextmanager
+    def open_repo() -> Iterator[Repository]:
+        yield Repository(session)
+
+    app.state.open_repo = open_repo
+    yield app
+    app.state.engine.dispose()
+
+
+@pytest.fixture
+def app(database_url: str, session: Session) -> Iterator[FastAPI]:
+    yield from make_app(database_url, session)
+
+
+def client(app: FastAPI, addr: tuple[str, int] = ("127.0.0.1", 1)) -> httpx.AsyncClient:
+    transport = httpx.ASGITransport(app=app, client=addr)
+    return httpx.AsyncClient(transport=transport, base_url="http://localhost")
+
+
+def count(session: Session) -> int:
+    return int(session.execute(text("SELECT count(*) FROM capture")).scalar_one())
+
+
+async def test_a_link_share_is_stored_and_listed(app: FastAPI, session: Session) -> None:
+    async with client(app) as c:
+        r = await c.post("/capture", json={"url": "https://example.com/a", "app": "Safari"})
+        assert r.status_code == 201
+        body = r.json()
+        assert (body["kind"], body["status"], body["app"]) == ("link", "new", "Safari")
+        listed = (await c.get("/capture")).json()["items"]
+    assert [i["id"] for i in listed] == [body["id"]]
+    assert count(session) == 1
+
+
+async def test_text_without_url_is_a_text_item(app: FastAPI) -> None:
+    async with client(app) as c:
+        r = await c.post("/capture", json={"text": "  buy milk  "})
+    assert r.status_code == 201
+    assert (r.json()["kind"], r.json()["text"], r.json()["url"]) == ("text", "buy milk", None)
+
+
+async def test_url_with_text_is_a_link_keeping_the_text(app: FastAPI) -> None:
+    async with client(app) as c:
+        r = await c.post("/capture", json={"url": "http://x.dk/", "text": "nice read"})
+    assert (r.json()["kind"], r.json()["text"]) == ("link", "nice read")
+
+
+@pytest.mark.parametrize(
+    "url", ["ftp://x.dk/a", "javascript:alert(1)", "file:///etc/passwd", "x.dk/a", "https://"]
+)
+async def test_bad_url_scheme_is_rejected(app: FastAPI, session: Session, url: str) -> None:
+    async with client(app) as c:
+        assert (await c.post("/capture", json={"url": url})).status_code == 422
+    assert count(session) == 0
+
+
+@pytest.mark.parametrize("body", [{}, {"text": ""}, {"text": "   ", "url": " "}, {"app": "x"}])
+async def test_empty_body_is_rejected(app: FastAPI, session: Session, body: dict[str, str]) -> None:
+    async with client(app) as c:
+        assert (await c.post("/capture", json=body)).status_code == 422
+    assert count(session) == 0
+
+
+async def test_text_size_limit(app: FastAPI, session: Session) -> None:
+    async with client(app) as c:
+        assert (await c.post("/capture", json={"text": "a" * 10_000})).status_code == 201
+        assert (await c.post("/capture", json={"text": "a" * 10_001})).status_code == 422
+    assert count(session) == 1
+
+
+async def test_duplicate_url_within_24h_returns_the_existing_item(
+    database_url: str, session: Session
+) -> None:
+    clock = FixedClock(NOW)
+    app = next(make_app(database_url, session, clock=clock))
+    async with client(app) as c:
+        first = await c.post("/capture", json={"url": "https://example.com/a"})
+        clock.advance(timedelta(hours=23))
+        again = await c.post("/capture", json={"url": "https://example.com/a", "app": "Other"})
+        assert again.status_code == 200
+        assert again.json()["id"] == first.json()["id"]
+        assert count(session) == 1
+        clock.advance(timedelta(hours=2))
+        later = await c.post("/capture", json={"url": "https://example.com/a"})
+        assert later.status_code == 201
+        assert later.json()["id"] != first.json()["id"]
+    assert count(session) == 2
+
+
+async def test_list_filters_by_status_and_is_newest_first(app: FastAPI, session: Session) -> None:
+    async with client(app) as c:
+        a = (await c.post("/capture", json={"text": "one"})).json()["id"]
+        b = (await c.post("/capture", json={"text": "two"})).json()["id"]
+        session.execute(text("UPDATE capture SET status='archived' WHERE id=:i"), {"i": a})
+        every = [i["id"] for i in (await c.get("/capture")).json()["items"]]
+        new = [i["id"] for i in (await c.get("/capture?status=new")).json()["items"]]
+        assert (await c.get("/capture?status=bogus")).status_code == 422
+    assert every == [b, a]
+    assert new == [b]
+
+
+async def test_rate_limited_per_caller(app: FastAPI, session: Session) -> None:
+    async with client(app) as c:
+        codes = [(await c.post("/capture", json={"text": f"n{i}"})).status_code for i in range(35)]
+        assert codes[:30] == [201] * 30
+        assert set(codes[30:]) == {429}
+    async with client(app, ("127.0.0.2", 1)) as other:
+        assert (await other.post("/capture", json={"text": "x"})).status_code == 201
+
+
+def add_token(session: Session, scope: str) -> str:
+    new = tokens.generate()
+    Repository(session).create_api_token(
+        token_id=new.token_id,
+        name=f"t-{scope}",
+        scope=scope,
+        secret_hash=new.secret_hash,
+        created_at=NOW,
+        expires_at=None,
+    )
+    return new.token
+
+
+async def test_scope_enforcement(database_url: str, session: Session) -> None:
+    app = next(make_app(database_url, session, auth_enforce=True))
+    reader = {"Authorization": f"Bearer {add_token(session, 'read')}"}
+    writer = {"Authorization": f"Bearer {add_token(session, 'write:additive')}"}
+    wan = ("203.0.113.9", 1)
+    async with client(app, wan) as c:
+        assert (await c.post("/capture", json={"text": "x"})).status_code == 401
+        assert (await c.get("/capture")).status_code == 401
+        assert (await c.post("/capture", json={"text": "x"}, headers=reader)).status_code == 403
+        assert (await c.get("/capture", headers=reader)).status_code == 200
+        assert (await c.post("/capture", json={"text": "x"}, headers=writer)).status_code == 201
+    assert count(session) == 1

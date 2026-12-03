@@ -17,6 +17,9 @@ from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
 from homeserver.api.brief import router as brief_router
 from homeserver.api.budget import router as budget_router
+from homeserver.api.capture import RATE_MAX as CAPTURE_RATE_MAX
+from homeserver.api.capture import RATE_WINDOW as CAPTURE_RATE_WINDOW
+from homeserver.api.capture import router as capture_router
 from homeserver.api.checkin import router as checkin_router
 from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
@@ -594,6 +597,7 @@ def create_app(
     app.state.mcp = mcp
     app.state.auth_limiter = limiter
     app.state.ui_event_limiter = RateLimiter(RATE_MAX_BATCHES, RATE_WINDOW)
+    app.state.capture_limiter = RateLimiter(CAPTURE_RATE_MAX, CAPTURE_RATE_WINDOW)
     app.include_router(health_router)
     app.include_router(weather_router)
     app.include_router(prices_router)
@@ -617,6 +621,7 @@ def create_app(
     app.include_router(fuel_router)
     app.include_router(checkin_router)
     app.include_router(ui_events_router)
+    app.include_router(capture_router)
     app.include_router(ui_engagement_router)
     app.include_router(tasks_router)
     app.include_router(rhythms_router)

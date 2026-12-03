@@ -17,6 +17,7 @@ from homeserver.store.models import (
     ArchiveItemRow,
     AuthEventRow,
     AuthSessionRow,
+    CaptureRow,
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
@@ -983,6 +984,29 @@ class Repository:
 
     def list_retired_ui_cards(self) -> list[str]:
         return list(self._session.scalars(select(UiCardRetiredRow.card_id).order_by("card_id")))
+
+    def add_capture(
+        self, *, kind: str, text: str | None, url: str | None, app: str | None, at: datetime
+    ) -> CaptureRow:
+        row = CaptureRow(kind=kind, text=text, url=url, app=app, created_at=at, status="new")
+        self._session.add(row)
+        self._session.flush()
+        return row
+
+    def find_recent_capture_by_url(self, url: str, since: datetime) -> CaptureRow | None:
+        stmt = (
+            select(CaptureRow)
+            .where(CaptureRow.url == url, CaptureRow.created_at >= since)
+            .order_by(CaptureRow.id)
+            .limit(1)
+        )
+        return self._session.scalars(stmt).first()
+
+    def list_captures(self, *, status: str | None, limit: int) -> list[CaptureRow]:
+        stmt = select(CaptureRow).order_by(CaptureRow.created_at.desc(), CaptureRow.id.desc())
+        if status is not None:
+            stmt = stmt.where(CaptureRow.status == status)
+        return list(self._session.scalars(stmt.limit(limit)))
 
     def prune_ui_events(self, before: date) -> int:
         result = self._session.execute(delete(UiEventDailyRow).where(UiEventDailyRow.day < before))

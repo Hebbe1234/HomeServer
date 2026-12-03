@@ -307,6 +307,27 @@ class UiCardRetiredRow(Base):
     retired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class CaptureRow(Base):
+    """One thing shared to the hub (a link or a note) waiting to be triaged."""
+
+    __tablename__ = "capture"
+    __table_args__ = (
+        CheckConstraint("kind IN ('link', 'text')", name="ck_capture_kind"),
+        CheckConstraint(
+            "status IN ('new', 'archived', 'task', 'dismissed')", name="ck_capture_status"
+        ),
+        Index("ix_capture_url_created_at", "url", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    app: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+
+
 class SourceRunRow(Base):
     """One run of a source: the run log behind the coverage view (GET /sources/gaps)."""
 

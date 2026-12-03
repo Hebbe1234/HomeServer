@@ -36,3 +36,16 @@ def test_migration_creates_and_drops_ui_card_retired(engine: Engine, database_ur
         assert "ui_card_retired" not in inspect(engine).get_table_names()
     finally:
         command.upgrade(config, "head")
+
+
+def test_migration_creates_and_drops_capture(engine: Engine, database_url: str) -> None:
+    config = _config(database_url)
+    assert "capture" in inspect(engine).get_table_names()
+    names = {i["name"] for i in inspect(engine).get_indexes("capture")}
+    assert "ix_capture_url_created_at" in names
+    try:
+        command.downgrade(config, "0020")
+        assert "capture" not in inspect(engine).get_table_names()
+    finally:
+        command.upgrade(config, "head")
+    assert "capture" in inspect(engine).get_table_names()
