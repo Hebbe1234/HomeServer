@@ -189,3 +189,47 @@ async def test_captures_are_searchable_and_a_link_is_archived(
     assert search(session, "okapi")["total"] == 1
     snippet = search(session, "zebrafinch")["groups"][0]["results"][0]["snippet"]
     assert "Notes" in snippet or "shared" in snippet
+
+
+def test_share_mapping_prefers_url_and_keeps_title_as_text() -> None:
+    from homeserver.api.capture import share_to_capture
+
+    c = share_to_capture(title="Nice", text="look", url="https://x.dk/a")
+    assert (c.url, c.text, c.app) == ("https://x.dk/a", "Nice\nlook", "share")
+
+
+def test_share_mapping_finds_a_link_in_the_text_field() -> None:
+    # Android Chrome puts the page address in `text`, not `url`
+    from homeserver.api.capture import share_to_capture
+
+    c = share_to_capture(title="Page", text="https://x.dk/a", url="")
+    assert (c.url, c.text) == ("https://x.dk/a", "Page")
+    c = share_to_capture(title="", text="read this https://x.dk/b now", url="")
+    assert (c.url, c.text) == ("https://x.dk/b", "read this https://x.dk/b now")
+
+
+def test_share_mapping_text_only_and_bad_url() -> None:
+    from homeserver.api.capture import share_to_capture
+
+    c = share_to_capture(title="", text="buy milk", url="javascript:alert(1)")
+    assert (c.url, c.text) == (None, "buy milk")
+
+
+async def test_share_form_post_creates_a_capture_and_redirects(
+    app: FastAPI, session: Session
+) -> None:
+    async with client(app) as c:
+        r = await c.post("/share", data={"title": "T", "text": "https://x.dk/s", "url": ""})
+        assert r.status_code == 303
+        assert r.headers["location"] == "/"
+        items = (await c.get("/capture")).json()["items"]
+    assert [(i["url"], i["text"], i["app"]) for i in items] == [("https://x.dk/s", "T", "share")]
+
+
+async def test_share_with_nothing_usable_redirects_without_storing(
+    app: FastAPI, session: Session
+) -> None:
+    async with client(app) as c:
+        r = await c.post("/share", data={"title": " ", "text": "", "url": ""})
+    assert r.status_code == 303
+    assert count(session) == 0
