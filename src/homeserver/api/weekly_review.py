@@ -29,7 +29,10 @@ GUIDANCE = (
     "Add `quest_line` (side quests done this month, with the last stamp) as one line when "
     "present, and `horizon_line` (the longest stretch with nothing to look forward to) as one "
     "row when present. Add `triage_line` (tasks triaged in the evening and how many were "
-    "buried) as one line under Tasks when present. Keep it to about "
+    "buried) as one line under Tasks when present. When `inbox` is not empty add a section "
+    '"From your inbox": the shared links and notes still unprocessed after more than a day '
+    "(`inbox_total` counts all of them, `inbox` lists the oldest five); suggest turning each "
+    "into a task, archiving or dismissing it. Keep it to about "
     "300 words, short, plain and pattern-oriented: name what changed against the week before "
     "and what repeats, not every number. A null delta means the previous week is unknown. "
     "Say which sections are missing and why, using `sources_missing` (a source had no data in "
@@ -64,6 +67,14 @@ class GraveyardOut(BaseModel):
     top_project: WorstRateOut | None
 
 
+class InboxItemOut(BaseModel):
+    id: int
+    kind: str
+    text: str | None
+    url: str | None
+    age_days: int
+
+
 class WeeklyReviewOut(BaseModel):
     week_start: date
     week_end: date
@@ -76,6 +87,8 @@ class WeeklyReviewOut(BaseModel):
     horizon_line: str | None = None
     notes: list[str] = []
     triage_line: str | None = None
+    inbox: list[InboxItemOut] = []
+    inbox_total: int = 0
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -96,6 +109,8 @@ class WeeklyReviewOut(BaseModel):
             horizon_line=result.horizon_line,
             notes=result.notes,
             triage_line=result.triage_line,
+            inbox=[InboxItemOut(**vars(i)) for i in result.inbox],
+            inbox_total=result.inbox_total,
         )
 
 

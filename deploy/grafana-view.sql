@@ -64,3 +64,14 @@ BEGIN
     GRANT SELECT ON grafana_tripwire TO grafana_ro;
   END IF;
 END $$;
+
+-- Drop box (#885): when things were shared and what became of them; never the text, URL, app or
+-- archive path of a capture. The table comes from migrations 0021 and 0023.
+CREATE OR REPLACE VIEW grafana_capture AS
+  SELECT id, kind, created_at, status FROM capture;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_capture TO grafana_ro;
+  END IF;
+END $$;

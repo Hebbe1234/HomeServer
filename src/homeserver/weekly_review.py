@@ -60,6 +60,15 @@ class Graveyard:
 
 
 @dataclass(frozen=True)
+class InboxItem:
+    id: int
+    kind: str  # "link" or "text"
+    text: str | None  # shortened to INBOX_TEXT_MAX characters
+    url: str | None
+    age_days: int
+
+
+@dataclass(frozen=True)
 class WeeklyReview:
     week_start: date  # Monday
     week_end: date  # Sunday
@@ -72,6 +81,8 @@ class WeeklyReview:
     horizon_line: str | None = None  # longest stretch without a nice item; None without calendar
     notes: list[str] = field(default_factory=list)  # days of a source left out as incomplete
     triage_line: str | None = None  # "triaged 14 tasks, 3 buried"; None without triage actions
+    inbox: list[InboxItem] = field(default_factory=list)  # oldest unprocessed drop-box items
+    inbox_total: int = 0  # all unprocessed items older than a day
 
 
 def last_full_week_start(today: date) -> date:
@@ -292,6 +303,10 @@ def _compare(
     return {name: _metric(value, previous.get(name)) for name, value in this.items()}
 
 
+INBOX_TOP = 5
+INBOX_MIN_AGE = timedelta(days=1)
+INBOX_TEXT_MAX = 120
+
 GRAVEYARD_TOP = 5
 OVERDUE_RHYTHMS_TOP = 3
 
@@ -308,6 +323,24 @@ def _graveyard(repo: Repository, settings: Settings, clock: Clock) -> Graveyard 
         top_label=WorstRate(**vars(drift.by_label[0])) if drift.by_label else None,
         top_project=WorstRate(**vars(drift.by_project[0])) if drift.by_project else None,
     )
+
+
+def inbox_items(repo: Repository, now: datetime) -> tuple[list[InboxItem], int]:
+    """The oldest unprocessed drop-box items older than a day (top 5) and how many there are."""
+    rows = repo.list_new_captures_before(now - INBOX_MIN_AGE)
+    items = [
+        InboxItem(
+            r.id,
+            r.kind,
+            r.text
+            if r.text is None or len(r.text) <= INBOX_TEXT_MAX
+            else r.text[:INBOX_TEXT_MAX] + "…",
+            r.url,
+            (now - r.created_at).days,
+        )
+        for r in rows[:INBOX_TOP]
+    ]
+    return items, len(rows)
 
 
 def triage_line(repo: Repository, start: datetime, end: datetime) -> str | None:
@@ -549,6 +582,7 @@ def get_weekly_review(
     skill = get_forecast_skill(repo, settings, clock)
     rhythms = get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP]
     notes += [n for n in (skill.note, *rhythm_notes(repo, settings, clock)) if n]
+    inbox, inbox_total = inbox_items(repo, now)
     return WeeklyReview(
         week_start,
         week_start + timedelta(days=6),
@@ -561,4 +595,6 @@ def get_weekly_review(
         horizon_review_line(snaps, repo, settings, week_start),
         notes,
         triage_line(repo, start, end),
+        inbox,
+        inbox_total,
     )

@@ -1120,6 +1120,15 @@ class Repository:
             stmt = stmt.where(CaptureRow.status == status)
         return list(self._session.scalars(stmt.limit(limit)))
 
+    def list_new_captures_before(self, before: datetime) -> list[CaptureRow]:
+        """Unprocessed captures created before `before`, oldest first."""
+        stmt = (
+            select(CaptureRow)
+            .where(CaptureRow.status == "new", CaptureRow.created_at < before)
+            .order_by(CaptureRow.created_at, CaptureRow.id)
+        )
+        return list(self._session.scalars(stmt))
+
     def prune_ui_events(self, before: date) -> int:
         result = self._session.execute(delete(UiEventDailyRow).where(UiEventDailyRow.day < before))
         return int(getattr(result, "rowcount", 0) or 0)

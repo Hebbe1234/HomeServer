@@ -52,6 +52,9 @@ class FakeRepo:
         went = [q for q in self.quests if q.status == "went" and q.starts_at < before]
         return max(went, key=lambda q: q.starts_at, default=None)
 
+    def list_new_captures_before(self, before: datetime) -> list[Any]:
+        return []
+
     def get_status(self, source: str) -> Any:
         at = self._success.get(source)
         return SimpleNamespace(last_success=at) if at else None
