@@ -9,12 +9,14 @@ from homeserver.calendar_feed import (
     FeedBirthday,
     FeedGoal,
     FeedLoan,
+    FeedPencil,
     FeedReservation,
     FeedTripwire,
     build_calendar,
 )
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.pencilled import get_pencilled
 from homeserver.queries import get_library, upcoming_birthdays
 from homeserver.store.repo import Repository
 
@@ -63,6 +65,10 @@ def gather(repo: Repository, settings: Settings, clock: Clock) -> str:
         include_titles=settings.feed_include_titles,
         gift_nudge_days=settings.feed_gift_nudge_days,
         tripwires=tripwires,
+        pencilled=[
+            FeedPencil(b.task_id, b.title, b.start, b.end)
+            for b in get_pencilled(repo, settings, clock)
+        ],
     )
 
 

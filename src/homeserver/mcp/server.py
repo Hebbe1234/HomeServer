@@ -26,6 +26,7 @@ from homeserver.api.horizon import build_horizon_body
 from homeserver.api.library import LibraryStatus
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
+from homeserver.api.pencilled import PencilledOut
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.quest import build_quest
@@ -48,6 +49,7 @@ from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
+from homeserver.pencilled import get_pencilled as _get_pencilled
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
 from homeserver.queries import (
@@ -186,6 +188,18 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_gaps_body(repo, deps.settings, deps.clock, deps.sources(), days)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_pencilled() -> dict[str, Any]:
+        """Open tasks pencilled into free weekday gaps over the next two weeks, as read-only
+        suggestions (nothing is written to a calendar). Same list as GET /pencilled."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                blocks = _get_pencilled(repo, deps.settings, deps.clock)
+            return {"blocks": [PencilledOut.from_block(b).model_dump(mode="json") for b in blocks]}
 
         return await asyncio.to_thread(load)
 
