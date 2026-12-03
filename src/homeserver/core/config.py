@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from homeserver.sources.commute.windows import DEFAULT_WINDOWS_SPEC, parse_windows
+from homeserver.sources.todoist.duration import parse_label_durations
 
 
 def parse_networks(value: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
@@ -50,6 +51,9 @@ class Settings(BaseSettings):
     todoist_max_age_minutes: int = Field(default=45, gt=0)
     # Tasks with this Todoist label stay out of /today and the screens ("gemt"). Blank: none.
     todoist_hidden_label: str = "gemt"
+    # Default task length in minutes per Todoist label, "quick=15,admin=30" (blank: none). Used when
+    # a task has no duration of its own; the first matching label wins.
+    pencil_label_durations: str = ""
     # Google Calendar OAuth (see docs/ for how to create the client). All three are needed.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
@@ -388,6 +392,16 @@ class Settings(BaseSettings):
         except ValueError:
             raise ValueError('must be "lat,lon" with valid coordinates') from None
         return f"{parts[0]},{parts[1]}"
+
+    @field_validator("pencil_label_durations")
+    @classmethod
+    def _valid_label_durations(cls, value: str) -> str:
+        parse_label_durations(value)
+        return value
+
+    @property
+    def pencil_label_duration_map(self) -> dict[str, int]:
+        return parse_label_durations(self.pencil_label_durations)
 
     @field_validator("presence_device_macs")
     @classmethod

@@ -35,6 +35,7 @@ async def test_fetch_returns_one_snapshot_record() -> None:
                 "priority": 4,
                 "project_id": "p",
                 "due": {"date": "2026-11-23"},
+                "duration": {"amount": 25, "unit": "minute"},
             },
         ]
     }
@@ -48,7 +49,16 @@ async def test_fetch_returns_one_snapshot_record() -> None:
     assert record.external_id == NOW.isoformat()
     assert record.observed_at == NOW
     assert record.payload["tasks"] == [
-        {"id": "1", "content": "A", "due": None, "priority": 2, "project_id": "p", "labels": []},
+        {
+            "id": "1",
+            "content": "A",
+            "due": None,
+            "priority": 2,
+            "project_id": "p",
+            "labels": [],
+            "recurring": False,
+            "duration_minutes": None,
+        },
         {
             "id": "2",
             "content": "B",
@@ -56,6 +66,8 @@ async def test_fetch_returns_one_snapshot_record() -> None:
             "priority": 4,
             "project_id": "p",
             "labels": [],
+            "recurring": False,
+            "duration_minutes": 25,
         },
     ]
 

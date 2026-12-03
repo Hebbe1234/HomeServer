@@ -269,3 +269,29 @@ async def test_set_due_date_failures_are_write_errors_without_the_body(status: i
 
     assert TOKEN not in str(caught.value)
     assert str(status) in str(caught.value)
+
+
+def _with_duration(duration: object) -> dict[str, Any]:
+    item: dict[str, Any] = {"id": "1", "content": "x", "priority": 1, "project_id": "p"}
+    if duration is not ...:
+        item["duration"] = duration
+    return {"results": [item]}
+
+
+@pytest.mark.parametrize(
+    ("duration", "expected"),
+    [
+        ({"amount": 45, "unit": "minute"}, 45),
+        ({"amount": 2, "unit": "day"}, None),
+        (..., None),
+        (None, None),
+        ({"amount": 0, "unit": "minute"}, None),
+        ({"amount": "x", "unit": "minute"}, None),
+        ("junk", None),
+    ],
+)
+async def test_parses_duration_minutes(duration: object, expected: int | None) -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=_with_duration(duration))
+        tasks = await _fetch()
+    assert tasks[0].duration_minutes == expected

@@ -29,6 +29,7 @@ class TodoistTask:
     project_id: str
     labels: list[str] = field(default_factory=list)  # Todoist label names
     recurring: bool = False  # the due date repeats; completing it moves the date on
+    duration_minutes: int | None = None  # Todoist duration in minutes; day units are ignored
 
 
 async def fetch_active_tasks(client: httpx.AsyncClient, token: str) -> list[TodoistTask]:
@@ -88,6 +89,7 @@ def _parse_task(item: object) -> TodoistTask:
             project_id=str(item["project_id"]),
             labels=_labels(item.get("labels")),
             recurring=recurring,
+            duration_minutes=_duration_minutes(item.get("duration")),
         )
     except (TypeError, ValueError) as exc:
         raise TodoistFetchError(f"todoist task has malformed fields: {exc}") from exc
@@ -149,3 +151,13 @@ def _labels(value: object) -> list[str]:
     if not isinstance(value, list):
         return []
     return [label for label in value if isinstance(label, str)]
+
+
+def _duration_minutes(value: object) -> int | None:
+    """Minutes from a Todoist `duration` object; day units, zero and junk count as none."""
+    if not isinstance(value, dict) or value.get("unit") != "minute":
+        return None
+    amount = value.get("amount")
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
+        return None
+    return amount

@@ -35,6 +35,9 @@ Edit `.env`:
   for 30+ minutes (gaps under 20 minutes ignored). Blank: status `unknown`.
 - `HOMESERVER_TODOIST_HIDDEN_LABEL` (optional): Todoist tasks with this label are left out of `GET /today`
   and the screens (default `gemt`; blank hides nothing). `GET /tasks` still lists them, with their labels.
+- `HOMESERVER_PENCIL_LABEL_DURATIONS` (optional): default task length in minutes per Todoist label, for example
+  `quick=15,admin=30`. Applies to tasks without a Todoist duration of their own (the first matching label wins;
+  day durations are ignored). Blank: no defaults. A malformed value stops startup.
 - `HOMESERVER_HOST`: the address the port is published on. The default `127.0.0.1` is
   loopback only. To reach the server from the LAN, set it to the server's LAN IP
   (for example `192.168.1.50`), not `0.0.0.0`, which would expose every interface.
