@@ -2383,6 +2383,40 @@
           "rawSql": "SELECT $__timeGroupAlias(started_at, '1d'),\n       source AS metric,\n       count(*) AS days_healed\nFROM grafana_source_run\nWHERE backfill AND ok AND $__timeFilter(started_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 51,
+      "type": "timeseries",
+      "title": "Tripwires: set vs fired per week",
+      "description": "Tripwires set and tripwires fired per week. Counts only: the rule text is never readable here.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 208
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT w AS time, 'set' AS metric, count(*) AS n\nFROM (SELECT date_trunc('week', created_at) AS w FROM grafana_tripwire WHERE $__timeFilter(created_at)) s\nGROUP BY 1\nUNION ALL\nSELECT w, 'fired', count(*)\nFROM (SELECT date_trunc('week', fired_at) AS w FROM grafana_tripwire WHERE fired_at IS NOT NULL AND $__timeFilter(fired_at)) f\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

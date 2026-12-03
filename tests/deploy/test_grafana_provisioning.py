@@ -194,6 +194,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "UI engagement: views and actions per card",
         "Completeness: successful runs per source per day (%)",
         "Completeness: days healed by backfill",
+        "Tripwires: set vs fired per week",
     }
 
 
@@ -215,6 +216,7 @@ READABLE = {
     "grafana_whats_on_run_stat",
     "grafana_welfare_state",
     "grafana_source_run",
+    "grafana_tripwire",
 }
 
 
@@ -241,6 +243,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     or (
                         panel["title"].startswith("Completeness:")
                         and "$__timeFilter(started_at)" in sql
+                    )
+                    or (
+                        panel["title"].startswith("Tripwires:")
+                        and "$__timeFilter(created_at)" in sql
                     )
                 )
                 assert "ORDER BY" in target["rawSql"].upper()
@@ -600,3 +606,23 @@ def test_completeness_panels_read_the_source_run_view() -> None:
     healed = by_title["Completeness: days healed by backfill"]["targets"][0]["rawSql"]
     assert "grafana_source_run" in healed and "backfill" in healed
     assert "$__timeFilter(started_at)" in healed
+
+
+def test_tripwire_view_hides_the_rule_text_and_predicate() -> None:
+    sql = VIEW_SQL.read_text()
+    assert "CREATE OR REPLACE VIEW grafana_tripwire" in sql
+    view = sql[sql.index("VIEW grafana_tripwire") :].split(";")[0]
+    assert "FROM tripwire" in view
+    assert "SELECT *" not in view
+    assert "text" not in view and "predicate" not in view and "fired_value" not in view
+    for column in ("created_at", "fired_at", "cancelled_at"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_tripwire TO grafana_ro" in sql
+
+
+def test_tripwire_panel_charts_open_versus_fired_per_week() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Tripwires: set vs fired per week"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_tripwire" in sql
+    assert "date_trunc('week'" in sql and "fired_at" in sql and "created_at" in sql
+    assert "$__timeFilter" in sql
