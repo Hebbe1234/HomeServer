@@ -66,6 +66,7 @@ class Tripwire:
     rearm: bool
     cancelled_at: datetime | None
     fired_value: float | None = None
+    shown_at: datetime | None = None
 
 
 def _tripwire(row: TripwireRow) -> Tripwire:
@@ -79,6 +80,7 @@ def _tripwire(row: TripwireRow) -> Tripwire:
         rearm=row.rearm,
         cancelled_at=row.cancelled_at,
         fired_value=row.fired_value,
+        shown_at=row.shown_at,
     )
 
 
@@ -599,6 +601,32 @@ class Repository:
                 | (TripwireRow.rearm.is_(True) & (TripwireRow.fired_at <= at - rearm_after)),
             )
             .values(fired_at=at, fired_value=value)
+        )
+        return bool(getattr(result, "rowcount", 0))
+
+    def list_unshown_tripwires(self) -> list[Tripwire]:
+        """Fired, uncancelled tripwires whose latest firing was not shown yet; oldest first."""
+        stmt = (
+            select(TripwireRow)
+            .where(
+                TripwireRow.cancelled_at.is_(None),
+                TripwireRow.fired_at.is_not(None),
+                TripwireRow.shown_at.is_(None) | (TripwireRow.shown_at < TripwireRow.fired_at),
+            )
+            .order_by(TripwireRow.fired_at, TripwireRow.id)
+        )
+        return [_tripwire(r) for r in self._session.scalars(stmt)]
+
+    def mark_tripwire_shown(self, tripwire_id: int, at: datetime) -> bool:
+        """Record that the latest firing was shown; False if unknown, cancelled or not fired."""
+        result = self._session.execute(
+            update(TripwireRow)
+            .where(
+                TripwireRow.id == tripwire_id,
+                TripwireRow.cancelled_at.is_(None),
+                TripwireRow.fired_at.is_not(None),
+            )
+            .values(shown_at=at)
         )
         return bool(getattr(result, "rowcount", 0))
 

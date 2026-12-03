@@ -7,11 +7,13 @@ from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
+from homeserver.api.films import get_repo as films_repo
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
+from homeserver.tripwires import create_tripwire
 from tests.helpers import FixedClock
 
 T0 = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)  # 11:00 in Copenhagen
@@ -181,3 +183,25 @@ async def test_today_hides_tasks_labelled_gemt_but_a_blank_setting_shows_them(
 
     app.state.settings = app.state.settings.model_copy(update={"todoist_hidden_label": ""})
     assert [i["id"] for i in (await get_today(app)).json()["items"]] == ["h", "s"]
+
+
+async def test_today_lists_fired_tripwires_until_shown(app: FastAPI, session: Session) -> None:
+    app.dependency_overrides[films_repo] = lambda: Repository(session)
+    repo = Repository(session)
+    pred = {"source": "fuel", "field": "petrol_dkk_per_liter", "comparator": "<", "threshold": 13}
+    t = create_tripwire(repo, "petrol cheap", pred, False, T0)
+    create_tripwire(repo, "not fired", pred, False, T0)
+    repo.fire_tripwire(t.id, T0, 12.5, timedelta(hours=24))
+    session.flush()
+
+    body = (await get_today(app)).json()
+    assert [(x["id"], x["text"], x["fired_value"]) for x in body["tripwires"]] == [
+        (t.id, "petrol cheap", 12.5)
+    ]
+    assert (await get_today(app, "?date=2026-11-23")).json()["tripwires"] == []
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        assert (await client.post(f"/tripwires/{t.id}/shown")).status_code == 204
+        assert (await client.post("/tripwires/9999/shown")).status_code == 404
+    assert (await get_today(app)).json()["tripwires"] == []

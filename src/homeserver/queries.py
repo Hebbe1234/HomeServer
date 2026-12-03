@@ -2045,6 +2045,7 @@ class BriefResult:
     quest: str | None = None  # open side quest line, only on a quest day
     dossier_lines: list[str] = field(default_factory=list)  # evening: tomorrow's dossier hints
     horizon: "Horizon | None" = None  # None without fresh calendar data
+    tripwires: list[str] = field(default_factory=list)  # texts of fired, not yet shown tripwires
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -2192,6 +2193,14 @@ def _brief_dossier_lines(repo: Repository, settings: Settings, clock: Clock) -> 
     return dossier_lines(candidates)
 
 
+def _safe_tripwire_texts(repo: Repository) -> list[str]:
+    try:
+        return [t.text for t in repo.list_unshown_tripwires()]
+    except Exception:
+        logger.warning("brief: tripwires failed", exc_info=True)
+        return []
+
+
 def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult:
     """Today's data assembled from the existing queries; missing or stale sources are listed."""
     tz = ZoneInfo(settings.timezone)
@@ -2257,6 +2266,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         quest=_brief_quest(repo, settings, clock),
         dossier_lines=_safe_dossier_lines(repo, settings, clock),
         horizon=_safe_horizon(repo, settings, clock),
+        tripwires=_safe_tripwire_texts(repo),
     )
 
 

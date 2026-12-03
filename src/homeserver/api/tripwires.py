@@ -70,6 +70,18 @@ def list_tripwires(
     return [TripwireOut.from_tripwire(t) for t in repo.list_tripwires(state)]
 
 
+@router.post("/{tripwire_id}/shown", status_code=204)
+def mark_shown(
+    tripwire_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> Response:
+    """The Day screen showed this firing; it is not offered there again until it fires again."""
+    clock: Clock = request.app.state.clock
+    if not repo.mark_tripwire_shown(tripwire_id, clock.now()):
+        raise HTTPException(status_code=404, detail="unknown or unfired tripwire")
+    repo.session.commit()
+    return Response(status_code=204)
+
+
 @router.delete("/{tripwire_id}", status_code=204)
 def cancel_tripwire(
     tripwire_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]

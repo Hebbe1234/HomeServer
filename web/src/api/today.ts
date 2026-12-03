@@ -1,3 +1,5 @@
+import type { FiredTripwire } from "./tripwires";
+
 // Types mirror the hub's GET /today (src/homeserver/api/today.py). Times are ISO strings: timed
 // items carry the home time zone's offset, all-day/anytime/overdue items are plain dates.
 
@@ -38,6 +40,7 @@ export interface Today {
   tomorrow_preview: DayItem[];
   weather: Weather | null; // today only
   sources: Record<SourceName, SourceInfo>;
+  tripwires?: FiredTripwire[]; // fired, not yet shown (today only)
 }
 
 export type TodayErrorKind = "network" | "http" | "parse" | "timeout" | "aborted";

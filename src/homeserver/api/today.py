@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
@@ -38,6 +39,13 @@ class SourceInfoOut(BaseModel):
         return cls(**vars(info))
 
 
+class FiredTripwireOut(BaseModel):
+    id: int
+    text: str
+    fired_at: datetime
+    fired_value: float | None
+
+
 class Today(BaseModel):
     date: date
     in_window: bool
@@ -45,6 +53,7 @@ class Today(BaseModel):
     tomorrow_preview: list[DayItemOut]
     weather: CurrentWeather | None
     sources: dict[str, SourceInfoOut]
+    tripwires: list[FiredTripwireOut] = []  # fired, not yet shown; today only
 
     @classmethod
     def from_result(cls, result: DayResult) -> "Today":
@@ -68,4 +77,12 @@ def get_today(
     """One day of events and tasks, merged and ordered, from the stored snapshots."""
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
-    return Today.from_result(get_day(repo, settings, clock, day))
+    result = get_day(repo, settings, clock, day)
+    out = Today.from_result(result)
+    if day is None or day == clock.now().astimezone(ZoneInfo(settings.timezone)).date():
+        out.tripwires = [
+            FiredTripwireOut(id=t.id, text=t.text, fired_at=t.fired_at, fired_value=t.fired_value)
+            for t in repo.list_unshown_tripwires()
+            if t.fired_at is not None
+        ]
+    return out

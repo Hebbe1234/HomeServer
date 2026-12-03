@@ -349,3 +349,9 @@ def test_horizon_empty_line() -> None:
 
 def test_horizon_no_data_has_no_line() -> None:
     assert render_brief_text(brief(horizon=None)) == render_brief_text(brief())
+
+
+def test_fired_tripwires_get_a_watch_line() -> None:
+    text = render_brief_text(brief(tripwires=["petrol cheap", "film listed"]))
+    assert "You asked me to watch: petrol cheap; film listed." in text.splitlines()
+    assert "You asked me to watch" not in render_brief_text(brief())

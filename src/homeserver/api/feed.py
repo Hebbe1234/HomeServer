@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -10,6 +10,7 @@ from homeserver.calendar_feed import (
     FeedGoal,
     FeedLoan,
     FeedReservation,
+    FeedTripwire,
     build_calendar,
 )
 from homeserver.core.clock import Clock
@@ -19,6 +20,7 @@ from homeserver.store.repo import Repository
 
 router = APIRouter(prefix="/feed")
 
+TRIPWIRE_DAYS = 14  # a fired tripwire stays in the feed this long
 CACHE_SECONDS = 900  # clients may reuse a copy, and the hub rebuilds at most this often
 
 
@@ -46,6 +48,11 @@ def gather(repo: Repository, settings: Settings, clock: Clock) -> str:
             for r in library.reservations
             if r.state == "ready" and r.pickup_by is not None
         ]
+    tripwires = [
+        FeedTripwire(t.id, t.text, t.fired_at.astimezone(tz).date())
+        for t in repo.list_tripwires("fired")
+        if t.fired_at is not None and now - t.fired_at <= timedelta(days=TRIPWIRE_DAYS)
+    ]
     return build_calendar(
         now,
         tz,
@@ -55,6 +62,7 @@ def gather(repo: Repository, settings: Settings, clock: Clock) -> str:
         reservations=reservations,
         include_titles=settings.feed_include_titles,
         gift_nudge_days=settings.feed_gift_nudge_days,
+        tripwires=tripwires,
     )
 
 

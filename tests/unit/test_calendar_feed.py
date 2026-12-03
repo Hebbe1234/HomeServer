@@ -6,6 +6,7 @@ from homeserver.calendar_feed import (
     FeedGoal,
     FeedLoan,
     FeedReservation,
+    FeedTripwire,
     build_calendar,
     escape_text,
     fold_line,
@@ -159,3 +160,15 @@ def test_event_ics_golden_text() -> None:
         "URL:https://example.org/dune\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
     )
     unfold(text)  # CRLF and line-length rules hold
+
+
+def test_fired_tripwire_is_an_all_day_event_on_its_day() -> None:
+    tw = FeedTripwire(7, "petrol cheap", date(2026, 11, 23))
+    text = build(tripwires=[tw])
+    assert "UID:tripwire-7-20261123@homeserver" in text
+    assert "DTSTART;VALUE=DATE:20261123" in text
+    assert "SUMMARY:You asked me to watch\r\n" in text
+    assert "petrol cheap" not in text
+    assert "SUMMARY:You asked me to watch: petrol cheap" in build(
+        tripwires=[tw], include_titles=True
+    )

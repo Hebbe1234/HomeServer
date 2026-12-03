@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -74,3 +76,18 @@ def test_migration_creates_and_drops_tripwire(engine: Engine, database_url: str)
     finally:
         command.upgrade(config, "head")
     assert "tripwire" in inspect(engine).get_table_names()
+
+
+def test_unshown_until_marked_and_again_after_a_new_firing(session: Session) -> None:
+    repo = Repository(session)
+    t = create_tripwire(repo, "a", PRED, True, T0)
+    assert repo.list_unshown_tripwires() == []
+    assert repo.mark_tripwire_shown(t.id, T0) is False  # not fired yet
+    repo.fire_tripwire(t.id, T0, 13.0, timedelta(hours=24))
+    assert [x.id for x in repo.list_unshown_tripwires()] == [t.id]
+    assert repo.mark_tripwire_shown(t.id, T0 + timedelta(hours=1)) is True
+    assert repo.list_unshown_tripwires() == []
+    repo.fire_tripwire(t.id, T0 + timedelta(hours=30), 12.0, timedelta(hours=24))
+    assert [x.id for x in repo.list_unshown_tripwires()] == [t.id]
+    repo.cancel_tripwire(t.id, T0 + timedelta(hours=31))
+    assert repo.list_unshown_tripwires() == []

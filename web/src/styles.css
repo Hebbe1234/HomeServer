@@ -2484,6 +2484,20 @@ body {
   cursor: pointer;
 }
 
+.tripwires {
+  margin: 0.5rem 0;
+  font-size: 0.95rem;
+}
+.tripwires-heading {
+  margin: 0 0 0.2rem;
+  font-size: 0.95rem;
+  color: var(--muted, #6b6b6b);
+}
+.tripwires-list {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
 .horizon {
   margin: 0.5rem 0;
   color: var(--muted, #6b6b6b);

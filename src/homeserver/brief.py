@@ -191,6 +191,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append(
             (3, f"Commute: about {brief.commute.minutes} min before {brief.commute.before}.")
         )
+    if brief.tripwires:
+        out.append((0.5, f"You asked me to watch: {'; '.join(brief.tripwires)}."))
     if brief.birthdays:
         out.append((1, _birthday_line(brief)))
     for line in brief.dossier_lines[:MAX_DOSSIER_LINES]:

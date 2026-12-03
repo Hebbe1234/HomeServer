@@ -73,6 +73,7 @@ import { useReentry } from "./hooks/useReentry";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "./components/NoteBudget";
 import { useEngagement } from "./hooks/useEngagement";
 import { useHorizon } from "./hooks/useHorizon";
+import { TripwireNote } from "./components/TripwireNote";
 import { HorizonNote } from "./components/HorizonNote";
 import { useRhythms } from "./hooks/useRhythms";
 import { useNow } from "./hooks/useNow";
@@ -349,6 +350,11 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
+          {offset === 0 && (
+            <TrackedCard id="tripwires">
+              <TripwireNote tripwires={data?.tripwires} />
+            </TrackedCard>
+          )}
           {offset === 0 && budget.show("horizon") && (
             <TrackedCard id="horizon">
               <HorizonNote horizon={horizon} today={isoDate(now)} />

@@ -12,6 +12,7 @@ from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
+from homeserver.tripwires import create_tripwire
 from tests.helpers import FixedClock
 from tests.unit.ics_parse import parse
 
@@ -122,4 +123,21 @@ async def test_feed_is_rebuilt_at_most_every_fifteen_minutes_and_uids_are_stable
     assert rebuilt.text != empty.text
     again = await get(app)
     assert again.text == rebuilt.text
+    app.state.engine.dispose()
+
+
+async def test_fired_tripwire_is_in_the_feed_for_two_weeks(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    repo = Repository(session)
+    pred = {"source": "fuel", "field": "petrol_dkk_per_liter", "comparator": "<", "threshold": 13}
+    fresh = create_tripwire(repo, "fresh", pred, False, NOW)
+    old = create_tripwire(repo, "old", pred, False, NOW)
+    repo.fire_tripwire(fresh.id, NOW - timedelta(days=1), 12.0, timedelta(hours=24))
+    repo.fire_tripwire(old.id, NOW - timedelta(days=20), 12.0, timedelta(hours=24))
+    session.commit()
+    app = make_app(database_url, session, clock)
+    text = (await get(app)).text
+    assert f"UID:tripwire-{fresh.id}-20261123@homeserver" in text
+    assert f"tripwire-{old.id}" not in text
     app.state.engine.dispose()
