@@ -103,6 +103,8 @@ PROXY_HEADERS = frozenset(
 PROXY_HEADER_PREFIXES = ("x-forwarded-", "tailscale-", "cf-", "x-envoy-", "x-amzn-")
 MAX_MCP_BODY = 1_000_000
 TOUCH_EVERY_SECONDS = 60
+# Form posts made by the OS share sheet cannot carry the CSRF header; SameSite=Lax guards them.
+CSRF_EXEMPT_PATHS = frozenset({"/share"})
 
 
 @dataclass(frozen=True)
@@ -417,6 +419,7 @@ class AuthMiddleware:
         if (
             principal.kind == "session"
             and method not in SAFE_METHODS
+            and path not in CSRF_EXEMPT_PATHS
             and headers.get(sessions.CSRF_HEADER) != sessions.CSRF_VALUE
         ):
             return Decision(reason="missing CSRF header", status=403)

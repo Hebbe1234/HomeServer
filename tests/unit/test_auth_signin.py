@@ -151,6 +151,17 @@ async def test_the_session_cookie_is_rejected_without_the_csrf_header_on_writes(
         assert after.status_code == 405  # passed authentication, route has no POST
 
 
+async def test_the_share_target_form_post_needs_no_csrf_header_but_still_a_session(
+    env: Env,
+) -> None:
+    # An OS share sheet submits a plain form: no custom headers. SameSite=Lax guards the cookie.
+    async with env.client() as c:
+        assert (await c.post("/share", data={"text": "x"})).status_code == 401
+        await sign_in(env, c)
+        assert (await c.post("/share", data={"text": "x"})).status_code != 403
+        assert (await c.post("/capture", json={"text": "x"})).status_code == 403  # others keep it
+
+
 async def test_session_scope_covers_destructive_writes(env: Env) -> None:
     async with env.client() as c:
         await sign_in(env, c)

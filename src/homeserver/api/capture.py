@@ -4,13 +4,16 @@ Auth comes from the global middleware (POST needs the additive scope, GET the re
 """
 
 import datetime as dt
+import re
 from collections.abc import Iterator
 from enum import StrEnum
 from typing import Annotated
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from homeserver.api.ui_events import device_id
@@ -147,3 +150,56 @@ def get_capture(
 ) -> CaptureListOut:
     rows = repo.list_captures(status=status.value if status else None, limit=limit)
     return CaptureListOut(items=[_out(r) for r in rows])
+
+
+LINK_RE = re.compile(r"https?://\S+")
+SHARE_APP = "share"
+
+
+def _is_http(value: str) -> bool:
+    parts = urlsplit(value)
+    return parts.scheme.lower() in ("http", "https") and bool(parts.netloc)
+
+
+def share_to_capture(*, title: str, text: str, url: str) -> CaptureIn:
+    """Map a Web Share Target form (title, text, url) to a capture.
+
+    Android Chrome often puts the page address in `text` and the page name in `title`, so a link
+    is taken from `url`, else from the first address found in `text`.
+    """
+    title, text, url = title.strip(), text.strip(), url.strip()
+    link = url if _is_http(url) and len(url) <= MAX_URL else None
+    if link is None:
+        found = LINK_RE.search(text)
+        if found is not None and len(found.group(0)) <= MAX_URL and _is_http(found.group(0)):
+            link = found.group(0)
+    if link is not None and text == link:
+        note = title  # the text was only the address: the title is the note
+    else:
+        note = "\n".join(part for part in (title, text) if part)
+    return CaptureIn(text=note[:MAX_TEXT] or None, url=link, app=SHARE_APP)
+
+
+@router.post("/share", include_in_schema=False)
+async def post_share(
+    request: Request,
+    response: Response,
+    background: BackgroundTasks,
+    repo: Annotated[Repository, Depends(get_repo)],
+) -> RedirectResponse:
+    """Target of the installed PWA's share sheet (Android): a plain form post, then back home.
+
+    It cannot carry the CSRF header (the OS submits the form), so auth exempts exactly this path;
+    the SameSite=Lax session cookie keeps other sites from posting here.
+    """
+    form = parse_qs((await request.body()).decode("utf-8", "replace"), keep_blank_values=True)
+
+    def field(name: str) -> str:
+        return form.get(name, [""])[0]
+
+    try:
+        body = share_to_capture(title=field("title"), text=field("text"), url=field("url"))
+    except ValueError:
+        return RedirectResponse("/", status_code=303)  # nothing usable was shared
+    await run_in_threadpool(post_capture, body, request, response, background, repo)
+    return RedirectResponse("/", status_code=303)
