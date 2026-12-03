@@ -1068,6 +1068,15 @@ class Repository:
             row.archive_error = error
             self._session.flush()
 
+    def get_capture(self, capture_id: int) -> CaptureRow | None:
+        return self._session.get(CaptureRow, capture_id)
+
+    def set_capture_status(self, capture_id: int, status: str) -> None:
+        row = self._session.get(CaptureRow, capture_id)
+        if row is not None:
+            row.status = status
+            self._session.flush()
+
     def find_recent_capture_by_url(self, url: str, since: datetime) -> CaptureRow | None:
         stmt = (
             select(CaptureRow)

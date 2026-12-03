@@ -11,6 +11,7 @@ from typing import Annotated
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
@@ -18,8 +19,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from homeserver.api.ui_events import device_id
 from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
 from homeserver.core.ratelimit import RateLimiter
 from homeserver.search.indexer import reindex
+from homeserver.sources.todoist.client import TIMEOUT_SECONDS, TodoistWriteError, create_task
 from homeserver.store.models import CaptureRow
 from homeserver.store.repo import Repository
 
@@ -203,3 +206,46 @@ async def post_share(
         return RedirectResponse("/", status_code=303)  # nothing usable was shared
     await run_in_threadpool(post_capture, body, request, response, background, repo)
     return RedirectResponse("/", status_code=303)
+
+
+def _new_item(repo: Repository, capture_id: int) -> CaptureRow:
+    row = repo.get_capture(capture_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="unknown capture")
+    if row.status != CaptureStatus.NEW:
+        raise HTTPException(status_code=409, detail=f"capture is already {row.status}")
+    return row
+
+
+def _set_status(repo: Repository, row: CaptureRow, status: CaptureStatus) -> CaptureOut:
+    repo.set_capture_status(row.id, status.value)
+    repo.session.commit()
+    return _out(row)
+
+
+@router.post("/capture/{capture_id}/dismiss")
+def dismiss_capture(capture_id: int, repo: Annotated[Repository, Depends(get_repo)]) -> CaptureOut:
+    return _set_status(repo, _new_item(repo, capture_id), CaptureStatus.DISMISSED)
+
+
+@router.post("/capture/{capture_id}/archive")
+def archive_capture(capture_id: int, repo: Annotated[Repository, Depends(get_repo)]) -> CaptureOut:
+    return _set_status(repo, _new_item(repo, capture_id), CaptureStatus.ARCHIVED)
+
+
+@router.post("/capture/{capture_id}/task")
+async def capture_to_task(
+    capture_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> CaptureOut:
+    """Create a Todoist task from the item and mark it `task`; a Todoist failure changes nothing."""
+    settings: Settings = request.app.state.settings
+    row = _new_item(repo, capture_id)
+    if settings.todoist_token is None:
+        raise HTTPException(status_code=503, detail="todoist is not configured")
+    content = (row.text or row.url or "").splitlines()[0][:500] if (row.text or row.url) else ""
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            await create_task(client, settings.todoist_token.get_secret_value(), content, row.url)
+    except TodoistWriteError:
+        raise HTTPException(status_code=502, detail="todoist request failed") from None
+    return _set_status(repo, row, CaptureStatus.TASK)

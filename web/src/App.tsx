@@ -41,6 +41,7 @@ import AccessPage from "./pages/AccessPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
+import InboxPage from "./pages/InboxPage";
 import TriagePage from "./pages/TriagePage";
 import { TriageLink } from "./components/TriageLink";
 import { useTriage } from "./hooks/useTriage";
@@ -428,6 +429,7 @@ export default function App() {
   if (route.kind === "backlog") return <BacklogPage />;
   if (route.kind === "access") return <AccessPage />;
   if (route.kind === "triage") return <TriagePage />;
+  if (route.kind === "inbox") return <InboxPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   return <SourceRoute id={route.id} />;
 }
