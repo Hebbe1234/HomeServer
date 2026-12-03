@@ -4,6 +4,11 @@ Config: `~/.config/hub/config.toml` (`url`, `token`, optional `timeout`), which 
 readable by group or others (mode 600). `HUB_URL`, `HUB_TOKEN` and `HUB_TIMEOUT` override it.
 Exit codes: 0 ok, 1 hub unreachable or timed out, 2 usage/config error, 3 hub rejected the
 request (401/403/other HTTP error).
+
+`hub status-line` prints one line (`next: 14:00 dentist | 4C`) cached 60 s in
+`~/.cache/hub/status` (override with `HUB_STATUS_CACHE`); on error it prints the stale cache
+or an empty line, always exits 0 and waits at most 2 s. tmux: `set -g status-right
+'#(hub status-line)'`. Completion: `eval "$(hub completion bash)"` (or `zsh`).
 """
 
 import argparse
@@ -11,11 +16,13 @@ import json
 import os
 import stat
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -148,6 +155,101 @@ def fmt_health(d: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+STATUS_TTL = 60.0
+STATUS_TIMEOUT = 2.0
+COMMAND_NAMES = ("today", "brief", "next", "tasks", "health", "runway", "status-line", "completion")
+
+
+def _clock() -> float:
+    return time.time()
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def default_status_cache() -> Path:
+    return Path.home() / ".cache" / "hub" / "status"
+
+
+def fmt_status_line(d: dict[str, Any], now: datetime) -> str:
+    parts: list[str] = []
+    upcoming: list[tuple[datetime, str]] = []
+    for item in d.get("items") or []:
+        try:
+            start = datetime.fromisoformat(item.get("start") or "")
+        except ValueError:
+            continue
+        if "T" not in (item.get("start") or ""):
+            continue
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=now.tzinfo)
+        if start >= now:
+            upcoming.append((start, str(item["title"])))
+    if upcoming:
+        start, title = min(upcoming)
+        parts.append(f"next: {start:%H:%M} {title}")
+    temp = (d.get("weather") or {}).get("temperature_c")
+    if temp is not None:
+        parts.append(f"{temp:g}C")
+    return " | ".join(parts)
+
+
+def status_line(cfg: dict[str, Any], cache: Path) -> str:
+    """Cached one-line status; never raises, falls back to the stale cache or empty."""
+    stale = ""
+    try:
+        entry = json.loads(cache.read_text())
+        stale = str(entry["line"])
+        if 0 <= _clock() - float(entry["ts"]) < STATUS_TTL:
+            return stale
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        fast = {**cfg, "timeout": min(float(cfg["timeout"]), STATUS_TIMEOUT)}
+        line = fmt_status_line(fetch(fast, "/today"), _now())
+    except (HubError, AttributeError, TypeError, KeyError):
+        return stale
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"ts": _clock(), "line": line}))
+    except OSError:
+        pass
+    return line
+
+
+BASH_COMPLETION = """_hub() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    if [ "$COMP_CWORD" -eq 1 ]; then
+        COMPREPLY=( $(compgen -W "%(cmds)s" -- "$cur") )
+    elif [ "${COMP_WORDS[1]}" = "completion" ]; then
+        COMPREPLY=( $(compgen -W "bash zsh" -- "$cur") )
+    else
+        COMPREPLY=( $(compgen -W "--json --help" -- "$cur") )
+    fi
+}
+complete -F _hub hub
+"""
+
+ZSH_COMPLETION = """#compdef hub
+_hub() {
+    if (( CURRENT == 2 )); then
+        compadd -- %(cmds)s
+    elif [[ $words[2] == completion ]]; then
+        compadd -- bash zsh
+    else
+        compadd -- --json --help
+    fi
+}
+compdef _hub hub
+"""
+
+
+def completion_script(shell: str) -> str:
+    template = BASH_COMPLETION if shell == "bash" else ZSH_COMPLETION
+    return template % {"cmds": " ".join(COMMAND_NAMES)}
+
+
 COMMANDS: dict[str, tuple[str, Callable[[Any], str]]] = {
     "today": ("/today", fmt_today),
     "brief": ("/brief", fmt_brief),
@@ -165,6 +267,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--timeout", type=float, help="request timeout in seconds")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status-line", help="one cached line for tmux/prompt")
+    comp = sub.add_parser("completion", help="print a shell completion script")
+    comp.add_argument("shell", choices=["bash", "zsh"])
     for name in COMMANDS:
         p = sub.add_parser(name)
         p.add_argument("--json", action="store_true", help="print the raw JSON response")
@@ -177,12 +282,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "completion":
+        print(completion_script(args.shell), end="")
+        return EXIT_OK
     try:
         cfg = load_config(
             args.config or default_config_path(), dict(os.environ if env is None else env)
         )
         if args.timeout is not None:
             cfg["timeout"] = args.timeout
+        if args.command == "status-line":
+            cache = Path((env if env is not None else os.environ).get("HUB_STATUS_CACHE", ""))
+            print(status_line(cfg, cache if str(cache) != "." else default_status_cache()))
+            return EXIT_OK
         path, formatter = COMMANDS[args.command]
         params: dict[str, str] | None = None
         if args.command == "next":
