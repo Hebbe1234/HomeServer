@@ -357,3 +357,16 @@ class TripwireRow(Base):
     fired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rearm: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The value that made the latest firing true.
+    fired_value: Mapped[float | None] = mapped_column(Float)
+
+
+class TripwireSampleRow(Base):
+    """One observation of a tripwire's field, taken after a successful run of its source."""
+
+    __tablename__ = "tripwire_sample"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tripwire_id: Mapped[int] = mapped_column(Integer, index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    value: Mapped[float | None] = mapped_column(Float)  # None: the field had no value
