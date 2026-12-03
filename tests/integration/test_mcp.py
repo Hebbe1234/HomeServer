@@ -105,7 +105,14 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_sky_tonight",
         "search",
     } <= names
-    writes = {"add_birthday", "add_gift_idea", "add_goal", "add_goal_entry"}
+    writes = {
+        "add_birthday",
+        "add_gift_idea",
+        "add_goal",
+        "add_goal_entry",
+        "add_tripwire",
+        "cancel_tripwire",
+    }
     assert writes <= names
     assert "upcoming_birthdays" in names
     assert all(
@@ -973,3 +980,30 @@ async def test_get_data_gaps_returns_rest_shape(app: FastAPI) -> None:
     [weather] = body["sources"]
     assert weather["source"] == "weather"
     assert {d["state"] for d in weather["days"]} == {"unknown"}  # nothing logged yet
+
+
+async def test_tripwires_add_list_and_cancel(app: FastAPI) -> None:
+    predicate = {
+        "source": "fuel",
+        "field": "petrol_dkk_per_liter",
+        "comparator": "<",
+        "threshold": 13,
+    }
+    async with connect(app) as client:
+        added = await client.call_tool("add_tripwire", {"text": "cheap", "predicate": predicate})
+        assert added.structured_content is not None
+        tid = added.structured_content["id"]
+        bad = await client.call_tool(
+            "add_tripwire", {"text": "x", "predicate": {**predicate, "source": "nope"}}
+        )
+        assert bad.is_error is True
+        listed = await client.call_tool("list_tripwires", {})
+        assert listed.structured_content is not None
+        assert [t["id"] for t in listed.structured_content["tripwires"]] == [tid]
+        assert "fuel" in listed.structured_content["vocabulary"]["sources"]
+        assert (await client.call_tool("list_tripwires", {"state": "bogus"})).is_error is True
+        assert (await client.call_tool("cancel_tripwire", {"tripwire_id": tid})).is_error is False
+        assert (await client.call_tool("cancel_tripwire", {"tripwire_id": tid})).is_error is True
+        listed = await client.call_tool("list_tripwires", {})
+        assert listed.structured_content is not None
+        assert listed.structured_content["tripwires"] == []

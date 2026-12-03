@@ -384,6 +384,15 @@ The MCP server has `upcoming_birthdays(within_days=14)` (read-only) and two addi
 matched by name ignoring case, and an unknown or ambiguous name is an error that lists the
 candidates instead of a guess.
 
+## Tripwires
+
+A tripwire says "tell me when X crosses Y": `POST /tripwires` (`text`, `predicate`, `rearm?`) arms one,
+where `predicate` is `{source, field, comparator, threshold, for_hours?}` from a closed vocabulary
+(`GET /tripwires/vocabulary`; a bad predicate is a 422 naming the allowed values).
+`GET /tripwires?state=open|fired` lists them and `DELETE /tripwires/{id}` cancels one (404 if
+unknown). The MCP server has `list_tripwires` (also returns the vocabulary), `add_tripwire` and
+`cancel_tripwire`.
+
 ## Goals
 
 Goals have a `name`, a `metric`, a positive `target`, an optional `unit` and a period. `metric` is

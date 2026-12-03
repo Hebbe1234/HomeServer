@@ -40,6 +40,7 @@ from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
+from homeserver.api.tripwires import TripwireOut
 from homeserver.api.weather import CurrentWeather, ForecastSkillOut
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
@@ -87,6 +88,7 @@ from homeserver.rhythms import rhythm_notes as compute_rhythm_notes
 from homeserver.runway import runway
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
+from homeserver.tripwires import PredicateError, create_tripwire, vocabulary
 
 READ_ONLY = ToolAnnotations(read_only_hint=True)
 # Additive writes: they create rows and never delete or overwrite anything.
@@ -944,6 +946,60 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                     raise ToolError(str(exc)) from None
                 repo.session.commit()
                 return {"id": entry.id, "goal_id": goal_id, "amount": entry.amount}
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_tripwires(state: str = "open") -> dict[str, Any]:
+        """Tripwires ("tell me when X crosses Y"): `state` is `open` (armed) or `fired`.
+        Also returns the vocabulary of sources, fields and comparators add_tripwire accepts."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                try:
+                    found = repo.list_tripwires(state)
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                return {
+                    "tripwires": [
+                        TripwireOut.from_tripwire(t).model_dump(mode="json") for t in found
+                    ],
+                    "vocabulary": vocabulary(),
+                }
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_tripwire(
+        text: str, predicate: dict[str, Any], rearm: bool = False
+    ) -> dict[str, Any]:
+        """WRITE: arm a tripwire that fires when a value crosses a threshold. `predicate` is
+        {"source", "field", "comparator", "threshold", "for_hours"?} from the vocabulary in
+        list_tripwires, for example {"source": "fuel", "field": "petrol_dkk_per_liter",
+        "comparator": "<", "threshold": 13}. `rearm` lets it fire again after 24 hours. Not
+        read-only, but it only adds a row."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                try:
+                    tripwire = create_tripwire(repo, text, predicate, rearm, deps.clock.now())
+                except PredicateError as exc:
+                    raise ToolError(str(exc)) from None
+                repo.session.commit()
+                return TripwireOut.from_tripwire(tripwire).model_dump(mode="json")
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def cancel_tripwire(tripwire_id: int) -> dict[str, Any]:
+        """WRITE: cancel a tripwire so it never fires again. The row is kept, not deleted."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                if not repo.cancel_tripwire(tripwire_id, deps.clock.now()):
+                    raise ToolError(f"unknown tripwire: {tripwire_id}")
+                repo.session.commit()
+                return {"id": tripwire_id, "cancelled": True}
 
         return await asyncio.to_thread(save)
 
