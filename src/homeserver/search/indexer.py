@@ -216,6 +216,20 @@ def birthdays_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
                 )
 
 
+def capture_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
+    """Things shared to the hub: the note or the link, labelled with the source app and time."""
+    for c in repo.list_captures(status=None, limit=100_000):
+        local = c.created_at.astimezone(tz)
+        title = _short(c.text or c.url, 120)
+        label = f"shared{f' from {c.app}' if c.app else ''} {local:%Y-%m-%d %H:%M}"
+        yield SearchDoc(
+            ref=f"capture:{c.id}",
+            title=title,
+            body=_short(" ".join(x for x in (label, c.text if c.url else None, c.url) if x), 400),
+            day=local.date(),
+        )
+
+
 PROJECTIONS: dict[str, Projection] = {
     "todoist": todoist_projection,
     "calendar": calendar_projection,
@@ -226,6 +240,7 @@ PROJECTIONS: dict[str, Projection] = {
     "whats_on": whats_on_projection,
     "github": github_projection,
     "birthdays": birthdays_projection,
+    "capture": capture_projection,
 }
 
 # Source (record source name) -> projection name, where they differ.

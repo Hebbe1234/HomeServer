@@ -1045,10 +1045,28 @@ class Repository:
     def add_capture(
         self, *, kind: str, text: str | None, url: str | None, app: str | None, at: datetime
     ) -> CaptureRow:
-        row = CaptureRow(kind=kind, text=text, url=url, app=app, created_at=at, status="new")
+        row = CaptureRow(
+            kind=kind,
+            text=text,
+            url=url,
+            app=app,
+            created_at=at,
+            status="new",
+            archive_status="pending" if kind == "link" else None,
+        )
         self._session.add(row)
         self._session.flush()
         return row
+
+    def set_capture_archive(
+        self, capture_id: int, status: str, path: str | None, error: str | None
+    ) -> None:
+        row = self._session.get(CaptureRow, capture_id)
+        if row is not None:
+            row.archive_status = status
+            row.archive_path = path
+            row.archive_error = error
+            self._session.flush()
 
     def find_recent_capture_by_url(self, url: str, since: datetime) -> CaptureRow | None:
         stmt = (
