@@ -133,3 +133,64 @@ def test_loose_permissions_refused(hub_url, tmp_path, capsys):
     cfg.chmod(0o644)
     assert hubctl.main(["--config", str(cfg), "brief"], env={}) == 2
     assert "permissions" in capsys.readouterr().err
+
+
+class Counting(Handler):
+    hits = 0
+
+    def do_GET(self) -> None:
+        Counting.hits += 1
+        super().do_GET()
+
+
+def _status(url, tmp_path, monkeypatch, now=1000.0):
+    from datetime import datetime
+
+    monkeypatch.setattr(hubctl, "_clock", lambda: now)
+    monkeypatch.setattr(hubctl, "_now", lambda: datetime.fromisoformat("2026-12-03T09:00:00+00:00"))
+    env = {"HUB_URL": url, "HUB_TOKEN": "good", "HUB_STATUS_CACHE": str(tmp_path / "c" / "status")}
+    return hubctl.main(["--config", str(tmp_path / "x.toml"), "status-line"], env=env)
+
+
+def test_status_line_cache_hit_expiry_and_fallback(capsys, tmp_path, monkeypatch):
+    server = HTTPServer(("127.0.0.1", 0), Counting)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    Counting.hits = 0
+    assert _status(url, tmp_path, monkeypatch, 1000.0) == 0
+    assert capsys.readouterr().out.strip() == "next: 09:30 Standup"
+    assert _status(url, tmp_path, monkeypatch, 1030.0) == 0
+    assert "Standup" in capsys.readouterr().out
+    assert Counting.hits == 1
+    assert _status(url, tmp_path, monkeypatch, 1061.0) == 0
+    assert Counting.hits == 2
+    capsys.readouterr()
+    server.shutdown()
+    server.server_close()
+    assert _status(url, tmp_path, monkeypatch, 2000.0) == 0
+    assert capsys.readouterr().out.strip() == "next: 09:30 Standup"
+
+
+def test_status_line_error_without_cache_is_empty(capsys, tmp_path, monkeypatch):
+    assert _status("http://127.0.0.1:1", tmp_path, monkeypatch) == 0
+    assert capsys.readouterr().out == "\n"
+
+
+def test_status_line_timeout_capped(hub_url, tmp_path, monkeypatch):
+    seen = {}
+
+    def fake_fetch(cfg, path, params=None):
+        seen["t"] = cfg["timeout"]
+        return {"items": [], "weather": {"temperature_c": 4.0}}
+
+    monkeypatch.setattr(hubctl, "fetch", fake_fetch)
+    assert _status(hub_url, tmp_path, monkeypatch) == 0
+    assert seen["t"] == 2.0
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+def test_completion_lists_commands(shell, capsys):
+    assert hubctl.main(["completion", shell]) == 0
+    out = capsys.readouterr().out
+    for cmd in [*EXPECTED, "status-line", "completion"]:
+        assert cmd in out
