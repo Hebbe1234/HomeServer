@@ -8,13 +8,15 @@ from collections.abc import Iterator
 from enum import StrEnum
 from typing import Annotated
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from homeserver.api.ui_events import device_id
 from homeserver.core.clock import Clock
 from homeserver.core.ratelimit import RateLimiter
+from homeserver.search.indexer import reindex
 from homeserver.store.models import CaptureRow
 from homeserver.store.repo import Repository
 
@@ -73,6 +75,8 @@ class CaptureOut(BaseModel):
     app: str | None
     created_at: dt.datetime
     status: str
+    archive_status: str | None = None
+    archive_error: str | None = None
 
 
 class CaptureListOut(BaseModel):
@@ -88,6 +92,8 @@ def _out(row: CaptureRow) -> CaptureOut:
         app=row.app,
         created_at=row.created_at,
         status=row.status,
+        archive_status=row.archive_status,
+        archive_error=row.archive_error,
     )
 
 
@@ -101,6 +107,7 @@ def post_capture(
     body: CaptureIn,
     request: Request,
     response: Response,
+    background: BackgroundTasks,
     repo: Annotated[Repository, Depends(get_repo)],
 ) -> CaptureOut:
     clock: Clock = request.app.state.clock
@@ -125,7 +132,10 @@ def post_capture(
         app=body.app,
         at=now,
     )
+    reindex(repo, ["capture"], ZoneInfo(request.app.state.settings.timezone))
     repo.session.commit()
+    if row.url is not None:
+        background.add_task(request.app.state.capture_archiver, row.id, row.url)
     return _out(row)
 
 

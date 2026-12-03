@@ -326,6 +326,10 @@ class CaptureRow(Base):
     app: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     status: Mapped[str] = mapped_column(String(16), default="new", server_default="new")
+    # Archive of a link's page (sources/instapaper/archive.py statuses); None for text captures.
+    archive_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    archive_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    archive_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SourceRunRow(Base):

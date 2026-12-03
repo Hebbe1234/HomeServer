@@ -62,6 +62,7 @@ from homeserver.api.weekly_review import router as weekly_review_router
 from homeserver.api.welfare import router as welfare_router
 from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
+from homeserver.capture_archive import make_capture_archiver
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
@@ -606,6 +607,7 @@ def create_app(
     app.state.mcp = mcp
     app.state.auth_limiter = limiter
     app.state.ui_event_limiter = RateLimiter(RATE_MAX_BATCHES, RATE_WINDOW)
+    app.state.capture_archiver = make_capture_archiver(resolved, open_repo, app_clock)
     app.state.capture_limiter = RateLimiter(CAPTURE_RATE_MAX, CAPTURE_RATE_WINDOW)
     app.include_router(health_router)
     app.include_router(weather_router)

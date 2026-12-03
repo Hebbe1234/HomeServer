@@ -160,3 +160,32 @@ async def test_scope_enforcement(database_url: str, session: Session) -> None:
         assert (await c.get("/capture", headers=reader)).status_code == 200
         assert (await c.post("/capture", json={"text": "x"}, headers=writer)).status_code == 201
     assert count(session) == 1
+
+
+async def test_captures_are_searchable_and_a_link_is_archived(
+    database_url: str, session: Session
+) -> None:
+    from homeserver.search.query import search
+
+    calls: list[tuple[int, str]] = []
+
+    async def fake_archiver(capture_id: int, url: str) -> None:
+        calls.append((capture_id, url))
+        Repository(session).set_capture_archive(capture_id, "failed", None, "HTTP 500")
+
+    for app in make_app(database_url, session):
+        app.state.capture_archiver = fake_archiver
+        async with client(app) as c:
+            await c.post("/capture", json={"text": "remember the zebrafinch nest", "app": "Notes"})
+            link = (await c.post("/capture", json={"url": "https://example.com/okapi"})).json()
+            listed = (await c.get("/capture")).json()["items"]
+    assert calls == [(link["id"], "https://example.com/okapi")]
+    by_id = {i["id"]: i for i in listed}
+    assert by_id[link["id"]]["archive_status"] == "failed"
+    assert by_id[link["id"]]["archive_error"] == "HTTP 500"
+    found = search(session, "zebrafinch")
+    assert found["groups"][0]["source"] == "capture"
+    assert "zebrafinch" in found["groups"][0]["results"][0]["title"]
+    assert search(session, "okapi")["total"] == 1
+    snippet = search(session, "zebrafinch")["groups"][0]["results"][0]["snippet"]
+    assert "Notes" in snippet or "shared" in snippet
