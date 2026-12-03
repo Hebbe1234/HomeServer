@@ -52,6 +52,7 @@ from homeserver.api.sources import router as sources_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
+from homeserver.api.tripwires import router as tripwires_router
 from homeserver.api.ui_engagement import make_weekly_job as make_ui_engagement_job
 from homeserver.api.ui_engagement import router as ui_engagement_router
 from homeserver.api.ui_events import RATE_MAX_BATCHES, RATE_WINDOW
@@ -629,6 +630,7 @@ def create_app(
     app.include_router(garmin_sleep_router)
     app.include_router(birthdays_router)
     app.include_router(goals_router)
+    app.include_router(tripwires_router)
     app.include_router(fuel_router)
     app.include_router(checkin_router)
     app.include_router(ui_events_router)
