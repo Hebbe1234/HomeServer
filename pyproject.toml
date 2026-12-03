@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 homeserver = "homeserver.cli:entrypoint"
+hub = "homeserver.hubctl:entrypoint"
 
 [project.optional-dependencies]
 cast = [
