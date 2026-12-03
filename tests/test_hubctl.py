@@ -194,3 +194,9 @@ def test_completion_lists_commands(shell, capsys):
     out = capsys.readouterr().out
     for cmd in [*EXPECTED, "status-line", "completion"]:
         assert cmd in out
+
+
+def test_brief_short_is_first_line_only(hub_url, tmp_path, capsys, monkeypatch):
+    monkeypatch.setitem(RESPONSES, "/brief", {"text": "Good morning.\nSecond line.\n"})
+    assert run(["brief", "--short"], hub_url, tmp_path=tmp_path) == 0
+    assert capsys.readouterr().out == "Good morning.\n"
