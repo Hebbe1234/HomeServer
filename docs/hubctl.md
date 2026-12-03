@@ -81,9 +81,10 @@ PS1='$(hub status-line) \w \$ '
 
 ## Login message (MOTD)
 
-An opt-in installer, `deploy/install-hub-motd.sh`, adds a login message that runs `hub today` when
-you log in over SSH. It changes nothing unless you run it. See the script header for what it
-writes and how to remove it again.
+An opt-in installer, `deploy/install-hub-motd.sh`, installs `deploy/hub-motd.sh` as `/etc/update-motd.d/50-hub` (run it with sudo). At SSH login
+it shows `hub health` and `hub brief --short` (each limited to 2 s, at most 12 lines, silent if
+the hub is down). It changes nothing unless you run it; remove it with
+`sudo deploy/install-hub-motd.sh --uninstall`. Both actions are idempotent.
 
 ## Security notes
 
