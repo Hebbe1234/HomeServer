@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","id":"a1","geometry":{"type":"Point","coordinates":[9.9576,57.0525]},"properties":{"parameterId":"sea_reg","qcStatus":"auto","created":"2026-12-04T13:00:21.341324Z","value":-4.0,"observed":"2026-12-04T13:00:00Z","stationId":"20302"}},
+{"type":"Feature","id":"a2","geometry":{"type":"Point","coordinates":[9.9576,57.0525]},"properties":{"parameterId":"sea_reg","qcStatus":"auto","created":"2026-12-04T12:50:10.032591Z","value":-6.5,"observed":"2026-12-04T12:50:00Z","stationId":"20302"}}
+],"timeStamp":"2026-12-04T13:01:05Z","numberReturned":2}
