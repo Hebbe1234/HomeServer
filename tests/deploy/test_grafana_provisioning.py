@@ -263,10 +263,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         panel["title"].startswith(("Auth:", "What's on events"))
                         and "$__timeFilter(at)" in sql
                     )
-                    or (
-                        panel["title"].startswith("Exposure:")
-                        and "$__timeFilter(day)" in sql
-                    )
+                    or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
                     or (
                         panel["title"].startswith("Completeness:")
                         and "$__timeFilter(started_at)" in sql
