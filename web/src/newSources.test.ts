@@ -12,6 +12,7 @@ function answer(counts: Record<string, number>): NightShift {
     until: NOW.toISOString(),
     shipped: [],
     hiccups: [],
+    fieldWarnings: [],
     newRecords: Object.entries(counts).map(([page, count]) => ({ page, kind: "record", count })),
   };
 }

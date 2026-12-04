@@ -40,7 +40,7 @@ from homeserver.api.rhythms import overdue_body
 from homeserver.api.search import build_search
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sky import build_sky_tonight
-from homeserver.api.sources import SourceStatusOut, build_gaps_body
+from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
@@ -71,7 +71,6 @@ from homeserver.queries import (
     get_prices,
     get_server_health,
     get_sleep,
-    get_source_statuses,
     get_task_drift,
     get_tasks,
     get_taste_profile,
@@ -172,12 +171,14 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
     @mcp.tool(annotations=READ_ONLY)
     async def source_status() -> list[dict[str, Any]]:
-        """Per data source: last success and attempt, last error, and whether its data is stale."""
+        """Per data source: last success and attempt, last error, and whether its data is stale.
+        A source whose fields quietly went empty (it runs fine but e.g. resting_hr is null for
+        days) also has `field_warnings`; the key is absent when all is well."""
 
         def load() -> list[dict[str, Any]]:
             with deps.open_repo() as repo:
-                results = get_source_statuses(repo, deps.clock, deps.sources())
-            return [SourceStatusOut.from_result(r).model_dump(mode="json") for r in results]
+                results = build_source_statuses(repo, deps.settings, deps.clock, deps.sources())
+            return [r.model_dump(mode="json", exclude_unset=True) for r in results]
 
         return await asyncio.to_thread(load)
 
@@ -412,7 +413,7 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
-                return build_night_shift(repo, deps.clock, since)
+                return build_night_shift(repo, deps.settings, deps.clock, since)
 
         try:
             return await asyncio.to_thread(load)

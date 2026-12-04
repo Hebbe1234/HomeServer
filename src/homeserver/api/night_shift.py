@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
 from homeserver.night_shift import InvalidSince, NightShift, get_night_shift
 from homeserver.store.repo import Repository
 
@@ -42,6 +43,14 @@ class FailingOut(BaseModel):
     since: datetime | None = None
 
 
+class FieldWarningOut(BaseModel):
+    source: str
+    field: str
+    days: int
+    baseline: float
+    text: str
+
+
 class NightShiftOut(BaseModel):
     """Empty groups are left out of the response."""
 
@@ -52,6 +61,7 @@ class NightShiftOut(BaseModel):
     new_records: list[NewRecordsOut] | None = None
     recovered: list[RecoveredOut] | None = None
     failing: list[FailingOut] | None = None
+    field_warnings: list[FieldWarningOut] | None = None
 
     @classmethod
     def from_result(cls, r: NightShift) -> "NightShiftOut":
@@ -63,6 +73,17 @@ class NightShiftOut(BaseModel):
             new_records=[NewRecordsOut(**vars(x)) for x in r.new_records] or None,
             recovered=[RecoveredOut(**vars(x)) for x in r.recovered] or None,
             failing=[FailingOut(**vars(x)) for x in r.failing] or None,
+            field_warnings=[
+                FieldWarningOut(
+                    source=w.source,
+                    field=w.field,
+                    days=w.days,
+                    baseline=round(w.baseline, 2),
+                    text=w.text,
+                )
+                for w in r.field_warnings
+            ]
+            or None,
         )
 
 
@@ -77,10 +98,12 @@ def parse_since(raw: str | None, clock: Clock) -> datetime:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
-def build_night_shift(repo: Repository, clock: Clock, raw_since: str | None) -> dict[str, Any]:
+def build_night_shift(
+    repo: Repository, settings: Settings, clock: Clock, raw_since: str | None
+) -> dict[str, Any]:
     """The REST body (also used by the MCP tool). Raises ValueError for a bad `since`."""
     try:
-        result = get_night_shift(repo, clock, parse_since(raw_since, clock))
+        result = get_night_shift(repo, settings, clock, parse_since(raw_since, clock))
     except InvalidSince as exc:
         raise ValueError(str(exc)) from None
     return NightShiftOut.from_result(result).model_dump(mode="json", exclude_none=True)
@@ -95,6 +118,6 @@ def night_shift(
     """What changed since `since` (default 24 h, at most 14 days back): shipped PRs and issues,
     new records per source and kind, recovered failures and sources failing now."""
     try:
-        return build_night_shift(repo, request.app.state.clock, since)
+        return build_night_shift(repo, request.app.state.settings, request.app.state.clock, since)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

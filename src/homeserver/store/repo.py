@@ -18,6 +18,7 @@ from homeserver.store.models import (
     AuthEventRow,
     AuthSessionRow,
     CaptureRow,
+    FieldFillRow,
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
@@ -397,6 +398,10 @@ class Repository:
                 )
         except SQLAlchemyError:
             logger.exception("could not log run of source %s", source)
+
+    def list_field_fill(self, since: date) -> list[FieldFillRow]:
+        """Field fill rows from day `since` on (quiet failure sentinel)."""
+        return list(self._session.scalars(select(FieldFillRow).where(FieldFillRow.day >= since)))
 
     def list_runs(self, source: str, since: datetime) -> list[SourceRunRow]:
         """Runs of `source` started at or after `since`, oldest first, plus the very first run

@@ -13,7 +13,7 @@ beforeEach(() => {
   registerSourcePage({ id: "films", label: "Films", Page: () => null });
 });
 
-const EMPTY: NightShift = { since: "a", until: "2026-11-30T07:00:00Z", shipped: [], newRecords: [], hiccups: [] };
+const EMPTY: NightShift = { since: "a", until: "2026-11-30T07:00:00Z", shipped: [], newRecords: [], hiccups: [], fieldWarnings: [] };
 const DATA: NightShift = {
   ...EMPTY,
   shipped: [
@@ -23,6 +23,7 @@ const DATA: NightShift = {
   ],
   newRecords: [{ page: "films", kind: "showing", count: 2 }],
   hiccups: [{ page: "gcal", error: "boom", recovered: false }],
+  fieldWarnings: [],
 };
 
 describe("NightShiftCard", () => {
@@ -50,6 +51,14 @@ describe("NightShiftCard", () => {
     expect(screen.queryByRole("link", { name: "gcal" })).toBeNull();
     expect(screen.getByText(/#1 One/)).toBeVisible();
     expect(screen.getByText(/is failing/)).toBeVisible();
+  });
+
+  it("lists quiet field failures under Hiccups", async () => {
+    const text = "garmin: resting_hr empty for 3 days, was 97% filled";
+    render(<NightShiftCard data={{ ...EMPTY, fieldWarnings: [text] }} />);
+    await userEvent.click(screen.getByRole("button", { name: "While you were away: 1 hiccup" }));
+    expect(screen.getByRole("heading", { name: "Hiccups" })).toBeVisible();
+    expect(screen.getByText(text)).toBeVisible();
   });
 
   it("dismissing hides the card and stores last seen", async () => {

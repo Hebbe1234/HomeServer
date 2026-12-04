@@ -22,7 +22,8 @@ export function summary(data: NightShift): string {
   const byKind = new Map<string, number>();
   for (const n of data.newRecords) byKind.set(n.kind, (byKind.get(n.kind) ?? 0) + n.count);
   for (const [kind, count] of byKind) parts.push(`${count} new ${plural(count, kind)}`);
-  if (data.hiccups.length > 0) parts.push(`${data.hiccups.length} ${plural(data.hiccups.length, "hiccup")}`);
+  const hiccups = data.hiccups.length + data.fieldWarnings.length;
+  if (hiccups > 0) parts.push(`${hiccups} ${plural(hiccups, "hiccup")}`);
   return parts.join(", ");
 }
 
@@ -85,7 +86,7 @@ export function NightShiftCard({ data: all, storage }: Props) {
               </ul>
             </div>
           )}
-          {data.hiccups.length > 0 && (
+          {(data.hiccups.length > 0 || data.fieldWarnings.length > 0) && (
             <div className="night-shift-group">
               <h3 className="night-shift-group-title">Hiccups</h3>
               <ul className="night-shift-list">
@@ -94,6 +95,9 @@ export function NightShiftCard({ data: all, storage }: Props) {
                     <PageLink page={h.page} /> {h.recovered ? "failed, now recovered" : "is failing"}
                     {h.error && <span className="night-shift-note"> ({h.error})</span>}
                   </li>
+                ))}
+                {data.fieldWarnings.map((w) => (
+                  <li key={w}>{w}</li>
                 ))}
               </ul>
             </div>

@@ -46,5 +46,6 @@ export function applyPrefs(data: NightShift, hidden: Set<string>): NightShift {
     shipped: hidden.has(SHIPPED) ? [] : data.shipped,
     newRecords: data.newRecords.filter((n) => !hidden.has(newKey(n.page))),
     hiccups: hidden.has(HICCUPS) ? [] : data.hiccups,
+    fieldWarnings: hidden.has(HICCUPS) ? [] : data.fieldWarnings,
   };
 }

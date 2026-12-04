@@ -14,6 +14,7 @@ const DATA: NightShift = {
     { page: "library", kind: "loan", count: 1 },
   ],
   hiccups: [{ page: "gcal", error: "boom", recovered: false }],
+  fieldWarnings: [],
 };
 
 describe("night shift prefs", () => {
