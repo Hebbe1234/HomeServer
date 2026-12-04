@@ -102,6 +102,7 @@ from homeserver.sources.jellyfin.source import JellyfinSource
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
+from homeserver.sources.nature.source import NatureSource
 from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.run_log import make_run_prune_job
@@ -187,6 +188,16 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.space_weather_max_age_minutes,
         )
     )
+    if settings.nature_enabled:
+        registry.register(
+            NatureSource(
+                settings.home_lat,
+                settings.home_lon,
+                settings.nature_radius_km,
+                settings.nature_interval_minutes,
+                settings.nature_max_age_minutes,
+            )
+        )
     if settings.todoist_token is not None:
         registry.register(
             TodoistSource(

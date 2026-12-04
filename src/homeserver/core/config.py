@@ -188,6 +188,11 @@ class Settings(BaseSettings):
     # NOAA Kp index and forecast (space weather), one small JSON file every 3 hours.
     space_weather_interval_minutes: int = Field(default=180, gt=0)
     space_weather_max_age_minutes: int = Field(default=540, gt=0)
+    # Birds logged near home on GBIF, counted per species and week. One poll a day.
+    nature_enabled: bool = True
+    nature_radius_km: float = Field(default=10.0, gt=0, le=50)
+    nature_interval_minutes: int = Field(default=1440, ge=1440)
+    nature_max_age_minutes: int = Field(default=2880, gt=0)
     # Calendar feed (GET /feed/calendar.ics): which hub-derived events it carries. Library titles
     # are personal, so they stay out of the feed unless feed_include_titles is set.
     feed_include_birthdays: bool = True
