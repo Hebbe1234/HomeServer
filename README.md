@@ -683,6 +683,16 @@ renders nothing when there is nothing new. A source badge in the Sources row get
 `/night-shift` counts new records for it since that page was last opened here (`source-seen:<id>`
 in localStorage, set when the page opens); sources without a page never get a dot.
 
+## Bridge days
+
+`GET /calendar/bridge-days` (MCP tool `get_bridge_days`) lists the bridge days (klemmedage, see
+`/calendar/day-kinds`) of the next 12 months that are free in the calendar, most days off first,
+then earliest: `days_off` is the block of days off you get by taking the day off ("Fri 14 May is a
+bridge day: take it off and get 4 days"). The synced calendar only reaches 14 days ahead, so later
+days count as free (`calendar_checked` is false). `line` is the best one within 8 weeks; the Day
+screen shows it only when it is not null. The weekly review carries `bridge_line` ("Bridge days
+ahead: ..." with the top three).
+
 ## Before you go and re-entry
 
 `GET /light` (MCP tool `get_light`) names the best free daylight slot of a short winter day from

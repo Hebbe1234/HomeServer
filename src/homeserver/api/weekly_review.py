@@ -27,7 +27,8 @@ GUIDANCE = (
     'are overdue, at most 3) as one row "Overdue rhythms" when present. Put a short '
     "free-form commentary on top, then the sections. "
     "Add `quest_line` (side quests done this month, with the last stamp) as one line when "
-    "present, and `horizon_line` (the longest stretch with nothing to look forward to) as one "
+    "present, `bridge_line` (free bridge days ahead and the days off each gives) as one row "
+    "when present, and `horizon_line` (the longest stretch with nothing to look forward to) as one "
     "row when present. Add `triage_line` (tasks triaged in the evening and how many were "
     "buried) as one line under Tasks when present. When `inbox` is not empty add a section "
     '"From your inbox": the shared links and notes still unprocessed after more than a day '
@@ -89,6 +90,7 @@ class WeeklyReviewOut(BaseModel):
     triage_line: str | None = None
     inbox: list[InboxItemOut] = []
     inbox_total: int = 0
+    bridge_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -111,6 +113,7 @@ class WeeklyReviewOut(BaseModel):
             triage_line=result.triage_line,
             inbox=[InboxItemOut(**vars(i)) for i in result.inbox],
             inbox_total=result.inbox_total,
+            bridge_line=result.bridge_line,
         )
 
 

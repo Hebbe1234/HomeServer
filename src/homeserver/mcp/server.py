@@ -11,6 +11,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
+from homeserver.api.bridge_days import build_bridge_days
 from homeserver.api.brief import build_brief
 from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
@@ -797,6 +798,17 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             raise ValueError("from_date and to_date must be YYYY-MM-DD") from None
         with deps.open_repo() as repo:
             result = await build_day_kinds(repo, deps.settings, deps.clock, start, end)
+        return result.model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_bridge_days() -> dict[str, Any]:
+        """Bridge days (klemmedage) of the next 12 months that are free in the calendar, most days
+        off first: each has `date`, `days_off` (consecutive days off if you take it off), the
+        block start and end, a ready `text` ("Fri 14 May is a bridge day: take it off and get 4
+        days") and `calendar_checked` (false beyond the synced calendar window, treated as
+        free). `line` is the best one within 8 weeks, null when there is none."""
+        with deps.open_repo() as repo:
+            result = await build_bridge_days(repo, deps.settings, deps.clock)
         return result.model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_commute")

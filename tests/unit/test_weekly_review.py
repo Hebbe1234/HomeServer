@@ -40,6 +40,10 @@ class FakeRepo:
     ) -> list[Record]:
         return [r for r in self.list_records(source, kind, start) if r.observed_at < end]
 
+    def latest_record(self, source: str, kind: str) -> Record | None:
+        records = self.list_records(source, kind)
+        return records[-1] if records else None
+
     def list_people(self) -> list[Any]:
         return self.people
 
@@ -646,3 +650,14 @@ def test_triage_line_singular_and_omitted_without_actions() -> None:
     at = datetime(2026, 11, 18, 16, 0, tzinfo=UTC)
     assert _review([_triage(at, "a", "complete")]).triage_line == "triaged 1 task, 0 buried"
     assert _review([]).triage_line is None
+
+
+def test_bridge_line_names_the_free_bridge_days_ahead() -> None:
+    review = _review([])  # NOW is Monday 23 Nov 2026; no calendar, so every day is free
+    assert review.bridge_line == "Bridge days ahead: Fri 7 May (4 days off)"
+
+
+def test_bridge_line_is_omitted_when_the_calendar_has_that_day() -> None:
+    ev = _ev("b", "2027-05-07", "2027-05-08", all_day=True)
+    snap = _snap(datetime(2026, 11, 23, 6, tzinfo=UTC), [ev])
+    assert _review([snap]).bridge_line is None

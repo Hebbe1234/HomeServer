@@ -15,6 +15,7 @@ from homeserver.api.admin import router as admin_router
 from homeserver.api.auth import router as auth_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
+from homeserver.api.bridge_days import router as bridge_days_router
 from homeserver.api.brief import router as brief_router
 from homeserver.api.budget import router as budget_router
 from homeserver.api.capture import RATE_MAX as CAPTURE_RATE_MAX
@@ -645,6 +646,7 @@ def create_app(
     app.include_router(prices_router)
     app.include_router(commute_router)
     app.include_router(day_kinds_router)
+    app.include_router(bridge_days_router)
     app.include_router(films_router)
     app.include_router(film_night_router)
     app.include_router(whats_on_router)

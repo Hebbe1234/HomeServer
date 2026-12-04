@@ -25,6 +25,7 @@ import {
   visibleFilmNightText,
 } from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
+import { BridgeDayNote } from "./components/BridgeDayNote";
 import { LightNote } from "./components/LightNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
@@ -58,6 +59,7 @@ import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useFilmNight } from "./hooks/useFilmNight";
 import { useFreshAir } from "./hooks/useFreshAir";
+import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
 import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
@@ -107,6 +109,7 @@ function DayScreen() {
   const filmNight = useFilmNight();
   const freshAir = useFreshAir();
   const light = useLight();
+  const bridgeDays = useBridgeDays();
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
@@ -205,6 +208,7 @@ function DayScreen() {
     { id: "film-night", present: hasFilmNight },
     { id: "fresh-air", present: !!freshAir?.text },
     { id: "light", present: light?.status === "slot" },
+    { id: "bridge-day", present: !!bridgeDays?.line },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
     { id: "garmin", present: !!garmin },
@@ -284,6 +288,13 @@ function DayScreen() {
             <div className="slot" data-slot="light">
               <TrackedCard id="light">
                 <LightNote light={light} />
+              </TrackedCard>
+            </div>
+          )}
+          {bridgeDays?.line && budget.show("bridge-day") && (
+            <div className="slot" data-slot="bridge-day">
+              <TrackedCard id="bridge-day">
+                <BridgeDayNote bridgeDays={bridgeDays} />
               </TrackedCard>
             </div>
           )}
