@@ -420,3 +420,15 @@ class FieldFillRow(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     filled: Mapped[int] = mapped_column(Integer)
     total: Mapped[int] = mapped_column(Integer)
+
+
+class NoveltySnapshotRow(Base):
+    """Weekly novelty index per domain: new keys / distinct keys in the last 30 days."""
+
+    __tablename__ = "novelty_snapshot"
+
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)  # Monday
+    domain: Mapped[str] = mapped_column(String(32), primary_key=True)
+    index: Mapped[float] = mapped_column(Float)
+    new: Mapped[int] = mapped_column(Integer)
+    distinct: Mapped[int] = mapped_column(Integer)
