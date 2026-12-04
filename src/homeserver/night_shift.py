@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.field_warnings import FieldWarning, get_field_warnings
 from homeserver.sources.base import SourceStatus
 from homeserver.store.repo import RECOVERY_KIND, RECOVERY_SOURCE, Repository
 
@@ -64,6 +66,7 @@ class NightShift:
     new_records: list[NewRecords] = field(default_factory=list)
     recovered: list[Recovery] = field(default_factory=list)
     failing: list[Failure] = field(default_factory=list)
+    field_warnings: list[FieldWarning] = field(default_factory=list)
 
 
 def clamp_since(since: datetime, now: datetime) -> tuple[datetime, bool]:
@@ -91,6 +94,7 @@ def build_night_shift(
     counts: Sequence[tuple[str, str, int]],
     recoveries: Sequence[Recovery],
     statuses: Sequence[SourceStatus],
+    field_warnings: Sequence[FieldWarning] = (),
 ) -> NightShift:
     effective, clamped = clamp_since(since, now)
     failing = failing_now(statuses)
@@ -112,6 +116,7 @@ def build_night_shift(
             key=lambda r: r.recovered_at,
         ),
         failing=sorted(failing, key=lambda f: f.page),
+        field_warnings=list(field_warnings),
     )
 
 
@@ -151,7 +156,9 @@ def _recoveries(repo: Repository, since: datetime) -> list[Recovery]:
     return found
 
 
-def get_night_shift(repo: Repository, clock: Clock, since: datetime) -> NightShift:
+def get_night_shift(
+    repo: Repository, settings: Settings, clock: Clock, since: datetime
+) -> NightShift:
     now = clock.now()
     effective, _ = clamp_since(since, now)
     return build_night_shift(
@@ -161,4 +168,5 @@ def get_night_shift(repo: Repository, clock: Clock, since: datetime) -> NightShi
         repo.count_records_by_kind(effective, now, exclude_sources=(RECOVERY_SOURCE,)),
         _recoveries(repo, effective),
         repo.list_statuses(),
+        get_field_warnings(repo, settings, clock),
     )

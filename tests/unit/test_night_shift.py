@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from homeserver.field_warnings import FieldWarning
 from homeserver.night_shift import (
     InvalidSince,
     Recovery,
@@ -23,6 +24,13 @@ def test_clamp_older_than_14_days() -> None:
     since, clamped = clamp_since(NOW - timedelta(days=30), NOW)
     assert clamped and since == NOW - timedelta(days=14)
     assert clamp_since(SINCE, NOW) == (SINCE, False)
+
+
+def test_field_warnings_pass_through() -> None:
+    warning = FieldWarning("garmin", "resting_hr", 3, 0.97)
+    result = build_night_shift(SINCE, NOW, [], [], [], [], [warning])
+    assert result.field_warnings == [warning]
+    assert build_night_shift(SINCE, NOW, [], [], [], []).field_warnings == []
 
 
 def test_future_and_naive_since_are_rejected() -> None:

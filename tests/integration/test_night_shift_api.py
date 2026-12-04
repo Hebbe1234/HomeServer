@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -9,6 +9,7 @@ from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import Record
+from homeserver.store.models import FieldFillRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -88,3 +89,25 @@ async def test_bad_since_is_422(database_url: str, session: Session, since: str)
     response = await get(app, f"?since={since}")
     app.state.engine.dispose()
     assert response.status_code == 422
+
+
+async def test_field_warnings_listed_when_a_field_went_empty(
+    database_url: str, session: Session
+) -> None:
+    for back in range(1, 35):
+        session.add(
+            FieldFillRow(
+                source="garmin",
+                field="resting_hr",
+                day=date(2026, 12, 1) - timedelta(days=back),
+                filled=0 if back <= 3 else 97,
+                total=100,
+            )
+        )
+    session.flush()
+    app = _app(database_url, session)
+    body = (await get(app)).json()
+    app.state.engine.dispose()
+    [w] = body["field_warnings"]
+    assert w["text"] == "garmin: resting_hr empty for 3 days, was 97% filled"
+    assert w["source"] == "garmin"

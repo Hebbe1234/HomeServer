@@ -4,11 +4,12 @@ from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.field_warnings import FieldWarning, get_field_warnings
 from homeserver.gaps import DayCoverage, Run, State, coverage, expected_per_day
 from homeserver.queries import SourceStatusResult, get_source_statuses
 from homeserver.sources.base import Source, SourceRegistry, is_replayable
@@ -17,33 +18,62 @@ from homeserver.store.repo import Repository
 router = APIRouter()
 
 
+class FieldWarningOut(BaseModel):
+    field: str
+    days: int
+    baseline: float
+    text: str
+
+    @classmethod
+    def from_warning(cls, w: FieldWarning) -> "FieldWarningOut":
+        return cls(field=w.field, days=w.days, baseline=round(w.baseline, 2), text=w.text)
+
+
 class SourceStatusOut(BaseModel):
     source: str
     last_success: datetime | None
     last_error: str | None
     last_attempt: datetime | None
     stale: bool
+    # Only set (so only present in the body) while a field has quietly gone empty.
+    field_warnings: list[FieldWarningOut] = Field(default_factory=list)
 
     @classmethod
-    def from_result(cls, result: SourceStatusResult) -> "SourceStatusOut":
+    def from_result(
+        cls, result: SourceStatusResult, warnings: Sequence[FieldWarning] = ()
+    ) -> "SourceStatusOut":
+        extra = {"field_warnings": [FieldWarningOut.from_warning(w) for w in warnings]}
         return cls(
             source=result.source,
             last_success=result.last_success,
             last_error=result.last_error,
             last_attempt=result.last_attempt,
             stale=result.stale,
+            **(extra if warnings else {}),
         )
 
 
-@router.get("/sources")
+def build_source_statuses(
+    repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]
+) -> list[SourceStatusOut]:
+    """Fetch health per source, with `field_warnings` on those whose fields quietly went empty."""
+    by_source: dict[str, list[FieldWarning]] = {}
+    for w in get_field_warnings(repo, settings, clock):
+        by_source.setdefault(w.source, []).append(w)
+    return [
+        SourceStatusOut.from_result(r, by_source.get(r.source, ()))
+        for r in get_source_statuses(repo, clock, sources)
+    ]
+
+
+@router.get("/sources", response_model=list[SourceStatusOut], response_model_exclude_unset=True)
 def list_sources(
     request: Request, repo: Annotated[Repository, Depends(get_repo)]
 ) -> list[SourceStatusOut]:
     registry: SourceRegistry = request.app.state.registry
     clock: Clock = request.app.state.clock
-    return [
-        SourceStatusOut.from_result(r) for r in get_source_statuses(repo, clock, registry.all())
-    ]
+    settings: Settings = request.app.state.settings
+    return build_source_statuses(repo, settings, clock, registry.all())
 
 
 DENSE_MAX_INTERVAL_MINUTES = 15  # sources polled this often also get an hourly grid

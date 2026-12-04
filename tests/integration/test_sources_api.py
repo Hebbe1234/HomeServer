@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -12,6 +12,7 @@ from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import SourceRegistry, run_source
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.store.models import FieldFillRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -149,3 +150,28 @@ async def test_gaps_reports_missing_unknown_and_permanent_days(
     assert "permanent" in states.values()
     assert weather["counts"]["unknown"] == 2
     assert bad.status_code == 422
+
+
+async def test_sources_has_no_warning_key_when_healthy(app: FastAPI) -> None:
+    [entry] = (await get_sources(app)).json()
+    assert "field_warnings" not in entry
+
+
+async def test_sources_shows_field_warnings(app: FastAPI, session: Session) -> None:
+    for back in range(1, 35):
+        session.add(
+            FieldFillRow(
+                source="weather",
+                field="temperature",
+                day=date(2026, 11, 22) - timedelta(days=back),
+                filled=0 if back <= 3 else 97,
+                total=100,
+            )
+        )
+    session.flush()
+
+    [entry] = (await get_sources(app)).json()
+
+    [warning] = entry["field_warnings"]
+    assert warning["text"] == "weather: temperature empty for 3 days, was 97% filled"
+    assert (warning["field"], warning["days"], warning["baseline"]) == ("temperature", 3, 0.97)

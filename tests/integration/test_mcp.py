@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -15,6 +15,7 @@ from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import Record, SourceRegistry, run_source
 from homeserver.sources.weather.source import WeatherSource
+from homeserver.store.models import FieldFillRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock, open_meteo_payload
 
@@ -238,6 +239,28 @@ async def test_source_status_for_source_that_has_not_run(app: FastAPI) -> None:
             "stale": True,
         }
     ]
+
+
+async def test_source_status_includes_field_warnings(app: FastAPI, session: Session) -> None:
+    for back in range(1, 35):
+        session.add(
+            FieldFillRow(
+                source="weather",
+                field="temperature",
+                day=date(2026, 11, 22) - timedelta(days=back),
+                filled=0 if back <= 3 else 97,
+                total=100,
+            )
+        )
+    session.flush()
+
+    async with connect(app) as client:
+        result = await client.call_tool("source_status", {})
+
+    assert result.structured_content is not None
+    [entry] = result.structured_content["result"]
+    [warning] = entry["field_warnings"]
+    assert warning["text"] == "weather: temperature empty for 3 days, was 97% filled"
 
 
 async def test_source_status_matches_rest_sources(

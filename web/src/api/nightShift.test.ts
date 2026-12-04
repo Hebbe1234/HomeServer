@@ -20,11 +20,13 @@ describe("fetchNightShift", () => {
       new_records: [{ page: "films", kind: "showing", count: 2 }],
       recovered: [{ page: "weather", error: "e", failed_at: "a", recovered_at: "b" }],
       failing: [{ page: "gcal", error: "boom" }],
+      field_warnings: [{ source: "garmin", field: "resting_hr", days: 3, baseline: 0.97, text: "garmin: resting_hr empty for 3 days, was 97% filled" }, { nope: 1 }],
     });
     const r = await fetchNightShift("2026-11-29T00:00:00Z");
     expect(mock.mock.calls[0]?.[0]).toBe("/night-shift?since=2026-11-29T00%3A00%3A00Z");
     expect(r.shipped).toHaveLength(1);
     expect(r.newRecords).toEqual([{ page: "films", kind: "showing", count: 2 }]);
+    expect(r.fieldWarnings).toEqual(["garmin: resting_hr empty for 3 days, was 97% filled"]);
     expect(r.hiccups.map((h) => [h.page, h.recovered])).toEqual([["gcal", false], ["weather", true]]);
   });
 
@@ -34,6 +36,7 @@ describe("fetchNightShift", () => {
     expect(mock.mock.calls[0]?.[0]).toBe("/night-shift");
     expect(r.shipped).toEqual([]);
     expect(r.newRecords).toEqual([]);
+    expect(r.fieldWarnings).toEqual([]);
   });
 
   it("rejects on HTTP errors", async () => {

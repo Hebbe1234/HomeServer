@@ -26,6 +26,8 @@ export interface NightShift {
   shipped: NightShiftShipped[];
   newRecords: NightShiftNew[];
   hiccups: NightShiftHiccup[];
+  /** Quiet failures: a source runs fine but a field went empty, e.g. "garmin: resting_hr empty for 3 days, was 97% filled". */
+  fieldWarnings: string[];
 }
 
 const TIMEOUT_MS = 15_000;
@@ -90,6 +92,7 @@ function parse(body: Record<string, unknown>): NightShift {
     shipped,
     newRecords,
     hiccups: [...failing, ...recovered],
+    fieldWarnings: list(body.field_warnings).flatMap((w) => (typeof w.text === "string" ? [w.text] : [])),
   };
 }
 
