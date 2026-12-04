@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","id":"b1","geometry":{"type":"Point","coordinates":[9.2459,56.9678]},"properties":{"parameterId":"sea_reg","qcStatus":"auto","value":-3.0,"observed":"2026-12-04T13:00:00Z","stationId":"20423"}},
+{"type":"Feature","id":"b2","geometry":{"type":"Point","coordinates":[9.2459,56.9678]},"properties":{"parameterId":"tw","qcStatus":"auto","value":5.2,"observed":"2026-12-04T12:50:00Z","stationId":"20423"}},
+{"type":"Feature","id":"b3","geometry":{"type":"Point","coordinates":[9.2459,56.9678]},"properties":{"parameterId":"sealev_dvr","value":10.0,"observed":"2026-12-04T12:50:00Z","stationId":"20423"}},
+{"type":"Feature","id":"b4","geometry":{"type":"Point","coordinates":[9.2459,56.9678]},"properties":{"parameterId":"tw","value":4.9,"observed":"2026-12-04T09:00:00Z","stationId":"20423"}}
+],"numberReturned":4}

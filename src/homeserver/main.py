@@ -103,6 +103,8 @@ from homeserver.sources.claude_usage.source import (
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.electricity.source import ElectricitySource
+from homeserver.sources.fjord.client import parse_stations
+from homeserver.sources.fjord.source import FjordSource
 from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.garmin.auth import garmin_enabled
 from homeserver.sources.garmin.client import GarminClient
@@ -204,6 +206,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
         SpaceWeatherSource(
             settings.space_weather_interval_minutes,
             settings.space_weather_max_age_minutes,
+        )
+    )
+    registry.register(
+        FjordSource(
+            parse_stations(settings.fjord_stations),
+            settings.fjord_interval_minutes,
+            settings.fjord_max_age_minutes,
+            settings.fjord_value_max_age_minutes,
         )
     )
     if settings.nature_enabled:
