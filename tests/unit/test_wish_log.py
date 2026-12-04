@@ -99,3 +99,34 @@ def test_searches_are_never_flagged_silently_broken() -> None:
 
 def test_empty_log() -> None:
     assert build_wish_log([], NOW) == {"window_days": 7, "gaps": [], "silently_broken": []}
+
+
+def test_gap_has_last_seen_of_latest_gap_call() -> None:
+    rows = [
+        _row(3, "tool", "get_a", "empty"),
+        _row(1, "tool", "get_a", "error"),
+        _row(0.5, "tool", "get_a", "ok"),  # not a gap: does not count as last seen
+    ]
+    gap = build_wish_log(rows, NOW)["gaps"][0]
+    assert gap["last_seen"] == (NOW - timedelta(days=1)).isoformat()
+
+
+def test_review_line_names_top_three_gaps_and_broken_tools() -> None:
+    from homeserver.wish_log import review_line
+
+    out = {
+        "gaps": [
+            {"kind": "search", "name": "kunst", "gaps": 5},
+            {"kind": "tool", "name": "get_a", "gaps": 4},
+            {"kind": "tool", "name": "get_b", "gaps": 3},
+            {"kind": "tool", "name": "get_c", "gaps": 2},
+        ],
+        "silently_broken": [{"name": "get_z"}],
+    }
+    assert review_line(out) == (
+        "Asked but missing: search 'kunst' (5), get_a (4), get_b (3); silently broken: get_z"
+    )
+    assert review_line({"gaps": [], "silently_broken": [{"name": "get_z"}]}) == (
+        "Asked but missing: silently broken: get_z"
+    )
+    assert review_line({"gaps": [], "silently_broken": []}) is None

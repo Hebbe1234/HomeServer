@@ -49,6 +49,8 @@ GUIDANCE = (
     "line when present; it appears only in the first review of a month. "
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
     "line when present. "
+    "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
+    'broken tool) as one row "Asked but missing" when present. '
     "End with a few questions to reflect on."
 )
 
@@ -106,6 +108,7 @@ class WeeklyReviewOut(BaseModel):
     novelty_line: str | None = None
     fjord_line: str | None = None
     margin_line: str | None = None
+    wish_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -134,6 +137,7 @@ class WeeklyReviewOut(BaseModel):
             novelty_line=result.novelty_line,
             fjord_line=result.fjord_line,
             margin_line=result.margin_line,
+            wish_line=result.wish_line,
         )
 
 

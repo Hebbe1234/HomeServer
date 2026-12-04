@@ -27,6 +27,8 @@ from homeserver.sources.base import Record
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.store.repo import Repository
 from homeserver.week_margin import review_margin_line, stored_history
+from homeserver.wish_log import load_wish_log
+from homeserver.wish_log import review_line as wish_review_line
 
 # WMO weather codes (Open-Meteo): drizzle, rain, showers, thunderstorm / snow, snow showers.
 RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
@@ -97,6 +99,7 @@ class WeeklyReview:
     novelty_line: str | None = None  # novelty index and stalest area; None without snapshots
     fjord_line: str | None = None  # last month's fjord high, low, temperature; first review only
     margin_line: str | None = None  # 'Last week had 21 free hours (...)'; None without history
+    wish_line: str | None = None  # 'Asked but missing: ...' from the wish log; None when empty
 
 
 def last_full_week_start(today: date) -> date:
@@ -628,4 +631,5 @@ def get_weekly_review(
         review_margin_line(
             week_start, stored_history(repo), parse_windows(settings.commute_windows), tz
         ),
+        wish_review_line(load_wish_log(repo, now)),
     )

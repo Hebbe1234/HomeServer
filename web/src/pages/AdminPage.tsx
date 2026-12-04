@@ -19,6 +19,7 @@ import {
 import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
 import DeadCards from "../components/DeadCards";
 import FieldWarnings from "../components/FieldWarnings";
+import WishGaps from "../components/WishGaps";
 import { BackLink } from "../components/SourcePage";
 
 const POLL_MS = 60_000;
@@ -364,6 +365,7 @@ export default function AdminPage() {
       <AddForm onDone={refresh} onError={setError} />
       <FieldWarnings />
       <DeadCards />
+      <WishGaps />
       <p className="adm-sub">
         <a href="#/s/gaps">Data completeness</a>: which days each source collected data
       </p>

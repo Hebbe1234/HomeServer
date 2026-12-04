@@ -202,3 +202,13 @@ async def test_review_margin_line_uses_stored_week_history(app: FastAPI, session
 
 async def test_review_margin_line_is_null_without_history(app: FastAPI) -> None:
     assert (await get(app)).json()["margin_line"] is None
+
+
+async def test_review_wish_line_from_wish_log(app: FastAPI, session: Session) -> None:
+    assert (await get(app)).json()["wish_line"] is None
+    repo = Repository(session)
+    for days in (1, 2):
+        repo.add_wish_event(NOW - timedelta(days=days), "tool", "get_x", "empty", 5, None)
+    session.flush()
+
+    assert (await get(app)).json()["wish_line"] == "Asked but missing: get_x (2)"

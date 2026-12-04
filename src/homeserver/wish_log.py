@@ -85,11 +85,15 @@ def build_wish_log(rows: list[WishRow], now: datetime) -> dict[str, Any]:
     so the flag never appears before two weeks of evidence."""
     week_start = now - timedelta(days=WINDOW_DAYS)
     groups: dict[tuple[str, str], Counter[str]] = {}
+    last_gap: dict[tuple[str, str], datetime] = {}
     for row in rows:
         if row.ts < week_start or row.ts > now:
             continue
         name = (row.term or row.name) if row.kind == "search" else row.name
-        groups.setdefault((row.kind, name), Counter())[row.outcome] += 1
+        key = (row.kind, name)
+        groups.setdefault(key, Counter())[row.outcome] += 1
+        if row.outcome in _GAP_OUTCOMES and row.ts > last_gap.get(key, row.ts - timedelta(1)):
+            last_gap[key] = row.ts
     ranked: list[tuple[int, int, str, str, dict[str, int]]] = []
     for (kind, name), counter in groups.items():
         gaps = sum(counter[o] for o in _GAP_OUTCOMES)
@@ -97,7 +101,13 @@ def build_wish_log(rows: list[WishRow], now: datetime) -> dict[str, Any]:
             ranked.append((gaps, counter["error"], kind, name, {o: counter[o] for o in _OUTCOMES}))
     ranked.sort(key=lambda r: (-r[0], -r[1], r[2], r[3]))
     gaps_out = [
-        {"kind": kind, "name": name, "gaps": gaps, "counts": counts}
+        {
+            "kind": kind,
+            "name": name,
+            "gaps": gaps,
+            "last_seen": last_gap[(kind, name)].isoformat(),
+            "counts": counts,
+        }
         for gaps, _errors, kind, name, counts in ranked
     ]
 
@@ -113,6 +123,30 @@ def build_wish_log(rows: list[WishRow], now: datetime) -> dict[str, Any]:
         and min(r.ts for r in calls) <= now - timedelta(days=BROKEN_DAYS - 1)
     ]
     return {"window_days": WINDOW_DAYS, "gaps": gaps_out, "silently_broken": broken}
+
+
+def review_line(wish: dict[str, Any], top: int = 3) -> str | None:
+    """Weekly-review row: the top gaps with counts and any silently broken tool; None if none."""
+    parts = [
+        f"{g['name']} ({g['gaps']})"
+        if g["kind"] != "search"
+        else f"search '{g['name']}' ({g['gaps']})"
+        for g in wish["gaps"][:top]
+    ]
+    text = ", ".join(parts)
+    if wish["silently_broken"]:
+        broken = "silently broken: " + ", ".join(b["name"] for b in wish["silently_broken"])
+        text = f"{text}; {broken}" if text else broken
+    return f"Asked but missing: {text}" if text else None
+
+
+def load_wish_log(repo: Any, now: datetime) -> dict[str, Any]:
+    """`build_wish_log` over the stored rows of the last 14 days."""
+    rows = [
+        WishRow(r.ts, r.kind, r.name, r.outcome, r.term)
+        for r in repo.wish_events_since(now - timedelta(days=BROKEN_DAYS))
+    ]
+    return build_wish_log(rows, now)
 
 
 class WishLog:
