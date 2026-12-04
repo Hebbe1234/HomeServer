@@ -2881,6 +2881,85 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'streaming'"
         }
       ]
+    },
+    {
+      "id": 65,
+      "type": "timeseries",
+      "title": "Arr calendar: arrived items per week",
+      "description": "Episodes and films from the Sonarr and Radarr calendar that have a file (state arrived), counted by release week and service.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 289
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time,\n       payload->>'service' AS metric,\n       count(*) AS arrived\nFROM grafana_records\nWHERE source = 'arr' AND kind = 'calendar' AND payload->>'state' = 'arrived'\n  AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "type": "table",
+      "title": "Arr calendar: service health",
+      "description": "Latest health of Sonarr and Radarr (ok, notice, warning, error or unreachable) with the number of open issues, plus when the arr source last ran.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 289
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT DISTINCT ON (external_id)\n       external_id AS service,\n       payload->>'state' AS state,\n       jsonb_array_length(payload->'issues') AS issues,\n       observed_at AS checked\nFROM grafana_records\nWHERE source = 'arr' AND kind = 'health'\nORDER BY external_id, observed_at DESC"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'arr'"
+        }
+      ]
     }
   ]
 }

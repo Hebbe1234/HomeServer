@@ -208,6 +208,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Rut detector: novelty index per domain",
         "Streaming radar: films newly available per week",
         "Streaming radar: watchlist match and last run",
+        "Arr calendar: arrived items per week",
+        "Arr calendar: service health",
     }
 
 
@@ -787,3 +789,15 @@ def test_streaming_radar_panels_chart_new_films_per_week_and_unmatched() -> None
     assert "source = 'streaming'" in status[0]["rawSql"]
     assert "source_status" in status[1]["rawSql"] and "source = 'streaming'" in status[1]["rawSql"]
     assert "streaming" in _whitelisted_sources()
+
+
+def test_arr_panels_chart_arrivals_per_week_and_service_health() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Arr calendar: arrived items per week"]["targets"][0]["rawSql"]
+    assert "source = 'arr'" in weekly and "kind = 'calendar'" in weekly
+    assert "state' = 'arrived'" in weekly and "date_trunc('week', observed_at)" in weekly
+    assert "payload->>'service' AS metric" in weekly and "$__timeFilter(observed_at)" in weekly
+    health = panels["Arr calendar: service health"]["targets"]
+    assert "kind = 'health'" in health[0]["rawSql"] and "DISTINCT ON" in health[0]["rawSql"]
+    assert "source_status" in health[1]["rawSql"] and "source = 'arr'" in health[1]["rawSql"]
+    assert "arr" in _whitelisted_sources()
