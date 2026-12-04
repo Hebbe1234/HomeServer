@@ -389,3 +389,22 @@ class HolidayYearRow(Base):
     holidays: Mapped[dict[str, str]] = mapped_column(JSONB)
     source: Mapped[str] = mapped_column(String(16))
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ClaimRow(Base):
+    """A soft claim a note made ("typical drive 24 min"), to be graded later (see errata.py)."""
+
+    __tablename__ = "claim"
+    __table_args__ = (
+        UniqueConstraint("kind", "subject_date", "grader_key", name="uq_claim_kind_date_grader"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    made_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    subject_date: Mapped[date] = mapped_column(Date, index=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    grader_key: Mapped[str] = mapped_column(String(64))
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str | None] = mapped_column(String(16))  # right, wrong, ungradable
+    detail: Mapped[str | None] = mapped_column(Text)

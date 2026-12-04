@@ -13,6 +13,7 @@ from homeserver.away import AwayWindow, detect_away
 from homeserver.core.clock import Clock
 from homeserver.core.config import ModelPrice, Settings
 from homeserver.daykind import holiday_days
+from homeserver.errata import note_claim
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.presence import away_blocks, owner_changes
@@ -2101,6 +2102,19 @@ def _brief_power(repo: Repository, settings: Settings, clock: Clock) -> BriefPow
     if prices.current is not None and len(prices.hours) >= 4:
         top = sorted((h.dkk_per_kwh for h in prices.hours), reverse=True)[: len(prices.hours) // 4]
         expensive = prices.current.dkk_per_kwh >= top[-1]
+    tz = ZoneInfo(settings.timezone)
+    note_claim(
+        repo,
+        "cheapest_hours",
+        window.start.astimezone(tz).date(),
+        {
+            "start": window.start.isoformat(),
+            "end": window.end.isoformat(),
+            "average_dkk_per_kwh": window.average_dkk_per_kwh,
+        },
+        "price_hourly",
+        clock.now(),
+    )
     return BriefPower(window.start.strftime("%H:%M"), window.end.strftime("%H:%M"), expensive)
 
 
@@ -2123,6 +2137,18 @@ def _brief_commute(
         if not typical:
             return None
         seconds = float(statistics.median(typical))
+    note_claim(
+        repo,
+        "commute_verdict",
+        now.date(),
+        {
+            "direction": direction.direction,
+            "minutes": round(seconds / 60),
+            "verdict": direction.verdict,
+        },
+        direction.direction,
+        clock.now(),
+    )
     return BriefCommute(round(seconds / 60), first_timed)
 
 
@@ -2140,7 +2166,24 @@ def _brief_sky(repo: Repository, settings: Settings, clock: Clock) -> str | None
     except Exception:  # optional garnish: never reported as a missing section
         logger.warning("brief: sky failed", exc_info=True)
         return None
-    return None if result is None else sky_line(result, ZoneInfo(settings.timezone))
+    if result is None:
+        return None
+    tz = ZoneInfo(settings.timezone)
+    note_claim(
+        repo,
+        "sky_tonight",
+        clock.now().astimezone(tz).date(),
+        {
+            "kind": result.kind,
+            "window_start": result.window_start.isoformat(),
+            "window_end": result.window_end.isoformat(),
+            "cloud_pct": result.cloud_pct,
+            "max_kp": result.max_kp,
+        },
+        "cloud_cover",
+        clock.now(),
+    )
+    return sky_line(result, tz)
 
 
 def _brief_quest(repo: Repository, settings: Settings, clock: Clock) -> str | None:
