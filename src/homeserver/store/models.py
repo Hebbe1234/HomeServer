@@ -18,7 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -505,3 +505,20 @@ class WishEventRow(Base):
     outcome: Mapped[str] = mapped_column(String(8))  # ok | empty | error | stale
     duration_ms: Mapped[int] = mapped_column(Integer)
     term: Mapped[str | None] = mapped_column(String(80))  # normalised, search only
+
+
+class TasteDecisionRow(Base):
+    """How the owner treated one `idea` issue (see homeserver.taste); `struck` is owner-set."""
+
+    __tablename__ = "taste_decision"
+
+    issue_number: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    title: Mapped[str] = mapped_column(Text)
+    outcome: Mapped[str] = mapped_column(String(16))
+    themes: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    days_waited: Mapped[int] = mapped_column(Integer)
+    owner_quote: Mapped[str | None] = mapped_column(Text)
+    struck: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

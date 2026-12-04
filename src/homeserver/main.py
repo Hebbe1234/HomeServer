@@ -160,6 +160,7 @@ from homeserver.sources.ynab.client import YnabClient
 from homeserver.sources.ynab.source import YnabSource
 from homeserver.spoken_brief import make_spoken_brief_runner
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
+from homeserver.taste_job import make_taste_job
 from homeserver.tripwires import make_tripwire_hook
 from homeserver.vault.writer import make_vault_job
 from homeserver.web import mount_web
@@ -674,6 +675,8 @@ def create_app(
             )
         if resolved.edition_enabled:
             local_daily.append(("edition", make_edition_job(resolved, open_repo, app_clock), 6, 30))
+        if resolved.github_token is not None:
+            local_daily.append(("taste", make_taste_job(resolved, open_repo, app_clock), 3, 30))
         if resolved.vault_dir:
             local_daily.append(
                 (
