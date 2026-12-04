@@ -64,6 +64,7 @@ from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.streaming import router as streaming_router
 from homeserver.api.tasks import router as tasks_router
+from homeserver.api.taste import router as taste_router
 from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
 from homeserver.api.tripwires import router as tripwires_router
@@ -771,6 +772,7 @@ def create_app(
     app.include_router(what_next_router)
 
     app.include_router(dev_activity_router)
+    app.include_router(taste_router)
     app.include_router(claude_usage_router)
     app.include_router(budget_router)
     app.include_router(activities_router)

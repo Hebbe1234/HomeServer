@@ -34,6 +34,7 @@ from homeserver.store.models import (
     SearchIndexRow,
     SourceRunRow,
     SourceStatusRow,
+    TasteDecisionRow,
     TripwireRow,
     TripwireSampleRow,
     UiCardRetiredRow,
@@ -1174,6 +1175,20 @@ class Repository:
             .order_by(UiEventDailyRow.day, UiEventDailyRow.card_id, UiEventDailyRow.kind)
         )
         return [(d, c, k, int(n)) for d, c, k, n in self._session.execute(stmt)]
+
+    def list_taste_rows(self) -> list[TasteDecisionRow]:
+        """All taste rows, struck ones included (callers filter)."""
+        return list(self._session.scalars(select(TasteDecisionRow)))
+
+    def set_taste_struck(self, issue_number: int, struck: bool) -> bool | None:
+        """Set `struck`; None when the issue is unknown, else True when the value changed."""
+        row = self._session.get(TasteDecisionRow, issue_number)
+        if row is None:
+            return None
+        changed = row.struck != struck
+        row.struck = struck
+        self._session.flush()
+        return changed
 
     def retire_ui_card(self, card_id: str, at: datetime) -> bool:
         """Retire a card; True when it was not retired before (the first time is kept)."""

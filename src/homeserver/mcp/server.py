@@ -50,6 +50,7 @@ from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.streaming import StreamingNow
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
+from homeserver.api.taste import get_taste
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
@@ -926,6 +927,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return DevActivity.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_taste")
+    async def get_taste_tool() -> dict[str, Any]:
+        """The owner's taste ledger: how past idea issues were treated (approved, rejected,
+        parked, waiting) per theme with approval rate, sample size and a too_few flag, plus recent
+        decisions with days waited and the owner's quote, and refreshed_at. Struck decisions are
+        left out. Use it to propose ideas the owner is likely to approve."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_taste(repo)
+
+        result = await asyncio.to_thread(load)
+        return dict(result.model_dump(mode="json"))
 
     @mcp.tool(annotations=READ_ONLY, name="get_claude_usage")
     async def get_claude_usage_tool(
