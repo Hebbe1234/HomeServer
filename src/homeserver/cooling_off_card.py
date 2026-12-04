@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from homeserver.cooling_off import format_kr
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import BudgetSummary, get_budget_summary
@@ -27,10 +28,6 @@ DUPLICATE_SOURCES = {
 PER_SOURCE_LIMIT = 5
 
 SearchFn = Callable[[str, str], list[dict[str, str]]]  # (source, query) -> [{ref, title}]
-
-
-def _kr(amount: float) -> str:
-    return f"{round(amount):,} kr".replace(",", ".")
 
 
 def _find_category(budget: BudgetSummary, wanted: str) -> tuple[str, float] | None:
@@ -77,15 +74,16 @@ def lines_for(price: int, budget: dict[str, Any], duplicates: list[dict[str, str
     lines: list[str] = []
     cat = budget["category"]
     if cat["available"]:
-        text = f"{cat['name']}: {_kr(cat['balance'])} left"
+        text = f"{cat['name']}: {format_kr(cat['balance'])} left"
         if cat["over_by"] > 0:
-            text += f", over by {_kr(cat['over_by'])}"
+            text += f", over by {format_kr(cat['over_by'])}"
         else:
-            text += f", {_kr(cat['after_price'])} after paying {_kr(price)}"
+            text += f", {format_kr(cat['after_price'])} after paying {format_kr(price)}"
         lines.append(text)
     left = budget["left_to_spend"]
     if left["available"]:
-        lines.append(f"Left to spend: {_kr(left['now'])}, {_kr(left['after_price'])} after paying")
+        now, after = format_kr(left["now"]), format_kr(left["after_price"])
+        lines.append(f"Left to spend: {now}, {after} after paying")
     for d in duplicates:
         lines.append(f"Already in your {d['source']}: {d['title']}")
     return lines

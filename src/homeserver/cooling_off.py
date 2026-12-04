@@ -10,6 +10,38 @@ NAME_MAX = 120
 PRICE_MAX = 1_000_000
 LINK_MAX = 2000
 OUTCOMES = ("buy", "drop")
+ANSWERS = ("buy", "drop", "wait")
+
+
+class AlreadyDecided(Exception):
+    """The item already has an outcome (buy or drop)."""
+
+
+def format_kr(amount: float) -> str:
+    return f"{round(amount):,} kr".replace(",", ".")
+
+
+def answer_update(
+    outcome: str | None, answer: str, today: date, days: int, snoozed: int
+) -> dict[str, object]:
+    """The column changes for answering an item: buy/drop set the outcome, wait pushes the
+    decision day to today + `days` and counts the snooze. Raises AlreadyDecided / ValueError."""
+    if answer not in ANSWERS:
+        raise ValueError(f"answer must be one of {', '.join(ANSWERS)}")
+    if outcome is not None:
+        raise AlreadyDecided
+    if answer == "wait":
+        return {"decide_on": decide_on(today, days), "snoozed_count": snoozed + 1}
+    return {"outcome": answer}
+
+
+def saved_line(this_week: int, total: int) -> str | None:
+    """Weekly review row; None when nothing was ever saved."""
+    if total <= 0:
+        return None
+    if this_week > 0:
+        return f"Saved by waiting: {format_kr(this_week)} this week, {format_kr(total)} in total"
+    return f"Saved by waiting: {format_kr(total)} in total"
 
 
 def decide_on(added: date, days: int) -> date:

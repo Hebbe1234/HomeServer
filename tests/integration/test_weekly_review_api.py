@@ -212,3 +212,22 @@ async def test_review_wish_line_from_wish_log(app: FastAPI, session: Session) ->
     session.flush()
 
     assert (await get(app)).json()["wish_line"] == "Asked but missing: get_x (2)"
+
+
+async def test_review_saved_line_counts_drops_and_hides_at_zero(
+    app: FastAPI, session: Session
+) -> None:
+    assert (await get(app)).json()["saved_line"] is None
+    repo = Repository(session)
+    added = NOW - timedelta(days=30)
+    in_week = repo.add_cooling_item("In", 1099, None, added, 14)
+    earlier = repo.add_cooling_item("Earlier", 1301, None, added, 14)
+    bought = repo.add_cooling_item("Bought", 5000, None, added, 14)
+    repo.set_cooling_outcome(in_week.id, "drop", datetime(2026, 11, 18, 9, 0, tzinfo=UTC))
+    repo.set_cooling_outcome(earlier.id, "drop", datetime(2026, 11, 5, 9, 0, tzinfo=UTC))
+    repo.set_cooling_outcome(bought.id, "buy", datetime(2026, 11, 18, 9, 0, tzinfo=UTC))
+    session.flush()
+
+    assert (await get(app)).json()["saved_line"] == (
+        "Saved by waiting: 1.099 kr this week, 2.400 kr in total"
+    )

@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from homeserver.cooling_off import OUTCOMES, decide_on, validate_item
+from homeserver.cooling_off import OUTCOMES, answer_update, decide_on, validate_item
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
@@ -597,6 +597,32 @@ class Repository:
         row.decided_at = at
         self._session.flush()
         return True
+
+    def answer_cooling_item(
+        self, item_id: int, answer: str, at: datetime, days: int
+    ) -> CoolingItem | None:
+        """Apply buy / drop / wait; None when unknown. Raises AlreadyDecided / ValueError."""
+        row = self._session.get(CoolingItemRow, item_id)
+        if row is None:
+            return None
+        changes = answer_update(row.outcome, answer, at.date(), days, row.snoozed_count)
+        for key, value in changes.items():
+            setattr(row, key, value)
+        if "outcome" in changes:
+            row.decided_at = at
+        self._session.flush()
+        return _cooling(row)
+
+    def cooling_saved(self, start: datetime | None = None, end: datetime | None = None) -> int:
+        """Sum of the prices of dropped items, optionally decided in [start, end)."""
+        stmt = select(func.coalesce(func.sum(CoolingItemRow.price_dkk), 0)).where(
+            CoolingItemRow.outcome == "drop"
+        )
+        if start is not None:
+            stmt = stmt.where(CoolingItemRow.decided_at >= start)
+        if end is not None:
+            stmt = stmt.where(CoolingItemRow.decided_at < end)
+        return int(self._session.scalar(stmt) or 0)
 
     def add_gift_idea(self, person_id: int, text: str, at: datetime) -> GiftIdea:
         text = text.strip()

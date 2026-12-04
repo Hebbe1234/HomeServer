@@ -183,3 +183,58 @@ async def test_mcp_list_wishes_includes_card_for_due_item(app: FastAPI, session:
         listed = await client.call_tool("list_wishes", {})
     assert listed.structured_content is not None
     assert "card" in listed.structured_content["open"][0]
+
+
+OLD = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+
+
+async def test_answer_drop_buy_wait_flow(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    a = repo.add_cooling_item("A", 1000, None, OLD, 14)
+    b = repo.add_cooling_item("B", 500, None, OLD, 14)
+    c = repo.add_cooling_item("C", 70, None, OLD, 14)
+    session.flush()
+    assert (await call(app, "POST", f"/cooling-off/{a.id}/answer", json={"answer": "drop"})).json()[
+        "outcome"
+    ] == "drop"
+    assert (await call(app, "POST", f"/cooling-off/{b.id}/answer", json={"answer": "buy"})).json()[
+        "outcome"
+    ] == "buy"
+    waited = (
+        await call(app, "POST", f"/cooling-off/{c.id}/answer", json={"answer": "wait"})
+    ).json()
+    assert waited["decide_on"] == "2026-12-18" and waited["snoozed_count"] == 1
+    assert waited["outcome"] is None and waited["due"] is False
+
+    listed = (await call(app, "GET", "/cooling-off")).json()
+    assert [i["name"] for i in listed["open"]] == ["C"]
+    assert {i["name"] for i in listed["decided"]} == {"A", "B"}
+    assert listed["saved_total"] == 1000  # only the drop saves
+
+
+async def test_answer_twice_is_409_unknown_404_bad_answer_422(
+    app: FastAPI, session: Session
+) -> None:
+    item = Repository(session).add_cooling_item("A", 1, None, OLD, 14)
+    session.flush()
+    url = f"/cooling-off/{item.id}/answer"
+    assert (await call(app, "POST", url, json={"answer": "buy"})).status_code == 200
+    assert (await call(app, "POST", url, json={"answer": "drop"})).status_code == 409
+    assert (
+        await call(app, "POST", "/cooling-off/999999/answer", json={"answer": "buy"})
+    ).status_code == 404
+    assert (await call(app, "POST", url, json={"answer": "maybe"})).status_code == 422
+
+
+async def test_mcp_answer_wish(app: FastAPI, session: Session) -> None:
+    item = Repository(session).add_cooling_item("A", 250, None, OLD, 14)
+    session.flush()
+    async with connect(app) as client:
+        done = await client.call_tool("answer_wish", {"wish_id": item.id, "answer": "drop"})
+        assert done.is_error is False
+        again = await client.call_tool("answer_wish", {"wish_id": item.id, "answer": "buy"})
+        assert again.is_error is True
+        missing = await client.call_tool("answer_wish", {"wish_id": 999999, "answer": "buy"})
+        assert missing.is_error is True
+    # not another MCP call: the shared test session races with the previous call's ledger write
+    assert (await call(app, "GET", "/cooling-off")).json()["saved_total"] == 250
