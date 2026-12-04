@@ -37,6 +37,7 @@ async def test_wish_log_endpoint(database_url: str, session: Session) -> None:
             "kind": "tool",
             "name": "get_x",
             "gaps": 2,
+            "last_seen": (NOW - timedelta(days=1)).isoformat(),
             "counts": {"ok": 1, "empty": 1, "error": 1, "stale": 0},
         }
     ]
