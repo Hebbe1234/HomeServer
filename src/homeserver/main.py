@@ -81,6 +81,7 @@ from homeserver.core.ratelimit import FailureLimiter, RateLimiter
 from homeserver.core.scheduler import build_scheduler
 from homeserver.gap_healer import make_gap_healer_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
+from homeserver.novelty_job import make_novelty_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.source_pages import default_badges
 from homeserver.sources.base import SourceRegistry
@@ -553,6 +554,7 @@ def create_app(
             ("gap_healer", make_gap_healer_job(resolved, open_repo, app_clock, sources.all), 4)
         )
         nightly.append(("source_run_prune", make_run_prune_job(open_repo, app_clock), 3))
+        nightly.append(("novelty", make_novelty_job(resolved, open_repo, app_clock), 5))
         nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
         nightly.append(
             ("ui_event_cleanup", make_ui_event_cleanup(resolved, open_repo, app_clock), 3)
