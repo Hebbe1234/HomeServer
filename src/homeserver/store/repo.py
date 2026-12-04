@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from homeserver.cooling_off import OUTCOMES, decide_on, validate_item
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
@@ -18,6 +19,7 @@ from homeserver.store.models import (
     AuthEventRow,
     AuthSessionRow,
     CaptureRow,
+    CoolingItemRow,
     FieldFillRow,
     GiftIdeaRow,
     GoalEntryRow,
@@ -230,6 +232,33 @@ def _validate_birthday(month: int, day: int, year: int | None) -> None:
 def _person(row: PersonRow) -> Person:
     return Person(
         row.id, row.name, row.birth_month, row.birth_day, row.birth_year, row.notes, row.created_at
+    )
+
+
+@dataclass(frozen=True)
+class CoolingItem:
+    id: int
+    name: str
+    price_dkk: int
+    link: str | None
+    added_at: datetime
+    decide_on: date
+    outcome: str | None
+    decided_at: datetime | None
+    snoozed_count: int
+
+
+def _cooling(row: CoolingItemRow) -> CoolingItem:
+    return CoolingItem(
+        row.id,
+        row.name,
+        row.price_dkk,
+        row.link,
+        row.added_at,
+        row.decide_on,
+        row.outcome,
+        row.decided_at,
+        row.snoozed_count,
     )
 
 
@@ -532,6 +561,42 @@ class Repository:
         """Delete a person and, via the foreign key, their gift ideas."""
         result = self._session.execute(delete(PersonRow).where(PersonRow.id == person_id))
         return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_cooling_item(
+        self, name: str, price_dkk: int, link: str | None, at: datetime, days: int
+    ) -> CoolingItem:
+        """Park an item until `at` + `days`; raises ValueError on invalid input."""
+        name, price_dkk, link = validate_item(name, price_dkk, link)
+        row = CoolingItemRow(
+            name=name,
+            price_dkk=price_dkk,
+            link=link,
+            added_at=at,
+            decide_on=decide_on(at.date(), days),
+            snoozed_count=0,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _cooling(row)
+
+    def list_cooling_items(self) -> list[CoolingItem]:
+        """All items, oldest decision day first (id breaks ties)."""
+        rows = self._session.scalars(
+            select(CoolingItemRow).order_by(CoolingItemRow.decide_on, CoolingItemRow.id)
+        )
+        return [_cooling(r) for r in rows]
+
+    def set_cooling_outcome(self, item_id: int, outcome: str, at: datetime) -> bool:
+        """Record buy/drop on an open item; False when unknown or already decided."""
+        if outcome not in OUTCOMES:
+            raise ValueError(f"outcome must be one of {', '.join(OUTCOMES)}")
+        row = self._session.get(CoolingItemRow, item_id)
+        if row is None or row.outcome is not None:
+            return False
+        row.outcome = outcome
+        row.decided_at = at
+        self._session.flush()
+        return True
 
     def add_gift_idea(self, person_id: int, text: str, at: datetime) -> GiftIdea:
         text = text.strip()

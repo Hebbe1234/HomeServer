@@ -1,0 +1,75 @@
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
+
+from homeserver.api.films import get_repo
+from homeserver.cooling_off import is_due
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.store.repo import CoolingItem, Repository
+
+router = APIRouter(prefix="/cooling-off")
+
+
+class WishIn(BaseModel):
+    name: str
+    price: int
+    link: str | None = None
+
+
+def item_out(item: CoolingItem, today: date) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "name": item.name,
+        "price": item.price_dkk,
+        "link": item.link,
+        "added_at": item.added_at.isoformat(),
+        "decide_on": item.decide_on.isoformat(),
+        "due": is_due(item.decide_on, item.outcome, today),
+        "outcome": item.outcome,
+        "decided_at": item.decided_at.isoformat() if item.decided_at else None,
+        "snoozed_count": item.snoozed_count,
+    }
+
+
+def add_wish(repo: Repository, settings: Settings, clock: Clock, body: WishIn) -> dict[str, Any]:
+    """Shared by REST and MCP; raises ValueError on invalid input."""
+    now = clock.now()
+    item = repo.add_cooling_item(body.name, body.price, body.link, now, settings.cooling_off_days)
+    repo.session.commit()
+    return item_out(item, now.date())
+
+
+def build_wishes_out(repo: Repository, settings: Settings, clock: Clock) -> dict[str, Any]:
+    today = clock.now().date()
+    items = repo.list_cooling_items()
+    return {
+        "cooling_off_days": settings.cooling_off_days,
+        "open": [item_out(i, today) for i in items if i.outcome is None],
+        "decided": [
+            item_out(i, today)
+            for i in sorted(
+                (i for i in items if i.outcome is not None),
+                key=lambda i: (i.decided_at, i.id),
+                reverse=True,
+            )
+        ],
+    }
+
+
+@router.post("", status_code=201)
+def post_wish(
+    body: WishIn, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> dict[str, Any]:
+    try:
+        return add_wish(repo, request.app.state.settings, request.app.state.clock, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@router.get("")
+def list_wishes(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> dict[str, Any]:
+    """Open items (with a `due` flag) and decided ones, newest decision first."""
+    return build_wishes_out(repo, request.app.state.settings, request.app.state.clock)

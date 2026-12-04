@@ -125,6 +125,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "add_goal",
         "add_goal_entry",
         "add_tripwire",
+        "add_wish",
         "cancel_tripwire",
     }
     assert writes <= names

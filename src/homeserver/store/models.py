@@ -522,3 +522,19 @@ class TasteDecisionRow(Base):
     owner_quote: Mapped[str | None] = mapped_column(Text)
     struck: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CoolingItemRow(Base):
+    """One thing in the cooling-off drawer (see homeserver.cooling_off)."""
+
+    __tablename__ = "cooling_item"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    price_dkk: Mapped[int] = mapped_column(Integer)
+    link: Mapped[str | None] = mapped_column(String(2000))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decide_on: Mapped[date] = mapped_column(Date)
+    outcome: Mapped[str | None] = mapped_column(String(8))  # buy | drop
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    snoozed_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

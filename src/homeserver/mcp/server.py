@@ -20,6 +20,8 @@ from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
+from homeserver.api.cooling_off import WishIn, build_wishes_out
+from homeserver.api.cooling_off import add_wish as add_cooling_wish
 from homeserver.api.day_kinds import build_day_kinds
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.edition import build_edition_out
@@ -1181,6 +1183,34 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             with deps.open_repo() as repo:
                 goals = get_goal_progress(repo, deps.settings, deps.clock)
                 return [GoalProgressOut.from_result(g).model_dump(mode="json") for g in goals]
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_wish(name: str, price: int, link: str | None = None) -> dict[str, Any]:
+        """WRITE: park something you want to buy in the cooling-off drawer. `price` is whole
+        kroner (0-1,000,000), `link` an optional http(s) URL. The decision day is today plus
+        the cooling-off period (14 days by default). Not read-only, but it only adds a row."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                try:
+                    return add_cooling_wish(
+                        repo, deps.settings, deps.clock, WishIn(name=name, price=price, link=link)
+                    )
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def list_wishes() -> dict[str, Any]:
+        """The cooling-off drawer: open items (each with its decision day and a `due` flag) and
+        the ones already decided (buy or drop)."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_wishes_out(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 
