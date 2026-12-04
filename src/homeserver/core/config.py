@@ -123,6 +123,13 @@ class Settings(BaseSettings):
     # percent used from which the Day screen and get_arr_shelf warn.
     arr_media_path: str = "/data"
     arr_disk_warn_percent: float = Field(default=85, gt=0, le=100)
+    # The Edition: morning headlines (title, link, outlet, time; no bodies) from public RSS feeds.
+    # Off unless enabled. One request per feed per day; terms in docs/news-sources.md.
+    edition_enabled: bool = False
+    edition_dr_url: str = "https://www.dr.dk/nyheder/service/feeds/senestenyt"
+    edition_nordjyske_url: str = "https://www.nordjyske.dk/rss/nyheder"
+    edition_interval_minutes: int = Field(default=1440, ge=1440)  # at most once a day
+    edition_max_age_minutes: int = Field(default=2880, gt=0)
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"

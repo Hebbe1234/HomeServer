@@ -840,3 +840,7 @@ def test_exposure_panel_charts_reads_per_sensitivity_over_time() -> None:
     assert "sensitivity" in sql and "sum(calls)" in sql
     assert "$__timeFilter(day)" in sql
     assert panel["targets"][0]["format"] == "time_series"
+
+
+def test_edition_is_in_the_view_whitelist() -> None:
+    assert "edition" in _whitelisted_sources()

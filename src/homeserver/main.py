@@ -106,6 +106,7 @@ from homeserver.sources.claude_usage.source import (
 )
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.commute.windows import parse_windows
+from homeserver.sources.edition.source import EditionSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fjord.client import parse_stations
 from homeserver.sources.fjord.source import FjordSource
@@ -295,6 +296,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.streaming_interval_minutes,
                 settings.streaming_max_age_minutes,
                 tz=ZoneInfo(settings.timezone),
+            )
+        )
+    if settings.edition_enabled:
+        registry.register(
+            EditionSource(
+                {"DR": settings.edition_dr_url, "Nordjyske": settings.edition_nordjyske_url},
+                settings.edition_interval_minutes,
+                settings.edition_max_age_minutes,
             )
         )
     if settings.github_token is not None:
