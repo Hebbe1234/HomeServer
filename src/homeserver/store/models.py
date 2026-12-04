@@ -481,3 +481,13 @@ class NoveltySnapshotRow(Base):
     index: Mapped[float] = mapped_column(Float)
     new: Mapped[int] = mapped_column(Integer)
     distinct: Mapped[int] = mapped_column(Integer)
+
+
+class EditionSnapshotRow(Base):
+    """The Edition as built at 06:30 for one local date; never rewritten during the day."""
+
+    __tablename__ = "edition_snapshot"
+
+    local_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
