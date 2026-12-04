@@ -2,7 +2,7 @@
 
 Water level and temperature from DMI's open oceanographic observation API (tide gauges around the
 Limfjord and Aalborg). Part of epic #853. This page covers the client and source; the storm-surge rule,
-API, Day line and Grafana panel follow in #990 and #991.
+API, Day line and Grafana panel follow in #990 and #991 (the first three are in; see the README).
 
 ## DMI terms (re-read 2026-12-04)
 Source: https://www.dmi.dk/friedata/dokumentation/terms-of-use (the linked

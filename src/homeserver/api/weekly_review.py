@@ -45,6 +45,8 @@ GUIDANCE = (
     "when present, so the owner knows what not to trust. "
     "Add `novelty_line` (how new the last 30 days were and the stalest area) as one line "
     "when present. "
+    "Add `fjord_line` (last month's highest and lowest fjord level and water temperature) as one "
+    "line when present; it appears only in the first review of a month. "
     "End with a few questions to reflect on."
 )
 
@@ -100,6 +102,7 @@ class WeeklyReviewOut(BaseModel):
     nature_line: str | None = None
     errata_line: str | None = None
     novelty_line: str | None = None
+    fjord_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -126,6 +129,7 @@ class WeeklyReviewOut(BaseModel):
             nature_line=result.nature_line,
             errata_line=result.errata_line,
             novelty_line=result.novelty_line,
+            fjord_line=result.fjord_line,
         )
 
 

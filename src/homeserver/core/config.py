@@ -212,6 +212,7 @@ class Settings(BaseSettings):
     fjord_interval_minutes: int = Field(default=10, gt=0)
     fjord_max_age_minutes: int = Field(default=30, gt=0)
     fjord_value_max_age_minutes: int = Field(default=120, gt=0)
+    fjord_surge_limit_cm: float = 100.0  # storm-surge limit until 30 days of history exist
     # Birds logged near home on GBIF, counted per species and week. One poll a day.
     nature_enabled: bool = True
     nature_radius_km: float = Field(default=10.0, gt=0, le=50)

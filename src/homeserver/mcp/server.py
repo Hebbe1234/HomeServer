@@ -26,6 +26,7 @@ from homeserver.api.errata import ErrataOut, build_errata
 from homeserver.api.events import EventList, EventOut, build_dossier_body
 from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
+from homeserver.api.fjord import FjordOut, build_fjord
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.horizon import build_horizon_body
@@ -446,6 +447,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> NoveltyOut:
             with deps.open_repo() as repo:
                 return build_novelty_out(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_fjord() -> FjordOut:
+        """The fjord pulse: the latest water level (cm) at Alborg Ost from DMI, `unusual` when it is
+        at or above the 98th percentile of its own history (once 30 days exist) or above a fixed
+        limit (default +100 cm), the `basis` and `threshold_cm` used, the water temperature, and
+        this month's high, low and mean temperature. `line` is the Day-screen text, set only when
+        unusual; `status` is `ok`, `stale` (no fresh value) or `unknown`."""
+
+        def load() -> FjordOut:
+            with deps.open_repo() as repo:
+                return build_fjord(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

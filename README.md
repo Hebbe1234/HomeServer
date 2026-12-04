@@ -720,6 +720,14 @@ carries `line` as `novelty_line`. `note` and `nudge` (one upcoming What's on eve
 seen film) are set only after 3 consecutive weeks with an index below 0.15, and drive the Day-screen
 note; `status` `stale` (no snapshot for 14 days) or `unknown` gives none.
 
+`GET /fjord` (MCP tool `get_fjord`) reads the DMI tide gauge at Alborg Ost (source `fjord`): the latest
+`level_cm`, `unusual` when it is at or above the 98th percentile of its own history (once 30 days are
+stored) or else at or above `FJORD_SURGE_LIMIT_CM` (default 100), the `basis` and `threshold_cm`, the
+water temperature and this month's high, low and mean temperature. `line` is the Day-screen text and is
+set only when the level is unusual and fresh (`status` `stale` or `unknown` gives none). The weekly
+review carries `fjord_line` (last month's highest and lowest level and water temperature) in the
+first review of a month only.
+
 `GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
 trip starts within `REENTRY_LEAD_DAYS`, default 3), `away`, `back` (a trip ended less than
 `REENTRY_BACK_DAYS` ago, default 2) or `none`. Before a trip it returns loans, birthdays and tasks

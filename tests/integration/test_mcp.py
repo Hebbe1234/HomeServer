@@ -104,6 +104,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_nature",
         "get_errata",
         "get_novelty",
+        "get_fjord",
         "get_night_shift",
         "get_quest",
         "get_week_margin",
@@ -1125,3 +1126,14 @@ async def test_get_week_margin_matches_the_rest_endpoint(app: FastAPI) -> None:
     assert result.structured_content == rest
     assert len(rest["days"]) == 7
     assert rest["candidates"] == []
+
+
+async def test_get_fjord_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_fjord", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["status"] == "unknown"
+    assert set(body) >= {"status", "level_cm", "unusual", "basis", "threshold_cm", "month", "line"}

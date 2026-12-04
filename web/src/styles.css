@@ -1816,6 +1816,7 @@ body {
 
 .bridge-note,
 .nature-note,
+.fjord-note,
 .novelty-note {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
@@ -1824,6 +1825,7 @@ body {
 
 .bridge-note-text,
 .nature-note-text,
+.fjord-note-text,
 .novelty-note-text {
   margin: 0;
   color: var(--muted);

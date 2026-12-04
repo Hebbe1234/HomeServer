@@ -206,6 +206,35 @@ for (const shape of SHAPES) {
   });
 }
 
+for (const shape of SHAPES) {
+  test.describe(`fjord line, ${shape.name}`, () => {
+    test.use({ viewport: { width: shape.width, height: shape.height } });
+
+    const FJORD = { status: "ok", level_cm: 112, unusual: true, line: "High water in the fjord: +112 cm at Alborg Ost" };
+
+    test("shows when the level is unusual", async ({ page }) => {
+      await page.route("**/fjord", (route) => route.fulfill({ json: FJORD }));
+      await open(page, NORMAL);
+      await expect(page.getByText("High water in the fjord: +112 cm at Alborg Ost")).toBeVisible();
+      await noSidewaysScroll(page);
+    });
+
+    test("is hidden when the level is normal or the data is stale", async ({ page }) => {
+      await page.route("**/fjord", (route) =>
+        route.fulfill({ json: { status: "ok", level_cm: 20, unusual: false, line: null } }),
+      );
+      await open(page, NORMAL);
+      await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+      await expect(page.getByText(/High water in the fjord/)).toHaveCount(0);
+      await page.unroute("**/fjord");
+      await page.route("**/fjord", (route) => route.fulfill({ json: { ...FJORD, status: "stale", unusual: false, line: null } }));
+      await page.reload();
+      await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+      await expect(page.getByText(/High water in the fjord/)).toHaveCount(0);
+    });
+  });
+}
+
 test("reloads itself when the hub serves a new build", async ({ page }) => {
   await page.clock.install({ time: NOW });
   await page.route("**/today*", (route) => route.fulfill({ json: NORMAL }));
