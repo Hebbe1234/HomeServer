@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 
+import { addWish } from "../api/coolingOff";
 import { fetchBudget, formatMoney, type Budget, type BudgetCategory } from "../api/budget";
 import { SourcePage } from "../components/SourcePage";
-import { formatDayMonth } from "../format";
+import { WishDrawer } from "../components/WishDrawer";
+import { formatDayMonth, isoDate } from "../format";
 import { useNow } from "../hooks/useNow";
+import { useWishes } from "../hooks/useWishes";
 
 const SAVINGS_GROUP = "Opsparing";
 
@@ -32,6 +35,7 @@ function CategoryBar({ category: c }: { category: BudgetCategory }) {
 /** The YNAB source page: month progress, remaining per category group, accounts and what is due. */
 export default function YnabPage() {
   const now = useNow();
+  const { wishes, refresh: refreshWishes } = useWishes();
   const [data, setData] = useState<Budget | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -144,6 +148,10 @@ export default function YnabPage() {
               </ul>
             )}
           </section>
+          </div>
+
+          <div className="ynab-grid">
+            <WishDrawer wishes={wishes} today={isoDate(now)} add={addWish} refresh={refreshWishes} />
           </div>
         </>
       )}

@@ -143,3 +143,37 @@ describe("YnabPage", () => {
     expect(await screen.findByText(/could not|unavailable|error/i)).toBeInTheDocument();
   });
 });
+
+describe("YnabPage cooling-off drawer", () => {
+  function serveBoth(drawer: unknown) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/cooling-off")
+          ? new Response(JSON.stringify(drawer), { status: 200 })
+          : new Response(JSON.stringify(budget()), { status: 200 }),
+      ),
+    );
+  }
+
+  it("shows the open drawer with days left and the saved total", async () => {
+    const future = new Date(Date.now() + 5 * 86_400_000);
+    const iso = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, "0")}-${String(future.getDate()).padStart(2, "0")}`;
+    serveBoth({
+      cooling_off_days: 14,
+      saved_total: 1200,
+      open: [{ id: 1, name: "Kindle", price: 1099, link: null, decide_on: iso, due: false, outcome: null }],
+      decided: [],
+    });
+    render(<YnabPage />);
+    expect(await screen.findByText("Kindle · 5 days left")).toBeInTheDocument();
+    expect(screen.getByLabelText("Saved by waiting")).toBeInTheDocument();
+  });
+
+  it("leaves the section out when the hub has no drawer", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    expect(await screen.findByText("Day 15 of 30")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Cooling-off drawer")).toBeNull();
+  });
+});

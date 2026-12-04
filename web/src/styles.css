@@ -1695,6 +1695,108 @@ body {
   }
 }
 
+/* Cooling-off drawer: due cards and the one-line add on the Day screen */
+.wish {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  font-size: 0.95em;
+}
+
+.wish-card {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+}
+
+.wish-title {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.wish-lines {
+  margin: 0 0 0.5em;
+  padding-left: 1.1em;
+  color: var(--muted);
+}
+
+.wish-actions {
+  display: flex;
+  gap: 0.35em;
+}
+
+.wish-actions button,
+.wish-open,
+.wish-save {
+  flex: 1 1 0;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 1em;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wish-open {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  border-color: transparent;
+  padding: 0 0.2em;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.wish-actions button:disabled,
+.wish-save:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.wish-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+
+.wish-input {
+  min-height: var(--touch);
+  min-width: 0;
+  padding: 0 0.6em;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.wish-name {
+  flex: 1 1 10em;
+}
+
+.wish-price {
+  flex: 0 1 5em;
+}
+
+.wish-save {
+  flex: 0 0 auto;
+}
+
+.wish-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--accent);
+}
+
+@media (max-width: 700px), (orientation: portrait) {
+  .side [data-slot="wish"] {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 /* Loans due within 7 days: subtle orange */
 .library-soon .library-due {
   color: #b5651d;
