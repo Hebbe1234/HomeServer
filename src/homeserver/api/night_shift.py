@@ -51,6 +51,14 @@ class FieldWarningOut(BaseModel):
     text: str
 
 
+class ExposureOut(BaseModel):
+    client: str
+    tool: str
+    sensitivity: str
+    at: datetime
+    text: str
+
+
 class NightShiftOut(BaseModel):
     """Empty groups are left out of the response."""
 
@@ -62,6 +70,7 @@ class NightShiftOut(BaseModel):
     recovered: list[RecoveredOut] | None = None
     failing: list[FailingOut] | None = None
     field_warnings: list[FieldWarningOut] | None = None
+    exposure: list[ExposureOut] | None = None
 
     @classmethod
     def from_result(cls, r: NightShift) -> "NightShiftOut":
@@ -82,6 +91,13 @@ class NightShiftOut(BaseModel):
                     text=w.text,
                 )
                 for w in r.field_warnings
+            ]
+            or None,
+            exposure=[
+                ExposureOut(
+                    client=t.client, tool=t.tool, sensitivity=t.sensitivity, at=t.at, text=t.text
+                )
+                for t in r.exposure
             ]
             or None,
         )

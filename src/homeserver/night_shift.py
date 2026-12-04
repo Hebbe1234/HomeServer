@@ -19,6 +19,7 @@ MAX_LOOKBACK = timedelta(days=14)
 PR_KIND = "pull_request"  # github records: number, title, merged_at, closes (issue numbers)
 ISSUE_KIND = "issue_closed"  # github records: number, title, closed_at
 MAX_SHIPPED = 50
+SENSITIVE = ("financial", "health")  # exposure levels worth a Night shift line
 
 
 class InvalidSince(ValueError):
@@ -58,6 +59,20 @@ class Recovery:
 
 
 @dataclass(frozen=True)
+class FirstTouch:
+    """A (client, tool) pair that first called a tool on financial or health data."""
+
+    client: str
+    tool: str
+    sensitivity: str
+    at: datetime
+
+    @property
+    def text(self) -> str:
+        return f"{self.client} first used {self.tool} ({self.sensitivity} data)"
+
+
+@dataclass(frozen=True)
 class NightShift:
     since: datetime  # effective start, after clamping
     until: datetime
@@ -67,6 +82,7 @@ class NightShift:
     recovered: list[Recovery] = field(default_factory=list)
     failing: list[Failure] = field(default_factory=list)
     field_warnings: list[FieldWarning] = field(default_factory=list)
+    exposure: list[FirstTouch] = field(default_factory=list)
 
 
 def clamp_since(since: datetime, now: datetime) -> tuple[datetime, bool]:
@@ -95,6 +111,7 @@ def build_night_shift(
     recoveries: Sequence[Recovery],
     statuses: Sequence[SourceStatus],
     field_warnings: Sequence[FieldWarning] = (),
+    first_touches: Sequence[FirstTouch] = (),
 ) -> NightShift:
     effective, clamped = clamp_since(since, now)
     failing = failing_now(statuses)
@@ -117,6 +134,9 @@ def build_night_shift(
         ),
         failing=sorted(failing, key=lambda f: f.page),
         field_warnings=list(field_warnings),
+        exposure=sorted(
+            (t for t in first_touches if effective < t.at <= now), key=lambda t: (t.at, t.client)
+        ),
     )
 
 
@@ -169,4 +189,8 @@ def get_night_shift(
         _recoveries(repo, effective),
         repo.list_statuses(),
         get_field_warnings(repo, settings, clock),
+        [
+            FirstTouch(p.token_name, p.tool, p.sensitivity, p.first_at)
+            for p in repo.new_mcp_pairs(effective, now, SENSITIVE)
+        ],
     )

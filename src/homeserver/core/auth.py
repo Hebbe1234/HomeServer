@@ -89,6 +89,7 @@ CATCH_ALL_PATH = "/{path:path}"
 PATH_SCOPES: dict[str, AuthScope] = {
     "/admin/undo": AuthScope.WRITE_DESTRUCTIVE,
     "/auth/tokens": AuthScope.ADMIN,
+    "/admin/exposure": AuthScope.ADMIN,
 }
 PROXY_HEADERS = frozenset(
     {
