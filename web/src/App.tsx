@@ -11,8 +11,10 @@ import { RhythmNote } from "./components/RhythmNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { saveCheckin } from "./api/checkin";
+import { addWish, answerWish } from "./api/coolingOff";
 import { sayImFine } from "./api/welfare";
 import { CheckinNote } from "./components/CheckinNote";
+import { WishNote } from "./components/WishNote";
 import { WelfareNote } from "./components/WelfareNote";
 import {
   ArrShelfNote,
@@ -71,6 +73,7 @@ import { markSeen } from "./sourceSeen";
 import { TRIAGE_HREF, useEscapeToDay, useRoute } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
+import { useWishes } from "./hooks/useWishes";
 import { useWelfare } from "./hooks/useWelfare";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
@@ -127,6 +130,7 @@ function DayScreen() {
   const library = useLibrary();
   const garmin = useGarmin();
   const checkins = useCheckins();
+  const { wishes, refresh: refreshWishes } = useWishes();
   const welfare = useWelfare();
   const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
@@ -438,6 +442,11 @@ function DayScreen() {
               <TrackedCard id="checkin">
                 <CheckinNote today={checkins.today} save={saveCheckin} />
               </TrackedCard>
+            </div>
+          )}
+          {wishes && isToday && offset === 0 && (
+            <div className="slot" data-slot="wish">
+              <WishNote wishes={wishes} add={addWish} answer={answerWish} refresh={refreshWishes} />
             </div>
           )}
           {birthdays && birthdays.length > 0 && budget.show("birthday") && (
