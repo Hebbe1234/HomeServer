@@ -204,6 +204,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Light budget: estimated outdoor daylight minutes per week",
         "Errata: hit rate per claim kind per week",
         "Errata: latest misses",
+        "Reliability: fill rate per source field",
     }
 
 
@@ -228,6 +229,7 @@ READABLE = {
     "grafana_tripwire",
     "grafana_capture",
     "grafana_claim",
+    "grafana_field_fill",
 }
 
 
@@ -263,6 +265,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         panel["title"].startswith("Errata:")
                         and "$__timeFilter(subject_date)" in sql
                     )
+                    or (panel["title"].startswith("Reliability:") and "$__timeFilter(day)" in sql)
                 )
                 assert "ORDER BY" in target["rawSql"].upper()
 
@@ -727,3 +730,22 @@ def test_errata_panels_chart_hit_rate_and_list_latest_misses() -> None:
     assert misses["format"] == "table"
     assert "FROM grafana_claim" in misses["rawSql"] and "outcome = 'miss'" in misses["rawSql"]
     assert "ORDER BY subject_date DESC" in misses["rawSql"]
+
+
+def test_field_fill_view_exposes_only_counts_per_field_and_day() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_field_fill") :].split(";")[0]
+    assert "FROM field_fill" in view
+    assert "SELECT *" not in view
+    for column in ("source", "field", "day", "filled", "total"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_field_fill TO grafana_ro" in sql
+
+
+def test_reliability_panel_charts_fill_rate_per_source_field_over_30_days() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Reliability: fill rate per source field"]
+    assert panel["timeFrom"] == "30d"
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_field_fill" in sql and "filled" in sql and "total" in sql
+    assert "source || '.' || field AS metric" in sql
+    assert "$__timeFilter(day)" in sql and "ORDER BY" in sql

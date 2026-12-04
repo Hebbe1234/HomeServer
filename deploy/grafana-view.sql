@@ -86,3 +86,14 @@ BEGIN
     GRANT SELECT ON grafana_claim TO grafana_ro;
   END IF;
 END $$;
+
+-- Quiet failure sentinel (#960): per source field and day, how many records had it filled. Counts
+-- only, never record content. The table comes from migration 0027.
+CREATE OR REPLACE VIEW grafana_field_fill AS
+  SELECT source, field, day, filled, total FROM field_fill;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_field_fill TO grafana_ro;
+  END IF;
+END $$;
