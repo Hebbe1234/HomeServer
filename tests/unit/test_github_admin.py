@@ -136,3 +136,57 @@ async def test_network_error_is_wrapped() -> None:
     async with GithubAdminClient(TOKEN, REPO) as client:
         with pytest.raises(GithubAdminError):
             await client.list_ideas()
+
+
+def _idea(n: int, comments: int, state: str = "open", **extra: object) -> dict[str, object]:
+    return {
+        **_issue(n, ["idea", "agent-generated"], title=f"Idea {n}", body="b"),
+        "state": state,
+        "state_reason": "not_planned" if state == "closed" else None,
+        "comments": comments,
+        "created_at": "2026-11-01T08:00:00Z",
+        "closed_at": "2026-11-05T08:00:00Z" if state == "closed" else None,
+        **extra,
+    }
+
+
+@respx.mock
+async def test_list_taste_issues_paginates_and_keeps_owner_quotes_only() -> None:
+    page1 = [_idea(i, 0) for i in range(1, 101)]
+    page1[0] = _idea(1, 3, state="closed")
+    page2 = [_idea(101, 0), {**_idea(102, 0), "pull_request": {}}]
+    issues = respx.get("https://api.github.com/repos/o/r/issues").mock(
+        side_effect=[
+            httpx.Response(200, json=page1),
+            httpx.Response(200, json=page2),
+        ]
+    )
+    long = "x" * 300
+    respx.get("https://api.github.com/repos/o/r/issues/1/comments").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"user": {"login": "Owner"}, "body": "first"},
+                {"user": {"login": "some-bot"}, "body": "bot noise"},
+                {"user": {"login": "owner"}, "body": long},
+            ],
+        )
+    )
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        result = await client.list_taste_issues("owner")
+    assert len(result) == 101  # the pull request is skipped
+    assert issues.calls[0].request.url.params["state"] == "all"
+    first = result[0]
+    assert first.state == "closed" and first.state_reason == "not_planned"
+    assert first.closed_at is not None and first.labels == ["idea", "agent-generated"]
+    assert first.owner_quote is not None and len(first.owner_quote) == 200
+    assert result[1].owner_quote is None
+
+
+@respx.mock
+async def test_list_taste_issues_error_hides_token() -> None:
+    respx.get("https://api.github.com/repos/o/r/issues").mock(return_value=httpx.Response(500))
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        with pytest.raises(GithubAdminError) as err:
+            await client.list_taste_issues("owner")
+    assert TOKEN not in str(err.value)

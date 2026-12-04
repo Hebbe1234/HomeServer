@@ -6,10 +6,13 @@ The only destructive write is closing an issue; nothing is ever deleted.
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from types import TracebackType
 from typing import Any, Literal
 
 import httpx
+
+from homeserver.taste import TasteIssue, trim_quote
 
 API_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 15.0
@@ -88,6 +91,10 @@ def _to_state(raw: Any) -> IssueState:
         state=str(raw.get("state", "open")),
         labels=[str(label["name"]) for label in raw.get("labels", []) if "name" in label],
     )
+
+
+def _ts(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def parse_children(body: str | None) -> list[int]:
@@ -188,6 +195,42 @@ class GithubAdminClient:
             f"/repos/{self._repo}/issues", {"labels": "idea", "state": "open"}
         )
         return [_to_idea(r) for r in raw if "pull_request" not in r]
+
+    async def list_taste_issues(self, owner: str) -> list[TasteIssue]:
+        """Every `idea` issue (open and closed) with the owner's last comment as the quote."""
+        raw = await self._issue_pages(
+            f"/repos/{self._repo}/issues", {"labels": "idea", "state": "all"}
+        )
+        out: list[TasteIssue] = []
+        for r in raw:
+            if "pull_request" in r:
+                continue
+            number = int(r["number"])
+            comments = (
+                await self._issue_pages(f"/repos/{self._repo}/issues/{number}/comments", {})
+                if int(r.get("comments") or 0)
+                else []
+            )
+            mine = [
+                str(c.get("body") or "")
+                for c in comments
+                if str((c.get("user") or {}).get("login", "")).lower() == owner.lower()
+                and str(c.get("body") or "").strip()
+            ]
+            out.append(
+                TasteIssue(
+                    number=number,
+                    title=str(r.get("title", "")),
+                    body=str(r.get("body") or ""),
+                    state=str(r.get("state", "open")),
+                    state_reason=r.get("state_reason"),
+                    labels=[str(x["name"]) for x in r.get("labels", []) if "name" in x],
+                    created_at=_ts(r["created_at"]),
+                    closed_at=_ts(r["closed_at"]) if r.get("closed_at") else None,
+                    owner_quote=trim_quote(mine[-1]) if mine else None,
+                )
+            )
+        return out
 
     async def _board_in_progress(self) -> set[int]:
         """Numbers of issues whose board Status is In Progress."""
