@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     radarr_api_key: SecretStr | None = None
     arr_interval_minutes: int = Field(default=30, gt=0)
     arr_max_age_minutes: int = Field(default=120, gt=0)
+    # Streaming radar: TMDB watch providers (data from JustWatch) for Letterboxd watchlist films.
+    # `streaming_my_services` is a comma list of TMDB provider ids; empty surfaces nothing.
+    tmdb_api_key: SecretStr | None = None
+    streaming_my_services: str = ""
+    streaming_free_services: bool = False  # also count DR TV, TV 2 Play and Filmstriben
+    streaming_interval_minutes: int = Field(default=1440, ge=1440)  # at most once a day
+    streaming_max_age_minutes: int = Field(default=2880, gt=0)
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"
@@ -338,6 +345,12 @@ class Settings(BaseSettings):
         return [h.strip() for h in self.trusted_proxy_hosts.split(",") if h.strip()]
 
     @property
+    def streaming_my_service_ids(self) -> frozenset[int]:
+        return frozenset(
+            int(part) for part in self.streaming_my_services.split(",") if part.strip().isdigit()
+        )
+
+    @property
     def trusted_network_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
         return parse_networks(self.trusted_networks)
 
@@ -366,6 +379,7 @@ class Settings(BaseSettings):
         "sonarr_api_key",
         "radarr_url",
         "radarr_api_key",
+        "tmdb_api_key",
         "library_card",
         "library_pin",
         "storygraph_cookie",

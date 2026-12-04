@@ -1036,6 +1036,42 @@ def get_watchlist(repo: Repository, tz: ZoneInfo) -> list[WatchlistFilm]:
 
 
 @dataclass(frozen=True)
+class StreamingFilm:
+    title: str
+    year: int | None
+    link: str  # Letterboxd URI
+    available_since: date
+    services: list[str]  # my services (and free ones when on) carrying it, by name
+
+
+def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> list[StreamingFilm]:
+    """Watchlist films that became free to the owner in the last `since_days`, newest first.
+
+    Only films with an `available_since` (in my set today) and still on the watchlist appear.
+    """
+    on_list = {r.payload.get("link") for r in repo.list_records("letterboxd", "film_watchlist")}
+    films: list[StreamingFilm] = []
+    for r in repo.list_records("streaming", "film_streaming"):
+        raw = r.payload.get("available_since")
+        if not raw or r.external_id not in on_list:
+            continue
+        since = date.fromisoformat(raw)
+        if (today - since).days > since_days:
+            continue
+        films.append(
+            StreamingFilm(
+                title=r.payload["title"],
+                year=r.payload.get("year"),
+                link=r.external_id,
+                available_since=since,
+                services=list(r.payload.get("my_services", [])),
+            )
+        )
+    films.sort(key=lambda f: (f.available_since, f.title), reverse=True)
+    return films
+
+
+@dataclass(frozen=True)
 class ReadingItem:
     id: str
     title: str
