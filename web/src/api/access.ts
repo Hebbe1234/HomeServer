@@ -78,3 +78,25 @@ export async function fetchFeedSettings(): Promise<FeedSettings> {
 export async function createFeedToken(): Promise<{ path: string }> {
   return call<{ path: string }>("/auth/feed-token", { method: "POST" });
 }
+
+export interface ExposureLevel {
+  sensitivity: string;
+  calls: number;
+  spike: boolean;
+}
+
+export interface ExposureToken {
+  token: string;
+  levels: ExposureLevel[];
+  spike: boolean;
+}
+
+export interface WeekExposure {
+  week_start: string;
+  tokens: ExposureToken[];
+}
+
+/** Reads per client and sensitivity this week (counts only, never arguments or results). */
+export async function fetchExposure(): Promise<WeekExposure> {
+  return call<WeekExposure>("/auth/exposure");
+}

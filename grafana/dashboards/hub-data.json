@@ -3028,6 +3028,53 @@
           "rawSql": "SELECT observed_at AS time,\n       payload->>'station' AS metric,\n       (payload->>'value')::float AS temperature_c\nFROM grafana_records\nWHERE source = 'fjord' AND kind = 'observation' AND payload->>'parameter' = 'tw'\n  AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 69,
+      "type": "timeseries",
+      "title": "Exposure: reads per sensitivity per day",
+      "description": "MCP tool reads per day by sensitivity level (financial, health, location, public and so on), from the exposure ledger rollup. Counts only: no tokens' arguments, no tool names.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 307
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time, sensitivity AS metric, sum(calls) AS reads\nFROM grafana_mcp_exposure\nWHERE $__timeFilter(day)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

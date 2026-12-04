@@ -108,3 +108,16 @@ BEGIN
     GRANT SELECT ON grafana_novelty_snapshot TO grafana_ro;
   END IF;
 END $$;
+
+-- Exposure ledger (#1001): reads per day, token and sensitivity from the rollup, aggregates only.
+-- Never the raw mcp_call rows (argument hashes, timings) and not the tool names either.
+-- The table comes from migration 0030.
+CREATE OR REPLACE VIEW grafana_mcp_exposure AS
+  SELECT day, token_name, sensitivity, sum(calls)::int AS calls, sum(errors)::int AS errors
+  FROM mcp_call_daily GROUP BY day, token_name, sensitivity;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_mcp_exposure TO grafana_ro;
+  END IF;
+END $$;

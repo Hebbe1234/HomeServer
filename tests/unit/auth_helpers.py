@@ -18,6 +18,7 @@ class FakeRepo:
         self.sessions: dict[str, AuthSession] = {}
         self.events: list[dict[str, Any]] = []
         self.pruned: list[datetime] = []
+        self.daily: list[Any] = []
         self.session = SimpleNamespace(commit=self._commit)
 
     def _commit(self) -> None:
@@ -105,6 +106,9 @@ class FakeRepo:
         self.rows[token_id] = ApiToken(
             token_id, name, scope, secret_hash, created_at, expires_at, None, None
         )
+
+    def list_mcp_daily(self, since_day: Any) -> list[Any]:
+        return [r for r in self.daily if r.day >= since_day]
 
     def list_api_tokens(self) -> list[ApiToken]:
         return sorted(self.rows.values(), key=lambda r: r.created_at)

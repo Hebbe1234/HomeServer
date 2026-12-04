@@ -5,6 +5,7 @@ import {
   AccessError,
   createFeedToken,
   FEED_SCOPE,
+  fetchExposure,
   fetchFeedSettings,
   fetchSessions,
   fetchTokens,
@@ -12,6 +13,7 @@ import {
   revokeToken,
   type AccessSession,
   type AccessToken,
+  type WeekExposure,
   type FeedSettings,
 } from "../api/access";
 import { BackLink } from "../components/SourcePage";
@@ -140,11 +142,52 @@ function FeedSection({
   );
 }
 
+function ExposureSection({ exposure }: { exposure: WeekExposure }) {
+  return (
+    <section aria-labelledby="access-exposure">
+      <h2 id="access-exposure">Exposure</h2>
+      <p className="adm-sub">
+        Reads per client and sensitivity since {exposure.week_start}. A level is flagged when this week is more than 5
+        times that client&apos;s own weekly average over the four weeks before.
+      </p>
+      {exposure.tokens.length === 0 ? (
+        <p className="adm-sub">No reads this week.</p>
+      ) : (
+        <ul className="adm-list">
+          {exposure.tokens.map((t) => (
+            <li key={t.token}>
+              <strong>{t.token}</strong>
+              {t.spike && (
+                <>
+                  {" "}
+                  · <em>jump over 5x</em>
+                </>
+              )}
+              <span className="adm-sub">
+                {" "}
+                ·{" "}
+                {t.levels.map((l, i) => (
+                  <span key={l.sensitivity}>
+                    {i > 0 ? ", " : ""}
+                    {l.sensitivity} {l.calls}
+                    {l.spike ? " (jump)" : ""}
+                  </span>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function AccessPage() {
   const now = useNow();
   const [tokens, setTokens] = useState<AccessToken[] | null>(null);
   const [sessions, setSessions] = useState<AccessSession[] | null>(null);
   const [feedSettings, setFeedSettings] = useState<FeedSettings | null>(null);
+  const [exposure, setExposure] = useState<WeekExposure | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
 
@@ -152,12 +195,13 @@ export default function AccessPage() {
 
   useEffect(() => {
     let current = true;
-    Promise.all([fetchTokens(), fetchSessions(), fetchFeedSettings()]).then(
-      ([t, s, f]) => {
+    Promise.all([fetchTokens(), fetchSessions(), fetchFeedSettings(), fetchExposure()]).then(
+      ([t, s, f, x]) => {
         if (!current) return;
         setTokens(t);
         setSessions(s);
         setFeedSettings(f);
+        setExposure(x);
         setProblem(null);
         setNeedsSignIn(false);
       },
@@ -256,6 +300,7 @@ export default function AccessPage() {
           </p>
         </section>
       )}
+      {exposure && <ExposureSection exposure={exposure} />}
     </div>
   );
 }

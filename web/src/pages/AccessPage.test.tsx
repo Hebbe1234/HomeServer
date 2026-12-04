@@ -94,6 +94,23 @@ function install(status = 200) {
           }),
         );
       }
+      if (url === "/auth/exposure")
+        return new Response(
+          JSON.stringify({
+            week_start: "2026-11-28",
+            tokens: [
+              {
+                token: "claude",
+                spike: true,
+                levels: [
+                  { sensitivity: "financial", calls: 30, spike: true },
+                  { sensitivity: "health", calls: 3, spike: false },
+                ],
+              },
+              { token: "tablet", spike: false, levels: [{ sensitivity: "public", calls: 2, spike: false }] },
+            ],
+          }),
+        );
       if (url === "/auth/sessions") return new Response(JSON.stringify({ sessions }));
       return new Response("{}", { status: 404 });
     }),
@@ -118,6 +135,17 @@ describe("AccessPage", () => {
     const old = screen.getByText("old-phone").closest("li") as HTMLElement;
     expect(within(old).getByText(/revoked/i)).toBeInTheDocument();
     expect(within(old).queryByRole("button")).toBeNull();
+  });
+
+  it("lists reads per client and sensitivity and flags a jump", async () => {
+    render(<AccessPage />);
+    const section = (await screen.findByRole("heading", { name: "Exposure" })).closest("section") as HTMLElement;
+    const claude = within(section).getByText("claude").closest("li") as HTMLElement;
+    expect(within(claude).getByText(/jump over 5x/)).toBeInTheDocument();
+    expect(within(claude).getByText(/financial 30 \(jump\)/)).toBeInTheDocument();
+    expect(within(claude).getByText(/health 3$/)).toBeInTheDocument();
+    const tablet = within(section).getByText("tablet").closest("li") as HTMLElement;
+    expect(within(tablet).queryByText(/jump/)).toBeNull();
   });
 
   it("revokes a token after confirmation and reloads the list", async () => {
