@@ -29,6 +29,7 @@ from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.errata import router as errata_router
 from homeserver.api.events import router as events_router
+from homeserver.api.exposure import router as exposure_router
 from homeserver.api.feed import router as feed_router
 from homeserver.api.film_night import router as film_night_router
 from homeserver.api.films import router as films_router
@@ -87,6 +88,7 @@ from homeserver.core.scheduler import build_scheduler
 from homeserver.errata_grading import make_grading_job
 from homeserver.field_fill_job import make_field_fill_job
 from homeserver.gap_healer import make_gap_healer_job
+from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
 from homeserver.search.indexer import make_reindex_jobs
@@ -635,6 +637,7 @@ def create_app(
             ("gap_healer", make_gap_healer_job(resolved, open_repo, app_clock, sources.all), 4)
         )
         nightly.append(("source_run_prune", make_run_prune_job(open_repo, app_clock), 3))
+        nightly.append(("exposure_rollup", make_exposure_job(open_repo, app_clock), 3))
         nightly.append(("novelty", make_novelty_job(resolved, open_repo, app_clock), 5))
         nightly.append(("errata_grading", make_grading_job(resolved, open_repo, app_clock), 5))
         nightly.append(("field_fill", make_field_fill_job(resolved, open_repo, app_clock), 6))
@@ -786,6 +789,7 @@ def create_app(
     app.include_router(oauth_google_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(exposure_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are
     # configured with) is served directly: a Mount alone would answer it with a redirect.

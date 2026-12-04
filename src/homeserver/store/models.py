@@ -151,6 +151,36 @@ class McpCallRow(Base):
     ok: Mapped[bool] = mapped_column(Boolean)
 
 
+class McpCallDailyRow(Base):
+    """Exposure ledger rollup per day, token, tool and sensitivity (outlives the raw rows)."""
+
+    __tablename__ = "mcp_call_daily"
+    __table_args__ = (
+        UniqueConstraint("day", "token_name", "tool", "sensitivity", name="uq_mcp_call_daily_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    token_name: Mapped[str] = mapped_column(String(64))
+    tool: Mapped[str] = mapped_column(String(64))
+    sensitivity: Mapped[str] = mapped_column(String(16))
+    calls: Mapped[int] = mapped_column(Integer)
+    errors: Mapped[int] = mapped_column(Integer)
+    rows: Mapped[int] = mapped_column(Integer)
+    bytes: Mapped[int] = mapped_column(Integer)
+
+
+class McpPairRow(Base):
+    """The first time a (token, tool) pair called the hub; written once, never updated."""
+
+    __tablename__ = "mcp_pair_first_seen"
+
+    token_name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tool: Mapped[str] = mapped_column(String(64), primary_key=True)
+    sensitivity: Mapped[str] = mapped_column(String(16))
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class ApiTokenRow(Base):
     """A machine token: only the SHA-256 of the secret is stored, the secret is shown once."""
 

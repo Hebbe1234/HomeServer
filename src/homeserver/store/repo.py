@@ -22,7 +22,9 @@ from homeserver.store.models import (
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
+    McpCallDailyRow,
     McpCallRow,
+    McpPairRow,
     NetworkDeviceLabelRow,
     OAuthTokenRow,
     PersonRow,
@@ -988,6 +990,89 @@ class Repository:
                 duration_ms=duration_ms,
                 args_hash=args_hash,
                 ok=ok,
+            )
+        )
+
+    def rollup_mcp_calls(self, since_day: date) -> int:
+        """Rebuild the daily rollup for every day from `since_day` (UTC) on from the raw rows.
+
+        Idempotent: each (day, token, tool, sensitivity) row is replaced by a fresh aggregate.
+        """
+        day = func.date(func.timezone("UTC", McpCallRow.at))
+        errors = func.count().filter(McpCallRow.ok.is_(False))
+        agg = (
+            select(
+                day.label("day"),
+                McpCallRow.token_name,
+                McpCallRow.tool,
+                McpCallRow.sensitivity,
+                func.count().label("calls"),
+                errors.label("errors"),
+                func.coalesce(func.sum(McpCallRow.rows), 0).label("rows"),
+                func.coalesce(func.sum(McpCallRow.bytes), 0).label("bytes"),
+            )
+            .where(day >= since_day)
+            .group_by(day, McpCallRow.token_name, McpCallRow.tool, McpCallRow.sensitivity)
+        )
+        stmt = insert(McpCallDailyRow).from_select(
+            ["day", "token_name", "tool", "sensitivity", "calls", "errors", "rows", "bytes"], agg
+        )
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_mcp_call_daily_key",
+            set_={c: getattr(stmt.excluded, c) for c in ("calls", "errors", "rows", "bytes")},
+        )
+        return int(getattr(self._session.execute(stmt), "rowcount", 0) or 0)
+
+    def last_mcp_rollup_day(self) -> date | None:
+        return self._session.scalar(select(func.max(McpCallDailyRow.day)))
+
+    def earliest_mcp_call(self) -> datetime | None:
+        return self._session.scalar(select(func.min(McpCallRow.at)))
+
+    def record_mcp_pairs(self) -> int:
+        """Remember each (token, tool) pair's first call; pairs already known are left alone."""
+        agg = select(
+            McpCallRow.token_name,
+            McpCallRow.tool,
+            func.min(McpCallRow.sensitivity),
+            func.min(McpCallRow.at),
+        ).group_by(McpCallRow.token_name, McpCallRow.tool)
+        stmt = insert(McpPairRow).from_select(
+            ["token_name", "tool", "sensitivity", "first_at"], agg
+        )
+        stmt = stmt.on_conflict_do_nothing()
+        return int(getattr(self._session.execute(stmt), "rowcount", 0) or 0)
+
+    def new_mcp_pairs(
+        self, since: datetime, until: datetime, sensitivities: Collection[str]
+    ) -> list[McpPairRow]:
+        """Pairs first seen in (since, until] whose tool has one of the given sensitivities."""
+        return list(
+            self._session.scalars(
+                select(McpPairRow)
+                .where(
+                    McpPairRow.first_at > since,
+                    McpPairRow.first_at <= until,
+                    McpPairRow.sensitivity.in_(list(sensitivities)),
+                )
+                .order_by(McpPairRow.first_at, McpPairRow.token_name, McpPairRow.tool)
+            )
+        )
+
+    def purge_mcp_calls(self, before: datetime) -> int:
+        result = self._session.execute(delete(McpCallRow).where(McpCallRow.at < before))
+        return int(getattr(result, "rowcount", 0) or 0)
+
+    def list_mcp_daily(self, since_day: date) -> list[McpCallDailyRow]:
+        return list(
+            self._session.scalars(
+                select(McpCallDailyRow)
+                .where(McpCallDailyRow.day >= since_day)
+                .order_by(
+                    McpCallDailyRow.day.desc(),
+                    McpCallDailyRow.token_name,
+                    McpCallDailyRow.tool,
+                )
             )
         )
 

@@ -67,3 +67,14 @@ def test_recovered_source_that_fails_again_is_only_failing() -> None:
 def test_empty_when_nothing_happened() -> None:
     result = build_night_shift(SINCE, NOW, [], [], [], [SourceStatus("ynab", NOW, None, NOW)])
     assert not (result.shipped or result.new_records or result.recovered or result.failing)
+
+
+def test_first_touches_in_the_window_are_listed_in_order() -> None:
+    from homeserver.night_shift import FirstTouch
+
+    inside = FirstTouch("claude", "get_budget_summary", "financial", NOW - timedelta(hours=2))
+    earlier = FirstTouch("a", "get_sleep", "health", NOW - timedelta(hours=5))
+    outside = FirstTouch("old", "get_sleep", "health", NOW - timedelta(hours=30))
+    result = build_night_shift(SINCE, NOW, [], [], [], [], first_touches=[inside, earlier, outside])
+    assert result.exposure == [earlier, inside]
+    assert inside.text == "claude first used get_budget_summary (financial data)"
