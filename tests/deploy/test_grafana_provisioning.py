@@ -213,6 +213,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Fjord: water level (cm)",
         "Fjord: water temperature (C)",
         "Exposure: reads per sensitivity per day",
+        "Edition: headlines per day",
+        "Edition: last fetch",
     }
 
 
@@ -843,4 +845,15 @@ def test_exposure_panel_charts_reads_per_sensitivity_over_time() -> None:
 
 
 def test_edition_is_in_the_view_whitelist() -> None:
+    assert "edition" in _whitelisted_sources()
+
+
+def test_edition_panels_chart_headlines_per_day_and_last_fetch() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    heads = panels["Edition: headlines per day"]["targets"][0]["rawSql"]
+    assert "source = 'edition'" in heads and "kind = 'headline'" in heads
+    assert "payload->>'outlet' AS metric" in heads and "$__timeFilter(observed_at)" in heads
+    assert "payload->>'title'" not in heads
+    status = panels["Edition: last fetch"]["targets"][0]["rawSql"]
+    assert "source_status" in status and "source = 'edition'" in status
     assert "edition" in _whitelisted_sources()

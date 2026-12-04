@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string };
+export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "edition" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string };
 
 /** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page, `#/admin` the admin page. */
 export function parseRoute(hash: string): Route {
@@ -9,6 +9,7 @@ export function parseRoute(hash: string): Route {
   if (/^#\/access\/?$/.test(hash)) return { kind: "access" };
   if (/^#\/triage\/?$/.test(hash)) return { kind: "triage" };
   if (/^#\/inbox\/?$/.test(hash)) return { kind: "inbox" };
+  if (/^#\/edition\/?$/.test(hash)) return { kind: "edition" };
   if (/^#\/away\/?$/.test(hash)) return { kind: "away" };
   const match = /^#\/s\/([^/?#]+)\/?$/.exec(hash);
   const raw = match?.[1];
@@ -28,6 +29,7 @@ export const ACCESS_HREF = "#/access";
 export const TRIAGE_HREF = "#/triage";
 export const INBOX_HREF = "#/inbox";
 export const AWAY_HREF = "#/away";
+export const EDITION_HREF = "#/edition";
 
 export function sourceHref(id: string): string {
   return `#/s/${encodeURIComponent(id)}`;
