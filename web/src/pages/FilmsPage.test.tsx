@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Films } from "../api/films";
+import type { StreamingNow } from "../api/streaming";
 import { dedupeFilms, FilmsPage, FilmsView, stars } from "./FilmsPage";
 
 const NOW = new Date("2026-11-25T12:00:00");
@@ -50,6 +51,30 @@ describe("FilmsView", () => {
     expect(screen.getByText(/average 4\.3|average 4\.25/i)).toBeInTheDocument();
     const months = screen.getByLabelText("Films per month");
     expect(within(months).getByText("Nov")).toBeInTheDocument();
+  });
+
+  it("shows a Now streaming list with attribution when films arrived", () => {
+    const streaming: StreamingNow = {
+      films: [{ title: "Alpha", year: 2020, link: "https://boxd.it/x", available_since: "2026-11-23", services: ["Netflix"] }],
+      attribution: "Streaming data from JustWatch, via TMDB.",
+      as_of: "2026-11-25T03:00:00Z",
+      stale: false,
+    };
+    render(<FilmsView films={data()} now={NOW} streaming={streaming} />);
+    const section = screen.getByRole("region", { name: "Now streaming" });
+    expect(within(section).getByRole("link", { name: /Alpha/ })).toHaveAttribute("href", "https://boxd.it/x");
+    expect(within(section).getByText(/Netflix/)).toBeInTheDocument();
+    expect(within(section).getByText(/JustWatch, via TMDB/)).toBeInTheDocument();
+  });
+
+  it("hides Now streaming when empty, missing or stale", () => {
+    const empty: StreamingNow = { films: [], attribution: "x", as_of: "2026-11-25T03:00:00Z", stale: false };
+    for (const s of [empty, null, undefined]) {
+      const { unmount } = render(<FilmsView films={data()} now={NOW} streaming={s} />);
+      expect(screen.queryByRole("region", { name: "Now streaming" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/JustWatch/)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("shows the stale banner", () => {

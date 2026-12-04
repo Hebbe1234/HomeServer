@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { FilmNight, FilmNightItem } from "../api/filmNight";
-import { FilmNightCard, filmNightText, isFilmNightDay } from "./FilmNightCard";
+import type { StreamingNow } from "../api/streaming";
+import { FilmNightCard, filmNightText, isFilmNightDay, streamingText } from "./FilmNightCard";
 
 // 2026-11-26 is a Thursday, 27 Friday, 28 Saturday, 25 Wednesday, 29 Sunday (local time).
 const THURSDAY = new Date(2026, 10, 26, 10, 0);
@@ -67,5 +68,55 @@ describe("filmNightText", () => {
   it("skips films already seen", () => {
     const text = filmNightText(night({ shelf_on_watchlist: [item({ title: "Perfect Days", seen: true })] }));
     expect(text).toContain("Heat is on your shelf");
+  });
+});
+
+function streaming(extra: Partial<StreamingNow> = {}): StreamingNow {
+  return {
+    films: [
+      { title: "Alpha", year: 2020, link: "a", available_since: "2026-12-02", services: ["Netflix"] },
+      { title: "Beta", year: null, link: "b", available_since: "2026-12-01", services: ["Max"] },
+    ],
+    attribution: "Streaming data from JustWatch, via TMDB.",
+    as_of: new Date(2026, 10, 26, 3, 0).toISOString(),
+    stale: false,
+    ...extra,
+  };
+}
+
+describe("streamingText", () => {
+  it("lists the new arrivals with their service", () => {
+    expect(streamingText(streaming())).toBe("New on your services: Alpha (Netflix), Beta (Max)");
+  });
+
+  it("is null when nothing arrived or the data is stale", () => {
+    expect(streamingText(streaming({ films: [] }))).toBeNull();
+    expect(streamingText(streaming({ stale: true }))).toBeNull();
+    expect(streamingText(null)).toBeNull();
+  });
+});
+
+describe("FilmNightCard streaming section", () => {
+  it("shows the section with attribution on Thursday", () => {
+    render(<FilmNightCard filmNight={night()} streaming={streaming()} now={THURSDAY} />);
+    expect(screen.getByText(/New on your services: Alpha \(Netflix\)/)).toBeInTheDocument();
+    expect(screen.getByText(/JustWatch, via TMDB/)).toBeInTheDocument();
+  });
+
+  it("shows the section even without cinema or shelf ideas", () => {
+    render(
+      <FilmNightCard
+        filmNight={night({ cinema_on_watchlist: [], shelf_on_watchlist: [], shelf_other: [] })}
+        streaming={streaming()}
+        now={THURSDAY}
+      />,
+    );
+    expect(screen.getByText(/New on your services/)).toBeInTheDocument();
+  });
+
+  it("hides the section when empty", () => {
+    render(<FilmNightCard filmNight={night()} streaming={streaming({ films: [] })} now={THURSDAY} />);
+    expect(screen.queryByText(/New on your services/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/JustWatch/)).not.toBeInTheDocument();
   });
 });

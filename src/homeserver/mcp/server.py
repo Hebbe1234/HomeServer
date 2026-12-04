@@ -44,6 +44,7 @@ from homeserver.api.search import build_search
 from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
+from homeserver.api.streaming import StreamingNow
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
@@ -90,6 +91,9 @@ from homeserver.queries import (
 )
 from homeserver.queries import (
     get_reading_list as _get_reading_list,
+)
+from homeserver.queries import (
+    get_streaming_now as _get_streaming_now,
 )
 from homeserver.queries import (
     get_whats_on as _get_whats_on,
@@ -616,18 +620,26 @@ def build_mcp(deps: McpDeps) -> MCPServer:
     async def get_film_night() -> dict[str, Any]:
         """Film night ideas for the coming 7 days: `cinema_on_watchlist` (screenings of films on the
         Letterboxd watchlist, with venue and start), `shelf_on_watchlist` (films on the Jellyfin
-        shelf that are also on the watchlist) and `shelf_other` (other unwatched shelf films).
+        shelf that are also on the watchlist) and `shelf_other` (other unwatched shelf films),
+        plus `now_streaming` (watchlist films that recently arrived on a service I pay for, with
+        the required JustWatch/TMDB attribution) when there are any.
         Unseen films come first; watched shelf films are left out of `shelf_other`. Each item has
         a `source` tag (cinema or shelf). Includes as_of and a stale flag."""
 
         def load() -> Any:
             with deps.open_repo() as repo:
-                return _get_film_night(repo, deps.settings, deps.clock)
+                return (
+                    _get_film_night(repo, deps.settings, deps.clock),
+                    _get_streaming_now(repo, deps.settings, deps.clock),
+                )
 
-        result = await asyncio.to_thread(load)
+        result, streaming = await asyncio.to_thread(load)
         if result is None:
             return {"available": False, "reason": "no film night data yet"}
-        return FilmNight.from_result(result).model_dump(mode="json")
+        data = FilmNight.from_result(result).model_dump(mode="json")
+        if streaming.films:
+            data["now_streaming"] = StreamingNow.from_result(streaming).model_dump(mode="json")
+        return data
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_arr_shelf() -> dict[str, Any]:

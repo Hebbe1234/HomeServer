@@ -59,6 +59,7 @@ from homeserver.api.server_health import router as server_health_router
 from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
+from homeserver.api.streaming import router as streaming_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.timeline import router as timeline_router
 from homeserver.api.today import router as today_router
@@ -723,6 +724,7 @@ def create_app(
     app.include_router(bridge_days_router)
     app.include_router(films_router)
     app.include_router(film_night_router)
+    app.include_router(streaming_router)
     app.include_router(arr_router)
     app.include_router(whats_on_router)
     app.include_router(network_router)

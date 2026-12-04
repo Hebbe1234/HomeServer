@@ -1073,6 +1073,27 @@ def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> li
 
 
 @dataclass(frozen=True)
+class StreamingNowResult:
+    films: list[StreamingFilm]
+    as_of: datetime
+    stale: bool
+
+
+def get_streaming_now(repo: Repository, settings: Settings, clock: Clock) -> StreamingNowResult:
+    """`get_now_streaming` for today in the home time zone, plus the source's freshness."""
+    now = clock.now()
+    today = now.astimezone(ZoneInfo(settings.timezone)).date()
+    status = repo.get_status("streaming")
+    as_of = status.last_success.astimezone(UTC) if status and status.last_success else now
+    stale = (
+        status is None
+        or status.last_success is None
+        or now - as_of > timedelta(minutes=settings.streaming_max_age_minutes)
+    )
+    return StreamingNowResult(films=get_now_streaming(repo, today), as_of=as_of, stale=stale)
+
+
+@dataclass(frozen=True)
 class ReadingItem:
     id: str
     title: str
