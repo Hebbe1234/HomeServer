@@ -2451,6 +2451,40 @@
           "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       status AS metric,\n       count(*) AS captures\nFROM grafana_capture\nWHERE $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 53,
+      "type": "timeseries",
+      "title": "Pencilled: suggested blocks per week",
+      "description": "Blocks the hub pencilled into free gaps of the next two weeks, sampled weekly (count only, never the task titles).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 217
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       (payload->>'blocks')::int AS blocks,\n       (payload->>'minutes')::int AS minutes\nFROM grafana_records\nWHERE source = 'pencilled' AND kind = 'weekly' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

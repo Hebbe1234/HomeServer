@@ -209,3 +209,41 @@ describe("Timeline", () => {
     expect(css).toMatch(/\.tl-title[^}]*overflow-wrap:\s*anywhere/);
   });
 });
+
+describe("Timeline pencilled blocks", () => {
+  const block = {
+    task_id: "t1",
+    title: "Write report",
+    start: "2026-11-23T19:30:00+01:00",
+    end: "2026-11-23T20:15:00+01:00",
+  };
+
+  it("renders one dim line per block, in time order between timed items", () => {
+    render(
+      <Timeline
+        items={[standup, dinner, padel]}
+        now={NOW}
+        showNow={false}
+        pencilled={[block]}
+      />,
+    );
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("data-title"))).toEqual([
+      "Standup",
+      "Dinner",
+      "Write report",
+      "Padel",
+    ]);
+    const line = rows[2]!;
+    expect(line).toHaveAttribute("data-kind", "pencilled");
+    expect(within(line).getByText("Pencilled: Write report")).toBeInTheDocument();
+    expect(within(line).getByText("19:30–20:15")).toBeInTheDocument();
+    expect(within(line).queryByRole("button")).toBeNull();
+  });
+
+  it("shows nothing extra without blocks", () => {
+    render(<Timeline items={[standup]} now={NOW} showNow={false} pencilled={[]} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/Pencilled/)).toBeNull();
+  });
+});

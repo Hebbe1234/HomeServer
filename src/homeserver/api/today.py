@@ -5,9 +5,11 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
+from homeserver.api.pencilled import PencilledOut
 from homeserver.api.weather import CurrentWeather, get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.pencilled import get_pencilled
 from homeserver.queries import DayItem, DayResult, SourceInfo, get_day
 from homeserver.store.repo import Repository
 
@@ -54,6 +56,7 @@ class Today(BaseModel):
     weather: CurrentWeather | None
     sources: dict[str, SourceInfoOut]
     tripwires: list[FiredTripwireOut] = []  # fired, not yet shown; today only
+    pencilled: list[PencilledOut] = []  # suggested blocks starting that day (read-only)
 
     @classmethod
     def from_result(cls, result: DayResult) -> "Today":
@@ -79,6 +82,12 @@ def get_today(
     clock: Clock = request.app.state.clock
     result = get_day(repo, settings, clock, day)
     out = Today.from_result(result)
+    tz = ZoneInfo(settings.timezone)
+    out.pencilled = [
+        PencilledOut.from_block(b)
+        for b in get_pencilled(repo, settings, clock)
+        if b.start.astimezone(tz).date() == result.date
+    ]
     if day is None or day == clock.now().astimezone(ZoneInfo(settings.timezone)).date():
         out.tripwires = [
             FiredTripwireOut(id=t.id, text=t.text, fired_at=t.fired_at, fired_value=t.fired_value)

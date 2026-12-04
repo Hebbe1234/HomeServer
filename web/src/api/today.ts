@@ -17,6 +17,14 @@ export interface DayItem {
   state: ItemState | null; // timed items on today only
 }
 
+/** A task the hub suggests for a free gap (read-only; GET /today `pencilled`). */
+export interface PencilledBlock {
+  task_id: string;
+  title: string;
+  start: string;
+  end: string;
+}
+
 export interface Weather {
   temperature_c: number;
   wind_kmh: number;
@@ -41,6 +49,7 @@ export interface Today {
   weather: Weather | null; // today only
   sources: Record<SourceName, SourceInfo>;
   tripwires?: FiredTripwire[]; // fired, not yet shown (today only)
+  pencilled?: PencilledBlock[]; // suggested blocks starting that day
 }
 
 export type TodayErrorKind = "network" | "http" | "parse" | "timeout" | "aborted";
