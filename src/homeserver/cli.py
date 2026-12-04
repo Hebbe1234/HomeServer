@@ -1,11 +1,12 @@
-"""The `homeserver` command: dispatches to the `cast`, `token` and `backfill-calendar` groups."""
+"""The `homeserver` command: dispatches to the `cast`, `token` and backfill groups."""
 
 import sys
 
 from homeserver import cast_cli, token_cli
 from homeserver.sources.gcal import backfill
+from homeserver.sources.nature import backfill as nature_backfill
 
-USAGE = "usage: homeserver {cast,token,backfill-calendar} ..."
+USAGE = "usage: homeserver {cast,token,backfill-calendar,backfill-nature} ..."
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -14,6 +15,8 @@ def main(argv: list[str] | None = None) -> int:
         return token_cli.main(args[1:])
     if args and args[0] == "backfill-calendar":
         return backfill.main(args[1:])
+    if args and args[0] == "backfill-nature":
+        return nature_backfill.main(args[1:])
     if args and args[0] == "cast":
         return cast_cli.main(args)
     print(USAGE, file=sys.stderr)
