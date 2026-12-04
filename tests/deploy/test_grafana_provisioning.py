@@ -210,6 +210,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Streaming radar: watchlist match and last run",
         "Arr calendar: arrived items per week",
         "Arr calendar: service health",
+        "Fjord: water level (cm)",
+        "Fjord: water temperature (C)",
     }
 
 
@@ -801,3 +803,16 @@ def test_arr_panels_chart_arrivals_per_week_and_service_health() -> None:
     assert "kind = 'health'" in health[0]["rawSql"] and "DISTINCT ON" in health[0]["rawSql"]
     assert "source_status" in health[1]["rawSql"] and "source = 'arr'" in health[1]["rawSql"]
     assert "arr" in _whitelisted_sources()
+
+
+def test_fjord_panels_chart_level_and_water_temperature() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    level = panels["Fjord: water level (cm)"]["targets"][0]["rawSql"]
+    assert "source = 'fjord'" in level and "kind = 'observation'" in level
+    assert "payload->>'parameter' = 'sea_reg'" in level and "payload->>'station' AS metric" in level
+    assert "(payload->>'value')::float AS level_cm" in level
+    assert "$__timeFilter(observed_at)" in level
+    temp = panels["Fjord: water temperature (C)"]["targets"][0]["rawSql"]
+    assert "source = 'fjord'" in temp and "payload->>'parameter' = 'tw'" in temp
+    assert "$__timeFilter(observed_at)" in temp
+    assert "fjord" in _whitelisted_sources()

@@ -2,7 +2,7 @@
 
 Water level and temperature from DMI's open oceanographic observation API (tide gauges around the
 Limfjord and Aalborg). Part of epic #853. This page covers the client and source; the storm-surge rule,
-API, Day line and Grafana panel follow in #990 and #991 (the first three are in; see the README).
+API and Day line (#990) are in the README; the Hub data panels (#991) are below.
 
 ## DMI terms (re-read 2026-12-04)
 Source: https://www.dmi.dk/friedata/dokumentation/terms-of-use (the linked
@@ -41,3 +41,6 @@ Records are kind `observation`, external id `station:parameter:time`, payload
 `{station, parameter, value}`. A poll stores every value of the last two hours, so a missed run is
 made up and repeats are idempotent. A station with no recent value is skipped; any failed request or
 malformed payload raises and stores nothing from that poll.
+
+## Grafana
+The Hub data dashboard has two panels, `Fjord: water level (cm)` and `Fjord: water temperature (C)`, one line per station, from `grafana_records` (source `fjord` is whitelisted in `deploy/grafana-view.sql`). After a deploy re-run `deploy/grafana-db-reader.sh` so the view picks the source up.
