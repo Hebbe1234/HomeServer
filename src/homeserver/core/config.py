@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     electricity_max_age_minutes: int = Field(default=180, gt=0)
     # The nightly gap healer re-fetches days with no data from the last N local days.
     gap_backfill_days: int = Field(default=7, ge=0, le=60)
+    # Wish log (MCP tool calls and searches, no arguments): rows older than this are purged daily.
+    wish_log_retention_days: int = Field(default=90, gt=0)
     # Todoist is only enabled when a token is set (see docs/ for how to create one).
     todoist_token: SecretStr | None = None
     todoist_interval_minutes: int = Field(default=15, gt=0)

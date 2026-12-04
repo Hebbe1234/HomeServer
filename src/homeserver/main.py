@@ -161,6 +161,7 @@ from homeserver.tripwires import make_tripwire_hook
 from homeserver.vault.writer import make_vault_job
 from homeserver.web import mount_web
 from homeserver.welfare_job import make_welfare_job
+from homeserver.wish_log import WishLog, install_mcp_recording
 
 
 class _BareMcpPath:
@@ -630,6 +631,8 @@ def create_app(
     )
     # Must be created before the lifespan runs: it creates mcp.session_manager.
     mcp_app = build_mcp_app(mcp, resolved)
+    wish_log = WishLog(lambda: app.state.open_repo(), app_clock, resolved.wish_log_retention_days)
+    install_mcp_recording(mcp, wish_log)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -651,6 +654,7 @@ def create_app(
         nightly.append(("novelty", make_novelty_job(resolved, open_repo, app_clock), 5))
         nightly.append(("errata_grading", make_grading_job(resolved, open_repo, app_clock), 5))
         nightly.append(("field_fill", make_field_fill_job(resolved, open_repo, app_clock), 6))
+        nightly.append(("wish_log_purge", wish_log.purge_job(), 3))
         nightly.append(("search_reindex", reindex_nightly, resolved.search_reindex_hour_utc))
         nightly.append(
             ("ui_event_cleanup", make_ui_event_cleanup(resolved, open_repo, app_clock), 3)
@@ -736,6 +740,7 @@ def create_app(
     app.state.badges = default_badges
     app.state.open_repo = open_repo
     app.state.mcp = mcp
+    app.state.wish_log = wish_log
     app.state.auth_limiter = limiter
     app.state.ui_event_limiter = RateLimiter(RATE_MAX_BATCHES, RATE_WINDOW)
     app.state.capture_archiver = make_capture_archiver(resolved, open_repo, app_clock)
