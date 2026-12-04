@@ -202,6 +202,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Nature radar: sightings and species per week",
         "Nature radar: last run",
         "Light budget: estimated outdoor daylight minutes per week",
+        "Errata: hit rate per claim kind per week",
+        "Errata: latest misses",
     }
 
 
@@ -225,6 +227,7 @@ READABLE = {
     "grafana_source_run",
     "grafana_tripwire",
     "grafana_capture",
+    "grafana_claim",
 }
 
 
@@ -255,6 +258,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     or (
                         panel["title"].startswith(("Tripwires:", "Drop box:"))
                         and "$__timeFilter(created_at)" in sql
+                    )
+                    or (
+                        panel["title"].startswith("Errata:")
+                        and "$__timeFilter(subject_date)" in sql
                     )
                 )
                 assert "ORDER BY" in target["rawSql"].upper()
@@ -488,7 +495,7 @@ def test_auth_views_expose_metadata_only() -> None:
     for view in ("grafana_auth_events", "grafana_auth_tokens", "grafana_auth_sessions"):
         assert f"CREATE OR REPLACE VIEW {view}" in sql
     forbidden = ("secret_hash", "subject", "email", "SELECT *", "auth_session.id")
-    auth_part = sql[sql.index("grafana_auth_events") :]
+    auth_part = sql[sql.index("grafana_auth_events") : sql.index("grafana_whats_on_run_stat")]
     for word in forbidden:
         assert word not in auth_part, word
     # the session view must not expose the (hashed) session id either
@@ -695,3 +702,28 @@ def test_light_panel_reads_the_whitelisted_weekly_record() -> None:
     assert "outdoor_daylight_minutes" in sql
     assert "$__timeFilter(observed_at)" in sql
     assert "light" in _whitelisted_sources()
+
+
+def test_claim_view_exposes_only_the_grading_columns() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_claim") :].split(";")[0]
+    assert "FROM claim" in view
+    assert "SELECT *" not in view
+    for hidden in ("value", "grader_key"):
+        assert hidden not in view
+    for column in ("kind", "subject_date", "outcome", "detail"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_claim TO grafana_ro" in sql
+
+
+def test_errata_panels_chart_hit_rate_and_list_latest_misses() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    rate = panels["Errata: hit rate per claim kind per week"]["targets"][0]
+    assert rate["format"] == "time_series"
+    assert "FROM grafana_claim" in rate["rawSql"] and "outcome" in rate["rawSql"]
+    assert "date_trunc('week', subject_date)" in rate["rawSql"]
+    assert "$__timeFilter(subject_date)" in rate["rawSql"] and "kind AS metric" in rate["rawSql"]
+    misses = panels["Errata: latest misses"]["targets"][0]
+    assert misses["format"] == "table"
+    assert "FROM grafana_claim" in misses["rawSql"] and "outcome = 'miss'" in misses["rawSql"]
+    assert "ORDER BY subject_date DESC" in misses["rawSql"]
