@@ -88,6 +88,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_library",
         "get_task_graveyard",
         "get_overdue_rhythms",
+        "get_day_kinds",
         "get_task_history",
         "get_electricity_prices",
         "get_server_health_status",

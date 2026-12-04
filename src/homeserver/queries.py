@@ -2,7 +2,7 @@ import calendar
 import itertools
 import logging
 import statistics
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from homeserver.away import AwayWindow, detect_away
 from homeserver.core.clock import Clock
 from homeserver.core.config import ModelPrice, Settings
+from homeserver.daykind import holiday_days
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.presence import away_blocks, owner_changes
@@ -808,12 +809,13 @@ def _next_typical(
     slots: dict[tuple[int, int], list[int]],
     now: datetime,
     tz: ZoneInfo,
+    holidays: Collection[date] = (),
 ) -> CommuteNextTypical | None:
     local_now = now.astimezone(tz)
     candidates = []
     for offset in range(8):
         day = local_now.date() + timedelta(days=offset)
-        if day.weekday() >= 5:
+        if day.weekday() >= 5 or day in holidays:
             continue
         for start, end, d in windows:
             if d == direction and datetime.combine(day, end, tzinfo=tz) > local_now:
@@ -850,7 +852,8 @@ def get_commute(
 
     Per direction: the latest sample, the median travel time per weekday and hour of day and per
     weekday and 30-minute slot (home zone), the slowest sample, the verdict against the usual
-    time for the latest sample's slot and the usual time of the next commute window.
+    time for the latest sample's slot and the usual time of the next commute window. Samples from
+    public holidays do not count towards the typical times (a holiday Monday is not a Monday).
     """
     latest = repo.latest_record("commute", "drive_time")
     if latest is None:
@@ -858,6 +861,11 @@ def get_commute(
     tz = ZoneInfo(settings.timezone)
     windows = parse_windows(settings.commute_windows)
     now = clock.now()
+    holidays = holiday_days(
+        repo.session,
+        (now - timedelta(days=days)).astimezone(tz).date(),
+        now.astimezone(tz).date() + timedelta(days=8),
+    )
     samples: dict[str, list[tuple[datetime, CommuteSample]]] = {}
     for r in repo.list_records("commute", "drive_time", since=now - timedelta(days=days)):
         at = r.observed_at.astimezone(UTC)
@@ -870,6 +878,8 @@ def get_commute(
         buckets: dict[tuple[int, int], list[int]] = {}
         slots: dict[tuple[int, int], list[int]] = {}
         for local, s in items:
+            if local.date() in holidays:
+                continue
             buckets.setdefault((local.weekday(), local.hour), []).append(s.travel_seconds)
             slots.setdefault((local.weekday(), commute_slot(local)), []).append(s.travel_seconds)
         newest = max((s for _, s in items), key=lambda s: s.observed_at)
@@ -906,7 +916,7 @@ def get_commute(
                     if live
                     else None
                 ),
-                next_typical=_next_typical(direction, windows, slots, now, tz),
+                next_typical=_next_typical(direction, windows, slots, now, tz, holidays),
             )
         )
     status = repo.get_status("commute")

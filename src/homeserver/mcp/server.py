@@ -16,6 +16,7 @@ from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
+from homeserver.api.day_kinds import build_day_kinds
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.events import EventList, EventOut, build_dossier_body
 from homeserver.api.film_night import FilmNight
@@ -767,6 +768,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return Budget.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_day_kinds(
+        from_date: str | None = None, to_date: str | None = None
+    ) -> dict[str, Any]:
+        """Whether each day from `from_date` to `to_date` (YYYY-MM-DD, defaults: today and 30
+        days later, at most 366 days) is a workday, weekend, public holiday (with its Danish
+        name) or bridge day (klemmedag, a workday between a holiday and a weekend)."""
+        try:
+            start = datetime.date.fromisoformat(from_date) if from_date else None
+            end = datetime.date.fromisoformat(to_date) if to_date else None
+        except ValueError:
+            raise ValueError("from_date and to_date must be YYYY-MM-DD") from None
+        with deps.open_repo() as repo:
+            result = await build_day_kinds(repo, deps.settings, deps.clock, start, end)
+        return result.model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_commute")
     async def get_commute_tool(days: int = 14) -> dict[str, Any]:
