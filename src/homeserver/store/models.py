@@ -481,3 +481,17 @@ class NoveltySnapshotRow(Base):
     index: Mapped[float] = mapped_column(Float)
     new: Mapped[int] = mapped_column(Integer)
     distinct: Mapped[int] = mapped_column(Integer)
+
+
+class WishEventRow(Base):
+    """One MCP tool call or search and how it went (see homeserver.wish_log). No arguments."""
+
+    __tablename__ = "wish_event"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    kind: Mapped[str] = mapped_column(String(8))  # tool | search
+    name: Mapped[str] = mapped_column(String(64))
+    outcome: Mapped[str] = mapped_column(String(8))  # ok | empty | error | stale
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    term: Mapped[str | None] = mapped_column(String(80))  # normalised, search only

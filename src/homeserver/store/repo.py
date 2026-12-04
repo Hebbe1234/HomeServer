@@ -40,6 +40,7 @@ from homeserver.store.models import (
     UiEventDailyRow,
     WelfareStateRow,
     WhatsOnRunStatRow,
+    WishEventRow,
 )
 
 logger = logging.getLogger(__name__)
@@ -1254,6 +1255,25 @@ class Repository:
 
     def prune_ui_events(self, before: date) -> int:
         result = self._session.execute(delete(UiEventDailyRow).where(UiEventDailyRow.day < before))
+        return int(getattr(result, "rowcount", 0) or 0)
+
+    def add_wish_event(
+        self,
+        ts: datetime,
+        kind: str,
+        name: str,
+        outcome: str,
+        duration_ms: int,
+        term: str | None,
+    ) -> None:
+        self._session.add(
+            WishEventRow(
+                ts=ts, kind=kind, name=name, outcome=outcome, duration_ms=duration_ms, term=term
+            )
+        )
+
+    def prune_wish_events(self, before: datetime) -> int:
+        result = self._session.execute(delete(WishEventRow).where(WishEventRow.ts < before))
         return int(getattr(result, "rowcount", 0) or 0)
 
     def prune_auth_events(self, before: datetime) -> int:
