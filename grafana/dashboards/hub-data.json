@@ -2960,6 +2960,74 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'arr'"
         }
       ]
+    },
+    {
+      "id": 67,
+      "type": "timeseries",
+      "title": "Fjord: water level (cm)",
+      "description": "DMI tide gauge water level (sea_reg, cm relative to DMI's datum) per station, every 10 minutes.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 298
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'station' AS metric,\n       (payload->>'value')::float AS level_cm\nFROM grafana_records\nWHERE source = 'fjord' AND kind = 'observation' AND payload->>'parameter' = 'sea_reg'\n  AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "type": "timeseries",
+      "title": "Fjord: water temperature (C)",
+      "description": "DMI water temperature (tw, deg C) per station. Only stations with a fresh tw value report; the default Logstor Havn gauge has been stale since 2013.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 298
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'station' AS metric,\n       (payload->>'value')::float AS temperature_c\nFROM grafana_records\nWHERE source = 'fjord' AND kind = 'observation' AND payload->>'parameter' = 'tw'\n  AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
