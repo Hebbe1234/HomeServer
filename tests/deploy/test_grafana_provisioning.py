@@ -197,6 +197,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Tripwires: set vs fired per week",
         "Pencilled: suggested blocks per week",
         "Drop box: captures per week",
+        "Nature radar: sightings and species per week",
+        "Nature radar: last run",
     }
 
 
@@ -657,3 +659,14 @@ def test_pencilled_panel_reads_the_whitelisted_weekly_record() -> None:
     assert "source = 'pencilled'" in sql and "kind = 'weekly'" in sql
     assert "$__timeFilter(observed_at)" in sql
     assert "pencilled" in _whitelisted_sources()
+
+
+def test_nature_panels_chart_weekly_counts_and_last_run() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Nature radar: sightings and species per week"]["targets"][0]["rawSql"]
+    assert "source = 'nature'" in weekly and "kind = 'species_week'" in weekly
+    assert "grafana_records" in weekly and "$__timeFilter(observed_at)" in weekly
+    assert "count" in weekly and "species" in weekly
+    last = panels["Nature radar: last run"]["targets"][0]["rawSql"]
+    assert "source_status" in last and "last_success" in last and "source = 'nature'" in last
+    assert "nature" in _whitelisted_sources()
