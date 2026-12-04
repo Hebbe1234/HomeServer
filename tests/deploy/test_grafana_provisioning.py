@@ -216,6 +216,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Edition: headlines per day",
         "Edition: last fetch",
         "Wish log: events per outcome per day",
+        "Taste ledger: idea outcomes per week",
+        "Taste ledger: approval rate per theme",
     }
 
 
@@ -244,6 +246,7 @@ READABLE = {
     "grafana_novelty_snapshot",
     "grafana_mcp_exposure",
     "grafana_wish_event",
+    "grafana_taste_decision",
 }
 
 
@@ -274,7 +277,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(started_at)" in sql
                     )
                     or (
-                        panel["title"].startswith(("Tripwires:", "Drop box:"))
+                        panel["title"].startswith(("Tripwires:", "Drop box:", "Taste ledger:"))
                         and "$__timeFilter(created_at)" in sql
                     )
                     or (
@@ -879,3 +882,26 @@ def test_wish_panel_charts_events_per_outcome_per_day() -> None:
     assert "FROM grafana_wish_event" in sql and "outcome" in sql and "term" not in sql
     assert "$__timeFilter(ts)" in sql
     assert panel["targets"][0]["format"] == "time_series"
+
+
+def test_taste_view_exposes_no_free_text_and_skips_struck_rows() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_taste_decision") :].split(";")[0]
+    assert "FROM taste_decision" in view and "NOT struck" in view
+    assert "SELECT *" not in view
+    for column in ("outcome", "themes", "created_at", "decided_at"):
+        assert column in view
+    for hidden in ("title", "owner_quote", "issue_number"):
+        assert hidden not in view
+    assert "GRANT SELECT ON grafana_taste_decision TO grafana_ro" in sql
+
+
+def test_taste_panels_chart_outcomes_per_week_and_approval_rate_per_theme() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Taste ledger: idea outcomes per week"]["targets"][0]["rawSql"]
+    assert "FROM grafana_taste_decision" in weekly and "outcome AS metric" in weekly
+    assert "date_trunc('week'" in weekly and "$__timeFilter(" in weekly and "ORDER BY" in weekly
+    rate = panels["Taste ledger: approval rate per theme"]["targets"][0]
+    assert rate["format"] == "table"
+    assert "FROM grafana_taste_decision" in rate["rawSql"] and "unnest(" in rate["rawSql"]
+    assert "approved" in rate["rawSql"] and "rejected" in rate["rawSql"]

@@ -3190,6 +3190,87 @@
           "rawSql": "SELECT date_trunc('day', ts) AS time, outcome AS metric, count(*) AS events\nFROM grafana_wish_event\nWHERE $__timeFilter(ts)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 73,
+      "type": "timeseries",
+      "title": "Taste ledger: idea outcomes per week",
+      "description": "Idea issues per week they were raised, by outcome (approved, rejected, parked, waiting). Counts only: no titles or quotes are readable here. Struck rows are left out.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 325
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time, outcome AS metric, count(*) AS ideas\nFROM grafana_taste_decision\nWHERE $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 74,
+      "type": "table",
+      "title": "Taste ledger: approval rate per theme",
+      "description": "Approved over approved plus rejected per theme tag, with the sample size. Few decisions means the rate is weak evidence.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 334
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT theme,\n       count(*) FILTER (WHERE outcome = 'approved') AS approved,\n       count(*) FILTER (WHERE outcome = 'rejected') AS rejected,\n       count(*) AS ideas,\n       round((count(*) FILTER (WHERE outcome = 'approved'))::numeric\n             / NULLIF(count(*) FILTER (WHERE outcome IN ('approved', 'rejected')), 0), 2) AS approval_rate\nFROM grafana_taste_decision, unnest(themes) AS theme\nGROUP BY theme\nORDER BY ideas DESC, theme"
+        }
+      ]
     }
   ]
 }
