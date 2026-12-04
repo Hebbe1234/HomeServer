@@ -25,6 +25,7 @@ from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.horizon import build_horizon_body
 from homeserver.api.library import LibraryStatus
+from homeserver.api.light import LightOut, build_light
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
 from homeserver.api.pencilled import PencilledOut
@@ -314,6 +315,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return {**result.model_dump(mode="json"), "guidance": GUIDANCE}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_light() -> LightOut:
+        """Best daylight slot today on a short winter day. `status` is `slot` (see `text`, e.g.
+        "Best light: 11:40-12:20, 35% cloud, 20 free minutes", plus `starts_at`, `ends_at`,
+        `cloud_pct` and `free_minutes`), `no_slot` ("No free daylight today"), `long_daylight`
+        (more daylight than the threshold, nothing to say) or `unknown` (no sun times stored)."""
+
+        def load() -> LightOut:
+            with deps.open_repo() as repo:
+                return build_light(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_reentry() -> ReentryOut:

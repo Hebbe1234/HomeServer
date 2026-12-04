@@ -679,6 +679,12 @@ in localStorage, set when the page opens); sources without a page never get a do
 
 ## Before you go and re-entry
 
+`GET /light` (MCP tool `get_light`) names the best free daylight slot of a short winter day from
+the stored sunrise/sunset, the hourly cloud cover and the calendar: least cloud, then the longer
+stretch, at least 15 minutes ("Best light: 11:40-12:20, 35% cloud, 20 free minutes"). `status` is
+`slot`, `no_slot` ("No free daylight today"), `long_daylight` (daylight of `LIGHT_MAX_DAYLIGHT_HOURS`,
+default 9, or more) or `unknown`. The Day screen shows a note only for `slot`.
+
 `GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
 trip starts within `REENTRY_LEAD_DAYS`, default 3), `away`, `back` (a trip ended less than
 `REENTRY_BACK_DAYS` ago, default 2) or `none`. Before a trip it returns loans, birthdays and tasks

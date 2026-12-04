@@ -1796,6 +1796,17 @@ body {
   color: var(--muted);
 }
 
+.light-note {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.light-note-text {
+  margin: 0;
+  color: var(--muted);
+}
+
 .sky-note {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
