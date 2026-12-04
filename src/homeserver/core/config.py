@@ -283,6 +283,7 @@ class Settings(BaseSettings):
     # Owner devices (comma separated MACs) whose Wi-Fi presence tells whether the owner is home.
     # Blank: no presence inference.
     presence_device_macs: str = ""
+    errand_max_km: float = Field(default=3.0, gt=0)  # longest one-way walk suggested for an errand
     # Away detector: calendar titles containing one of these words (comma separated, case
     # insensitive) mark a trip when the event spans at least away_min_days days; an absence of
     # the owner's devices of at least away_presence_hours counts as away too.
