@@ -2840,3 +2840,52 @@ button.gap-cell {
   padding-top: 0.6em;
   font-weight: 600;
 }
+
+/* Taste ledger section on the Admin page. */
+.taste-theme {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.taste-theme[data-muted="true"] {
+  opacity: 0.55;
+}
+
+.taste-name {
+  min-width: 6em;
+}
+
+.taste-bar {
+  flex: 1 1 8em;
+  height: 0.7em;
+  background: var(--rule, rgba(0, 0, 0, 0.15));
+}
+
+.taste-fill {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+.taste-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+
+.taste-text {
+  flex: 1 1 14em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.taste-quote {
+  margin: 0.2em 0 0;
+  padding-left: 0.8em;
+  border-left: 2px solid var(--rule, rgba(0, 0, 0, 0.3));
+  font-style: italic;
+}
