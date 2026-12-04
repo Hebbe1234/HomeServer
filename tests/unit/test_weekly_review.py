@@ -20,6 +20,7 @@ class FakeRepo:
         self._success = success
         self.quests: list[Any] = []
         self.people: list[Any] = []
+        self.session = SimpleNamespace(get=lambda *a: None)  # no cached holiday years
 
         self.list_runs = lambda source, since: []
 
@@ -405,6 +406,63 @@ def test_presence_without_history_is_reported_missing() -> None:
     review = _review([], settings=OWNER)
     assert "presence" not in review.sections
     assert "network" in review.sources_missing
+
+
+def _daily(day: int, rise: tuple[int, int], sset: tuple[int, int]) -> Record:
+    """A weather record fetched on the 15th that carries the sun times of November `day` (UTC)."""
+    at = datetime(2026, 11, 15, 6, tzinfo=UTC)
+    daily = {
+        "date": f"2026-11-{day}",
+        "sunrise": datetime(2026, 11, day, *rise, tzinfo=UTC).isoformat(),
+        "sunset": datetime(2026, 11, day, *sset, tzinfo=UTC).isoformat(),
+        "daylight_seconds": 1,
+    }
+    return Record("weather", "current", f"{at.isoformat()}-{day}", {"daily": [daily]}, at)
+
+
+def _light_records() -> list[Record]:
+    def at(day: int, h: int, m: int = 0) -> datetime:
+        return datetime(2026, 11, day, h, m, tzinfo=UTC)
+
+    return [
+        _daily(10, (7, 0), (15, 0)),
+        _daily(17, (7, 0), (15, 0)),
+        _daily(18, (7, 0), (15, 0)),
+        _presence(at(9, 7), True),
+        _presence(at(10, 10), False),  # previous week: out 10:00-11:00 = 60 min in daylight
+        _presence(at(10, 11), True),
+        _presence(at(17, 12), False),  # this week: out 12:00-13:00 = 60 min
+        _presence(at(17, 13), True),
+        _presence(at(18, 14), False),  # out 14:00-17:00, only 14:00-15:00 is daylight
+        _presence(at(18, 17), True),
+        _presence(at(19, 20), False),  # 20:00-22:00 at night: no daylight that day, not counted
+        _presence(at(19, 22), True),
+    ]
+
+
+def test_light_row_counts_only_away_minutes_in_daylight_and_shows_the_trend() -> None:
+    row = _review(_light_records(), settings=OWNER).sections["light"][
+        "estimated_outdoor_daylight_minutes"
+    ]
+    assert row.this_week == 120
+    assert row.previous_week == 60
+    assert row.delta == 60
+
+
+def test_light_row_absent_without_presence_or_daylight() -> None:
+    assert "light" not in _review(_light_records()).sections  # no presence device configured
+    only_presence = [r for r in _light_records() if r.source == "network"]
+    assert "light" not in _review(only_presence, settings=OWNER).sections
+
+
+def test_light_row_ignores_a_day_long_trip() -> None:
+    records = [r for r in _light_records() if r.source == "weather"] + [
+        _presence(datetime(2026, 11, 16, 6, tzinfo=UTC), True),
+        _presence(datetime(2026, 11, 17, 8, tzinfo=UTC), False),  # away 2 days: a trip
+        _presence(datetime(2026, 11, 19, 8, tzinfo=UTC), True),
+    ]
+    row = _review(records, settings=OWNER).sections["light"]["estimated_outdoor_daylight_minutes"]
+    assert row.this_week == 0
 
 
 def _graveyard_snaps() -> list[Record]:

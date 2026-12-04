@@ -6,14 +6,17 @@ minutes between sunrise and sunset, cut at the hour boundaries of the cloud fore
 lowest cloud cover, then the longer stretch, then the earlier one, so the answer is deterministic.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.presence import away_blocks, owner_changes
 from homeserver.queries import list_events
+from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 
 MIN_SLOT = timedelta(minutes=15)
@@ -155,3 +158,69 @@ def get_light(repo: Repository, settings: Settings, clock: Clock) -> LightResult
     if slot is None:
         return LightResult("no_slot", hours, NO_SLOT_TEXT, None)
     return LightResult("slot", hours, slot.text, slot)
+
+
+# An absence of a day or more is a trip, not an outing: it never counts as time in daylight.
+MAX_OUTING = timedelta(hours=24)
+PRESENCE_LOOKBACK = timedelta(days=30)  # to know whether the owner was home when the week began
+Window = tuple[datetime, datetime]
+
+
+def overlap_minutes(away: Iterable[Window], daylight: Iterable[Window]) -> float:
+    """Minutes of `away` intervals that lie inside `daylight` windows (both lists may touch)."""
+    total = timedelta()
+    day_list = list(daylight)
+    for a_start, a_end in away:
+        for d_start, d_end in day_list:
+            lo, hi = max(a_start, d_start), min(a_end, d_end)
+            if hi > lo:
+                total += hi - lo
+    return total.total_seconds() / 60
+
+
+def daylight_windows(
+    records: Iterable[Record], tz: ZoneInfo, first: date, last: date
+) -> list[Window]:
+    """Sunrise-sunset windows per local day in [first, last]; the newest record wins per day."""
+    by_day: dict[date, Window] = {}
+    for r in sorted(records, key=lambda r: r.observed_at):
+        for row in r.payload.get("daily", []):
+            try:
+                rise = datetime.fromisoformat(row["sunrise"])
+                sset = datetime.fromisoformat(row["sunset"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            day = rise.astimezone(tz).date()
+            if first <= day <= last and sset > rise:
+                by_day[day] = (rise.astimezone(UTC), sset.astimezone(UTC))
+    return [by_day[d] for d in sorted(by_day)]
+
+
+def weekly_outdoor_minutes(
+    repo: Repository, settings: Settings, week_start: date, now: datetime
+) -> float | None:
+    """Estimated minutes outdoors in daylight in the Monday-Sunday week of `week_start`.
+
+    The presence away blocks (phone off the Wi-Fi) intersected with sunrise-sunset; crude, so the
+    figure is an estimate. None without presence history or stored daylight for the week.
+    """
+    tz = ZoneInfo(settings.timezone)
+    first = datetime.combine(week_start, time.min, tzinfo=tz).astimezone(UTC)
+    last_day = week_start + timedelta(days=6)
+    end = datetime.combine(last_day + timedelta(days=1), time.min, tzinfo=tz).astimezone(UTC)
+    changes = [c for c in owner_changes(repo, settings, first - PRESENCE_LOOKBACK) if c.at < end]
+    if not changes:
+        return None
+    # Records fetched up to a few days before the week already carry its sunrise and sunset.
+    weather = repo.list_records_between(
+        "weather", "current", first - timedelta(days=3), min(end, now)
+    )
+    windows = daylight_windows(weather, tz, week_start, last_day)
+    if not windows:
+        return None
+    blocks = [
+        (max(a, first), min(b, end, now))
+        for a, b in away_blocks(changes, min(end, now))
+        if b - a < MAX_OUTING
+    ]
+    return round(overlap_minutes([(a, b) for a, b in blocks if b > a], windows))

@@ -9,7 +9,7 @@ CREATE OR REPLACE VIEW grafana_records AS
               ELSE payload END AS payload,
          observed_at
   FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light');
 
 -- Auth monitoring (#549). Metadata only: never token hashes, session ids, subjects or emails.
 -- The tables come from migrations 0007-0009, which have run by the time this file is applied.

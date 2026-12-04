@@ -2631,6 +2631,40 @@
           "rawSql": "SELECT observed_at AS last_run, payload->>'day' AS day, payload->>'written' AS written, payload->>'files' AS total_files, payload->>'stopped' AS stopped\nFROM grafana_records\nWHERE source = 'vault' AND kind = 'run'\nORDER BY observed_at DESC\nLIMIT 1"
         }
       ]
+    },
+    {
+      "id": 58,
+      "type": "timeseries",
+      "title": "Light budget: estimated outdoor daylight minutes per week",
+      "description": "Minutes the owner's phone was off the home Wi-Fi between sunrise and sunset, per Monday-Sunday week (an estimate: the presence signal is crude).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 244
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       (payload->>'outdoor_daylight_minutes')::int AS outdoor_daylight_minutes\nFROM grafana_records\nWHERE source = 'light' AND kind = 'weekly' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
