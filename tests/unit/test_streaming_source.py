@@ -1,0 +1,161 @@
+from datetime import UTC, date, datetime, timedelta
+
+from homeserver.core.config import Settings
+from homeserver.main import default_registry
+from homeserver.sources.base import Record
+from homeserver.sources.letterboxd.import_csv import WatchlistEntry
+from homeserver.sources.streaming.client import Provider, TmdbFetchError, TmdbMovie
+from homeserver.sources.streaming.source import StreamingSource
+
+NETFLIX = Provider(8, "Netflix")
+VIAPLAY = Provider(76, "Viaplay")
+DRTV = Provider(999, "DR TV")
+D1 = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)
+D2 = D1 + timedelta(days=1)
+MATRIX = WatchlistEntry("The Matrix", 1999, date(2026, 1, 1), "https://boxd.it/m")
+ALIEN = WatchlistEntry("Alien", 1979, date(2026, 1, 1), "https://boxd.it/a")
+MOVIES = {"The Matrix": TmdbMovie(603, "The Matrix", 1999), "Alien": TmdbMovie(348, "Alien", 1979)}
+
+
+class Fake:
+    def __init__(self, providers: dict[int, list[Provider]]) -> None:
+        self.providers = providers
+        self.searches: list[str] = []
+        self.failing: set[int] = set()
+
+    async def search(self, title: str) -> list[TmdbMovie]:
+        self.searches.append(title)
+        return [MOVIES[title]]
+
+    async def lookup(self, tmdb_id: int) -> list[Provider]:
+        if tmdb_id in self.failing:
+            raise TmdbFetchError("boom")
+        return self.providers.get(tmdb_id, [])
+
+
+class Day:
+    """Runs the source repeatedly, feeding stored records back as the previous state."""
+
+    def __init__(
+        self,
+        fake: Fake,
+        mine: frozenset[int] = frozenset({8}),
+        free: bool = False,
+        entries: list[WatchlistEntry] | None = None,
+    ) -> None:
+        self.fake = fake
+        self.stored: dict[str, Record] = {}
+        self.mine = mine
+        self.free = free
+        self.entries = [MATRIX, ALIEN] if entries is None else entries
+
+    async def run(self, at: datetime) -> dict[str, Record]:
+        source = StreamingSource(
+            "k",
+            self.mine,
+            self.free,
+            lambda: self.entries,
+            lambda: {r.external_id: r.payload for r in self.stored.values()},
+            1440,
+            2880,
+            search=self.fake.search,
+            providers=self.fake.lookup,
+            now=lambda: at,
+            sleep=_no_sleep,
+        )
+        for r in await source.fetch():
+            self.stored[r.external_id] = r
+        return self.stored
+
+
+async def _no_sleep(_: float) -> None:
+    return None
+
+
+async def test_enters_set_sets_available_since_once_and_keeps_it() -> None:
+    fake = Fake({603: []})
+    day = Day(fake)
+    stored = await day.run(D1)
+    assert stored[MATRIX.uri].payload["available_since"] is None
+    fake.providers[603] = [NETFLIX]
+    stored = await day.run(D2)
+    assert stored[MATRIX.uri].payload["available_since"] == "2026-12-05"
+    stored = await day.run(D2 + timedelta(days=1))
+    assert stored[MATRIX.uri].payload["available_since"] == "2026-12-05"
+
+
+async def test_leaving_the_set_clears_and_return_resets() -> None:
+    fake = Fake({603: [NETFLIX]})
+    day = Day(fake)
+    await day.run(D1)
+    fake.providers[603] = [VIAPLAY]
+    stored = await day.run(D2)
+    assert stored[MATRIX.uri].payload["available_since"] is None
+    assert stored[MATRIX.uri].payload["providers"] == [{"id": 76, "name": "Viaplay"}]
+    fake.providers[603] = [NETFLIX]
+    stored = await day.run(D2 + timedelta(days=1))
+    assert stored[MATRIX.uri].payload["available_since"] == "2026-12-06"
+
+
+async def test_free_toggle_counts_free_services_only_when_on() -> None:
+    fake = Fake({603: [DRTV]})
+    off = await Day(fake).run(D1)
+    on = await Day(fake, free=True).run(D1)
+    assert off[MATRIX.uri].payload["available_since"] is None
+    assert on[MATRIX.uri].payload["available_since"] == "2026-12-04"
+
+
+async def test_empty_service_list_surfaces_nothing() -> None:
+    stored = await Day(Fake({603: [NETFLIX]}), mine=frozenset()).run(D1)
+    assert all(r.payload["available_since"] is None for r in stored.values())
+
+
+async def test_tmdb_id_cached_and_failed_film_keeps_previous_state() -> None:
+    fake = Fake({603: [NETFLIX], 348: [NETFLIX]})
+    day = Day(fake)
+    await day.run(D1)
+    assert fake.searches == ["The Matrix", "Alien"]
+    fake.failing = {603}
+    stored = await day.run(D2)
+    assert fake.searches == ["The Matrix", "Alien"]  # ids come from the stored records
+    assert stored[MATRIX.uri].payload["available_since"] == "2026-12-04"
+
+
+async def test_unmatched_film_is_stored_without_providers() -> None:
+    day = Day(Fake({}), entries=[WatchlistEntry("No Year", None, date(2026, 1, 1), "u")])
+    stored = await day.run(D1)
+    assert stored["u"].payload["tmdb_id"] is None
+    assert stored["u"].payload["available_since"] is None
+
+
+def _settings(**extra: object) -> Settings:
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        database_url="postgresql://u@h/db",
+        home_lat=55.68,
+        home_lon=12.57,
+        **extra,
+    )
+
+
+def _names(settings: Settings) -> list[str]:
+    return [s.name for s in default_registry(settings).all()]
+
+
+def test_registered_only_with_a_tmdb_key() -> None:
+    assert "streaming" not in _names(_settings())
+    assert "streaming" not in _names(_settings(tmdb_api_key=""))
+    assert "streaming" in _names(_settings(tmdb_api_key="k", streaming_my_services="8"))
+
+
+def test_settings_parse_service_ids() -> None:
+    s = _settings(streaming_my_services="8, x,337,", tmdb_api_key=" ")
+    assert s.streaming_my_service_ids == frozenset({8, 337})
+    assert s.tmdb_api_key is None
+    assert s.streaming_free_services is False
+    assert s.streaming_interval_minutes == 1440
+
+
+async def test_my_services_names_stored() -> None:
+    stored = await Day(Fake({603: [NETFLIX, VIAPLAY]})).run(D1)
+    assert stored[MATRIX.uri].payload["my_services"] == ["Netflix"]

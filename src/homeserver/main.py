@@ -109,6 +109,7 @@ from homeserver.sources.instapaper.archive_job import make_archive_runner
 from homeserver.sources.instapaper.client import InstapaperClient
 from homeserver.sources.instapaper.source import InstapaperSource
 from homeserver.sources.jellyfin.source import JellyfinSource
+from homeserver.sources.letterboxd.import_csv import WatchlistEntry
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
@@ -121,6 +122,8 @@ from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.space_weather.source import SpaceWeatherSource
 from homeserver.sources.storygraph import build_storygraph_client
 from homeserver.sources.storygraph.source import StoryGraphSource
+from homeserver.sources.streaming.source import KIND as STREAMING_KIND
+from homeserver.sources.streaming.source import StreamingSource
 from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.forecast import WeatherForecastSource
 from homeserver.sources.weather.source import WeatherSource
@@ -263,6 +266,19 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
     registry.register(
         ArrSource(arr_services, settings.arr_interval_minutes, settings.arr_max_age_minutes)
     )
+    if settings.tmdb_api_key is not None:
+        registry.register(
+            StreamingSource(
+                settings.tmdb_api_key.get_secret_value(),
+                settings.streaming_my_service_ids,
+                settings.streaming_free_services,
+                _streaming_watchlist_reader(open_repo),
+                _streaming_previous_reader(open_repo),
+                settings.streaming_interval_minutes,
+                settings.streaming_max_age_minutes,
+                tz=ZoneInfo(settings.timezone),
+            )
+        )
     if settings.github_token is not None:
         registry.register(
             GithubSource(
@@ -479,6 +495,41 @@ def _garmin_known_reader(open_repo: OpenRepo | None) -> Callable[[], Known]:
             return Known(
                 has_activities=repo.latest_record("garmin", "activity") is not None, days=days
             )
+
+    return read
+
+
+def _streaming_watchlist_reader(
+    open_repo: OpenRepo | None,
+) -> Callable[[], list[WatchlistEntry]]:
+    def read() -> list[WatchlistEntry]:
+        if open_repo is None:
+            return []
+        with open_repo() as repo:
+            return [
+                WatchlistEntry(
+                    title=r.payload["title"],
+                    year=r.payload.get("year"),
+                    added=r.observed_at.date(),
+                    uri=r.payload.get("link") or "",
+                )
+                for r in repo.list_records("letterboxd", "film_watchlist")
+                if r.payload.get("link")
+            ]
+
+    return read
+
+
+def _streaming_previous_reader(
+    open_repo: OpenRepo | None,
+) -> Callable[[], dict[str, dict[str, Any]]]:
+    def read() -> dict[str, dict[str, Any]]:
+        if open_repo is None:
+            return {}
+        with open_repo() as repo:
+            return {
+                r.external_id: r.payload for r in repo.list_records("streaming", STREAMING_KIND)
+            }
 
     return read
 
