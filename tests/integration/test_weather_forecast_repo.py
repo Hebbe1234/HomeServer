@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from homeserver.sources.base import run_source
 from homeserver.sources.weather.forecast import MODELS, WeatherForecastSource
+from homeserver.sources.weather.source import WeatherSource
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -60,3 +61,34 @@ async def test_snapshots_are_stored_idempotently_and_a_failing_model_is_reported
     assert status is not None
     assert status.last_success is not None
     assert status.last_error is not None and "ecmwf_ifs025" in status.last_error
+
+
+async def test_weather_record_stores_and_reloads_daily_light(session: Session) -> None:
+    body = {
+        "current": {
+            "time": "2026-12-04T10:00",
+            "temperature_2m": 3.0,
+            "weather_code": 3,
+            "wind_speed_10m": 9.0,
+        },
+        "daily": {
+            "time": ["2026-12-04"],
+            "sunrise": ["2026-12-04T07:40"],
+            "sunset": ["2026-12-04T14:35"],
+            "daylight_duration": [24900.0],
+        },
+    }
+    repo = Repository(session)
+    with respx.mock:
+        respx.get(URL).respond(json=body)
+        await run_source(WeatherSource(57.0, 9.9, 15, 45), repo, FixedClock(NOW))
+
+    stored = repo.list_records("weather", "current")
+    assert stored[0].payload["daily"] == [
+        {
+            "date": "2026-12-04",
+            "sunrise": "2026-12-04T07:40:00+00:00",
+            "sunset": "2026-12-04T14:35:00+00:00",
+            "daylight_seconds": 24900.0,
+        }
+    ]

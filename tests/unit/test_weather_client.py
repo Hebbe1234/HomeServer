@@ -8,7 +8,7 @@ import pytest
 import respx
 
 from homeserver.sources.base import run_source
-from homeserver.sources.weather.client import WeatherFetchError, fetch_current
+from homeserver.sources.weather.client import DailyLight, WeatherFetchError, fetch_current
 from homeserver.sources.weather.source import WeatherSource
 
 URL = "https://api.open-meteo.com/v1/forecast"
@@ -24,6 +24,12 @@ GOOD: dict[str, Any] = {
     "hourly": {
         "time": ["2026-11-22T10:00", "2026-11-22T11:00", "2026-11-22T12:00"],
         "cloud_cover": [35, None, 80],
+    },
+    "daily": {
+        "time": ["2026-11-22", "2026-11-23"],
+        "sunrise": ["2026-11-22T06:55", "2026-11-22T06:57"],
+        "sunset": ["2026-11-22T14:40", "2026-11-23T14:38"],
+        "daylight_duration": [28500.5, 28260.0],
     },
 }
 
@@ -42,6 +48,7 @@ async def test_fetch_current_parses_open_meteo_response() -> None:
     params = route.calls.last.request.url.params
     assert params["current"] == "temperature_2m,weather_code,wind_speed_10m,cloud_cover"
     assert params["hourly"] == "cloud_cover"
+    assert params["daily"] == "sunrise,sunset,daylight_duration"
     assert params["forecast_hours"] == "48"
     assert obs.cloud_cover_pct == 35.0
     assert obs.cloud_hours == (
@@ -154,4 +161,52 @@ async def test_source_stores_cloud_cover_in_the_record() -> None:
     assert records[0].payload["cloud_hours"][0] == {
         "time": "2026-11-22T10:00:00+00:00",
         "pct": 35.0,
+    }
+
+
+async def test_fetch_current_parses_daily_light() -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=GOOD)
+        async with httpx.AsyncClient() as client:
+            obs = await fetch_current(client, 55.68, 12.57)
+    assert obs.daily[0] == DailyLight(
+        day="2026-11-22",
+        sunrise=datetime(2026, 11, 22, 6, 55, tzinfo=UTC),
+        sunset=datetime(2026, 11, 22, 14, 40, tzinfo=UTC),
+        daylight_seconds=28500.5,
+    )
+    assert len(obs.daily) == 2
+
+
+async def test_fetch_current_without_daily_gives_empty_and_skips_bad_days() -> None:
+    body = {
+        **GOOD,
+        "daily": {
+            "time": ["2026-11-22", "2026-11-23"],
+            "sunrise": ["2026-11-22T06:55", None],
+            "sunset": ["2026-11-22T14:40", None],
+            "daylight_duration": [28500, None],
+        },
+    }
+    with respx.mock:
+        respx.get(URL).respond(json=body)
+        async with httpx.AsyncClient() as client:
+            obs = await fetch_current(client, 55.68, 12.57)
+    assert [d.day for d in obs.daily] == ["2026-11-22"]
+    old = {"current": GOOD["current"]}
+    with respx.mock:
+        respx.get(URL).respond(json=old)
+        async with httpx.AsyncClient() as client:
+            assert (await fetch_current(client, 55.68, 12.57)).daily == ()
+
+
+async def test_source_stores_daily_light_in_the_record() -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=GOOD)
+        records = await WeatherSource(55.68, 12.57, 15, 45).fetch()
+    assert records[0].payload["daily"][0] == {
+        "date": "2026-11-22",
+        "sunrise": "2026-11-22T06:55:00+00:00",
+        "sunset": "2026-11-22T14:40:00+00:00",
+        "daylight_seconds": 28500.5,
     }
