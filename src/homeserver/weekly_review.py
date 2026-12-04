@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from homeserver.bridgedays import review_line, upcoming_bridge_days
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
@@ -84,6 +85,7 @@ class WeeklyReview:
     triage_line: str | None = None  # "triaged 14 tasks, 3 buried"; None without triage actions
     inbox: list[InboxItem] = field(default_factory=list)  # oldest unprocessed drop-box items
     inbox_total: int = 0  # all unprocessed items older than a day
+    bridge_line: str | None = None  # best free bridge days of the next 12 months; None if none
 
 
 def last_full_week_start(today: date) -> date:
@@ -607,4 +609,5 @@ def get_weekly_review(
         triage_line(repo, start, end),
         inbox,
         inbox_total,
+        review_line(upcoming_bridge_days(repo, settings, clock)[1]),
     )

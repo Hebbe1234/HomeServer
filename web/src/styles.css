@@ -1807,6 +1807,17 @@ body {
   color: var(--muted);
 }
 
+.bridge-note {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.bridge-note-text {
+  margin: 0;
+  color: var(--muted);
+}
+
 .sky-note {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
