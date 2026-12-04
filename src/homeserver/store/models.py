@@ -376,3 +376,16 @@ class TripwireSampleRow(Base):
     tripwire_id: Mapped[int] = mapped_column(Integer, index=True)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     value: Mapped[float | None] = mapped_column(Float)  # None: the field had no value
+
+
+class HolidayYearRow(Base):
+    """One year of public holidays for a country, as fetched from Nager.Date (see daykind.py)."""
+
+    __tablename__ = "holiday_year"
+
+    country: Mapped[str] = mapped_column(String(2), primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # ISO date -> local holiday name.
+    holidays: Mapped[dict[str, str]] = mapped_column(JSONB)
+    source: Mapped[str] = mapped_column(String(16))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

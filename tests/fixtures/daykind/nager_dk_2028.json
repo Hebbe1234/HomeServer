@@ -1,0 +1,122 @@
+[
+ {
+  "date": "2028-01-01",
+  "localName": "Nytårsdag",
+  "name": "New Year's Day",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-04-13",
+  "localName": "Skærtorsdag",
+  "name": "Maundy Thursday",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-04-14",
+  "localName": "Langfredag",
+  "name": "Good Friday",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-04-16",
+  "localName": "Påskedag",
+  "name": "Easter Sunday",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-04-17",
+  "localName": "2. Påskedag",
+  "name": "Easter Monday",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-05-25",
+  "localName": "Kristi Himmelfartsdag",
+  "name": "Ascension Day",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-05-26",
+  "localName": "Banklukkedag",
+  "name": "Bank closing day",
+  "types": [
+   "Bank",
+   "School",
+   "Optional"
+  ]
+ },
+ {
+  "date": "2028-06-04",
+  "localName": "Pinsedag",
+  "name": "Pentecost",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-06-05",
+  "localName": "Grundlovsdag",
+  "name": "Constitution Day",
+  "types": [
+   "Bank",
+   "School",
+   "Optional"
+  ]
+ },
+ {
+  "date": "2028-06-05",
+  "localName": "2. Pinsedag",
+  "name": "Whit Monday",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-12-24",
+  "localName": "Juleaftensdag",
+  "name": "Christmas Eve",
+  "types": [
+   "Bank",
+   "School",
+   "Optional"
+  ]
+ },
+ {
+  "date": "2028-12-25",
+  "localName": "Juledag / 1. juledag",
+  "name": "Christmas Day",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-12-26",
+  "localName": "2. juledag",
+  "name": "St. Stephen's Day",
+  "types": [
+   "Public"
+  ]
+ },
+ {
+  "date": "2028-12-31",
+  "localName": "Nytårsaftensdag",
+  "name": "New Year's Eve",
+  "types": [
+   "Bank",
+   "School",
+   "Optional"
+  ]
+ }
+]
