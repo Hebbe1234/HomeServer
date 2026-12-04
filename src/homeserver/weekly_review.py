@@ -18,6 +18,7 @@ from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.light import weekly_outdoor_minutes
 from homeserver.nature import nature_line
+from homeserver.novelty_view import novelty_line
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
@@ -90,6 +91,7 @@ class WeeklyReview:
     bridge_line: str | None = None  # best free bridge days of the next 12 months; None if none
     nature_line: str | None = None  # notable bird sighting as of the week's end; None if none
     errata_line: str | None = None  # '3 claims wrong this week: ...'; None when none were wrong
+    novelty_line: str | None = None  # novelty index and stalest area; None without snapshots
 
 
 def last_full_week_start(today: date) -> date:
@@ -616,4 +618,5 @@ def get_weekly_review(
         review_line(upcoming_bridge_days(repo, settings, clock)[1]),
         nature_line(repo, settings, clock, min(week_start + timedelta(days=6), today)),
         review_errata_line(repo, week_start),
+        novelty_line(repo, min(week_start + timedelta(days=6), today)),
     )

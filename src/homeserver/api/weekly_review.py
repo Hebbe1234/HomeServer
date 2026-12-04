@@ -43,6 +43,8 @@ GUIDANCE = (
     'one row "Nature" when present. '
     "Add `errata_line` (claims the hub made that turned out wrong this week) as one short line "
     "when present, so the owner knows what not to trust. "
+    "Add `novelty_line` (how new the last 30 days were and the stalest area) as one line "
+    "when present. "
     "End with a few questions to reflect on."
 )
 
@@ -97,6 +99,7 @@ class WeeklyReviewOut(BaseModel):
     bridge_line: str | None = None
     nature_line: str | None = None
     errata_line: str | None = None
+    novelty_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -122,6 +125,7 @@ class WeeklyReviewOut(BaseModel):
             bridge_line=result.bridge_line,
             nature_line=result.nature_line,
             errata_line=result.errata_line,
+            novelty_line=result.novelty_line,
         )
 
 
