@@ -57,6 +57,8 @@ def app(
         yield Repository(session)
 
     app.state.open_repo = open_repo
+    # One session is shared across threads here, so record wish-log rows inline.
+    app.state.wish_log.record_in_background = app.state.wish_log.record
     yield app  # type: ignore[misc]
     app.state.engine.dispose()
 
