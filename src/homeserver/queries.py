@@ -17,6 +17,7 @@ from homeserver.errata import note_claim
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
 from homeserver.presence import away_blocks, owner_changes
+from homeserver.runway import disk_items
 from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
@@ -2646,6 +2647,102 @@ def get_whats_on(
     return WhatsOnResult(events=events, as_of=as_of, stale=now - as_of > max_age)
 
 
+ARR_NEW_HOURS = 24
+ARR_UPCOMING_DAYS = 7
+
+
+@dataclass(frozen=True)
+class ArrShelfItem:
+    service: str  # sonarr or radarr
+    title: str
+    subtitle: str
+    at: datetime | None  # arrived: when the file landed; upcoming: release
+
+
+@dataclass(frozen=True)
+class ArrDiskGuard:
+    path: str
+    percent: float
+    threshold: float
+    days_left: float | None  # the runway's estimate until the disk is full; None when unknown
+
+
+@dataclass(frozen=True)
+class ArrShelfResult:
+    arrived: list[ArrShelfItem]  # on disk within the last 24 h, newest first
+    upcoming: list[ArrShelfItem]  # releases in the next 7 days, soonest first
+    downloading: int  # items in the Sonarr and Radarr queues
+    disk: ArrDiskGuard | None  # set only when the media volume is at or over the threshold
+    as_of: datetime
+    stale: bool
+
+
+def _arr_disk_guard(repo: Repository, settings: Settings, now: datetime) -> ArrDiskGuard | None:
+    latest = repo.latest_record("server", "metrics")
+    if latest is None:
+        return None
+    for disk in latest.payload.get("disks") or []:
+        total, used = disk.get("total_bytes"), disk.get("used_bytes")
+        if disk.get("path") != settings.arr_media_path or not total or used is None:
+            continue
+        percent = used / total * 100
+        if percent < settings.arr_disk_warn_percent:
+            return None
+        days_left = next(
+            (i.days_left for i in disk_items(repo, now) if i.name == f"disk:{disk['path']}"), None
+        )
+        return ArrDiskGuard(
+            path=disk["path"],
+            percent=round(percent, 1),
+            threshold=settings.arr_disk_warn_percent,
+            days_left=days_left,
+        )
+    return None
+
+
+def get_arr_shelf(repo: Repository, settings: Settings, clock: Clock) -> ArrShelfResult | None:
+    """What Sonarr and Radarr put on the shelf lately, what is coming, and the media disk guard.
+
+    An item counts as new when its file landed within 24 h (its release when the file date is
+    unknown). None when the arr source never stored anything.
+    """
+    calendar = repo.list_records("arr", "calendar")
+    queues = repo.list_records("arr", "queue")
+    if not calendar and not queues:
+        return None
+    now = clock.now()
+    new_since = now - timedelta(hours=ARR_NEW_HOURS)
+    horizon = now + timedelta(days=ARR_UPCOMING_DAYS)
+    arrived: list[ArrShelfItem] = []
+    upcoming: list[ArrShelfItem] = []
+    for r in calendar:
+        p = r.payload
+        stamp = p.get("file_added") or p.get("release")
+        at = datetime.fromisoformat(stamp) if stamp else None
+        item = ArrShelfItem(p["service"], p["title"], p.get("subtitle") or "", at)
+        if p["state"] == "arrived":
+            if at is not None and new_since <= at <= now:
+                arrived.append(item)
+        elif at is not None and now <= at <= horizon:
+            upcoming.append(item)
+    arrived.sort(key=lambda i: (i.at or now, i.title), reverse=True)
+    upcoming.sort(key=lambda i: (i.at or horizon, i.title))
+    status = repo.get_status("arr")
+    as_of = (
+        status.last_success
+        if status is not None and status.last_success is not None
+        else max(r.observed_at for r in [*calendar, *queues])
+    ).astimezone(UTC)
+    return ArrShelfResult(
+        arrived=arrived,
+        upcoming=upcoming,
+        downloading=sum(len(r.payload.get("items") or []) for r in queues),
+        disk=_arr_disk_guard(repo, settings, now),
+        as_of=as_of,
+        stale=now - as_of > timedelta(minutes=settings.arr_max_age_minutes),
+    )
+
+
 FILM_NIGHT_DAYS = 7
 
 
@@ -2655,6 +2752,7 @@ class FilmNightItem:
     year: int | None
     source: Literal["cinema", "shelf"]
     seen: bool  # played on Jellyfin or logged in the Letterboxd diary
+    on_shelf: bool = False  # the film is on the shelf (Jellyfin or a finished Radarr download)
     venue: str | None = None
     start: datetime | None = None
     url: str | None = None
@@ -2669,6 +2767,34 @@ class FilmNightResult:
     stale: bool
 
 
+def _shelf_films(repo: Repository) -> list[tuple[str, int | None, bool]]:
+    """(title, year, played) of films on the shelf: Jellyfin, plus finished Radarr downloads.
+
+    A Radarr film whose TMDB id is already on Jellyfin is the same film and not added twice.
+    """
+    films: list[tuple[str, int | None, bool]] = []
+    tmdb_ids: set[int] = set()
+    for r in repo.list_records("jellyfin", "film"):
+        films.append((r.payload["title"], r.payload.get("year"), bool(r.payload.get("played"))))
+        if isinstance(r.payload.get("tmdb_id"), int):
+            tmdb_ids.add(r.payload["tmdb_id"])
+    known = {(normalize_title(t), y) for t, y, _ in films}
+    for r in repo.list_records("arr", "calendar"):
+        p = r.payload
+        if p.get("service") != "radarr" or p.get("state") != "arrived":
+            continue
+        tmdb = p.get("tmdb_id")
+        if isinstance(tmdb, int):
+            if tmdb in tmdb_ids:
+                continue
+            tmdb_ids.add(tmdb)
+        key = (normalize_title(p["title"]), p.get("year"))
+        if key in known:
+            continue
+        films.append((p["title"], p.get("year"), False))
+    return films
+
+
 def get_film_night(repo: Repository, settings: Settings, clock: Clock) -> FilmNightResult | None:
     """Cinema screenings and shelf films worth a film night; None if no source has any data.
 
@@ -2681,7 +2807,8 @@ def get_film_night(repo: Repository, settings: Settings, clock: Clock) -> FilmNi
     events = [
         r.payload for r in repo.list_records("whats_on", "event") if r.payload.get("kind") == "film"
     ]
-    shelf = repo.list_records("jellyfin", "film")
+    shelf = _shelf_films(repo)
+    on_shelf = SeenFilms((title, year) for title, year, _ in shelf)
     watchlist = SeenFilms(
         (r.payload["title"], r.payload.get("year"))
         for r in repo.list_records("letterboxd", "film_watchlist")
@@ -2706,19 +2833,19 @@ def get_film_night(repo: Repository, settings: Settings, clock: Clock) -> FilmNi
                 year=year,
                 source="cinema",
                 seen=diary.seen(p["title"], year),
+                on_shelf=on_shelf.seen(p["title"], year),
                 venue=p["venue"],
                 start=start,
                 url=p.get("url"),
             )
         )
-    cinema.sort(key=lambda f: (f.seen, f.start or horizon, f.title))
+    cinema.sort(key=lambda f: (f.seen, not f.on_shelf, f.start or horizon, f.title))
 
     on_list: list[FilmNightItem] = []
     other: list[FilmNightItem] = []
-    for r in shelf:
-        title, year = r.payload["title"], r.payload.get("year")
-        seen = bool(r.payload.get("played")) or diary.seen(title, year)
-        item = FilmNightItem(title=title, year=year, source="shelf", seen=seen)
+    for title, year, played in shelf:
+        seen = played or diary.seen(title, year)
+        item = FilmNightItem(title=title, year=year, source="shelf", seen=seen, on_shelf=True)
         if watchlist.seen(title, year):
             on_list.append(item)
         elif not seen:

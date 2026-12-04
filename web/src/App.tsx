@@ -14,6 +14,11 @@ import { saveCheckin } from "./api/checkin";
 import { sayImFine } from "./api/welfare";
 import { CheckinNote } from "./components/CheckinNote";
 import { WelfareNote } from "./components/WelfareNote";
+import {
+  ArrShelfNote,
+  arrDiskText,
+  arrShelfText,
+} from "./components/ArrShelfNote";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { PriceCard } from "./components/PriceCard";
@@ -49,7 +54,11 @@ import InboxPage from "./pages/InboxPage";
 import TriagePage from "./pages/TriagePage";
 import { TriageLink } from "./components/TriageLink";
 import { useTriage } from "./hooks/useTriage";
-import { readOpenedDay, rememberOpened, shouldAutoOpenTriage } from "./triageGate";
+import {
+  readOpenedDay,
+  rememberOpened,
+  shouldAutoOpenTriage,
+} from "./triageGate";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
 import { markSeen } from "./sourceSeen";
@@ -59,6 +68,7 @@ import { useCheckins } from "./hooks/useCheckins";
 import { useWelfare } from "./hooks/useWelfare";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
+import { useArrShelf } from "./hooks/useArrShelf";
 import { useFilmNight } from "./hooks/useFilmNight";
 import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
@@ -78,7 +88,11 @@ import { useQuest } from "./hooks/useQuest";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
-import { NoteBudget, useNoteBudget, type BudgetNote } from "./components/NoteBudget";
+import {
+  NoteBudget,
+  useNoteBudget,
+  type BudgetNote,
+} from "./components/NoteBudget";
 import { useEngagement } from "./hooks/useEngagement";
 import { useHorizon } from "./hooks/useHorizon";
 import { TripwireNote } from "./components/TripwireNote";
@@ -111,6 +125,7 @@ function DayScreen() {
   const fuel = useFuel();
   const commute = useCommute();
   const filmNight = useFilmNight();
+  const arrShelf = useArrShelf();
   const freshAir = useFreshAir();
   const light = useLight();
   const bridgeDays = useBridgeDays();
@@ -137,7 +152,12 @@ function DayScreen() {
   const triageDue =
     offset === 0 &&
     triage !== null &&
-    shouldAutoOpenTriage(now, triage.triggerTime, triage.tasks.length, readOpenedDay());
+    shouldAutoOpenTriage(
+      now,
+      triage.triggerTime,
+      triage.tasks.length,
+      readOpenedDay(),
+    );
   useEffect(() => {
     if (!triageDue) return;
     rememberOpened(new Date());
@@ -212,6 +232,12 @@ function DayScreen() {
     { id: "price", present: !!(prices || fuel) },
     { id: "commute", present: !!commute && commute.directions.length > 0 },
     { id: "film-night", present: hasFilmNight },
+    {
+      id: "arr-shelf",
+      present:
+        offset === 0 && (!!arrShelfText(arrShelf) || !!arrDiskText(arrShelf)),
+      urgent: !!arrDiskText(arrShelf),
+    },
     { id: "fresh-air", present: !!freshAir?.text },
     { id: "light", present: light?.status === "slot" },
     { id: "bridge-day", present: !!bridgeDays?.line },
@@ -225,13 +251,21 @@ function DayScreen() {
       present: !!birthdays && birthdays.length > 0,
       urgent: !!birthdays?.some((b) => b.days_until <= 1),
     },
-    { id: "horizon", present: offset === 0 && !!horizon && !horizon.calendar_stale },
+    {
+      id: "horizon",
+      present: offset === 0 && !!horizon && !horizon.calendar_stale,
+    },
     {
       id: "reentry",
-      present: offset === 0 && (reentry?.state === "before" || reentry?.state === "back"),
+      present:
+        offset === 0 &&
+        (reentry?.state === "before" || reentry?.state === "back"),
       urgent: true,
     },
-    { id: "graveyard", present: offset === 0 && !!graveyard && graveyard.tasks.length > 0 },
+    {
+      id: "graveyard",
+      present: offset === 0 && !!graveyard && graveyard.tasks.length > 0,
+    },
     { id: "rhythms", present: offset === 0 && !!rhythms && rhythms.length > 0 },
   ];
   const budget = useNoteBudget(budgetNotes, engagement);
@@ -271,17 +305,26 @@ function DayScreen() {
               </TrackedCard>
             </div>
           )}
-          {commute && commute.directions.length > 0 && budget.show("commute") && (
-            <div className="slot" data-slot="commute">
-              <TrackedCard id="commute">
-                <CommuteNote commute={commute} now={now} />
-              </TrackedCard>
-            </div>
-          )}
+          {commute &&
+            commute.directions.length > 0 &&
+            budget.show("commute") && (
+              <div className="slot" data-slot="commute">
+                <TrackedCard id="commute">
+                  <CommuteNote commute={commute} now={now} />
+                </TrackedCard>
+              </div>
+            )}
           {hasFilmNight && budget.show("film-night") && (
             <div className="slot" data-slot="film-night">
               <TrackedCard id="film-night">
                 <FilmNightCard filmNight={filmNight} now={now} />
+              </TrackedCard>
+            </div>
+          )}
+          {offset === 0 && budget.show("arr-shelf") && (
+            <div className="slot" data-slot="arr-shelf">
+              <TrackedCard id="arr-shelf">
+                <ArrShelfNote shelf={arrShelf} />
               </TrackedCard>
             </div>
           )}

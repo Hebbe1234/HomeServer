@@ -1,6 +1,22 @@
 [
-  {"id": 201, "title": "Film One", "year": 2026, "digitalRelease": "2026-12-02T00:00:00Z",
-   "inCinemas": "2026-10-01T00:00:00Z", "hasFile": true},
-  {"id": 202, "title": "Film Two", "year": 2026, "inCinemas": "2026-12-12T00:00:00Z",
-   "hasFile": false}
+ {
+  "id": 201,
+  "title": "Film One",
+  "year": 2026,
+  "digitalRelease": "2026-12-02T00:00:00Z",
+  "inCinemas": "2026-10-01T00:00:00Z",
+  "hasFile": true,
+  "tmdbId": 5551,
+  "movieFile": {
+   "dateAdded": "2026-12-03T22:00:00Z"
+  }
+ },
+ {
+  "id": 202,
+  "title": "Film Two",
+  "year": 2026,
+  "inCinemas": "2026-12-12T00:00:00Z",
+  "hasFile": false,
+  "tmdbId": 5552
+ }
 ]

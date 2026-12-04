@@ -2750,3 +2750,19 @@ button.gap-cell {
   gap: 0.6em;
   margin-top: 0.5em;
 }
+
+.arr-shelf {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+}
+
+.arr-shelf-text,
+.arr-shelf-disk {
+  margin: 0;
+  color: var(--muted);
+}
+
+.arr-shelf-disk {
+  color: var(--ink);
+  font-weight: 600;
+}

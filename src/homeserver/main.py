@@ -12,6 +12,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
+from homeserver.api.arr import router as arr_router
 from homeserver.api.auth import router as auth_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
@@ -722,6 +723,7 @@ def create_app(
     app.include_router(bridge_days_router)
     app.include_router(films_router)
     app.include_router(film_night_router)
+    app.include_router(arr_router)
     app.include_router(whats_on_router)
     app.include_router(network_router)
     app.include_router(presence_router)
