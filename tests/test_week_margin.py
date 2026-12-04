@@ -6,6 +6,7 @@ from homeserver.week_margin import (
     MarginTask,
     compute_week_margin,
     day_margin,
+    rank_candidates,
 )
 
 TZ = ZoneInfo("Europe/Copenhagen")
@@ -98,3 +99,25 @@ def test_threshold_is_strictly_below_75_percent() -> None:
     r = compute_week_margin(week, [], _history(8), NOW, tz=TZ)
     assert r.total_minutes == 4 * 840
     assert r.squeezed is (0.75 * base > 4 * 840)
+
+
+def test_candidates_rank_tasks_and_skipped_events_together() -> None:
+    found = rank_candidates(
+        [("Call bank", 3), ("Sort photos", 6)],
+        [("Pottery class", 2.6), ("Dentist", 1.4)],
+        [("Pottery class 19:00", MON), ("Team lunch", MON)],
+    )
+    assert [(c.kind, c.title) for c in found] == [
+        ("event", "Pottery class 19:00"),
+        ("task", "Sort photos"),
+        ("task", "Call bank"),
+    ]
+    assert found[0].day == MON
+    assert found[1].day is None
+
+
+def test_candidates_capped_at_three_and_empty_without_data() -> None:
+    tasks = [(f"task {n}", 3 + n) for n in range(5)]
+    assert len(rank_candidates(tasks, [], [])) == 3
+    assert rank_candidates([], [], []) == ()
+    assert rank_candidates([], [("Pottery", 2.0)], [("Yoga", MON)]) == ()

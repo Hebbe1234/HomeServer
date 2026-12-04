@@ -106,6 +106,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_novelty",
         "get_night_shift",
         "get_quest",
+        "get_week_margin",
         "get_horizon",
         "get_event_dossier",
         "get_data_gaps",
@@ -1111,3 +1112,16 @@ async def test_get_pencilled_returns_the_blocks(app: FastAPI, session: Session) 
     assert result.structured_content is not None
     assert [b["task_id"] for b in result.structured_content["blocks"]] == ["a"]
     assert "get_pencilled" in {t.name for t in listed.tools}
+
+
+async def test_get_week_margin_matches_the_rest_endpoint(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_week_margin", {})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/week-margin")).json()
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert len(rest["days"]) == 7
+    assert rest["candidates"] == []

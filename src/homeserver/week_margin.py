@@ -12,7 +12,9 @@ from datetime import date, datetime, time, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
 
+from homeserver.queries import GRAVEYARD_THRESHOLD
 from homeserver.quest import DEFAULT_TZ, TASK_BLOCK, parse_iso
+from homeserver.rhythms import OVERDUE_RATIO, titles_match
 
 DAY_START = time(8)
 DAY_END = time(22)
@@ -21,6 +23,7 @@ BASELINE_WEEKS = 8
 MIN_HISTORY_WEEKS = 4
 SQUEEZE_RATIO = 0.75
 MAX_BLOCKERS = 3
+MAX_CANDIDATES = 3
 
 Interval = tuple[datetime, datetime]
 CommuteWindow = tuple[time, time, str]
@@ -236,3 +239,43 @@ def compute_week_margin(
         blockers=_blockers(_week_days(today), events, tasks, tz),
         overloaded_day=overloaded,
     )
+
+
+@dataclass(frozen=True)
+class Candidate:
+    kind: str  # "task" (stuck in the Task graveyard) or "event" (a rhythm you keep skipping)
+    title: str
+    reason: str
+    day: date | None = None  # the day the event falls on this week
+    score: float = 0.0
+
+
+def rank_candidates(
+    stuck_tasks: Sequence[tuple[str, int]],
+    slipping_rhythms: Sequence[tuple[str, float]],
+    week_events: Sequence[tuple[str, date]],
+    limit: int = MAX_CANDIDATES,
+) -> tuple[Candidate, ...]:
+    """The cheapest items to drop or move: graveyard tasks (title, postponements) and events this
+    week whose recurring rhythm (title, overdue ratio) is being skipped. Each score is relative to
+    its own threshold so both kinds compare; the highest scores come first. Empty inputs give an
+    empty result."""
+    found = [
+        Candidate("task", title, f"postponed {n} times", None, n / GRAVEYARD_THRESHOLD)
+        for title, n in stuck_tasks
+    ]
+    for title, day in sorted(week_events, key=lambda e: (e[1], e[0])):
+        ratios = [r for name, r in slipping_rhythms if titles_match(title, name)]
+        if ratios:
+            ratio = max(ratios)
+            found.append(
+                Candidate(
+                    "event",
+                    title,
+                    f"a rhythm you keep missing ({ratio:.1f}x overdue)",
+                    day,
+                    ratio / OVERDUE_RATIO,
+                )
+            )
+    found.sort(key=lambda c: (-c.score, c.kind, c.title))
+    return tuple(found[:limit])
