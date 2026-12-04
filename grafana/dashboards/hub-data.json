@@ -2665,6 +2665,74 @@
           "rawSql": "SELECT observed_at AS time,\n       (payload->>'outdoor_daylight_minutes')::int AS outdoor_daylight_minutes\nFROM grafana_records\nWHERE source = 'light' AND kind = 'weekly' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 59,
+      "type": "timeseries",
+      "title": "Errata: hit rate per claim kind per week",
+      "description": "Share of graded claims that came true, per claim kind and week of the claim's subject date (ungradable claims are left out).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 253
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', subject_date) AS time,\n       kind AS metric,\n       avg((outcome = 'hit')::int)::float AS hit_rate\nFROM grafana_claim\nWHERE outcome IN ('hit', 'miss') AND $__timeFilter(subject_date)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "type": "table",
+      "title": "Errata: latest misses",
+      "description": "The 20 most recent claims that turned out wrong, with what was claimed versus what happened.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 253
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT subject_date, kind, detail, graded_at\nFROM grafana_claim\nWHERE outcome = 'miss'\nORDER BY subject_date DESC, graded_at DESC\nLIMIT 20"
+        }
+      ]
     }
   ]
 }

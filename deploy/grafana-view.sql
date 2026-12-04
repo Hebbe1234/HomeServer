@@ -75,3 +75,14 @@ BEGIN
     GRANT SELECT ON grafana_capture TO grafana_ro;
   END IF;
 END $$;
+
+-- Errata (#951): how each claim was graded, never the claim value or the grader key. The table
+-- comes from migration 0026.
+CREATE OR REPLACE VIEW grafana_claim AS
+  SELECT kind, subject_date, made_at, graded_at, outcome, detail FROM claim;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_claim TO grafana_ro;
+  END IF;
+END $$;
