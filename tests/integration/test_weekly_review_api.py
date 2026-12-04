@@ -109,3 +109,42 @@ async def test_review_inbox_is_empty_without_old_items(app: FastAPI) -> None:
     body = (await get(app)).json()
 
     assert body["inbox"] == [] and body["inbox_total"] == 0
+
+
+def _seed_nature(session: Session, fetched: datetime) -> None:
+    repo = Repository(session)
+    repo.upsert_record(
+        Record(
+            "nature",
+            "species_week",
+            "Grus grus-2026-W47",
+            {"species": "Grus grus", "week": "2026-W47", "count": 4, "nearest_km": 6.0},
+            datetime(2026, 11, 16, tzinfo=UTC),
+        )
+    )
+    repo.upsert_record(
+        Record(
+            "nature",
+            "species_week_baseline",
+            "Grus grus-2025-W47",
+            {"species": "Grus grus", "year": 2025, "week": 47, "count": 3},
+            datetime(2025, 11, 17, tzinfo=UTC),
+        )
+    )
+    repo.mark_success("nature", fetched)
+
+
+async def test_review_has_nature_line_on_sunday_data(app: FastAPI, session: Session) -> None:
+    _seed_nature(session, NOW)
+
+    body = (await get(app)).json()
+
+    assert body["nature_line"] == "First Grus grus of the season: 4 logged, nearest 6 km away"
+
+
+async def test_review_nature_line_is_null_when_the_source_is_stale(
+    app: FastAPI, session: Session
+) -> None:
+    _seed_nature(session, NOW - timedelta(days=15))
+
+    assert (await get(app)).json()["nature_line"] is None

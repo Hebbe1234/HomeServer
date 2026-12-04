@@ -707,6 +707,12 @@ between sunrise and sunset, against the week before. It is an estimate (a phone 
 not necessarily outdoors); time outside daylight never counts. A Monday job stores last week's
 figure as the record `light/weekly` for the Hub data panel "Light budget".
 
+`GET /nature` (MCP tool `get_nature`) gives the notable bird line (rare nearby, first of the season
+or unusually many), the top species of the last two weeks and when the source last fetched. `note`
+is the one Day-screen line, extended with "you are free this evening" and "clear sky expected" from
+the calendar and stored cloud cover; `status` `stale` (no fetch for 14 days) or `unknown` gives no
+note. The weekly review carries the same line as `nature_line`.
+
 `GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
 trip starts within `REENTRY_LEAD_DAYS`, default 3), `away`, `back` (a trip ended less than
 `REENTRY_BACK_DAYS` ago, default 2) or `none`. Before a trip it returns loans, birthdays and tasks
