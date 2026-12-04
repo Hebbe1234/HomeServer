@@ -16,3 +16,28 @@ asks, the recommendation is to skip all three rather than invent a heuristic. #4
 on a decision from the owner: for example supply a TV 2 breaking feed URL, accept a weaker rule
 (DR "Kort nyt" items as "latest news", which is not breaking news), or drop the feature.
 No fixtures were added because no source was chosen.
+
+## Edition terms re-check (issue #995, 2026-12-04)
+
+Re-read before enabling the morning fetch for The Edition (#856). One request per page with the
+`HomeServerBot/1.0 (personal hub)` User-Agent, no more.
+
+- **DR**: https://www.dr.dk/nyheder/dr-nyheder-som-rss-feed (308 to the same page, then 200) still
+  says the RSS feeds "frit kan benyttes" (can be used freely). The general terms page is
+  https://www.dr.dk/om-dr/vilkaar-paa-drdk; the RSS page itself sets no further conditions. We use
+  the "Kort nyt" feed (`senestenyt`), keep only title, link, outlet and time, and link back to dr.dk.
+  Finding: allowed for a personal, non-commercial hub.
+- **Nordjyske**: `https://www.nordjyske.dk/rss/nyheder` (301, then 200 `text/xml`) is a public RSS 2.0
+  feed that publishes headline, link, section and `pubDate`; the channel only states
+  `copyright: Det Nordjyske Mediehus` and gives a web master contact, with no usage terms in the
+  feed. No `ETag` or `Last-Modified` was sent, so every fetch is a full download (once a day). Articles
+  may be behind a paywall: we store only the public headline and link, and never fetch article pages
+  or work around the paywall. Finding: acceptable under the scraping policy (no terms forbid it);
+  Nordjyske keeps its copyright, so only the headline and link are kept, nothing else.
+- The feed titles and links carry Nordjyske's `utm_*` tracking parameters; they are stripped from the
+  stored link.
+
+The fetch is off by default (`HOMESERVER_EDITION_ENABLED=false`). Settings: `edition_dr_url`,
+`edition_nordjyske_url`, `edition_interval_minutes` (at least 1440). The source also refuses to ask the
+same feed twice within 20 hours, sends `If-None-Match` when the feed gave an `ETag` (a 304 is handled),
+and a failing outlet is shown in the source's `last_error` without blocking the other.
