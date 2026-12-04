@@ -104,6 +104,14 @@ class Settings(BaseSettings):
     jellyfin_api_key: SecretStr | None = None
     jellyfin_interval_minutes: int = Field(default=360, gt=0)
     jellyfin_max_age_minutes: int = Field(default=1440, gt=0)
+    # Sonarr/Radarr calendar, queue and health (compose.arr.yaml). A service needs both URL and key;
+    # with neither configured the source reports "unconfigured" instead of failing.
+    sonarr_url: str | None = None
+    sonarr_api_key: SecretStr | None = None
+    radarr_url: str | None = None
+    radarr_api_key: SecretStr | None = None
+    arr_interval_minutes: int = Field(default=30, gt=0)
+    arr_max_age_minutes: int = Field(default=120, gt=0)
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"
@@ -354,6 +362,10 @@ class Settings(BaseSettings):
         "letterboxd_user",
         "jellyfin_url",
         "jellyfin_api_key",
+        "sonarr_url",
+        "sonarr_api_key",
+        "radarr_url",
+        "radarr_api_key",
         "library_card",
         "library_pin",
         "storygraph_cookie",

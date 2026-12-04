@@ -1,0 +1,164 @@
+"""Sonarr/Radarr v3 client: calendar, download queue and health. The key never reaches a message."""
+
+import logging
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Any, Literal
+
+import httpx
+
+TIMEOUT_SECONDS = 15.0
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+CalendarState = Literal["arrived", "upcoming"]
+
+
+class ArrFetchError(Exception):
+    """A Sonarr/Radarr service could not be read (the message never contains the API key)."""
+
+
+@dataclass(frozen=True)
+class ArrService:
+    kind: str  # "sonarr" or "radarr"
+    url: str
+    api_key: str
+
+
+@dataclass(frozen=True)
+class CalendarItem:
+    item_id: int
+    title: str
+    subtitle: str
+    release: datetime | None
+    state: CalendarState  # arrived: the file is on disk (hasFile); upcoming: not yet
+
+
+@dataclass(frozen=True)
+class QueueItem:
+    title: str
+    status: str
+    progress: float | None  # 0..1
+    timeleft: str | None
+
+
+@dataclass(frozen=True)
+class HealthIssue:
+    level: str  # ok / notice / warning / error
+    source: str
+    message: str
+
+
+def _dt(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+async def _get(
+    client: httpx.AsyncClient, service: ArrService, path: str, params: dict[str, str] | None = None
+) -> Any:
+    try:
+        response = await client.get(
+            f"{service.url.rstrip('/')}/api/v3/{path}",
+            params=params,
+            headers={"X-Api-Key": service.api_key},
+            timeout=TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        return response.json()
+    except httpx.HTTPStatusError as exc:
+        raise ArrFetchError(
+            f"{service.kind} request failed: HTTP {exc.response.status_code}"
+        ) from None
+    except (httpx.HTTPError, ValueError) as exc:
+        raise ArrFetchError(f"{service.kind} request failed: {type(exc).__name__}") from None
+
+
+def _list(data: Any, service: ArrService) -> list[dict[str, Any]]:
+    if not isinstance(data, list):
+        raise ArrFetchError(f"{service.kind} returned an unexpected response")
+    return [d for d in data if isinstance(d, dict)]
+
+
+def _episode(raw: dict[str, Any]) -> CalendarItem:
+    series = raw.get("series") or {}
+    code = f"S{int(raw.get('seasonNumber') or 0):02d}E{int(raw.get('episodeNumber') or 0):02d}"
+    name = str(raw.get("title") or "").strip()
+    return CalendarItem(
+        item_id=int(raw["id"]),
+        title=str(series.get("title") or raw.get("title") or ""),
+        subtitle=f"{code} {name}".strip(),
+        release=_dt(raw.get("airDateUtc")),
+        state="arrived" if raw.get("hasFile") else "upcoming",
+    )
+
+
+def _movie(raw: dict[str, Any]) -> CalendarItem:
+    release = next(
+        (
+            d
+            for d in (_dt(raw.get(k)) for k in ("digitalRelease", "physicalRelease", "inCinemas"))
+            if d
+        ),
+        None,
+    )
+    year = raw.get("year")
+    return CalendarItem(
+        item_id=int(raw["id"]),
+        title=str(raw.get("title") or ""),
+        subtitle=str(year) if year else "",
+        release=release,
+        state="arrived" if raw.get("hasFile") else "upcoming",
+    )
+
+
+async def fetch_calendar(
+    client: httpx.AsyncClient, service: ArrService, start: date, end: date
+) -> list[CalendarItem]:
+    params = {"start": start.isoformat(), "end": end.isoformat()}
+    if service.kind == "sonarr":
+        params["includeSeries"] = "true"
+    raw = _list(await _get(client, service, "calendar", params), service)
+    try:
+        return [_episode(r) if service.kind == "sonarr" else _movie(r) for r in raw]
+    except (KeyError, TypeError, ValueError):
+        raise ArrFetchError(f"{service.kind} returned an unexpected calendar") from None
+
+
+async def fetch_queue(client: httpx.AsyncClient, service: ArrService) -> list[QueueItem]:
+    data = await _get(client, service, "queue", {"pageSize": "100"})
+    records = data.get("records") if isinstance(data, dict) else data
+    out: list[QueueItem] = []
+    for r in _list(records, service):
+        size, left = r.get("size"), r.get("sizeleft")
+        progress = (
+            round(1 - float(left) / float(size), 4)
+            if isinstance(size, int | float) and isinstance(left, int | float) and size > 0
+            else None
+        )
+        out.append(
+            QueueItem(
+                title=str(r.get("title") or ""),
+                status=str(r.get("status") or ""),
+                progress=progress,
+                timeleft=r.get("timeleft") if isinstance(r.get("timeleft"), str) else None,
+            )
+        )
+    return out
+
+
+async def fetch_health(client: httpx.AsyncClient, service: ArrService) -> list[HealthIssue]:
+    raw = _list(await _get(client, service, "health"), service)
+    return [
+        HealthIssue(
+            level=str(r.get("type") or "warning").lower(),
+            source=str(r.get("source") or ""),
+            message=str(r.get("message") or ""),
+        )
+        for r in raw
+    ]

@@ -12,7 +12,14 @@ Then deploy as usual. All three UIs listen on loopback only: Sonarr 8989, Radarr
 
 ## API keys
 
-Each app generates its own key on first start. It is under Settings > General > Security in the UI, and in `/config/config.xml` inside the container (volumes `sonarrconfig`, `radarrconfig`, `prowlarrconfig`). The hub reads them from `.env` once the ArrSource lands (#954); never commit them.
+Each app generates its own key on first start. It is under Settings > General > Security in the UI, and in `/config/config.xml` inside the container (volumes `sonarrconfig`, `radarrconfig`, `prowlarrconfig`). The hub reads them from `/opt/homeserver/.env`; never commit them:
+
+    HOMESERVER_SONARR_URL=http://host:8989
+    HOMESERVER_SONARR_API_KEY=...
+    HOMESERVER_RADARR_URL=http://host:7878
+    HOMESERVER_RADARR_API_KEY=...
+
+`ArrSource` (name `arr`, every 30 min) reads each configured service. Records: `calendar` per item (`sonarr:<id>`, state `arrived` when `hasFile`, else `upcoming`; window 7 days back to 14 ahead), and one `queue` and one `health` snapshot per service. Without any URL and key the source status reads `unconfigured`; an unreachable service gets a `health` record with state `unreachable` and its error shows in the status, it never fails the run.
 
 ## Endpoints the hub uses (Sonarr/Radarr, header `X-Api-Key`)
 
