@@ -33,6 +33,7 @@ from homeserver.api.exposure import router as exposure_router
 from homeserver.api.feed import router as feed_router
 from homeserver.api.film_night import router as film_night_router
 from homeserver.api.films import router as films_router
+from homeserver.api.fjord import router as fjord_router
 from homeserver.api.fuel import router as fuel_router
 from homeserver.api.garmin_sleep import router as garmin_sleep_router
 from homeserver.api.goals import router as goals_router
@@ -775,6 +776,7 @@ def create_app(
     app.include_router(nature_router)
     app.include_router(errata_router)
     app.include_router(novelty_router)
+    app.include_router(fjord_router)
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)

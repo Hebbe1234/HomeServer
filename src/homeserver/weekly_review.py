@@ -13,6 +13,7 @@ from homeserver.bridgedays import review_line, upcoming_bridge_days
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.errata import review_errata_line
+from homeserver.fjord import review_month_line
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
@@ -92,6 +93,7 @@ class WeeklyReview:
     nature_line: str | None = None  # notable bird sighting as of the week's end; None if none
     errata_line: str | None = None  # '3 claims wrong this week: ...'; None when none were wrong
     novelty_line: str | None = None  # novelty index and stalest area; None without snapshots
+    fjord_line: str | None = None  # last month's fjord high, low, temperature; first review only
 
 
 def last_full_week_start(today: date) -> date:
@@ -619,4 +621,5 @@ def get_weekly_review(
         nature_line(repo, settings, clock, min(week_start + timedelta(days=6), today)),
         review_errata_line(repo, week_start),
         novelty_line(repo, min(week_start + timedelta(days=6), today)),
+        review_month_line(repo, settings, week_start, today),
     )

@@ -34,6 +34,7 @@ import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
 import { LightNote } from "./components/LightNote";
 import { NatureNote } from "./components/NatureNote";
+import { FjordNote } from "./components/FjordNote";
 import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
@@ -76,6 +77,7 @@ import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
 import { useNature } from "./hooks/useNature";
+import { useFjord } from "./hooks/useFjord";
 import { useNovelty } from "./hooks/useNovelty";
 import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
@@ -134,6 +136,7 @@ function DayScreen() {
   const bridgeDays = useBridgeDays();
   const nature = useNature();
   const novelty = useNovelty();
+  const fjord = useFjord();
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
@@ -248,6 +251,7 @@ function DayScreen() {
     { id: "bridge-day", present: !!bridgeDays?.line },
     { id: "nature", present: !!nature?.note },
     { id: "novelty", present: !!novelty?.note },
+    { id: "fjord", present: !!fjord?.unusual && fjord.status === "ok" && !!fjord.line },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
     { id: "garmin", present: !!garmin },
@@ -365,6 +369,13 @@ function DayScreen() {
             <div className="slot" data-slot="novelty">
               <TrackedCard id="novelty">
                 <NoveltyNote novelty={novelty} />
+              </TrackedCard>
+            </div>
+          )}
+          {fjord?.unusual && fjord.status === "ok" && fjord.line && budget.show("fjord") && (
+            <div className="slot" data-slot="fjord">
+              <TrackedCard id="fjord">
+                <FjordNote fjord={fjord} />
               </TrackedCard>
             </div>
           )}
