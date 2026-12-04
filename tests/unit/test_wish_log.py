@@ -36,3 +36,66 @@ def test_normalise_term() -> None:
     assert normalise_term("x" * 500) == "x" * 80
     assert normalise_term("   ") is None
     assert normalise_term(None) is None
+
+
+# --- weekly aggregation -------------------------------------------------------------------
+
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
+from homeserver.wish_log import WishRow, build_wish_log  # noqa: E402
+
+NOW = datetime(2026, 12, 4, 10, 0, tzinfo=UTC)
+
+
+def _row(days: float, kind: str, name: str, outcome: str, term: str | None = None) -> WishRow:
+    return WishRow(NOW - timedelta(days=days), kind, name, outcome, term)
+
+
+def test_groups_and_ranks_gaps_deterministically() -> None:
+    rows = [
+        _row(1, "tool", "get_a", "empty"),
+        _row(2, "tool", "get_a", "error"),
+        _row(2, "tool", "get_a", "ok"),
+        _row(1, "tool", "get_b", "empty"),
+        _row(3, "tool", "get_b", "empty"),
+        _row(3, "tool", "get_c", "empty"),  # one gap only: not listed
+        _row(1, "search", "search", "empty", "kunst"),
+        _row(2, "search", "search", "empty", "kunst"),
+        _row(2, "search", "search", "stale", "kunst"),
+        _row(2, "search", "search", "empty", "other"),
+        _row(9, "tool", "get_a", "error"),  # outside the 7 days
+    ]
+    out = build_wish_log(rows, NOW)
+    assert [(g["kind"], g["name"], g["gaps"]) for g in out["gaps"]] == [
+        ("search", "kunst", 3),
+        ("tool", "get_a", 2),
+        ("tool", "get_b", 2),
+    ]
+    assert out["gaps"][1]["counts"] == {"ok": 1, "empty": 1, "error": 1, "stale": 0}
+    assert build_wish_log(list(reversed(rows)), NOW) == out
+    assert out["window_days"] == 7
+
+
+def test_silently_broken_needs_14_days_of_all_bad() -> None:
+    def span(first_day: float, outcomes: list[str]) -> list[WishRow]:
+        step = first_day / max(len(outcomes) - 1, 1)
+        return [_row(first_day - i * step, "tool", "get_x", o) for i, o in enumerate(outcomes)]
+
+    young = build_wish_log(span(10, ["empty", "error", "empty"]), NOW)
+    assert young["silently_broken"] == []
+    full = build_wish_log(span(14, ["empty", "error", "empty"]), NOW)
+    assert [b["name"] for b in full["silently_broken"]] == ["get_x"]
+    assert full["silently_broken"][0]["calls"] == 3
+    mixed = build_wish_log(span(14, ["empty", "ok", "empty"]), NOW)
+    assert mixed["silently_broken"] == []
+    stale = build_wish_log(span(14, ["empty", "stale", "empty"]), NOW)
+    assert stale["silently_broken"] == []  # stale is not all-empty/error
+
+
+def test_searches_are_never_flagged_silently_broken() -> None:
+    rows = [_row(14, "search", "search", "empty", "x"), _row(1, "search", "search", "empty", "x")]
+    assert build_wish_log(rows, NOW)["silently_broken"] == []
+
+
+def test_empty_log() -> None:
+    assert build_wish_log([], NOW) == {"window_days": 7, "gaps": [], "silently_broken": []}

@@ -37,6 +37,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_errata": ToolTag("personal", ()),
     "get_novelty": ToolTag("personal", ()),
     "get_edition": ToolTag("public", ("edition",)),
+    "get_wish_log": ToolTag("personal", ()),
     "get_reentry": ToolTag("personal", ("todoist", "gcal")),
     "get_quest": ToolTag("personal", ()),
     "get_week_margin": ToolTag("personal", ("gcal", "todoist")),

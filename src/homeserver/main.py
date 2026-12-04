@@ -78,6 +78,7 @@ from homeserver.api.weekly_review import router as weekly_review_router
 from homeserver.api.welfare import router as welfare_router
 from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
+from homeserver.api.wish_log import router as wish_log_router
 from homeserver.capture_archive import make_capture_archiver
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
@@ -795,6 +796,7 @@ def create_app(
     app.include_router(errata_router)
     app.include_router(novelty_router)
     app.include_router(edition_router)
+    app.include_router(wish_log_router)
     app.include_router(fjord_router)
     app.include_router(reentry_router)
     app.include_router(night_shift_router)

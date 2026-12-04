@@ -1272,6 +1272,13 @@ class Repository:
             )
         )
 
+    def wish_events_since(self, since: datetime) -> list[WishEventRow]:
+        return list(
+            self._session.scalars(
+                select(WishEventRow).where(WishEventRow.ts >= since).order_by(WishEventRow.id)
+            )
+        )
+
     def prune_wish_events(self, before: datetime) -> int:
         result = self._session.execute(delete(WishEventRow).where(WishEventRow.ts < before))
         return int(getattr(result, "rowcount", 0) or 0)

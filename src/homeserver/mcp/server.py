@@ -59,6 +59,7 @@ from homeserver.api.week_margin import build_week_margin
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
+from homeserver.api.wish_log import build_wish_log_out
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.errand_walk import get_errand_walk_text
@@ -463,6 +464,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_edition_out(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_wish_log() -> dict[str, Any]:
+        """The wish log: what was asked of the hub that it could not give in the last 7 days.
+        `gaps` ranks tools and search terms (`kind`) with at least 2 empty, error or stale
+        answers, most first, with `counts` per outcome. `silently_broken` names tools that
+        returned only empty or error for 14 days (`calls`, `since`)."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_wish_log_out(repo, deps.clock)
 
         return await asyncio.to_thread(load)
 
