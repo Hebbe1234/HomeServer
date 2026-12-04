@@ -94,6 +94,7 @@ async function call<T>(path: string, method = "GET", body?: unknown, signal?: Ab
     }
     throw new AdminError("error", detail);
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -160,4 +161,9 @@ export function addTask(input: { title: string; body?: string; needs_human?: boo
 
 export function cancelTask(number: number): Promise<ActionResult> {
   return call<ActionResult>(`/tasks/${number}/cancel`, "POST");
+}
+
+/** Strike a taste-ledger row out of the stats (or bring it back). */
+export function setTasteStruck(issue: number, struck: boolean): Promise<void> {
+  return call<void>(`/taste/${issue}/${struck ? "strike" : "unstrike"}`, "POST");
 }

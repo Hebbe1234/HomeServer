@@ -121,6 +121,20 @@ async def test_strike_and_unstrike(app: FastAPI, session: Session) -> None:
     assert Repository(session).list_audit()[0].action == "taste-unstrike"
 
 
+async def test_include_struck_lists_struck_rows_but_keeps_stats_clean(
+    app: FastAPI, session: Session
+) -> None:
+    seed(session)
+    await call(app, "POST", "/admin/taste/2/strike", headers=HEADERS)
+    data = (await call(app, "GET", "/taste", params={"include_struck": "true"})).json()
+    money = next(t for t in data["themes"] if t["theme"] == "money")
+    assert money["rejected"] == 0 and money["approval_rate"] == 1.0
+    by_issue = {d["issue_number"]: d for d in data["recent"]}
+    assert by_issue[2]["struck"] is True and by_issue[1]["struck"] is False
+    plain = (await call(app, "GET", "/taste")).json()
+    assert 2 not in {d["issue_number"] for d in plain["recent"]}
+
+
 async def test_strike_is_idempotent_without_extra_audit(app: FastAPI, session: Session) -> None:
     seed(session)
     for _ in range(2):

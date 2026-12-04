@@ -44,6 +44,7 @@ class DecisionOut(BaseModel):
     themes: list[str]
     days_waited: int
     owner_quote: str | None
+    struck: bool = False
 
 
 class TasteOut(BaseModel):
@@ -52,9 +53,15 @@ class TasteOut(BaseModel):
     refreshed_at: datetime | None
 
 
-def load(repo: Repository) -> tuple[list[ThemeStat], list[TasteDecision], datetime | None]:
-    rows = [r for r in repo.list_taste_rows() if not r.struck]
-    stats = theme_stats(TasteRow(list(r.themes), r.outcome, False) for r in rows)
+def load(
+    repo: Repository, include_struck: bool = False
+) -> tuple[list[ThemeStat], list[TasteDecision], datetime | None, set[int]]:
+    """Stats always leave struck rows out; `include_struck` only keeps them in the decision list."""
+    all_rows = repo.list_taste_rows()
+    live = [r for r in all_rows if not r.struck]
+    stats = theme_stats(TasteRow(list(r.themes), r.outcome, False) for r in live)
+    rows = all_rows if include_struck else live
+    struck = {r.issue_number for r in all_rows if r.struck}
     decisions = [
         TasteDecision(
             r.issue_number,
@@ -67,11 +74,11 @@ def load(repo: Repository) -> tuple[list[ThemeStat], list[TasteDecision], dateti
         )
         for r in rows
     ]
-    return stats, decisions, max((r.refreshed_at for r in rows), default=None)
+    return stats, decisions, max((r.refreshed_at for r in rows), default=None), struck
 
 
-def get_taste(repo: Repository) -> TasteOut:
-    stats, decisions, refreshed = load(repo)
+def get_taste(repo: Repository, include_struck: bool = False) -> TasteOut:
+    stats, decisions, refreshed, struck = load(repo, include_struck)
     recent = sorted(decisions, key=lambda d: d.sort_at, reverse=True)[:RECENT_LIMIT]
     return TasteOut(
         themes=[
@@ -86,6 +93,7 @@ def get_taste(repo: Repository) -> TasteOut:
                 themes=d.themes,
                 days_waited=d.days_waited,
                 owner_quote=d.owner_quote,
+                struck=d.issue_number in struck,
             )
             for d in recent
         ],
@@ -94,15 +102,18 @@ def get_taste(repo: Repository) -> TasteOut:
 
 
 @router.get("/taste")
-def taste(repo: Annotated[Repository, Depends(get_repo)]) -> TasteOut:
-    """Per-theme counts and approval rate, recent decisions with owner quotes; struck excluded."""
-    return get_taste(repo)
+def taste(repo: Annotated[Repository, Depends(get_repo)], include_struck: bool = False) -> TasteOut:
+    """Per-theme counts and approval rate, recent decisions with owner quotes.
+
+    Struck rows never count in the stats; they are listed (flagged) only with `include_struck`.
+    """
+    return get_taste(repo, include_struck)
 
 
 @router.get("/taste.md")
 def taste_md(repo: Annotated[Repository, Depends(get_repo)]) -> Response:
     """Short markdown (about 6 KB at most) for the ideas and breakdown agents."""
-    stats, decisions, _ = load(repo)
+    stats, decisions, _, _ = load(repo)
     return Response(
         content=render_taste_md(stats, decisions), media_type="text/markdown; charset=utf-8"
     )
