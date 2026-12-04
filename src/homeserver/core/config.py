@@ -285,6 +285,8 @@ class Settings(BaseSettings):
     # Before-you-go card shows this many days ahead of a trip; re-entry card this many days after.
     reentry_lead_days: int = Field(default=3, ge=1)
     reentry_back_days: int = Field(default=2, ge=1)
+    # Light budget note and GET /light only on days with less daylight than this many hours.
+    light_max_daylight_hours: float = Field(default=9, gt=0)
     # Day screen note budget: when on, the web app shows at most ui_note_budget unsolicited notes
     # (protected and urgent ones always) ranked by action rate and folds the rest behind "More".
     ui_collapse_enabled: bool = False

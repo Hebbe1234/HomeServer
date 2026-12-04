@@ -25,6 +25,7 @@ import {
   visibleFilmNightText,
 } from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
+import { LightNote } from "./components/LightNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
 import { LibraryNote } from "./components/LibraryNote";
@@ -57,6 +58,7 @@ import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useFilmNight } from "./hooks/useFilmNight";
 import { useFreshAir } from "./hooks/useFreshAir";
+import { useLight } from "./hooks/useLight";
 import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
@@ -104,6 +106,7 @@ function DayScreen() {
   const commute = useCommute();
   const filmNight = useFilmNight();
   const freshAir = useFreshAir();
+  const light = useLight();
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
@@ -201,6 +204,7 @@ function DayScreen() {
     { id: "commute", present: !!commute && commute.directions.length > 0 },
     { id: "film-night", present: hasFilmNight },
     { id: "fresh-air", present: !!freshAir?.text },
+    { id: "light", present: light?.status === "slot" },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
     { id: "garmin", present: !!garmin },
@@ -273,6 +277,13 @@ function DayScreen() {
             <div className="slot" data-slot="fresh-air">
               <TrackedCard id="fresh-air">
                 <FreshAirNote freshAir={freshAir} />
+              </TrackedCard>
+            </div>
+          )}
+          {light?.status === "slot" && budget.show("light") && (
+            <div className="slot" data-slot="light">
+              <TrackedCard id="light">
+                <LightNote light={light} />
               </TrackedCard>
             </div>
           )}
