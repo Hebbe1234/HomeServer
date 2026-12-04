@@ -206,6 +206,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Errata: latest misses",
         "Reliability: fill rate per source field",
         "Rut detector: novelty index per domain",
+        "Streaming radar: films newly available per week",
+        "Streaming radar: watchlist match and last run",
     }
 
 
@@ -772,3 +774,16 @@ def test_rut_detector_panel_charts_the_index_per_domain_over_time() -> None:
     sql = panel["targets"][0]["rawSql"]
     assert "FROM grafana_novelty_snapshot" in sql and "domain AS metric" in sql
     assert '"index"' in sql and "$__timeFilter(week_start)" in sql and "ORDER BY" in sql
+
+
+def test_streaming_radar_panels_chart_new_films_per_week_and_unmatched() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Streaming radar: films newly available per week"]["targets"][0]["rawSql"]
+    assert "source = 'streaming'" in weekly and "kind = 'film_streaming'" in weekly
+    assert "grafana_records" in weekly and "available_since" in weekly
+    assert "date_trunc('week'" in weekly and "$__timeFilter(observed_at)" in weekly
+    status = panels["Streaming radar: watchlist match and last run"]["targets"]
+    assert "tmdb_id" in status[0]["rawSql"] and "unmatched" in status[0]["rawSql"]
+    assert "source = 'streaming'" in status[0]["rawSql"]
+    assert "source_status" in status[1]["rawSql"] and "source = 'streaming'" in status[1]["rawSql"]
+    assert "streaming" in _whitelisted_sources()
