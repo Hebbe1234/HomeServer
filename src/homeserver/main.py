@@ -25,6 +25,7 @@ from homeserver.api.capture import router as capture_router
 from homeserver.api.checkin import router as checkin_router
 from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
+from homeserver.api.cooling_off import router as cooling_off_router
 from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.edition import router as edition_router
@@ -802,6 +803,7 @@ def create_app(
     app.include_router(novelty_router)
     app.include_router(edition_router)
     app.include_router(wish_log_router)
+    app.include_router(cooling_off_router)
     app.include_router(fjord_router)
     app.include_router(reentry_router)
     app.include_router(night_shift_router)

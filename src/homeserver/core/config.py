@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     gap_backfill_days: int = Field(default=7, ge=0, le=60)
     # Wish log (MCP tool calls and searches, no arguments): rows older than this are purged daily.
     wish_log_retention_days: int = Field(default=90, gt=0)
+    # Cooling-off drawer: days an item waits before the hub asks, and the YNAB category that
+    # "fun money" maps to (used by the decision card).
+    cooling_off_days: int = Field(default=14, gt=0, le=365)
+    cooling_off_category: str = "Fun money"
     # Todoist is only enabled when a token is set (see docs/ for how to create one).
     todoist_token: SecretStr | None = None
     todoist_interval_minutes: int = Field(default=15, gt=0)
