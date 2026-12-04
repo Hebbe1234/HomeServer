@@ -408,3 +408,15 @@ class ClaimRow(Base):
     graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome: Mapped[str | None] = mapped_column(String(16))  # right, wrong, ungradable
     detail: Mapped[str | None] = mapped_column(Text)
+
+
+class FieldFillRow(Base):
+    """Per source, field and day: how many records had the field filled (see field_fill.py)."""
+
+    __tablename__ = "field_fill"
+
+    source: Mapped[str] = mapped_column(String(64), primary_key=True)
+    field: Mapped[str] = mapped_column(String(64), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    filled: Mapped[int] = mapped_column(Integer)
+    total: Mapped[int] = mapped_column(Integer)
