@@ -8,8 +8,10 @@ whether it came back ok, empty, error or stale, and the duration. Only a search 
 import asyncio
 import logging
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from homeserver.core.clock import Clock
@@ -57,6 +59,60 @@ def classify(result: Any, *, error: bool = False) -> Outcome:
     if result is None or result == "" or (isinstance(result, list | tuple) and not result):
         return "empty"
     return "ok"
+
+
+WINDOW_DAYS = 7
+BROKEN_DAYS = 14
+MIN_GAPS = 2
+_GAP_OUTCOMES = ("empty", "error", "stale")
+_OUTCOMES = ("ok", "empty", "error", "stale")
+
+
+@dataclass(frozen=True)
+class WishRow:
+    ts: datetime
+    kind: str
+    name: str
+    outcome: str
+    term: str | None = None
+
+
+def build_wish_log(rows: list[WishRow], now: datetime) -> dict[str, Any]:
+    """Weekly wish-log view. Last 7 days grouped by (kind, name), a search by its term, with a
+    count per outcome. `gaps` lists groups with at least 2 empty/error/stale calls, most gaps
+    first (ties: more errors, then kind and name). `silently_broken` lists tools whose every
+    call in the last 14 days was empty or error and whose calls span at least 13 of those days,
+    so the flag never appears before two weeks of evidence."""
+    week_start = now - timedelta(days=WINDOW_DAYS)
+    groups: dict[tuple[str, str], Counter[str]] = {}
+    for row in rows:
+        if row.ts < week_start or row.ts > now:
+            continue
+        name = (row.term or row.name) if row.kind == "search" else row.name
+        groups.setdefault((row.kind, name), Counter())[row.outcome] += 1
+    ranked: list[tuple[int, int, str, str, dict[str, int]]] = []
+    for (kind, name), counter in groups.items():
+        gaps = sum(counter[o] for o in _GAP_OUTCOMES)
+        if gaps >= MIN_GAPS:
+            ranked.append((gaps, counter["error"], kind, name, {o: counter[o] for o in _OUTCOMES}))
+    ranked.sort(key=lambda r: (-r[0], -r[1], r[2], r[3]))
+    gaps_out = [
+        {"kind": kind, "name": name, "gaps": gaps, "counts": counts}
+        for gaps, _errors, kind, name, counts in ranked
+    ]
+
+    fortnight_start = now - timedelta(days=BROKEN_DAYS)
+    tools: dict[str, list[WishRow]] = {}
+    for row in rows:
+        if row.kind == "tool" and fortnight_start <= row.ts <= now:
+            tools.setdefault(row.name, []).append(row)
+    broken = [
+        {"name": name, "calls": len(calls), "since": min(r.ts for r in calls).isoformat()}
+        for name, calls in sorted(tools.items())
+        if all(r.outcome in ("empty", "error") for r in calls)
+        and min(r.ts for r in calls) <= now - timedelta(days=BROKEN_DAYS - 1)
+    ]
+    return {"window_days": WINDOW_DAYS, "gaps": gaps_out, "silently_broken": broken}
 
 
 class WishLog:
