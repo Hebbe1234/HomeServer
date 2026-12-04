@@ -133,3 +133,15 @@ BEGIN
     GRANT SELECT ON grafana_wish_event TO grafana_ro;
   END IF;
 END $$;
+
+-- Taste ledger (#860): how idea issues were treated, by theme. Only the outcome, the theme tags and
+-- the created/decided dates; never the title, the owner's quote or the issue number. Rows the owner
+-- struck out are left out, like in the ledger's own stats. The table comes from migration 0033.
+CREATE OR REPLACE VIEW grafana_taste_decision AS
+  SELECT outcome, themes, created_at, decided_at FROM taste_decision WHERE NOT struck;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_taste_decision TO grafana_ro;
+  END IF;
+END $$;
