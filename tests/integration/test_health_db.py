@@ -29,6 +29,7 @@ async def test_health_reports_db_up(database_url: str) -> None:
             "electricity",
             "fuel",
             "space_weather",
+            "nature",
             "whats_on",
             "server",
             "runway",
