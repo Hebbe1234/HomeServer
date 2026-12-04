@@ -15,6 +15,11 @@ def get_db_status(request: Request) -> str:
         return "up" if repo.ping() else "down"
 
 
+def is_unhealthy(stale: bool, last_error: str | None) -> bool:
+    """Stale or failed; the neutral "unconfigured" note (a source without keys) is not a failure."""
+    return stale or (last_error is not None and last_error != "unconfigured")
+
+
 def get_degraded_sources(request: Request) -> list[str]:
     """Names of sources that are stale or whose last fetch failed ([] if the DB is unreachable)."""
     registry = request.app.state.registry
@@ -23,7 +28,7 @@ def get_degraded_sources(request: Request) -> list[str]:
             statuses = get_source_statuses(repo, request.app.state.clock, registry.all())
     except SQLAlchemyError:
         return []  # the DB check reports "down" on its own
-    return [s.source for s in statuses if s.stale or s.last_error is not None]
+    return [s.source for s in statuses if is_unhealthy(s.stale, s.last_error)]
 
 
 @router.get("/health")

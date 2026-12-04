@@ -1,7 +1,7 @@
 from httpx import ASGITransport, AsyncClient
 
 from homeserver.core.config import Settings
-from homeserver.core.health import get_db_status, get_degraded_sources
+from homeserver.core.health import get_db_status, get_degraded_sources, is_unhealthy
 from homeserver.main import create_app
 
 
@@ -37,3 +37,10 @@ async def test_health_down_when_db_is_down() -> None:
     status, body = await _health("down", ["weather"])
     assert status == 503
     assert body == {"status": "down", "db": "down"}
+
+
+def test_unconfigured_source_is_not_unhealthy() -> None:
+    assert not is_unhealthy(False, "unconfigured")
+    assert is_unhealthy(False, "boom")
+    assert is_unhealthy(True, None)
+    assert not is_unhealthy(False, None)
