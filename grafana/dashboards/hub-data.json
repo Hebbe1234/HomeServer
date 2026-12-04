@@ -2553,6 +2553,84 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'nature'"
         }
       ]
+    },
+    {
+      "id": 56,
+      "type": "timeseries",
+      "title": "Plain-text life: files written per night",
+      "description": "Markdown day files the nightly vault job wrote or changed, and the total files in the vault folder. Counts only, never the notes.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 235
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       (payload->>'written')::int AS written,\n       (payload->>'files')::int AS total_files\nFROM grafana_records\nWHERE source = 'vault' AND kind = 'run' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "type": "table",
+      "title": "Plain-text life: last run and last error",
+      "description": "When the nightly vault job last succeeded or failed (a disk-space stop counts as an error) and the latest run's file counts.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 235
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'vault'"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS last_run, payload->>'day' AS day, payload->>'written' AS written, payload->>'files' AS total_files, payload->>'stopped' AS stopped\nFROM grafana_records\nWHERE source = 'vault' AND kind = 'run'\nORDER BY observed_at DESC\nLIMIT 1"
+        }
+      ]
     }
   ]
 }

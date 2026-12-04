@@ -196,6 +196,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Completeness: days healed by backfill",
         "Tripwires: set vs fired per week",
         "Pencilled: suggested blocks per week",
+        "Plain-text life: files written per night",
+        "Plain-text life: last run and last error",
         "Drop box: captures per week",
         "Nature radar: sightings and species per week",
         "Nature radar: last run",
@@ -670,3 +672,14 @@ def test_nature_panels_chart_weekly_counts_and_last_run() -> None:
     last = panels["Nature radar: last run"]["targets"][0]["rawSql"]
     assert "source_status" in last and "last_success" in last and "source = 'nature'" in last
     assert "nature" in _whitelisted_sources()
+
+
+def test_plain_text_life_panels_read_the_whitelisted_vault_run_record() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    run = panels["Plain-text life: files written per night"]["targets"][0]["rawSql"]
+    assert "source = 'vault'" in run and "kind = 'run'" in run and "grafana_records" in run
+    assert "payload->>'written'" in run and "$__timeFilter(observed_at)" in run
+    last = panels["Plain-text life: last run and last error"]["targets"]
+    assert "source_status" in last[0]["rawSql"] and "last_error" in last[0]["rawSql"]
+    assert "source = 'vault'" in last[1]["rawSql"]
+    assert "vault" in _whitelisted_sources()

@@ -11,18 +11,21 @@ import os
 import shutil
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.sources.base import Record, error_text
 from homeserver.store.db import OpenRepo
 from homeserver.vault.render import VaultSections, collect_day, render_day
 
 logger = logging.getLogger(__name__)
 
 STOP_DISK_LOW = "disk_low"
+SOURCE = "vault"
+KIND_RUN = "run"
 
 
 @dataclass
@@ -153,18 +156,58 @@ def backfill_days(today: date, count: int) -> list[date]:
     return [today - timedelta(days=n) for n in range(count, 0, -1)]
 
 
+def count_files(root: Path) -> int:
+    return sum(1 for _ in root.rglob("*.md")) if root.exists() else 0
+
+
+def run_record(day: date, result: SyncResult, files: int, at: datetime) -> Record:
+    """One nightly run for the Hub data dashboard (counts only, never any note content)."""
+    payload = {
+        "day": day.isoformat(),
+        "written": len(result.written),
+        "unchanged": result.unchanged,
+        "files": files,
+        "stopped": result.stopped,
+    }
+    return Record(SOURCE, KIND_RUN, day.isoformat(), payload, at)
+
+
+def stop_message(result: SyncResult) -> str | None:
+    if result.stopped == STOP_DISK_LOW:
+        return "disk space is below the vault floor, nothing written"
+    return result.stopped
+
+
 def make_vault_job(
     settings: Settings, open_repo: OpenRepo, clock: Clock
 ) -> Callable[[], Awaitable[None]]:
+    def mark(result: SyncResult | None, error: str | None, day: date) -> None:
+        now = clock.now()
+        with open_repo() as repo:
+            if result is not None:
+                root = Path(settings.vault_dir or "")
+                repo.upsert_record(run_record(day, result, count_files(root), now))
+            if error is None:
+                repo.mark_success(SOURCE, now)
+            else:
+                repo.mark_error(SOURCE, now, error)
+            repo.session.commit()
+
     def run_once() -> None:
         today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
         result = run_days(settings, open_repo, clock, [today - timedelta(days=1)])
         logger.info("vault nightly: %s", result)
+        mark(result, stop_message(result), today - timedelta(days=1))
 
     async def job() -> None:
         try:
             await asyncio.to_thread(run_once)
-        except Exception:
+        except Exception as exc:
             logger.exception("vault nightly write failed")
+            try:
+                today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+                await asyncio.to_thread(mark, None, error_text(exc), today)
+            except Exception:
+                logger.exception("vault status update failed")
 
     return job

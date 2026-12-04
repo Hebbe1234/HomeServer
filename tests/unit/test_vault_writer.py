@@ -12,6 +12,9 @@ from homeserver.vault.writer import (
     SyncResult,
     backfill_days,
     day_path,
+    make_vault_job,
+    run_record,
+    stop_message,
     sync_days,
     write_if_changed,
 )
@@ -145,3 +148,70 @@ def test_backfill_command_needs_vault_dir(monkeypatch) -> None:  # type: ignore[
 
     get_settings.cache_clear()
     assert vault_main(["backfill", "--days", "3"]) == 2
+
+
+def test_run_record_has_counts_only() -> None:
+    result = SyncResult(written=[date(2026, 12, 3)], unchanged=2)
+    rec = run_record(date(2026, 12, 3), result, 41, datetime(2026, 12, 4, tzinfo=UTC))
+    assert (rec.source, rec.kind, rec.external_id) == ("vault", "run", "2026-12-03")
+    assert rec.payload == {
+        "day": "2026-12-03",
+        "written": 1,
+        "unchanged": 2,
+        "files": 41,
+        "stopped": None,
+    }
+
+
+def test_disk_stop_is_an_error_message() -> None:
+    assert stop_message(SyncResult()) is None
+    assert "disk" in (stop_message(SyncResult(stopped=STOP_DISK_LOW)) or "")
+
+
+class FakeRepo:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+        self.session = self
+
+    def commit(self) -> None:
+        self.calls.append(("commit", None))
+
+    def upsert_record(self, r: object) -> None:
+        self.calls.append(("record", r))
+
+    def mark_success(self, source: str, at: object) -> None:
+        self.calls.append(("success", source))
+
+    def mark_error(self, source: str, at: object, error: str) -> None:
+        self.calls.append(("error", error))
+
+    def __enter__(self) -> "FakeRepo":
+        return self
+
+    def __exit__(self, *a: object) -> None:
+        return None
+
+
+def test_job_failure_marks_the_source_error(tmp_path: Path) -> None:
+    import asyncio
+
+    repo = FakeRepo()
+
+    class C:
+        def now(self) -> datetime:
+            return datetime(2026, 12, 4, 1, tzinfo=UTC)
+
+    # No render data source: open_repo raising makes the nightly run fail.
+    calls = {"n": 0}
+
+    def open_repo():  # type: ignore[no-untyped-def]
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("db down")
+        return repo
+
+    s = Settings(
+        database_url="postgresql://u@h/db", home_lat=55.7, home_lon=12.5, vault_dir=str(tmp_path)
+    )
+    asyncio.run(make_vault_job(s, open_repo, C())())  # type: ignore[arg-type]
+    assert ("error", "db down") in repo.calls and ("commit", None) in repo.calls

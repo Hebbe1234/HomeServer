@@ -317,6 +317,12 @@ One-off backfill of the past two years (safe to re-run, days that already have a
 docker compose exec app python -m homeserver.vault backfill --days 730
 ```
 
+Open and sync the folder (the host path is `HOMESERVER_VAULT_HOST_DIR`, default `/opt/homeserver-vault`; the container only writes to it, nothing is read back into the hub):
+
+- Obsidian: "Open folder as vault" and pick that host folder (or a copy synced to your laptop or phone). Treat it as read-only: the next nightly run rewrites a day file whose content changed, so edits to a hub-written file are overwritten. Keep your own notes in another folder.
+- Syncthing: add the host folder as a "Send Only" folder on the server and share it with your devices, so nothing you do elsewhere flows back into the hub.
+- Monitoring: the Hub data dashboard in Grafana has "Plain-text life: files written per night" and "Plain-text life: last run and last error" (a low-disk stop shows up as the last error).
+
 ### Spoken brief
 
 Every day at 06:30 local time (`HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL`, `HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL`, timezone `HOMESERVER_TIMEZONE`) the hub turns today's brief into a 60 to 90 second MP3 with the Piper voice `en_GB-alan-medium` (spike: `docs/spoken-brief-spike.md`). `speech.py` spells out numbers, times ("07:40" becomes "seven forty"), dates and units first. Files are `YYYY-MM-DD.mp3` in `HOMESERVER_BRIEF_DIR` on the host (default `/opt/homeserver-brief`, create it and make it writable by uid 10001), the newest 14 are kept. The result is in the `spoken_brief` source status (last success or last error). A failed run keeps the old files and never affects `/health`. Piper, `lameenc` and the 63 MB voice are installed into `/opt/piper` and `/opt/piper-voices` by the Docker build; if that download fails the build still succeeds and the job reports the error. Set `HOMESERVER_SPOKEN_BRIEF_ENABLED=false` to switch it off. The audio is for private use only (the voice licence), never publish the files.
