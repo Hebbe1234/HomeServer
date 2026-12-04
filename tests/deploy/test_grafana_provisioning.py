@@ -215,6 +215,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Exposure: reads per sensitivity per day",
         "Edition: headlines per day",
         "Edition: last fetch",
+        "Wish log: events per outcome per day",
     }
 
 
@@ -242,6 +243,7 @@ READABLE = {
     "grafana_field_fill",
     "grafana_novelty_snapshot",
     "grafana_mcp_exposure",
+    "grafana_wish_event",
 }
 
 
@@ -266,6 +268,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
+                    or (panel["title"].startswith("Wish log:") and "$__timeFilter(ts)" in sql)
                     or (
                         panel["title"].startswith("Completeness:")
                         and "$__timeFilter(started_at)" in sql
@@ -857,3 +860,22 @@ def test_edition_panels_chart_headlines_per_day_and_last_fetch() -> None:
     status = panels["Edition: last fetch"]["targets"][0]["rawSql"]
     assert "source_status" in status and "source = 'edition'" in status
     assert "edition" in _whitelisted_sources()
+
+
+def test_wish_view_hides_the_search_term() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_wish_event") :].split(";")[0]
+    assert "FROM wish_event" in view and "SELECT *" not in view
+    assert "term" not in view
+    for column in ("ts", "kind", "name", "outcome", "duration_ms"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_wish_event TO grafana_ro" in sql
+    assert not re.search(r"GRANT[^;]*\bON wish_event\b", sql)
+
+
+def test_wish_panel_charts_events_per_outcome_per_day() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Wish log: events per outcome per day"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_wish_event" in sql and "outcome" in sql and "term" not in sql
+    assert "$__timeFilter(ts)" in sql
+    assert panel["targets"][0]["format"] == "time_series"

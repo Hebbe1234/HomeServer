@@ -3143,6 +3143,53 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'edition'"
         }
       ]
+    },
+    {
+      "id": 72,
+      "type": "timeseries",
+      "title": "Wish log: events per outcome per day",
+      "description": "MCP tool calls and searches per day by outcome (ok, empty, error, stale), kept 90 days. Counts only: the search term and arguments are not readable here.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 325
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', ts) AS time, outcome AS metric, count(*) AS events\nFROM grafana_wish_event\nWHERE $__timeFilter(ts)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

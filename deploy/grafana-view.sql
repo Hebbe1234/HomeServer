@@ -121,3 +121,15 @@ BEGIN
     GRANT SELECT ON grafana_mcp_exposure TO grafana_ro;
   END IF;
 END $$;
+
+-- Wish log (#880): when an MCP call or search happened, its kind, tool or search name, how it went
+-- and how long it took. Never the normalised search term (what was asked). The table comes from
+-- migration 0031.
+CREATE OR REPLACE VIEW grafana_wish_event AS
+  SELECT ts, kind, name, outcome, duration_ms FROM wish_event;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_wish_event TO grafana_ro;
+  END IF;
+END $$;
