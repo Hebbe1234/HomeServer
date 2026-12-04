@@ -1,0 +1,23 @@
+# Streaming radar (#848)
+
+Tells me when a Letterboxd watchlist film lands on a Danish subscription service.
+
+## TMDB terms check (2026-12-04, #962)
+
+Source: https://www.themoviedb.org/api-terms-of-use (last updated 2023-10-20).
+
+- Licence is non-exclusive, non-transferable and for non-commercial use; commercial use needs a
+  separate agreement. A private, free home-server hub is non-commercial, so this use is allowed.
+- Attribution: show the TMDB logo (less prominent than our own) and the notice "This product uses
+  TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB." Any UI that
+  shows TMDB-derived data must carry it. Provider data originates from JustWatch, which TMDB asks
+  to be credited as well.
+- Do not cache TMDB data longer than 6 months; no ML/AI training on it; no excessive bandwidth
+  (no numeric limit published, so keep to one polite batch per day).
+- A free API key is needed (human issue #961); code and tests run on fixtures only.
+
+## Code
+
+- `sources/streaming/client.py`: `search_movies`, `fetch_dk_providers` (DK flatrate only).
+- `sources/streaming/matcher.py`: exact normalised title + year to one distinct tmdb id;
+  entries with no year, no hit, or several different ids are returned as unmatched.

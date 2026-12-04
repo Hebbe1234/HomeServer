@@ -1,0 +1,5 @@
+{"id":603,"results":{
+"DK":{"link":"https://www.themoviedb.org/movie/603/watch?locale=DK",
+"flatrate":[{"provider_id":8,"provider_name":"Netflix","display_priority":1},{"provider_id":337,"provider_name":"Disney Plus","display_priority":2}],
+"rent":[{"provider_id":2,"provider_name":"Apple TV","display_priority":3}]},
+"US":{"flatrate":[{"provider_id":9,"provider_name":"Prime Video"}]}}}
