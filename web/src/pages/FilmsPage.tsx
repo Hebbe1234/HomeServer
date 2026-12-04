@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { fetchFilms, type Film, type Films } from "../api/films";
+import { fetchStreamingNow, type StreamingNow } from "../api/streaming";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, formatDayMonth } from "../format";
 import { registerSourcePage } from "./registry";
@@ -23,7 +24,7 @@ export function dedupeFilms(films: Film[]): Film[] {
   });
 }
 
-export function FilmsView({ films, now }: { films: Films; now: Date }) {
+export function FilmsView({ films, now, streaming }: { films: Films; now: Date; streaming?: StreamingNow | null }) {
   const entries = dedupeFilms(films.films);
   const counts = new Map(films.monthly_counts.map((m) => [m.month, m.count]));
   const max = Math.max(1, ...counts.values());
@@ -34,6 +35,27 @@ export function FilmsView({ films, now }: { films: Films; now: Date }) {
         {total} film{total === 1 ? "" : "s"} in {films.year}
         {films.average_rating != null ? `, average ${films.average_rating.toFixed(2)} of 5` : ""}
       </p>
+      {streaming && !streaming.stale && streaming.films.length > 0 && (
+        <section className="lib-section" aria-labelledby="films-streaming">
+          <h2 id="films-streaming">Now streaming</h2>
+          <ul className="lib-list">
+            {streaming.films.map((f) => (
+              <li key={f.link} className="lib-item">
+                <h3 className="lib-item-title">
+                  <a href={f.link} target="_blank" rel="noreferrer">
+                    {f.title}
+                  </a>
+                  {f.year != null && <span className="films-year"> ({f.year})</span>}
+                </h3>
+                <p>
+                  {f.services.join(", ")} · since {formatDayMonth(f.available_since)}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="films-attribution">{streaming.attribution}</p>
+        </section>
+      )}
       <section className="lib-section" aria-labelledby="films-months">
         <h2 id="films-months">Per month in {films.year}</h2>
         <ol className="films-months" aria-label="Films per month">
@@ -80,6 +102,7 @@ export function FilmsView({ films, now }: { films: Films; now: Date }) {
 export function FilmsPage() {
   const [films, setFilms] = useState<Films | null>(null);
   const [failed, setFailed] = useState(false);
+  const [streaming, setStreaming] = useState<StreamingNow | null>(null);
   const [now] = useState(() => new Date());
 
   useEffect(() => {
@@ -93,10 +116,12 @@ export function FilmsPage() {
         if (!controller.signal.aborted) setFailed(true);
       },
     );
+    // The streaming list is a bonus: a failure just leaves it out.
+    fetchStreamingNow(controller.signal).then(setStreaming, () => {});
     return () => controller.abort();
   }, []);
 
-  if (films && !failed) return <FilmsView films={films} now={now} />;
+  if (films && !failed) return <FilmsView films={films} now={now} streaming={streaming} />;
   return <SourcePage label="Films" now={now} error={failed} empty={false} />;
 }
 

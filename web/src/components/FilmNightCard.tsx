@@ -1,7 +1,9 @@
 import type { FilmNight } from "../api/filmNight";
+import type { StreamingNow } from "../api/streaming";
 
 interface Props {
   filmNight: FilmNight | null;
+  streaming?: StreamingNow | null;
   now: Date;
 }
 
@@ -37,13 +39,36 @@ export function visibleFilmNightText(filmNight: FilmNight | null, now: Date): st
   return filmNightText(filmNight);
 }
 
-export function FilmNightCard({ filmNight, now }: Props) {
+/** Watchlist films that just arrived on my services; null when none, or the data is stale. */
+export function streamingText(streaming: StreamingNow | null | undefined): string | null {
+  if (!streaming || streaming.stale || streaming.films.length === 0) return null;
+  const parts = streaming.films.slice(0, 3).map((f) => {
+    const services = f.services.join(", ");
+    return services ? `${f.title} (${services})` : f.title;
+  });
+  const more = streaming.films.length - parts.length;
+  return `New on your services: ${parts.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** Thursday to Saturday only, like the rest of the card. */
+export function visibleStreamingText(streaming: StreamingNow | null | undefined, now: Date): string | null {
+  return isFilmNightDay(now) ? streamingText(streaming) : null;
+}
+
+export function FilmNightCard({ filmNight, streaming, now }: Props) {
   const text = visibleFilmNightText(filmNight, now);
-  if (text === null) return null;
+  const arrivals = visibleStreamingText(streaming, now);
+  if (text === null && arrivals === null) return null;
   return (
     <section className="film-night" aria-label="Film night">
       <div className="film-night-label">Film night</div>
-      <div className="film-night-text">{text}</div>
+      {text !== null && <div className="film-night-text">{text}</div>}
+      {arrivals !== null && streaming && (
+        <>
+          <div className="film-night-text">{arrivals}</div>
+          <div className="film-night-attribution">{streaming.attribution}</div>
+        </>
+      )}
     </section>
   );
 }

@@ -28,6 +28,7 @@ import { CommuteNote } from "./components/CommuteNote";
 import {
   FilmNightCard,
   visibleFilmNightText,
+  visibleStreamingText,
 } from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
@@ -70,6 +71,7 @@ import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useArrShelf } from "./hooks/useArrShelf";
 import { useFilmNight } from "./hooks/useFilmNight";
+import { useStreamingNow } from "./hooks/useStreamingNow";
 import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
@@ -125,6 +127,7 @@ function DayScreen() {
   const fuel = useFuel();
   const commute = useCommute();
   const filmNight = useFilmNight();
+  const streamingNow = useStreamingNow();
   const arrShelf = useArrShelf();
   const freshAir = useFreshAir();
   const light = useLight();
@@ -227,7 +230,9 @@ function DayScreen() {
   const noFeed =
     data && !data.sources.gcal.available && !data.sources.todoist.available;
 
-  const hasFilmNight = visibleFilmNightText(filmNight, now) !== null;
+  const hasFilmNight =
+    visibleFilmNightText(filmNight, now) !== null ||
+    visibleStreamingText(streamingNow, now) !== null;
   const budgetNotes: BudgetNote[] = [
     { id: "price", present: !!(prices || fuel) },
     { id: "commute", present: !!commute && commute.directions.length > 0 },
@@ -317,7 +322,7 @@ function DayScreen() {
           {hasFilmNight && budget.show("film-night") && (
             <div className="slot" data-slot="film-night">
               <TrackedCard id="film-night">
-                <FilmNightCard filmNight={filmNight} now={now} />
+                <FilmNightCard filmNight={filmNight} streaming={streamingNow} now={now} />
               </TrackedCard>
             </div>
           )}
