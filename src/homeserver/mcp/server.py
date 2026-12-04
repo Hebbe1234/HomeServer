@@ -53,6 +53,7 @@ from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
 from homeserver.api.tripwires import TripwireOut
 from homeserver.api.weather import CurrentWeather, ForecastSkillOut
+from homeserver.api.week_margin import build_week_margin
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
@@ -472,6 +473,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_quest(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_week_margin() -> dict[str, Any]:
+        """Margin of the next 7 days: free hours between 08:00 and 22:00 per day (`days`), the
+        week total, the median of the trailing 8 weeks as `baseline_minutes` and whether the
+        week is `squeezed` (below 75% of it; null with under 4 weeks of calendar history). Also
+        the `blockers` that eat the margin, the most overloaded day and up to 3 `candidates`
+        that are cheapest to drop or move (tasks you keep postponing, recurring events you keep
+        skipping); candidates are empty when there is no graveyard or rhythm data."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_week_margin(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

@@ -71,6 +71,11 @@ def _similar(a: frozenset[str], b: frozenset[str]) -> bool:
     return bool(a) and bool(b) and len(a & b) / len(a | b) >= SIMILARITY
 
 
+def titles_match(a: str, b: str) -> bool:
+    """Whether two titles belong to the same rhythm cluster."""
+    return _similar(normalise(a), normalise(b))
+
+
 def cluster_titles(occurrences: list[tuple[str, date]]) -> list[Cluster]:
     """Group occurrences whose normalised titles are similar to the cluster's first title."""
     groups: list[tuple[frozenset[str], list[tuple[str, date]]]] = []

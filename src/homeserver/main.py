@@ -70,6 +70,7 @@ from homeserver.api.ui_events import RATE_MAX_BATCHES, RATE_WINDOW
 from homeserver.api.ui_events import make_cleanup as make_ui_event_cleanup
 from homeserver.api.ui_events import router as ui_events_router
 from homeserver.api.weather import router as weather_router
+from homeserver.api.week_margin import router as week_margin_router
 from homeserver.api.weekly_review import router as weekly_review_router
 from homeserver.api.welfare import router as welfare_router
 from homeserver.api.what_next import router as what_next_router
@@ -774,6 +775,7 @@ def create_app(
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)
+    app.include_router(week_margin_router)
     app.include_router(horizon_router)
     app.include_router(welfare_router)
     app.include_router(sky_router)
