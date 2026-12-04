@@ -2803,3 +2803,40 @@ button.gap-cell {
   color: var(--ink);
   font-weight: 600;
 }
+
+.edition-card {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.edition-card-text,
+.edition-outlets,
+.edition-outlet {
+  margin: 0;
+  color: var(--muted);
+}
+
+.edition-list {
+  list-style: none;
+  padding: 0;
+}
+
+.edition-story {
+  margin-bottom: 1.2em;
+}
+
+.edition-headline {
+  margin: 0;
+  font-size: 1.1em;
+}
+
+.edition-items {
+  padding-left: 1.2em;
+}
+
+.edition-closing {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.6em;
+  font-weight: 600;
+}

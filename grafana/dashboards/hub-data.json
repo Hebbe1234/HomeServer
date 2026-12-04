@@ -3075,6 +3075,74 @@
           "rawSql": "SELECT day::timestamp AS time, sensitivity AS metric, sum(calls) AS reads\nFROM grafana_mcp_exposure\nWHERE $__timeFilter(day)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 70,
+      "type": "timeseries",
+      "title": "Edition: headlines per day",
+      "description": "Headlines the morning fetch stored per day and outlet (title and link only). The Edition itself is chosen from these at 06:30.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 316
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at) AS time,\n       payload->>'outlet' AS metric,\n       count(*) AS headlines\nFROM grafana_records\nWHERE source = 'edition' AND kind = 'headline'\n  AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "type": "table",
+      "title": "Edition: last fetch",
+      "description": "When the edition source last ran successfully, and its last error if any.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 316
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'edition'"
+        }
+      ]
     }
   ]
 }

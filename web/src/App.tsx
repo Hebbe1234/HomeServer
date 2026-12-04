@@ -54,6 +54,9 @@ import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
 import InboxPage from "./pages/InboxPage";
+import EditionPage from "./pages/EditionPage";
+import { EditionCard } from "./components/EditionCard";
+import { useEdition } from "./hooks/useEdition";
 import TriagePage from "./pages/TriagePage";
 import { TriageLink } from "./components/TriageLink";
 import { useTriage } from "./hooks/useTriage";
@@ -139,6 +142,7 @@ function DayScreen() {
   const nature = useNature();
   const novelty = useNovelty();
   const fjord = useFjord();
+  const { edition } = useEdition();
   const weekMargin = useWeekMargin();
   const sky = useSky();
   const brief = useBrief();
@@ -383,6 +387,13 @@ function DayScreen() {
               </TrackedCard>
             </div>
           )}
+          {offset === 0 && edition && (
+            <div className="slot" data-slot="edition">
+              <TrackedCard id="edition">
+                <EditionCard edition={edition} />
+              </TrackedCard>
+            </div>
+          )}
           {offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) && budget.show("week-margin") && (
             <div className="slot" data-slot="week-margin">
               <TrackedCard id="week-margin">
@@ -553,6 +564,7 @@ export default function App() {
   if (route.kind === "access") return <AccessPage />;
   if (route.kind === "triage") return <TriagePage />;
   if (route.kind === "inbox") return <InboxPage />;
+  if (route.kind === "edition") return <EditionPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   return <SourceRoute id={route.id} />;
 }

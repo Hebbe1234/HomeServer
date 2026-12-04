@@ -41,3 +41,12 @@ The fetch is off by default (`HOMESERVER_EDITION_ENABLED=false`). Settings: `edi
 `edition_nordjyske_url`, `edition_interval_minutes` (at least 1440). The source also refuses to ask the
 same feed twice within 20 hours, sends `If-None-Match` when the feed gave an `ETag` (a 304 is handled),
 and a failing outlet is shown in the source's `last_error` without blocking the other.
+
+## The Edition on screen (issue #998)
+
+The Day screen shows a small card (when an edition exists for today) linking to `#/edition`. The page
+lists the stories with a "Save to read later" link per item (Instapaper's add page) and ends with the
+closing line "That is the paper. You are done until tomorrow." It is fetched once per visit and never
+refreshed during the day; Saturday shows Slow Saturday. When the edition is disabled (`GET /edition`
+answers 404) or not built yet, there is no card and the page says so quietly. Hub data panels:
+"Edition: headlines per day" and "Edition: last fetch".
