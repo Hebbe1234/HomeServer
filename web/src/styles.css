@@ -1818,6 +1818,7 @@ body {
 .bridge-note,
 .nature-note,
 .fjord-note,
+.week-margin,
 .novelty-note {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
@@ -1827,9 +1828,35 @@ body {
 .bridge-note-text,
 .nature-note-text,
 .fjord-note-text,
-.novelty-note-text {
+.novelty-note-text,
+.week-margin-head,
+.week-margin-line {
   margin: 0;
   color: var(--muted);
+}
+
+.week-margin-head {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.week-margin-line {
+  margin-top: 0.3em;
+}
+
+.week-margin-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 0.9em;
+  list-style: none;
+  margin: 0.3em 0 0;
+  padding: 0;
+  color: var(--muted);
+}
+
+.week-margin-squeeze {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .sky-note {

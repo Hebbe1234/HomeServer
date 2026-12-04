@@ -18,6 +18,7 @@ from homeserver.week_margin import (
     WeekMargin,
     compute_week_margin,
     rank_candidates,
+    stored_history,
 )
 
 router = APIRouter()
@@ -53,23 +54,6 @@ class WeekMarginOut(BaseModel):
     overloaded_day: date | None
     blockers: list[BlockerOut]
     candidates: list[CandidateOut]
-
-
-def _history(repo: Repository) -> list[MarginEvent]:
-    found = []
-    for r in repo.list_records("gcal", "event_history"):
-        p = r.payload
-        if "start" not in p:
-            continue
-        found.append(
-            MarginEvent(
-                str(p.get("summary") or ""),
-                str(p["start"]),
-                str(p["end"]) if p.get("end") else None,
-                bool(p.get("all_day")),
-            )
-        )
-    return found
 
 
 def _candidates(
@@ -124,7 +108,7 @@ def build_week_margin(repo: Repository, settings: Settings, clock: Clock) -> dic
     margin = compute_week_margin(
         events,
         margin_tasks,
-        _history(repo),
+        stored_history(repo),
         clock.now(),
         parse_windows(settings.commute_windows),
         tz,

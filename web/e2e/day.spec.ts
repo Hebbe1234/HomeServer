@@ -235,6 +235,64 @@ for (const shape of SHAPES) {
   });
 }
 
+const MARGIN = {
+  days: ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"].map((day) => ({
+    day,
+    free_minutes: 120,
+    busy_minutes: 720,
+  })),
+  total_minutes: 840,
+  baseline_minutes: 1260,
+  history_weeks: 8,
+  squeezed: true,
+  overloaded_day: "2026-12-01",
+  blockers: [{ title: "Workshop", minutes: 240, day: "2026-12-01" }],
+  candidates: [{ kind: "task", title: "Sort photos", reason: "postponed 4 times", day: null }],
+};
+
+// Week-ahead card: Sunday from 18:00 and Thursday only (the clock is pinned per test).
+for (const shape of SHAPES) {
+  test.describe(`week margin card, ${shape.name}`, () => {
+    test.use({ viewport: { width: shape.width, height: shape.height } });
+
+    const showsAt = async (page: Page, at: string, margin: unknown = MARGIN) => {
+      await page.route("**/week-margin", (route) => route.fulfill({ json: margin }));
+      await open(page, NORMAL);
+      await page.clock.setFixedTime(new Date(at));
+      await page.reload();
+    };
+
+    for (const [name, at] of [
+      ["Sunday evening", "2026-11-29T18:42:00Z"],
+      ["Thursday", "2026-12-03T12:00:00Z"],
+    ] as const) {
+      test(`shows on ${name}`, async ({ page }) => {
+        await showsAt(page, at);
+        await expect(page.getByText("Tight week: 14 h free, a normal week has 21 h")).toBeVisible();
+        await expect(page.getByText("Eating it: Workshop (Tue, 4 h)")).toBeVisible();
+        await noSidewaysScroll(page);
+      });
+    }
+
+    for (const [name, at] of [
+      ["Sunday morning", "2026-11-29T07:00:00Z"],
+      ["Monday", "2026-11-30T18:42:00Z"],
+      ["Wednesday", "2026-12-02T12:00:00Z"],
+      ["Friday", "2026-12-04T12:00:00Z"],
+    ] as const) {
+      test(`is hidden on ${name}`, async ({ page }) => {
+        await showsAt(page, at);
+        await expect(page.getByText(/a normal week has/)).toHaveCount(0);
+      });
+    }
+
+    test("is hidden on Thursday without a verdict", async ({ page }) => {
+      await showsAt(page, "2026-12-03T12:00:00Z", { ...MARGIN, squeezed: null, baseline_minutes: null });
+      await expect(page.getByText(/a normal week has/)).toHaveCount(0);
+    });
+  });
+}
+
 test("reloads itself when the hub serves a new build", async ({ page }) => {
   await page.clock.install({ time: NOW });
   await page.route("**/today*", (route) => route.fulfill({ json: NORMAL }));

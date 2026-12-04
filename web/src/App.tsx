@@ -35,6 +35,7 @@ import { BridgeDayNote } from "./components/BridgeDayNote";
 import { LightNote } from "./components/LightNote";
 import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
+import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
 import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
@@ -78,6 +79,7 @@ import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
 import { useNature } from "./hooks/useNature";
 import { useFjord } from "./hooks/useFjord";
+import { useWeekMargin } from "./hooks/useWeekMargin";
 import { useNovelty } from "./hooks/useNovelty";
 import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
@@ -137,6 +139,7 @@ function DayScreen() {
   const nature = useNature();
   const novelty = useNovelty();
   const fjord = useFjord();
+  const weekMargin = useWeekMargin();
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
@@ -252,6 +255,7 @@ function DayScreen() {
     { id: "nature", present: !!nature?.note },
     { id: "novelty", present: !!novelty?.note },
     { id: "fjord", present: !!fjord?.unusual && fjord.status === "ok" && !!fjord.line },
+    { id: "week-margin", present: offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
     { id: "garmin", present: !!garmin },
@@ -376,6 +380,13 @@ function DayScreen() {
             <div className="slot" data-slot="fjord">
               <TrackedCard id="fjord">
                 <FjordNote fjord={fjord} />
+              </TrackedCard>
+            </div>
+          )}
+          {offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) && budget.show("week-margin") && (
+            <div className="slot" data-slot="week-margin">
+              <TrackedCard id="week-margin">
+                <WeekMarginCard margin={weekMargin} now={now} />
               </TrackedCard>
             </div>
           )}

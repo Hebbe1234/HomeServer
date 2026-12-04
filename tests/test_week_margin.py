@@ -7,6 +7,7 @@ from homeserver.week_margin import (
     compute_week_margin,
     day_margin,
     rank_candidates,
+    review_margin_line,
 )
 
 TZ = ZoneInfo("Europe/Copenhagen")
@@ -121,3 +122,29 @@ def test_candidates_capped_at_three_and_empty_without_data() -> None:
     assert len(rank_candidates(tasks, [], [])) == 3
     assert rank_candidates([], [], []) == ()
     assert rank_candidates([], [("Pottery", 2.0)], [("Yoga", MON)]) == ()
+
+
+MONDAY = date(2026, 11, 30)
+
+
+def _week_events(monday: date, hours: int) -> list[MarginEvent]:
+    return [ev(monday, "08:00", f"{8 + hours}:00" if hours >= 2 else "10:00")]
+
+
+def test_review_line_uses_week_history_and_baseline() -> None:
+    history = [e for n in range(1, 9) for e in _week_events(MONDAY - timedelta(days=7 * n), 2)]
+    history += _week_events(MONDAY, 4)
+    # 7 days x 14 h minus the 4 h event; baseline weeks have 2 h events
+    assert review_margin_line(MONDAY, history, tz=TZ) == (
+        "Last week had 94 free hours (a normal week has 96)"
+    )
+
+
+def test_review_line_without_baseline_history_drops_comparison() -> None:
+    assert review_margin_line(MONDAY, _week_events(MONDAY, 4), tz=TZ) == (
+        "Last week had 94 free hours"
+    )
+
+
+def test_review_line_is_none_without_stored_events() -> None:
+    assert review_margin_line(MONDAY, [], tz=TZ) is None

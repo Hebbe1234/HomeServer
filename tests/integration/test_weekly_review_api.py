@@ -185,3 +185,20 @@ async def test_review_has_novelty_line_when_snapshots_exist(app: FastAPI, sessio
 
 async def test_review_novelty_line_is_null_without_snapshots(app: FastAPI) -> None:
     assert (await get(app)).json()["novelty_line"] is None
+
+
+async def test_review_margin_line_uses_stored_week_history(app: FastAPI, session: Session) -> None:
+    at = datetime(2026, 11, 17, 9, 0, tzinfo=UTC)
+    event = {"id": "h1", "summary": "Workshop", "start": at.isoformat(), "all_day": False}
+    event["end"] = (at + timedelta(hours=2)).isoformat()
+    Repository(session).upsert_record(Record("gcal", "event_history", "h1", event, at))
+    session.flush()
+
+    body = (await get(app)).json()
+
+    # 7 x 14 h waking, minus 5 weekday commute blocks of 3 h and the 2 h workshop
+    assert body["margin_line"] == "Last week had 81 free hours"
+
+
+async def test_review_margin_line_is_null_without_history(app: FastAPI) -> None:
+    assert (await get(app)).json()["margin_line"] is None
