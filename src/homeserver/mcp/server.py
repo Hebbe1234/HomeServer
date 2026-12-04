@@ -22,6 +22,7 @@ from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
 from homeserver.api.day_kinds import build_day_kinds
 from homeserver.api.dev_activity import DevActivity
+from homeserver.api.edition import build_edition_out
 from homeserver.api.errata import ErrataOut, build_errata
 from homeserver.api.events import EventList, EventOut, build_dossier_body
 from homeserver.api.film_night import FilmNight
@@ -448,6 +449,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> NoveltyOut:
             with deps.open_repo() as repo:
                 return build_novelty_out(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_edition() -> dict[str, Any]:
+        """The Edition: today's short morning paper of at most 7 clustered news stories from
+        DR and Nordjyske, built once at 06:30 and frozen for the day. `stories` each have a
+        `headline`, `outlets`, `local` and the source `items` (title, link, outlet); `title` is
+        "Slow Saturday" on Saturdays (`weekend`), `closing` ends the paper. Before it is built
+        (or when disabled) `available` is false with a `message`."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_edition_out(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 
