@@ -1,7 +1,8 @@
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from homeserver.light import CloudHour, FreeBusy, best_light
+from homeserver.light import CloudHour, FreeBusy, best_light, daylight_windows, overlap_minutes
+from homeserver.sources.base import Record
 
 TZ = ZoneInfo("Europe/Copenhagen")
 
@@ -71,3 +72,40 @@ def test_hours_without_cloud_data_rank_last_and_omit_cloud() -> None:
     assert unknown is not None
     assert unknown.cloud_pct is None
     assert "cloud" not in unknown.text
+
+
+def test_overlap_counts_only_the_part_inside_daylight() -> None:
+    day = [(utc(7, 33), utc(14, 44))]
+    away = [
+        (utc(5), utc(8)),  # 27 min inside (07:33-08:00)
+        (utc(10), utc(11)),  # 60 min fully inside
+        (utc(14, 30), utc(18)),  # 14 min inside
+        (utc(16), utc(17)),  # night: nothing
+    ]
+    assert overlap_minutes(away, day) == 27 + 60 + 14
+
+
+def test_overlap_of_disjoint_or_empty_inputs_is_zero() -> None:
+    assert overlap_minutes([(utc(1), utc(2))], [(utc(3), utc(4))]) == 0
+    assert overlap_minutes([], [(utc(3), utc(4))]) == 0
+    assert overlap_minutes([(utc(1), utc(2))], []) == 0
+
+
+def test_daylight_windows_take_the_newest_record_per_local_day() -> None:
+    def rec(at: datetime, set_h: int) -> Record:
+        daily = [
+            {
+                "date": "2026-12-01",
+                "sunrise": "2026-12-01T07:33:00+00:00",
+                "sunset": f"2026-12-01T{set_h}:44:00+00:00",
+                "daylight_seconds": 1,
+            },
+            {"sunrise": "bad"},
+        ]
+        return Record("weather", "current", at.isoformat(), {"daily": daily}, at)
+
+    got = daylight_windows([rec(utc(9), 14), rec(utc(5), 13)], TZ, utc(0).date(), utc(0).date())
+    assert got == [(utc(7, 33), utc(14, 44))]
+    assert (
+        daylight_windows([rec(utc(5), 13)], TZ, utc(0).date().replace(day=2), utc(0).date()) == []
+    )

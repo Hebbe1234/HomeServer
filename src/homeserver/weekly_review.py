@@ -14,6 +14,7 @@ from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
+from homeserver.light import weekly_outdoor_minutes
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
@@ -578,6 +579,15 @@ def get_weekly_review(
         )
     if settings.presence_device_mac_list and (not here or _stale(repo, "network", end)):
         missing.append("network")
+
+    # Light budget (estimate): minutes outdoors in daylight, from the presence away blocks.
+    outdoors = weekly_outdoor_minutes(repo, settings, week_start, now)
+    if outdoors is not None:
+        sections["light"] = {
+            "estimated_outdoor_daylight_minutes": _metric(
+                outdoors, weekly_outdoor_minutes(repo, settings, prev_start, now)
+            )
+        }
 
     skill = get_forecast_skill(repo, settings, clock)
     rhythms = get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP]

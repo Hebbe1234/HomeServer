@@ -34,6 +34,7 @@ from homeserver.api.garmin_sleep import router as garmin_sleep_router
 from homeserver.api.goals import router as goals_router
 from homeserver.api.horizon import router as horizon_router
 from homeserver.api.library import router as library_router
+from homeserver.api.light import make_weekly_job as make_light_job
 from homeserver.api.light import router as light_router
 from homeserver.api.network import router as network_router
 from homeserver.api.night_shift import router as night_shift_router
@@ -602,6 +603,7 @@ def create_app(
             [
                 ("ui_engagement", make_ui_engagement_job(resolved, open_repo, app_clock), 4),
                 ("pencilled", make_pencilled_job(resolved, open_repo, app_clock), 4),
+                ("light", make_light_job(resolved, open_repo, app_clock), 4),
             ],
         )
         scheduler.start()

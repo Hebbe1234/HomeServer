@@ -1,9 +1,12 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from homeserver.api.light import make_weekly_job
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
@@ -93,3 +96,51 @@ async def test_light_says_no_free_daylight_when_the_day_is_booked(
 async def test_light_is_unknown_without_weather(database_url: str, session: Session) -> None:
     body = await _get(_app(database_url, session))
     assert body["status"] == "unknown"
+
+
+async def test_weekly_job_stores_last_weeks_outdoor_daylight_minutes(
+    session: Session, database_url: str
+) -> None:
+    repo = Repository(session)
+    phone = "02:00:00:00:00:02"
+    now = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
+    daily = {
+        "date": "2026-11-17",
+        "sunrise": "2026-11-17T07:00:00+00:00",
+        "sunset": "2026-11-17T15:00:00+00:00",
+        "daylight_seconds": 28800,
+    }
+    repo.upsert_record(
+        Record("weather", "current", "w", {"daily": [daily]}, now - timedelta(days=9))
+    )
+    for i, (h, online) in enumerate([(7, True), (12, False), (13, True)]):
+        at = datetime(2026, 11, 17, h, tzinfo=UTC)
+        payload = {"mac": phone, "online": online}
+        repo.upsert_record(Record("network", "presence_change", f"{phone}@{i}", payload, at))
+    session.flush()
+    settings = Settings(
+        database_url=database_url, home_lat=55.68, home_lon=12.57, presence_device_macs=phone
+    )
+
+    @contextmanager
+    def open_repo() -> Iterator[Repository]:
+        yield Repository(session)
+
+    await make_weekly_job(settings, open_repo, FixedClock(now))()
+    rec = Repository(session).latest_record("light", "weekly")
+    assert rec is not None
+    assert rec.external_id == "2026-11-16"
+    assert rec.payload == {"outdoor_daylight_minutes": 60}
+
+
+async def test_weekly_job_stores_nothing_without_presence(
+    session: Session, database_url: str
+) -> None:
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+
+    @contextmanager
+    def open_repo() -> Iterator[Repository]:
+        yield Repository(session)
+
+    await make_weekly_job(settings, open_repo, FixedClock(NOW))()
+    assert Repository(session).latest_record("light", "weekly") is None

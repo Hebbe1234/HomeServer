@@ -691,6 +691,12 @@ stretch, at least 15 minutes ("Best light: 11:40-12:20, 35% cloud, 20 free minut
 `slot`, `no_slot` ("No free daylight today"), `long_daylight` (daylight of `LIGHT_MAX_DAYLIGHT_HOURS`,
 default 9, or more) or `unknown`. The Day screen shows a note only for `slot`.
 
+The weekly review has a `light` section, `estimated_outdoor_daylight_minutes`: the minutes the
+owner's phone was off the Wi-Fi (presence away blocks, at least 30 minutes and under 24 hours)
+between sunrise and sunset, against the week before. It is an estimate (a phone off the Wi-Fi is
+not necessarily outdoors); time outside daylight never counts. A Monday job stores last week's
+figure as the record `light/weekly` for the Hub data panel "Light budget".
+
 `GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
 trip starts within `REENTRY_LEAD_DAYS`, default 3), `away`, `back` (a trip ended less than
 `REENTRY_BACK_DAYS` ago, default 2) or `none`. Before a trip it returns loans, birthdays and tasks
