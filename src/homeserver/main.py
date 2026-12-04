@@ -85,6 +85,8 @@ from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.source_pages import default_badges
+from homeserver.sources.arr.client import ArrService
+from homeserver.sources.arr.source import ArrSource
 from homeserver.sources.base import SourceRegistry
 from homeserver.sources.checkin.source import CheckinSource
 from homeserver.sources.claude_usage.source import (
@@ -249,6 +251,17 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.jellyfin_max_age_minutes,
             )
         )
+    arr_services = [
+        ArrService(kind, url, key.get_secret_value())
+        for kind, url, key in (
+            ("sonarr", settings.sonarr_url, settings.sonarr_api_key),
+            ("radarr", settings.radarr_url, settings.radarr_api_key),
+        )
+        if url is not None and key is not None
+    ]
+    registry.register(
+        ArrSource(arr_services, settings.arr_interval_minutes, settings.arr_max_age_minutes)
+    )
     if settings.github_token is not None:
         registry.register(
             GithubSource(

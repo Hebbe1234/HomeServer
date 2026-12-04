@@ -1,0 +1,8 @@
+[
+  {"id": 101, "seriesId": 7, "title": "Pilot", "seasonNumber": 1, "episodeNumber": 1,
+   "airDateUtc": "2026-12-03T20:00:00Z", "hasFile": true, "series": {"title": "Show A"}},
+  {"id": 102, "seriesId": 7, "title": "Second", "seasonNumber": 1, "episodeNumber": 2,
+   "airDateUtc": "2026-12-10T20:00:00Z", "hasFile": false, "series": {"title": "Show A"}},
+  {"id": 103, "seriesId": 8, "title": "No date", "seasonNumber": 2, "episodeNumber": 5,
+   "hasFile": false, "series": {"title": "Show B"}}
+]
