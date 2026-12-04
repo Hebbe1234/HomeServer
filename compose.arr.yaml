@@ -1,0 +1,66 @@
+# Optional *arr calendar stack (issue #846): Sonarr, Radarr and Prowlarr.
+# Not part of the default stack. Enable it by adding this file in .env:
+#   COMPOSE_FILE=compose.yaml:compose.arr.yaml
+# No indexers, lists or API keys are shipped; see docs/arr-stack.md for the one-time setup.
+services:
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:4.0.14
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=${TZ:-Europe/Copenhagen}
+    volumes:
+      - sonarrconfig:/config
+    ports:
+      # Loopback only, same pattern as the app and Jellyfin.
+      - "127.0.0.1:8989:8989"
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:5.21.1
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=${TZ:-Europe/Copenhagen}
+    volumes:
+      - radarrconfig:/config
+    ports:
+      # Loopback only, same pattern as the app and Jellyfin.
+      - "127.0.0.1:7878:7878"
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:1.32.2
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=${TZ:-Europe/Copenhagen}
+    volumes:
+      - prowlarrconfig:/config
+    ports:
+      # Loopback only, same pattern as the app and Jellyfin.
+      - "127.0.0.1:9696:9696"
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+volumes:
+  sonarrconfig:
+  radarrconfig:
+  prowlarrconfig:
