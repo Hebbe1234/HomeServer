@@ -1,0 +1,104 @@
+"""Exposure ledger: a sensitivity tag per MCP tool and a metadata-only row per tool call.
+
+Only the tool, the token name, counts, sizes, timing and a hash of the arguments are kept:
+never an argument value and never any part of the result.
+"""
+
+import hashlib
+import json
+from typing import Any, Final, Literal, NamedTuple
+
+Sensitivity = Literal["public", "personal", "financial", "health"]
+
+
+class ToolTag(NamedTuple):
+    sensitivity: Sensitivity
+    sources: tuple[str, ...]
+
+
+UNTAGGED: Final = "untagged"
+
+# Every registered MCP tool needs an entry (a unit test fails otherwise). The level is the most
+# sensitive thing the tool can return; `sources` are the hub sources it reads.
+TOOL_TAGS: Final[dict[str, ToolTag]] = {
+    "get_weather": ToolTag("public", ("weather",)),
+    "get_forecast_skill": ToolTag("public", ("weather",)),
+    "source_status": ToolTag("public", ()),
+    "get_data_gaps": ToolTag("public", ()),
+    "get_pencilled": ToolTag("personal", ("gcal",)),
+    "list_tasks": ToolTag("personal", ("todoist",)),
+    "get_task_history": ToolTag("personal", ("todoist",)),
+    "get_task_graveyard": ToolTag("personal", ("todoist",)),
+    "get_overdue_rhythms": ToolTag("personal", ("todoist",)),
+    "get_daily_brief": ToolTag("personal", ("todoist", "gcal", "weather")),
+    "get_weekly_review": ToolTag("health", ("gcal", "garmin", "todoist")),
+    "get_light": ToolTag("public", ("weather",)),
+    "get_nature": ToolTag("public", ("nature",)),
+    "get_errata": ToolTag("personal", ()),
+    "get_novelty": ToolTag("personal", ()),
+    "get_reentry": ToolTag("personal", ("todoist", "gcal")),
+    "get_quest": ToolTag("personal", ()),
+    "get_event_dossier": ToolTag("personal", ("gcal",)),
+    "get_horizon": ToolTag("personal", ("gcal",)),
+    "get_night_shift": ToolTag("personal", ()),
+    "search": ToolTag("personal", ("todoist", "gcal", "letterboxd", "instapaper")),
+    "get_sky_tonight": ToolTag("public", ()),
+    "get_timeline": ToolTag("personal", ("gcal", "todoist", "weather")),
+    "find_days": ToolTag("personal", ("gcal",)),
+    "get_library": ToolTag("personal", ("library",)),
+    "list_events": ToolTag("personal", ("gcal",)),
+    "get_electricity_prices": ToolTag("public", ("electricity",)),
+    "list_films": ToolTag("personal", ("letterboxd", "jellyfin")),
+    "get_film_night": ToolTag("personal", ("letterboxd", "jellyfin", "streaming")),
+    "get_arr_shelf": ToolTag("personal", ("arr",)),
+    "get_network_overview": ToolTag("personal", ("network",)),
+    "get_indoor_streak": ToolTag("personal", ("network",)),
+    "get_whats_on": ToolTag("public", ("whats_on",)),
+    "get_reading_list": ToolTag("personal", ("instapaper", "storygraph")),
+    "what_next": ToolTag("personal", ("todoist", "gcal")),
+    "get_dev_activity": ToolTag("personal", ("github",)),
+    "get_claude_usage": ToolTag("personal", ("claude_usage",)),
+    "get_sleep": ToolTag("health", ("garmin",)),
+    "get_checkins": ToolTag("health", ("checkin",)),
+    "get_budget_summary": ToolTag("financial", ("ynab",)),
+    "get_day_kinds": ToolTag("public", ()),
+    "get_bridge_days": ToolTag("public", ()),
+    "get_commute": ToolTag("personal", ("commute",)),
+    "get_server_health_status": ToolTag("public", ("server",)),
+    "get_runway": ToolTag("public", ("runway",)),
+    "get_today": ToolTag("personal", ("todoist", "gcal", "weather")),
+    "upcoming_birthdays": ToolTag("personal", ()),
+    "add_birthday": ToolTag("personal", ()),
+    "add_gift_idea": ToolTag("personal", ()),
+    "get_goal_progress": ToolTag("personal", ()),
+    "add_goal": ToolTag("personal", ()),
+    "add_goal_entry": ToolTag("personal", ()),
+    "list_tripwires": ToolTag("personal", ()),
+    "add_tripwire": ToolTag("personal", ()),
+    "cancel_tripwire": ToolTag("personal", ()),
+}
+
+
+def tag_for(tool: str) -> ToolTag:
+    found = TOOL_TAGS.get(tool)
+    return found if found is not None else ToolTag(UNTAGGED, ())  # type: ignore[arg-type]
+
+
+def args_hash(arguments: dict[str, Any]) -> str:
+    """SHA-256 of the canonical JSON of the arguments: never the values themselves."""
+    canon = json.dumps(arguments, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(canon.encode()).hexdigest()
+
+
+def count_rows(structured: Any) -> int:
+    """Rows in a result: list length, or the summed list lengths of a dict, else 1."""
+    if structured is None:
+        return 0
+    if isinstance(structured, dict) and "result" in structured and len(structured) == 1:
+        structured = structured["result"]  # the SDK wraps non-object results
+    if isinstance(structured, list):
+        return len(structured)
+    if isinstance(structured, dict):
+        lists = [len(v) for v in structured.values() if isinstance(v, list)]
+        return sum(lists) if lists else 1
+    return 1

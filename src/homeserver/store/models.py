@@ -132,6 +132,25 @@ class AdminAuditRow(Base):
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class McpCallRow(Base):
+    """Exposure ledger: one row per MCP tool call. Metadata only, never arguments or results."""
+
+    __tablename__ = "mcp_call"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    principal_kind: Mapped[str] = mapped_column(String(16))
+    token_name: Mapped[str] = mapped_column(String(64))
+    tool: Mapped[str] = mapped_column(String(64), index=True)
+    sensitivity: Mapped[str] = mapped_column(String(16))
+    sources: Mapped[list[str]] = mapped_column(JSONB)
+    rows: Mapped[int] = mapped_column(Integer)
+    bytes: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    args_hash: Mapped[str] = mapped_column(String(64))
+    ok: Mapped[bool] = mapped_column(Boolean)
+
+
 class ApiTokenRow(Base):
     """A machine token: only the SHA-256 of the secret is stored, the secret is shown once."""
 

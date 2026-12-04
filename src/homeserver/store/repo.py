@@ -22,6 +22,7 @@ from homeserver.store.models import (
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
+    McpCallRow,
     NetworkDeviceLabelRow,
     OAuthTokenRow,
     PersonRow,
@@ -957,6 +958,38 @@ class Repository:
             select(AdminAuditRow).order_by(AdminAuditRow.id.desc()).limit(limit)
         )
         return [_audit(r) for r in rows]
+
+    def record_mcp_call(
+        self,
+        at: datetime,
+        *,
+        principal_kind: str,
+        token_name: str,
+        tool: str,
+        sensitivity: str,
+        sources: list[str],
+        rows: int,
+        size: int,
+        duration_ms: int,
+        args_hash: str,
+        ok: bool,
+    ) -> None:
+        """Add one exposure-ledger row (metadata only); the caller commits."""
+        self._session.add(
+            McpCallRow(
+                at=at,
+                principal_kind=principal_kind,
+                token_name=token_name[:64],
+                tool=tool[:64],
+                sensitivity=sensitivity,
+                sources=sources,
+                rows=rows,
+                bytes=size,
+                duration_ms=duration_ms,
+                args_hash=args_hash,
+                ok=ok,
+            )
+        )
 
     def create_api_token(
         self,

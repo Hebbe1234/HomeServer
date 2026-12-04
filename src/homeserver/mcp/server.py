@@ -1,5 +1,7 @@
 import asyncio
 import datetime
+import logging
+import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -8,7 +10,7 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp_types import ToolAnnotations
+from mcp_types import CallToolResult, InputRequiredResult, ToolAnnotations
 from starlette.applications import Starlette
 
 from homeserver.api.arr import ArrShelf
@@ -57,6 +59,7 @@ from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
+from homeserver.mcp.exposure import args_hash, count_rows, tag_for
 from homeserver.pencilled import get_pencilled as _get_pencilled
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
@@ -131,9 +134,71 @@ class McpDeps:
     open_repo: Callable[[], AbstractContextManager[Repository]]
 
 
+log = logging.getLogger(__name__)
+
+
+class LedgerMCPServer(MCPServer):
+    """MCPServer that writes exactly one exposure-ledger row per registered-tool call."""
+
+    def __init__(self, name: str, deps: McpDeps) -> None:
+        super().__init__(name)
+        self._ledger_deps = deps
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> CallToolResult | InputRequiredResult:
+        if self._tool_manager.get_tool(name) is None:
+            return await super().call_tool(name, arguments, context)
+        started = time.monotonic()
+        ok = False
+        result: Any = None
+        try:
+            result = await super().call_tool(name, arguments, context)
+            ok = not getattr(result, "is_error", False)
+            return result  # type: ignore[no-any-return]
+        finally:
+            elapsed = int((time.monotonic() - started) * 1000)
+            await self._record(name, arguments, context, result, ok, elapsed)
+
+    async def _record(
+        self, name: str, arguments: dict[str, Any], context: Any, result: Any, ok: bool, ms: int
+    ) -> None:
+        """Never raises: a ledger failure must not break the tool call."""
+        try:
+            tag = tag_for(name)
+            request = getattr(getattr(context, "request_context", None), "request", None)
+            principal = getattr(request, "scope", {}).get("homeserver_principal")
+            size = 0
+            if result is not None:
+                size = len(result.model_dump_json(by_alias=True, exclude_none=True).encode())
+            rows = count_rows(getattr(result, "structured_content", None))
+            at = self._ledger_deps.clock.now()
+            fields = {
+                "principal_kind": principal.kind if principal is not None else "unknown",
+                "token_name": principal.name if principal is not None else "unknown",
+                "tool": name,
+                "sensitivity": tag.sensitivity,
+                "sources": list(tag.sources),
+                "rows": rows,
+                "size": size,
+                "duration_ms": ms,
+                "args_hash": args_hash(arguments),
+                "ok": ok,
+            }
+
+            def save() -> None:
+                with self._ledger_deps.open_repo() as repo:
+                    repo.record_mcp_call(at, **fields)  # type: ignore[arg-type]
+                    repo.session.commit()
+
+            await asyncio.to_thread(save)
+        except Exception:
+            log.exception("exposure ledger write failed for tool %s", name)
+
+
 def build_mcp(deps: McpDeps) -> MCPServer:
     """Read-only MCP tools over the same query layer the REST API uses."""
-    mcp = MCPServer("homeserver")
+    mcp = LedgerMCPServer("homeserver", deps)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_weather() -> dict[str, Any]:
