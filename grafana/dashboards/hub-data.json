@@ -2768,6 +2768,40 @@
         }
       ],
       "timeFrom": "30d"
+    },
+    {
+      "id": 62,
+      "type": "timeseries",
+      "title": "Rut detector: novelty index per domain",
+      "description": "Share of the last 30 days' distinct calendar titles, films, books and activities that did not appear in the 90 days before, one point per week. Low for several weeks means the month has become the same month.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 271
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT week_start::timestamp AS time,\n       domain AS metric,\n       \"index\" AS novelty_index\nFROM grafana_novelty_snapshot\nWHERE $__timeFilter(week_start)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
