@@ -119,6 +119,10 @@ class Settings(BaseSettings):
     streaming_free_services: bool = False  # also count DR TV, TV 2 Play and Filmstriben
     streaming_interval_minutes: int = Field(default=1440, ge=1440)  # at most once a day
     streaming_max_age_minutes: int = Field(default=2880, gt=0)
+    # Disk guard for the media volume: the host-metrics disk path that holds the downloads, and the
+    # percent used from which the Day screen and get_arr_shelf warn.
+    arr_media_path: str = "/data"
+    arr_disk_warn_percent: float = Field(default=85, gt=0, le=100)
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"

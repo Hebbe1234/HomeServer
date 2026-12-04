@@ -33,6 +33,9 @@ class CalendarItem:
     subtitle: str
     release: datetime | None
     state: CalendarState  # arrived: the file is on disk (hasFile); upcoming: not yet
+    tmdb_id: int | None = None  # films only
+    year: int | None = None  # films only
+    file_added: datetime | None = None  # when the file landed on disk (arrived items)
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,11 @@ def _list(data: Any, service: ArrService) -> list[dict[str, Any]]:
     return [d for d in data if isinstance(d, dict)]
 
 
+def _file_added(raw: dict[str, Any], key: str) -> datetime | None:
+    file = raw.get(key)
+    return _dt(file.get("dateAdded")) if isinstance(file, dict) else None
+
+
 def _episode(raw: dict[str, Any]) -> CalendarItem:
     series = raw.get("series") or {}
     code = f"S{int(raw.get('seasonNumber') or 0):02d}E{int(raw.get('episodeNumber') or 0):02d}"
@@ -95,6 +103,7 @@ def _episode(raw: dict[str, Any]) -> CalendarItem:
         subtitle=f"{code} {name}".strip(),
         release=_dt(raw.get("airDateUtc")),
         state="arrived" if raw.get("hasFile") else "upcoming",
+        file_added=_file_added(raw, "episodeFile"),
     )
 
 
@@ -108,12 +117,16 @@ def _movie(raw: dict[str, Any]) -> CalendarItem:
         None,
     )
     year = raw.get("year")
+    tmdb = raw.get("tmdbId")
     return CalendarItem(
         item_id=int(raw["id"]),
         title=str(raw.get("title") or ""),
         subtitle=str(year) if year else "",
         release=release,
         state="arrived" if raw.get("hasFile") else "upcoming",
+        tmdb_id=tmdb if isinstance(tmdb, int) else None,
+        year=year if isinstance(year, int) else None,
+        file_added=_file_added(raw, "movieFile"),
     )
 
 
@@ -123,6 +136,7 @@ async def fetch_calendar(
     params = {"start": start.isoformat(), "end": end.isoformat()}
     if service.kind == "sonarr":
         params["includeSeries"] = "true"
+        params["includeEpisodeFile"] = "true"
     raw = _list(await _get(client, service, "calendar", params), service)
     try:
         return [_episode(r) if service.kind == "sonarr" else _movie(r) for r in raw]

@@ -21,6 +21,10 @@ Each app generates its own key on first start. It is under Settings > General > 
 
 `ArrSource` (name `arr`, every 30 min) reads each configured service. Records: `calendar` per item (`sonarr:<id>`, state `arrived` when `hasFile`, else `upcoming`; window 7 days back to 14 ahead), and one `queue` and one `health` snapshot per service. Without any URL and key the source status reads `unconfigured`; an unreachable service gets a `health` record with state `unreachable` and its error shows in the status, it never fails the run.
 
+## Day line, film night and disk guard
+
+`GET /arr` and the MCP tool `get_arr_shelf` report what landed in the last 24 h (`arrived`), releases in the next 7 days, the download queue size and the disk guard. The Day screen shows "New on your shelf: ..." only when something arrived. The guard fires when the host-metrics disk `HOMESERVER_ARR_MEDIA_PATH` (default `/data`, must be in `HOMESERVER_SERVER_HEALTH_DISK_PATHS`) is at or over `HOMESERVER_ARR_DISK_WARN_PERCENT` (default 85) and carries the runway's days-left estimate. Film night (`GET /film-night`) counts finished Radarr downloads as shelf films (matched to Jellyfin by TMDB id) and ranks cinema films that are also on the shelf first (`on_shelf`).
+
 ## Endpoints the hub uses (Sonarr/Radarr, header `X-Api-Key`)
 
 - `GET /api/v3/calendar?start=&end=` upcoming episodes / releases

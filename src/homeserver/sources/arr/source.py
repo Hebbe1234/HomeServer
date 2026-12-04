@@ -57,6 +57,9 @@ class ArrSource:
                     "subtitle": c.subtitle,
                     "release": c.release.isoformat() if c.release else None,
                     "state": c.state,
+                    "year": c.year,
+                    "tmdb_id": c.tmdb_id,
+                    "file_added": c.file_added.isoformat() if c.file_added else None,
                 },
                 observed_at=c.release or now,
             )

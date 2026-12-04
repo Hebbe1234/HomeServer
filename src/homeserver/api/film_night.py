@@ -18,6 +18,7 @@ class FilmNightItemOut(BaseModel):
     year: int | None
     source: Literal["cinema", "shelf"]
     seen: bool
+    on_shelf: bool
     venue: str | None
     start: datetime | None
     url: str | None

@@ -11,6 +11,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import ToolAnnotations
 from starlette.applications import Starlette
 
+from homeserver.api.arr import ArrShelf
 from homeserver.api.bridge_days import build_bridge_days
 from homeserver.api.brief import build_brief
 from homeserver.api.budget import Budget
@@ -58,6 +59,9 @@ from homeserver.forecast_skill import get_forecast_skill as compute_forecast_ski
 from homeserver.pencilled import get_pencilled as _get_pencilled
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
+from homeserver.queries import (
+    get_arr_shelf as _get_arr_shelf,
+)
 from homeserver.queries import (
     get_budget_summary,
     get_checkins,
@@ -624,6 +628,23 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if result is None:
             return {"available": False, "reason": "no film night data yet"}
         return FilmNight.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_arr_shelf() -> dict[str, Any]:
+        """What Sonarr and Radarr put on the shelf lately: `arrived` (episodes and films whose file
+        landed in the last 24 h, newest first), `upcoming` (releases in the next 7 days),
+        `downloading` (items in the download queues) and `disk`, set only when the media volume is
+        at or over the warning threshold (percent, threshold, and the runway's days_left).
+        Includes as_of and a stale flag."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return _get_arr_shelf(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no arr data yet"}
+        return ArrShelf.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_network_overview() -> dict[str, Any]:

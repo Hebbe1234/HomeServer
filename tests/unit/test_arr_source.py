@@ -58,6 +58,19 @@ async def test_radarr_calendar_parse_and_classify() -> None:
     assert by_id[201].title == "Film One" and by_id[201].subtitle == "2026"
     assert by_id[201].release == datetime(2026, 12, 2, tzinfo=UTC)  # digital before cinema
     assert by_id[202].release == datetime(2026, 12, 12, tzinfo=UTC)
+    assert by_id[201].tmdb_id == 5551 and by_id[201].year == 2026
+    assert by_id[201].file_added == datetime(2026, 12, 3, 22, 0, tzinfo=UTC)
+    assert by_id[202].file_added is None
+
+
+async def test_sonarr_episode_file_added() -> None:
+    with respx.mock(assert_all_called=False) as router:
+        _mock(router, SONARR)
+        async with httpx.AsyncClient() as client:
+            items = await fetch_calendar(client, SONARR, date(2026, 11, 27), date(2026, 12, 18))
+        req = router.calls[0].request
+    assert req.url.params["includeEpisodeFile"] == "true"
+    assert {i.item_id: i.file_added for i in items}[101] == datetime(2026, 12, 4, 1, tzinfo=UTC)
 
 
 async def test_queue_and_health() -> None:
@@ -102,6 +115,9 @@ async def test_source_records() -> None:
         "subtitle": "S01E02 Second",
         "release": "2026-12-10T20:00:00+00:00",
         "state": "upcoming",
+        "year": None,
+        "tmdb_id": None,
+        "file_added": None,
     }
     assert cal.observed_at == datetime(2026, 12, 10, 20, tzinfo=UTC)
     health = next(r for r in records if r.kind == "health" and r.external_id == "sonarr")
