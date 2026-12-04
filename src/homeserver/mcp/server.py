@@ -27,6 +27,7 @@ from homeserver.api.goals import GoalProgressOut
 from homeserver.api.horizon import build_horizon_body
 from homeserver.api.library import LibraryStatus
 from homeserver.api.light import LightOut, build_light
+from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
 from homeserver.api.pencilled import PencilledOut
@@ -327,6 +328,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> LightOut:
             with deps.open_repo() as repo:
                 return build_light(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_nature() -> NatureOut:
+        """Birds logged near home in the last two weeks (GBIF data lags about ten days, so never
+        say "today"). `status` is `ok`, `stale` (no fetch for 14 days) or `unknown`. `notable` is
+        at most one line (rare nearby, first of the season or unusually many), `top_species` the
+        most logged species, `note` the Day-screen line with a free-evening and clear-sky hint."""
+
+        def load() -> NatureOut:
+            with deps.open_repo() as repo:
+                return build_nature(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

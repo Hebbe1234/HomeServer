@@ -37,6 +37,7 @@ from homeserver.api.horizon import router as horizon_router
 from homeserver.api.library import router as library_router
 from homeserver.api.light import make_weekly_job as make_light_job
 from homeserver.api.light import router as light_router
+from homeserver.api.nature import router as nature_router
 from homeserver.api.network import router as network_router
 from homeserver.api.night_shift import router as night_shift_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
@@ -681,6 +682,7 @@ def create_app(
     app.include_router(timeline_router)
     app.include_router(weekly_review_router)
     app.include_router(light_router)
+    app.include_router(nature_router)
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)

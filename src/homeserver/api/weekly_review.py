@@ -39,6 +39,8 @@ GUIDANCE = (
     "Say which sections are missing and why, using `sources_missing` (a source had no data in "
     "the week or was not fetched to its end). Repeat each line of `notes` (days of a source left "
     "out because its data was incomplete) as a short footnote. "
+    "Add `nature_line` (a notable bird sighting near home, logged in the last two weeks) as "
+    'one row "Nature" when present. '
     "End with a few questions to reflect on."
 )
 
@@ -91,6 +93,7 @@ class WeeklyReviewOut(BaseModel):
     inbox: list[InboxItemOut] = []
     inbox_total: int = 0
     bridge_line: str | None = None
+    nature_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -114,6 +117,7 @@ class WeeklyReviewOut(BaseModel):
             inbox=[InboxItemOut(**vars(i)) for i in result.inbox],
             inbox_total=result.inbox_total,
             bridge_line=result.bridge_line,
+            nature_line=result.nature_line,
         )
 
 

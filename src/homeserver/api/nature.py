@@ -1,0 +1,49 @@
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+
+from homeserver.api.weather import get_repo
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.nature import NatureResult, Status, get_nature
+from homeserver.store.repo import Repository
+
+router = APIRouter()
+
+
+class TopSpeciesOut(BaseModel):
+    species: str
+    count: int
+    nearest_km: float
+
+
+class NatureOut(BaseModel):
+    """Birds logged near home in the last two weeks (GBIF lags by about ten days)."""
+
+    status: Status
+    as_of: datetime | None = None
+    notable: str | None = None
+    top_species: list[TopSpeciesOut] = []
+    note: str | None = None
+
+    @classmethod
+    def from_result(cls, r: NatureResult) -> "NatureOut":
+        return cls(
+            status=r.status,
+            as_of=r.as_of,
+            notable=r.notable,
+            top_species=[TopSpeciesOut(**vars(t)) for t in r.top_species],
+            note=r.note,
+        )
+
+
+def build_nature(repo: Repository, settings: Settings, clock: Clock) -> NatureOut:
+    return NatureOut.from_result(get_nature(repo, settings, clock))
+
+
+@router.get("/nature")
+def nature(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> NatureOut:
+    """The notable bird line, this fortnight's top species and when the source last fetched."""
+    return build_nature(repo, request.app.state.settings, request.app.state.clock)

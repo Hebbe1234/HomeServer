@@ -16,6 +16,7 @@ from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.light import weekly_outdoor_minutes
+from homeserver.nature import nature_line
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
@@ -86,6 +87,7 @@ class WeeklyReview:
     inbox: list[InboxItem] = field(default_factory=list)  # oldest unprocessed drop-box items
     inbox_total: int = 0  # all unprocessed items older than a day
     bridge_line: str | None = None  # best free bridge days of the next 12 months; None if none
+    nature_line: str | None = None  # notable bird sighting as of the week's end; None if none
 
 
 def last_full_week_start(today: date) -> date:
@@ -610,4 +612,5 @@ def get_weekly_review(
         inbox,
         inbox_total,
         review_line(upcoming_bridge_days(repo, settings, clock)[1]),
+        nature_line(repo, settings, clock, min(week_start + timedelta(days=6), today)),
     )
