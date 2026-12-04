@@ -51,6 +51,8 @@ GUIDANCE = (
     "line when present. "
     "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
     'broken tool) as one row "Asked but missing" when present. '
+    "Add `saved_line` (what the owner saved by dropping things in the cooling-off drawer, this "
+    'week and in total) as one row "Saved by waiting" when present. '
     "End with a few questions to reflect on."
 )
 
@@ -109,6 +111,7 @@ class WeeklyReviewOut(BaseModel):
     fjord_line: str | None = None
     margin_line: str | None = None
     wish_line: str | None = None
+    saved_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -138,6 +141,7 @@ class WeeklyReviewOut(BaseModel):
             fjord_line=result.fjord_line,
             margin_line=result.margin_line,
             wish_line=result.wish_line,
+            saved_line=result.saved_line,
         )
 
 

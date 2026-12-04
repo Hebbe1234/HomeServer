@@ -44,6 +44,9 @@ class FakeRepo:
         records = self.list_records(source, kind)
         return records[-1] if records else None
 
+    def cooling_saved(self, start: datetime | None = None, end: datetime | None = None) -> int:
+        return 0
+
     def list_people(self) -> list[Any]:
         return self.people
 

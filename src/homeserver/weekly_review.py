@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from homeserver.bridgedays import review_line, upcoming_bridge_days
+from homeserver.cooling_off import saved_line
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.errata import review_errata_line
@@ -100,6 +101,7 @@ class WeeklyReview:
     fjord_line: str | None = None  # last month's fjord high, low, temperature; first review only
     margin_line: str | None = None  # 'Last week had 21 free hours (...)'; None without history
     wish_line: str | None = None  # 'Asked but missing: ...' from the wish log; None when empty
+    saved_line: str | None = None  # 'Saved by waiting: ...' from dropped wishes; None at zero
 
 
 def last_full_week_start(today: date) -> date:
@@ -632,4 +634,5 @@ def get_weekly_review(
             week_start, stored_history(repo), parse_windows(settings.commute_windows), tz
         ),
         wish_review_line(load_wish_log(repo, now)),
+        saved_line(repo.cooling_saved(start, end), repo.cooling_saved()),
     )

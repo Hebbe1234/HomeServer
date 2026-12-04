@@ -20,8 +20,9 @@ from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
-from homeserver.api.cooling_off import WishIn, build_wishes_out
+from homeserver.api.cooling_off import UnknownWish, WishIn, build_wishes_out
 from homeserver.api.cooling_off import add_wish as add_cooling_wish
+from homeserver.api.cooling_off import answer_wish as answer_cooling_wish
 from homeserver.api.day_kinds import build_day_kinds
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.edition import build_edition_out
@@ -63,6 +64,7 @@ from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.api.wish_log import build_wish_log_out
+from homeserver.cooling_off import AlreadyDecided
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.errand_walk import get_errand_walk_text
@@ -1198,6 +1200,25 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                     return add_cooling_wish(
                         repo, deps.settings, deps.clock, WishIn(name=name, price=price, link=link)
                     )
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def answer_wish(wish_id: int, answer: str) -> dict[str, Any]:
+        """WRITE: answer a cooling-off item (id from list_wishes): `buy`, `drop` (counts as
+        saved) or `wait` (asks again after another cooling-off period). An item can only be
+        answered once with buy or drop."""
+
+        def save() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                try:
+                    return answer_cooling_wish(repo, deps.settings, deps.clock, wish_id, answer)
+                except UnknownWish:
+                    raise ToolError(f"no wish with id {wish_id}") from None
+                except AlreadyDecided:
+                    raise ToolError("that wish is already decided") from None
                 except ValueError as exc:
                     raise ToolError(str(exc)) from None
 
