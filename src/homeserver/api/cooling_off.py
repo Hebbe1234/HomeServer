@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from homeserver.api.films import get_repo
 from homeserver.cooling_off import is_due
+from homeserver.cooling_off_card import decision_card
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.store.repo import CoolingItem, Repository
@@ -42,12 +43,21 @@ def add_wish(repo: Repository, settings: Settings, clock: Clock, body: WishIn) -
     return item_out(item, now.date())
 
 
+def _open_out(
+    repo: Repository, settings: Settings, clock: Clock, item: CoolingItem
+) -> dict[str, Any]:
+    out = item_out(item, clock.now().date())
+    if out["due"]:
+        out["card"] = decision_card(repo, settings, clock, item)
+    return out
+
+
 def build_wishes_out(repo: Repository, settings: Settings, clock: Clock) -> dict[str, Any]:
     today = clock.now().date()
     items = repo.list_cooling_items()
     return {
         "cooling_off_days": settings.cooling_off_days,
-        "open": [item_out(i, today) for i in items if i.outcome is None],
+        "open": [_open_out(repo, settings, clock, i) for i in items if i.outcome is None],
         "decided": [
             item_out(i, today)
             for i in sorted(

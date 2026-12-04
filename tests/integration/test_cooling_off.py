@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -132,3 +132,54 @@ def test_migration_creates_and_drops_cooling_item(engine: Engine, database_url: 
     finally:
         command.upgrade(config, "head")
     assert "cooling_item" in inspect(engine).get_table_names()
+
+
+async def test_due_item_card_has_budget_and_duplicates(app: FastAPI, session: Session) -> None:
+    from homeserver.sources.base import Record
+    from homeserver.store.repo import SearchDoc
+
+    repo = Repository(session)
+    at = NOW - timedelta(minutes=5)
+    payload = {
+        "id": "c1",
+        "group": "Fun",
+        "name": "Fun money",
+        "budgeted": 1000.0,
+        "activity": -200.0,
+        "balance": 800.0,
+        "month": "2026-12-01",
+    }
+    repo.upsert_record(Record("ynab", "category", "2026-12-01:c1", payload, at))
+    repo.mark_success("ynab", at)
+    repo.sync_search_source(
+        "library", [SearchDoc(ref="b1", title="Kindle Paperwhite manual", url_hint="library")]
+    )
+    repo.add_cooling_item("Kindle", 1099, None, datetime(2026, 11, 1, 12, 0, tzinfo=UTC), 14)
+    repo.add_cooling_item("Fresh", 10, None, NOW, 14)
+    session.flush()
+    listed = (await call(app, "GET", "/cooling-off")).json()
+    by_name = {i["name"]: i for i in listed["open"]}
+    card = by_name["Kindle"]["card"]
+    assert card["budget"]["category"]["over_by"] == 299.0
+    assert "Fun money: 800 kr left, over by 299 kr" in card["lines"]
+    assert [(d["source"], d["title"]) for d in card["duplicates"]] == [
+        ("library", "Kindle Paperwhite manual")
+    ]
+    assert "card" not in by_name["Fresh"]
+
+
+async def test_card_degrades_without_ynab(app: FastAPI, session: Session) -> None:
+    Repository(session).add_cooling_item("Old", 10, None, datetime(2026, 11, 1, tzinfo=UTC), 14)
+    session.flush()
+    card = (await call(app, "GET", "/cooling-off")).json()["open"][0]["card"]
+    assert card["budget"]["available"] is False
+    assert card["duplicates"] == []
+
+
+async def test_mcp_list_wishes_includes_card_for_due_item(app: FastAPI, session: Session) -> None:
+    Repository(session).add_cooling_item("Old", 10, None, datetime(2026, 11, 1, tzinfo=UTC), 14)
+    session.flush()
+    async with connect(app) as client:
+        listed = await client.call_tool("list_wishes", {})
+    assert listed.structured_content is not None
+    assert "card" in listed.structured_content["open"][0]
