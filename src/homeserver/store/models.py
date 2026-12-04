@@ -406,7 +406,7 @@ class ClaimRow(Base):
     value: Mapped[dict[str, Any]] = mapped_column(JSONB)
     grader_key: Mapped[str] = mapped_column(String(64))
     graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    outcome: Mapped[str | None] = mapped_column(String(16))  # right, wrong, ungradable
+    outcome: Mapped[str | None] = mapped_column(String(16))  # hit, miss, ungradable
     detail: Mapped[str | None] = mapped_column(Text)
 
 
