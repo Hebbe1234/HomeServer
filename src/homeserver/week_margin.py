@@ -1,9 +1,9 @@
 """Week margin: free minutes per day for the next 7 days, an 8-week baseline and a squeeze rule.
 
-Pure logic, no I/O. Everything depends only on the arguments (including `now`). Waking time is
-08:00-22:00 every day; timed events, commute windows (weekdays) and tasks block it. All-day
-events do not block, timed events without a usable end count as 60 minutes, overlaps are merged.
-Parsing and the default task length are shared with the quest picker.
+Pure logic apart from `stored_history`. Everything depends only on the arguments (including
+`now`). Waking time is 08:00-22:00 every day; timed events, commute windows (weekdays) and tasks
+block it. All-day events do not block, timed events without a usable end count as 60 minutes,
+overlaps are merged. Parsing and the default task length are shared with the quest picker.
 """
 
 from collections.abc import Iterable, Sequence
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from homeserver.queries import GRAVEYARD_THRESHOLD
 from homeserver.quest import DEFAULT_TZ, TASK_BLOCK, parse_iso
 from homeserver.rhythms import OVERDUE_RATIO, titles_match
+from homeserver.store.repo import Repository
 
 DAY_START = time(8)
 DAY_END = time(22)
@@ -154,6 +155,16 @@ def week_free_minutes(
     return [day_margin(d, events, tasks, commute, tz) for d in _week_days(start)]
 
 
+def _events_in_week(history: Sequence[MarginEvent], start: date, tz: ZoneInfo) -> list[MarginEvent]:
+    end = start + timedelta(days=7)
+    return [
+        ev
+        for ev in history
+        if start <= parse_iso(ev.start, tz).astimezone(tz).date() < end
+        or (ev.end and start < parse_iso(ev.end, tz).astimezone(tz).date() < end)
+    ]
+
+
 def baseline(
     today: date,
     history: Sequence[MarginEvent],
@@ -167,13 +178,7 @@ def baseline(
     totals: list[int] = []
     for n in range(1, BASELINE_WEEKS + 1):
         start = today - timedelta(days=7 * n)
-        end = start + timedelta(days=7)
-        week_events = [
-            ev
-            for ev in history
-            if start <= parse_iso(ev.start, tz).astimezone(tz).date() < end
-            or (ev.end and start < parse_iso(ev.end, tz).astimezone(tz).date() < end)
-        ]
+        week_events = _events_in_week(history, start, tz)
         if not week_events:
             continue
         days = week_free_minutes(start, week_events, (), commute, tz)
@@ -279,3 +284,43 @@ def rank_candidates(
             )
     found.sort(key=lambda c: (-c.score, c.kind, c.title))
     return tuple(found[:limit])
+
+
+def stored_history(repo: Repository) -> list[MarginEvent]:
+    """Calendar events kept by the gcal history backfill (reads the store)."""
+    found = []
+    for r in repo.list_records("gcal", "event_history"):
+        p = r.payload
+        if "start" not in p:
+            continue
+        found.append(
+            MarginEvent(
+                str(p.get("summary") or ""),
+                str(p["start"]),
+                str(p["end"]) if p.get("end") else None,
+                bool(p.get("all_day")),
+            )
+        )
+    return found
+
+
+def review_margin_line(
+    week_start: date,
+    history: Sequence[MarginEvent],
+    commute: Sequence[CommuteWindow] = (),
+    tz: ZoneInfo = DEFAULT_TZ,
+) -> str | None:
+    """'Last week had 21 free hours (a normal week has 24)' from the stored calendar history of a
+    finished Monday-Sunday week; None when the week has no stored events. The comparison uses the
+    8 weeks before it and is left out without enough history."""
+    events = _events_in_week(history, week_start, tz)
+    if not events:
+        return None
+    days = week_free_minutes(week_start, events, (), commute, tz)
+    line = f"Last week had {_hours(sum(d.free_minutes for d in days))} free hours"
+    usual, _ = baseline(week_start, history, commute, tz)
+    return line if usual is None else f"{line} (a normal week has {_hours(usual)})"
+
+
+def _hours(minutes: int) -> int:
+    return round(minutes / 60)

@@ -24,7 +24,9 @@ from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
 from homeserver.sources.base import Record
+from homeserver.sources.commute.windows import parse_windows
 from homeserver.store.repo import Repository
+from homeserver.week_margin import review_margin_line, stored_history
 
 # WMO weather codes (Open-Meteo): drizzle, rain, showers, thunderstorm / snow, snow showers.
 RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
@@ -94,6 +96,7 @@ class WeeklyReview:
     errata_line: str | None = None  # '3 claims wrong this week: ...'; None when none were wrong
     novelty_line: str | None = None  # novelty index and stalest area; None without snapshots
     fjord_line: str | None = None  # last month's fjord high, low, temperature; first review only
+    margin_line: str | None = None  # 'Last week had 21 free hours (...)'; None without history
 
 
 def last_full_week_start(today: date) -> date:
@@ -622,4 +625,7 @@ def get_weekly_review(
         review_errata_line(repo, week_start),
         novelty_line(repo, min(week_start + timedelta(days=6), today)),
         review_month_line(repo, settings, week_start, today),
+        review_margin_line(
+            week_start, stored_history(repo), parse_windows(settings.commute_windows), tz
+        ),
     )
