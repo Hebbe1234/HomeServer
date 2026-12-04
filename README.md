@@ -307,6 +307,16 @@ Privacy: the archive holds full copies of pages you read, including pages that w
 
 `compose.llm.yaml` is an optional Ollama overlay (`COMPOSE_FILE=compose.yaml:compose.llm.yaml`), capped by `LLM_MEM_LIMIT` (default 3g), port bound to loopback. Settings, all off or inert until enabled: `HOMESERVER_LLM_ENABLED` (default false), `HOMESERVER_LLM_BASE_URL`, `HOMESERVER_LLM_MODEL`, `HOMESERVER_LLM_GIST_HOUR_UTC` (default 4), `HOMESERVER_LLM_MAX_PER_NIGHT` (default 50). Measurement procedure and go/no-go checklist: `docs/llm-spike.md`.
 
+### Plain-text life (daily markdown files)
+
+With `HOMESERVER_VAULT_ENABLED=true` the hub writes one markdown file per finished day, `YYYY/MM/YYYY-MM-DD.md`, into `HOMESERVER_VAULT_HOST_DIR` on the host (default `/opt/homeserver-vault`, create it and make it writable by uid 10001; it is mounted at `/data/vault`). It is a plain folder: open it as an Obsidian vault, grep it or sync it. The job runs at `HOMESERVER_VAULT_HOUR_LOCAL`:`HOMESERVER_VAULT_MINUTE_LOCAL` (default 01:00 local) and writes yesterday. Writes are atomic and a file is rewritten only when its content changed, so a second run changes nothing. Days with nothing to say get no file. Disk guard: nothing is written while free space is below `HOMESERVER_VAULT_MIN_FREE_MB` (default 1000); the reason is logged. `HOMESERVER_VAULT_INCLUDE_MOOD=false` leaves the mood section out.
+
+One-off backfill of the past two years (safe to re-run, days that already have a file are skipped, so it resumes after a stop):
+
+```
+docker compose exec app python -m homeserver.vault backfill --days 730
+```
+
 ### Spoken brief
 
 Every day at 06:30 local time (`HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL`, `HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL`, timezone `HOMESERVER_TIMEZONE`) the hub turns today's brief into a 60 to 90 second MP3 with the Piper voice `en_GB-alan-medium` (spike: `docs/spoken-brief-spike.md`). `speech.py` spells out numbers, times ("07:40" becomes "seven forty"), dates and units first. Files are `YYYY-MM-DD.mp3` in `HOMESERVER_BRIEF_DIR` on the host (default `/opt/homeserver-brief`, create it and make it writable by uid 10001), the newest 14 are kept. The result is in the `spoken_brief` source status (last success or last error). A failed run keeps the old files and never affects `/health`. Piper, `lameenc` and the 63 MB voice are installed into `/opt/piper` and `/opt/piper-voices` by the Docker build; if that download fails the build still succeeds and the job reports the error. Set `HOMESERVER_SPOKEN_BRIEF_ENABLED=false` to switch it off. The audio is for private use only (the voice licence), never publish the files.

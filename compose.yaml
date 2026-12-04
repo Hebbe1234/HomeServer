@@ -35,6 +35,12 @@ services:
       HOMESERVER_SPOKEN_BRIEF_ENABLED: ${HOMESERVER_SPOKEN_BRIEF_ENABLED:-true}
       HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL: ${HOMESERVER_SPOKEN_BRIEF_HOUR_LOCAL:-6}
       HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL: ${HOMESERVER_SPOKEN_BRIEF_MINUTE_LOCAL:-30}
+      # Plain-text life: set HOMESERVER_VAULT_ENABLED=true to write the daily markdown files.
+      HOMESERVER_VAULT_DIR: ${HOMESERVER_VAULT_ENABLED:+/data/vault}
+      HOMESERVER_VAULT_HOUR_LOCAL: ${HOMESERVER_VAULT_HOUR_LOCAL:-1}
+      HOMESERVER_VAULT_MINUTE_LOCAL: ${HOMESERVER_VAULT_MINUTE_LOCAL:-0}
+      HOMESERVER_VAULT_MIN_FREE_MB: ${HOMESERVER_VAULT_MIN_FREE_MB:-1000}
+      HOMESERVER_VAULT_INCLUDE_MOOD: ${HOMESERVER_VAULT_INCLUDE_MOOD:-true}
       HOMESERVER_UI_COLLAPSE_ENABLED: ${HOMESERVER_UI_COLLAPSE_ENABLED:-false}
       HOMESERVER_UI_NOTE_BUDGET: ${HOMESERVER_UI_NOTE_BUDGET:-3}
       HOMESERVER_WELFARE_ENABLED: ${HOMESERVER_WELFARE_ENABLED:-false}
@@ -121,6 +127,9 @@ services:
       - ${HOMESERVER_ARCHIVE_DIR:-/opt/homeserver-archive}:/data/archive
       # The nightly spoken brief (MP3 per day, last 14 kept). Writable (owner uid 10001).
       - ${HOMESERVER_BRIEF_DIR:-/opt/homeserver-brief}:/data/brief
+      # Plain-text life: one markdown file per day (YYYY/MM/YYYY-MM-DD.md), an Obsidian-style folder.
+      # Writable (owner uid 10001). Used only when HOMESERVER_VAULT_ENABLED=true.
+      - ${HOMESERVER_VAULT_HOST_DIR:-/opt/homeserver-vault}:/data/vault
       # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
       - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
     depends_on:
