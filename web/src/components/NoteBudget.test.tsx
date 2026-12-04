@@ -35,6 +35,24 @@ function engagement(cards: CardEngagement[], extra: Partial<Engagement> = {}): E
 const note = (id: string, extra: Partial<BudgetNote> = {}): BudgetNote => ({ id, present: true, ...extra });
 const ids = ["a", "b", "c", "d", "e"];
 
+describe("foldedNotes errata weight", () => {
+  it("lets a poor hit rate break a near tie but never take more than 10 % of the score", () => {
+    const wrong = card("a", 30, 10, { claim_hit_rate: 0 });
+    const right = card("b", 30, 10, { claim_hit_rate: 1 });
+    expect([...foldedNotes([note("a"), note("b")], engagement([wrong, right]), 1)]).toEqual(["a"]);
+    // A note with a 20 % better action rate keeps its place even with every claim wrong.
+    const better = card("c", 30, 12, { claim_hit_rate: 0 });
+    const worse = card("d", 30, 10, { claim_hit_rate: 1 });
+    expect([...foldedNotes([note("c"), note("d")], engagement([better, worse]), 1)]).toEqual(["d"]);
+  });
+
+  it("is unchanged without a hit rate", () => {
+    const a = card("a", 30, 10);
+    const b = card("b", 30, 11);
+    expect([...foldedNotes([note("a"), note("b")], engagement([a, b]), 1)]).toEqual(["a"]);
+  });
+});
+
 describe("foldedNotes", () => {
   const cards = [card("a", 30, 1), card("b", 30, 20), card("c", 30, 10), card("d", 30, 0), card("e", 30, 5)];
 

@@ -5,6 +5,9 @@ import type { Engagement } from "../api/uiEngagement";
 /** Mirrors PROTECTED in src/homeserver/engagement.py; the hub's per-card flag adds to it. */
 const ALWAYS = new Set(["server-health", "library", "welfare", "source-failures"]);
 
+/** The most a poor claim hit rate can take off a note's score. */
+export const ERRATA_WEIGHT = 0.1;
+
 export interface BudgetNote {
   id: string;
   /** Whether the note has anything to show right now; absent notes take no budget. */
@@ -40,7 +43,10 @@ export function foldedNotes(
   const neutral = rated.length ? rated.reduce((sum, c) => sum + c.action_rate, 0) / rated.length : 0;
   const rate = (id: string) => {
     const c = byCard.get(id);
-    return c && c.views >= engagement.min_views ? c.action_rate : neutral;
+    if (!c || c.views < engagement.min_views) return neutral;
+    // Errata: a note whose claims are often wrong loses at most 10 % of its score.
+    const hit = typeof c.claim_hit_rate === "number" ? Math.min(1, Math.max(0, c.claim_hit_rate)) : 1;
+    return c.action_rate * (1 - ERRATA_WEIGHT * (1 - hit));
   };
 
   const folded = new Set<string>();

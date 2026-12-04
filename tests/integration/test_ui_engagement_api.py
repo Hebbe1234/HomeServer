@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from homeserver.api.ui_engagement import get_repo, make_weekly_job
 from homeserver.core.config import Settings
+from homeserver.errata import record_claim
 from homeserver.main import create_app
+from homeserver.store.models import ClaimRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -119,3 +121,19 @@ async def test_weekly_job_writes_record(session: Session, database_url: str) -> 
     assert rec.external_id == "2026-12-01"
     assert rec.payload["dead"] == ["dead-card"]
     assert {c["card"] for c in rec.payload["cards"]} == {"dead-card", "used", "welfare", "new-card"}
+
+
+async def test_cards_carry_claim_hit_rate_only_with_enough_graded_claims(
+    app: FastAPI, session: Session
+) -> None:
+    for i in range(10):
+        record_claim(session, "sky_tonight", TODAY - timedelta(days=i + 1), {}, "cloud_cover", NOW)
+    for i, row in enumerate(session.query(ClaimRow).order_by(ClaimRow.subject_date)):
+        row.outcome = "hit" if i % 2 else "miss"
+    seed(session)
+    by = {c["card"]: c for c in (await call(app, "GET", "/ui-engagement")).json()["cards"]}
+    assert by["used"]["claim_hit_rate"] is None
+    record_claim(session, "sky_tonight", TODAY - timedelta(days=11), {}, "cloud_cover", NOW)
+    Repository(session).add_ui_events({(RECENT, "sky", "view", "d1"): 25})
+    by = {c["card"]: c for c in (await call(app, "GET", "/ui-engagement")).json()["cards"]}
+    assert by["sky"]["claim_hit_rate"] == 0.5

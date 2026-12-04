@@ -10,6 +10,8 @@ export interface CardEngagement {
   protected: boolean;
   dead: boolean;
   retired: boolean;
+  /** Share of the hub's own claims behind this note that came true (errata); only with >= 10 graded. */
+  claim_hit_rate?: number | null;
 }
 
 export interface Engagement {

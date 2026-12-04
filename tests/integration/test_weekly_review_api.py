@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
+from homeserver.errata import record_claim
 from homeserver.main import create_app
 from homeserver.sources.base import Record
+from homeserver.store.models import ClaimRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -148,3 +150,17 @@ async def test_review_nature_line_is_null_when_the_source_is_stale(
     _seed_nature(session, NOW - timedelta(days=15))
 
     assert (await get(app)).json()["nature_line"] is None
+
+
+def _seed_claim(session: Session, day: date, outcome: str) -> None:
+    record_claim(session, "sky_tonight", day, {}, "cloud_cover", NOW)
+    row = session.query(ClaimRow).filter_by(subject_date=day).one()
+    row.outcome, row.detail = outcome, "claimed 10 % cloud, actual 80 %"
+
+
+async def test_review_errata_line_only_with_a_miss(app: FastAPI, session: Session) -> None:
+    _seed_claim(session, date(2026, 11, 17), "hit")
+    assert (await get(app)).json()["errata_line"] is None
+    _seed_claim(session, date(2026, 11, 18), "miss")
+    line = (await get(app)).json()["errata_line"]
+    assert line == "1 claim wrong this week: sky: claimed 10 % cloud, actual 80 %"
