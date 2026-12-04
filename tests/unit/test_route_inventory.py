@@ -35,6 +35,7 @@ SESSION_ONLY = {
     ("GET", "/auth/tokens"),
     ("DELETE", "/auth/tokens/1"),
     ("GET", "/auth/feed"),
+    ("GET", "/auth/exposure"),
     ("POST", "/auth/feed-token"),
     ("GET", "/auth/sessions"),
     ("DELETE", "/auth/sessions/1"),

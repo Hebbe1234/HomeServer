@@ -1,6 +1,8 @@
 """Token and session management for the signed-in owner (the Access page in the web app)."""
 
+from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -140,3 +142,32 @@ async def test_feed_management_needs_a_browser_session(env: Env) -> None:
     async with env.client(("10.0.0.50", 4000)) as lan:
         assert (await lan.get("/auth/feed")).status_code == 401
         assert (await lan.post("/auth/feed-token", headers=CSRF)).status_code == 401
+
+
+def _day(day: str, token: str, sensitivity: str, calls: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        day=date.fromisoformat(day), token_name=token, sensitivity=sensitivity, calls=calls
+    )
+
+
+async def test_exposure_lists_the_week_per_token_and_flags_a_five_fold_jump(env: Env) -> None:
+    today = env.clock.now().date()
+    d = lambda n: str(today - timedelta(days=n))  # noqa: E731
+    env.repo.daily = [
+        _day(d(1), "claude", "financial", 30),
+        _day(d(2), "claude", "health", 3),
+        _day(d(10), "claude", "financial", 4),  # baseline: 4 over 4 weeks = 1 a week
+        _day(d(12), "claude", "health", 8),  # baseline 2 a week, 3 this week: no jump
+        _day(d(1), "laptop", "public", 2),  # no history: not a spike
+    ]
+    async with env.client() as c:
+        assert (await c.get("/auth/exposure")).status_code == 401
+        await sign_in(env, c)
+        body = (await c.get("/auth/exposure")).json()
+    by = {t["token"]: t for t in body["tokens"]}
+    assert by["claude"]["spike"] is True
+    levels = {x["sensitivity"]: x for x in by["claude"]["levels"]}
+    assert levels["financial"] == {"sensitivity": "financial", "calls": 30, "spike": True}
+    assert levels["health"]["spike"] is False
+    assert by["laptop"]["spike"] is False
+    assert "args" not in str(body) and "hash" not in str(body)

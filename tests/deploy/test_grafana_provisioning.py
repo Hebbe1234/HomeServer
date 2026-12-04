@@ -212,6 +212,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Arr calendar: service health",
         "Fjord: water level (cm)",
         "Fjord: water temperature (C)",
+        "Exposure: reads per sensitivity per day",
     }
 
 
@@ -238,6 +239,7 @@ READABLE = {
     "grafana_claim",
     "grafana_field_fill",
     "grafana_novelty_snapshot",
+    "grafana_mcp_exposure",
 }
 
 
@@ -260,6 +262,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     or (
                         panel["title"].startswith(("Auth:", "What's on events"))
                         and "$__timeFilter(at)" in sql
+                    )
+                    or (
+                        panel["title"].startswith("Exposure:")
+                        and "$__timeFilter(day)" in sql
                     )
                     or (
                         panel["title"].startswith("Completeness:")
@@ -816,3 +822,24 @@ def test_fjord_panels_chart_level_and_water_temperature() -> None:
     assert "source = 'fjord'" in temp and "payload->>'parameter' = 'tw'" in temp
     assert "$__timeFilter(observed_at)" in temp
     assert "fjord" in _whitelisted_sources()
+
+
+def test_exposure_view_is_aggregates_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_mcp_exposure") :].split(";")[0]
+    assert "FROM mcp_call_daily" in view and "mcp_call " not in view
+    assert "SELECT *" not in view
+    for hidden in ("args_hash", "tool", "duration", "sources", "bytes", "rows"):
+        assert hidden not in view
+    for column in ("day", "token_name", "sensitivity", "calls"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_mcp_exposure TO grafana_ro" in sql
+
+
+def test_exposure_panel_charts_reads_per_sensitivity_over_time() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Exposure: reads per sensitivity per day"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_mcp_exposure" in sql
+    assert "sensitivity" in sql and "sum(calls)" in sql
+    assert "$__timeFilter(day)" in sql
+    assert panel["targets"][0]["format"] == "time_series"
