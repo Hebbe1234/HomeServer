@@ -2733,6 +2733,41 @@
           "rawSql": "SELECT subject_date, kind, detail, graded_at\nFROM grafana_claim\nWHERE outcome = 'miss'\nORDER BY subject_date DESC, graded_at DESC\nLIMIT 20"
         }
       ]
+    },
+    {
+      "id": 61,
+      "type": "timeseries",
+      "title": "Reliability: fill rate per source field",
+      "description": "Share of a source's records with each watched field filled, per day over the last 30 days. A line that falls away while the source keeps running is a silent failure (quiet failure sentinel).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 262
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time,\n       source || '.' || field AS metric,\n       filled::float / total AS fill_rate\nFROM grafana_field_fill\nWHERE total > 0 AND $__timeFilter(day)\nORDER BY 1"
+        }
+      ],
+      "timeFrom": "30d"
     }
   ]
 }
