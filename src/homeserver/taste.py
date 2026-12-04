@@ -136,3 +136,51 @@ def theme_stats(rows: Iterable[TasteRow]) -> list[ThemeStat]:
             )
         )
     return out
+
+
+MD_CAP_BYTES = 6000
+MD_PER_THEME = 5
+
+
+@dataclass(frozen=True)
+class TasteDecision:
+    issue_number: int
+    title: str
+    outcome: str
+    themes: list[str]
+    days_waited: int
+    owner_quote: str | None
+    sort_at: datetime
+
+
+def render_taste_md(stats: list[ThemeStat], decisions: list[TasteDecision]) -> str:
+    """Short markdown for the ideas/breakdown agents: a section per theme, notable decisions.
+
+    Notable = decided (not waiting). Newest first, at most MD_PER_THEME per theme; the whole text
+    is cut at line boundaries to stay within MD_CAP_BYTES. Callers pass only non-struck rows.
+    """
+    if not stats:
+        return "# Taste ledger\n\nno data yet\n"
+    lines = ["# Taste ledger", ""]
+    ordered = sorted(decisions, key=lambda d: d.sort_at, reverse=True)
+    for stat in stats:
+        rate = "n/a" if stat.approval_rate is None else f"{round(stat.approval_rate * 100)}%"
+        few = " (too few samples)" if stat.too_few else ""
+        lines.append(f"## {stat.theme}")
+        lines.append(
+            f"approved {stat.approved}, rejected {stat.rejected}, parked {stat.parked}, "
+            f"waiting {stat.waiting}; approval {rate}{few}"
+        )
+        notable = [d for d in ordered if stat.theme in d.themes and d.outcome != "waiting"]
+        for d in notable[:MD_PER_THEME]:
+            quote = f' - "{trim_quote(d.owner_quote)}"' if d.owner_quote else ""
+            lines.append(
+                f"- #{d.issue_number} {d.outcome} after {d.days_waited}d: {d.title}{quote}"
+            )
+        lines.append("")
+    out = ""
+    for line in lines:
+        if len((out + line + "\n").encode()) > MD_CAP_BYTES:
+            break
+        out += line + "\n"
+    return out
