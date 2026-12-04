@@ -7,6 +7,7 @@ import httpx
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT_SECONDS = 10.0
 CLOUD_HOURS = 48
+DAILY_DAYS = 16  # Open-Meteo maximum; lets the winter countdown look ahead
 
 # httpx logs every request URL at INFO, and ours carries the home coordinates.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -18,6 +19,14 @@ class WeatherFetchError(Exception):
 
 
 @dataclass(frozen=True)
+class DailyLight:
+    day: str  # local-to-UTC calendar date, ISO
+    sunrise: datetime  # timezone-aware UTC
+    sunset: datetime  # timezone-aware UTC
+    daylight_seconds: float
+
+
+@dataclass(frozen=True)
 class WeatherObservation:
     observed_at: datetime  # timezone-aware UTC
     temperature_c: float
@@ -26,6 +35,8 @@ class WeatherObservation:
     cloud_cover_pct: float | None = None  # current cloud cover, when Open-Meteo gave it
     # Hourly cloud cover (hour start as UTC ISO text, percent) for the next two days.
     cloud_hours: tuple[tuple[str, float], ...] = ()
+    # Sunrise/sunset/daylight per day, today first (empty when Open-Meteo gave none).
+    daily: tuple[DailyLight, ...] = ()
 
 
 async def fetch_current(client: httpx.AsyncClient, lat: float, lon: float) -> WeatherObservation:
@@ -34,6 +45,8 @@ async def fetch_current(client: httpx.AsyncClient, lat: float, lon: float) -> We
         "longitude": lon,
         "current": "temperature_2m,weather_code,wind_speed_10m,cloud_cover",
         "hourly": "cloud_cover",
+        "daily": "sunrise,sunset,daylight_duration",
+        "forecast_days": DAILY_DAYS,
         "forecast_hours": CLOUD_HOURS,
         "timezone": "UTC",
     }
@@ -80,6 +93,7 @@ def _parse(body: object) -> WeatherObservation:
             weather_code=int(current["weather_code"]),
             cloud_cover_pct=None if cloud is None else float(cloud),
             cloud_hours=_parse_cloud_hours(body),
+            daily=_parse_daily(body),
         )
     except (TypeError, ValueError) as exc:
         raise WeatherFetchError(f"open-meteo response has malformed fields: {exc}") from exc
@@ -100,6 +114,32 @@ def _parse_cloud_hours(body: object) -> tuple[tuple[str, float], ...]:
         try:
             moment = datetime.fromisoformat(str(t)).replace(tzinfo=UTC)
             rows.append((moment.isoformat(), float(v)))
+        except ValueError:
+            continue
+    return tuple(rows)
+
+
+def _parse_daily(body: object) -> tuple[DailyLight, ...]:
+    """Daily sun times; optional like the cloud hours, and days with gaps are skipped."""
+    daily = body.get("daily") if isinstance(body, dict) else None
+    if not isinstance(daily, dict):
+        return ()
+    series = [daily.get(k) for k in ("time", "sunrise", "sunset", "daylight_duration")]
+    if not all(isinstance(v, list) for v in series):
+        return ()
+    rows: list[DailyLight] = []
+    for day, rise, sset, secs in zip(*series, strict=False):
+        if rise is None or sset is None or secs is None:
+            continue
+        try:
+            rows.append(
+                DailyLight(
+                    day=str(day),
+                    sunrise=datetime.fromisoformat(str(rise)).replace(tzinfo=UTC),
+                    sunset=datetime.fromisoformat(str(sset)).replace(tzinfo=UTC),
+                    daylight_seconds=float(secs),
+                )
+            )
         except ValueError:
             continue
     return tuple(rows)

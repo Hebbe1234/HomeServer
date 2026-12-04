@@ -330,6 +330,8 @@ The `space_weather` source reads NOAA's planetary Kp index with its 3-day foreca
 
 `GET /sky-tonight` (MCP `get_sky_tonight`) combines that Kp forecast with the hourly cloud cover now kept in the `weather` records, local sun and moon maths and the calendar: it returns an aurora window when Kp reaches `HOMESERVER_SKY_KP_THRESHOLD` (default 5) in a dark stretch with cloud below `HOMESERVER_SKY_CLOUD_MAX_PCT` (default 40), `null` otherwise. `HOMESERVER_SKY_SHOW_STARS=true` also returns a `stars` variant on clear dark nights. `free` is false when a calendar event overlaps the window.
 
+The `weather` records also carry a `daily` list (`date`, `sunrise`, `sunset` as UTC ISO text, `daylight_seconds`) for the next 16 days, requested with `daily=sunrise,sunset,daylight_duration`; `homeserver.daylight.sunset_after_again` turns it into the winter countdown ("sunset after 16:00 again on <date>").
+
 ## Claude usage
 
 The hub can count Claude Code token usage from the session transcripts (`~/.claude/projects/**/*.jsonl`).

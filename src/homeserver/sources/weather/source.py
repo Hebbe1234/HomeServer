@@ -27,6 +27,16 @@ class WeatherSource:
             payload["cloud_cover_pct"] = obs.cloud_cover_pct
         if obs.cloud_hours:
             payload["cloud_hours"] = [{"time": t, "pct": v} for t, v in obs.cloud_hours]
+        if obs.daily:
+            payload["daily"] = [
+                {
+                    "date": d.day,
+                    "sunrise": d.sunrise.isoformat(),
+                    "sunset": d.sunset.isoformat(),
+                    "daylight_seconds": d.daylight_seconds,
+                }
+                for d in obs.daily
+            ]
         return [
             Record(
                 source=self.name,
