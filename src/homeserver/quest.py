@@ -82,7 +82,7 @@ class QuestPicks:
     alternative: Quest | None
 
 
-def _parse(value: str, tz: ZoneInfo) -> datetime:
+def parse_iso(value: str, tz: ZoneInfo) -> datetime:
     dt = datetime.fromisoformat(value)
     return dt.replace(tzinfo=tz) if dt.tzinfo is None else dt
 
@@ -94,10 +94,10 @@ def _busy(
     for ev in events:
         if ev.all_day:
             continue
-        out.append((_parse(ev.start, tz), _parse(ev.end, tz)))
+        out.append((parse_iso(ev.start, tz), parse_iso(ev.end, tz)))
     for task in tasks:
         if task.due and "T" in task.due:
-            start = _parse(task.due, tz)
+            start = parse_iso(task.due, tz)
             out.append((start, start + TASK_BLOCK))
     out.sort()
     merged: list[tuple[datetime, datetime]] = []
