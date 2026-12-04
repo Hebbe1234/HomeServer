@@ -44,6 +44,7 @@ const LIBRARY: Library = {
   reservations_total: 2,
   as_of: "2026-11-25T18:30:00Z",
   stale: false,
+  errand_walk: "Errand walk tomorrow 09:00-10:00 to Main library: return The Overdue Tale (2 km, about 2,600 steps).",
 };
 
 for (const shape of SHAPES) {
@@ -60,6 +61,7 @@ for (const shape of SHAPES) {
       const title = page.getByRole("link", { name: "Library 3 ›" });
       await expect(title).toBeVisible();
       expect((await title.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expect(page.getByText(LIBRARY.errand_walk ?? "")).toBeVisible();
       await page.screenshot({ path: `e2e-results/library-card-${shape.name}-${browserName}.png`, fullPage: true });
 
       await title.click();

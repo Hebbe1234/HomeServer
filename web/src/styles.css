@@ -701,6 +701,7 @@ body {
 .library-more,
 .library-empty,
 .library-reserved,
+.library-errand,
 .library-ready {
   margin: 0.4em 0 0;
   color: var(--muted);

@@ -513,6 +513,7 @@ async def test_get_library_returns_status(app: FastAPI, session: Session) -> Non
     assert (body["overdue_count"], body["ready_count"], body["reservations_total"]) == (1, 1, 1)
     assert body["loans_total"] == 1
     assert body["stale"] is False
+    assert "errand_walk" not in body  # no forecast, so no suggestion
 
 
 async def test_get_library_unavailable(app: FastAPI) -> None:

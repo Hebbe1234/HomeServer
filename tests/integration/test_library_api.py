@@ -23,7 +23,7 @@ def clock() -> FixedClock:
 
 @pytest.fixture
 def app(database_url: str, session: Session, clock: FixedClock) -> Iterator[FastAPI]:
-    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+    settings = Settings(database_url=database_url, home_lat=57.0488, home_lon=9.9217)
     app = create_app(settings, clock=clock)
     app.dependency_overrides[get_repo] = lambda: Repository(session)
     yield app
@@ -173,3 +173,35 @@ async def test_stale_flag_after_max_age(app: FastAPI, session: Session, clock: F
     response = await get_library(app)
 
     assert response.json()["stale"] is True
+
+
+def _store_forecast(session: Session) -> None:
+    rows = [
+        {"time": f"2026-11-23T{h:02d}:00", "temp_c": 6.0, "precip_mm": 0.0, "wind_kmh": 10.0}
+        for h in range(8, 15)
+    ]
+    Repository(session).upsert_record(
+        Record(
+            "weather_forecast", "forecast_snapshot", "f", {"model": "best_match", "hours": rows}, T0
+        )
+    )
+    session.flush()
+
+
+async def test_errand_walk_line_when_a_walk_fits(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [{"id": "l1", "title": "Bog", "due": "2026-11-24"}], [])
+    _store_forecast(session)
+
+    body = (await get_library(app)).json()
+
+    assert body["errand_walk"].startswith("Errand walk tomorrow 09:00-")
+    assert "return Bog" in body["errand_walk"]
+
+
+async def test_errand_walk_absent_without_a_suggestion(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [{"id": "l1", "title": "Bog", "due": "2026-11-24"}], [])  # no forecast
+
+    body = (await get_library(app)).json()
+
+    assert "errand_walk" not in body
+    assert body["loans_total"] == 1

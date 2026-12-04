@@ -2115,6 +2115,7 @@ class BriefResult:
     dossier_lines: list[str] = field(default_factory=list)  # evening: tomorrow's dossier hints
     horizon: "Horizon | None" = None  # None without fresh calendar data
     tripwires: list[str] = field(default_factory=list)  # texts of fired, not yet shown tripwires
+    errand_walk: str | None = None  # library errand walk suggestion, only when there is one
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -2254,6 +2255,16 @@ def _brief_quest(repo: Repository, settings: Settings, clock: Clock) -> str | No
         return None
 
 
+def _brief_errand_walk(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    from homeserver.errand_walk import get_errand_walk_text  # errand_walk imports this module
+
+    try:
+        return get_errand_walk_text(repo, settings, clock)
+    except Exception:  # optional garnish: never reported as a missing section
+        logger.warning("brief: errand walk failed", exc_info=True)
+        return None
+
+
 def _brief_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horizon | None":
     from homeserver.horizon import build_horizon
 
@@ -2375,6 +2386,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         birthdays=extras["birthdays"] or [],
         sky=extras["sky"],
         quest=_brief_quest(repo, settings, clock),
+        errand_walk=_brief_errand_walk(repo, settings, clock),
         dossier_lines=_safe_dossier_lines(repo, settings, clock),
         horizon=_safe_horizon(repo, settings, clock),
         tripwires=_safe_tripwire_texts(repo),

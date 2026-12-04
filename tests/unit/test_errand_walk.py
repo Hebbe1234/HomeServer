@@ -6,7 +6,14 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from homeserver.away import AwayWindow
-from homeserver.errand_walk import ErrandWalk, errand_walk, haversine_km, step_deficit, walking_km
+from homeserver.errand_walk import (
+    ErrandWalk,
+    errand_walk,
+    errand_walk_text,
+    haversine_km,
+    step_deficit,
+    walking_km,
+)
 from homeserver.fresh_air import ForecastHour
 from homeserver.library_branches import BRANCHES, find_branch
 from homeserver.queries import EventResult, LoanResult, ReservationResult
@@ -175,3 +182,23 @@ def test_step_deficit_never_negative_and_needs_data() -> None:
     assert step_deficit(busy, today) == 0
     assert step_deficit({}, today) is None
     assert step_deficit({today - timedelta(days=1): 100}, today) is None
+
+
+def test_text_names_day_slot_branch_items_and_steps() -> None:
+    w = walk(
+        loans=[loan(date(2026, 11, 27), "Bog")],
+        reservations=[ready("Hovedbiblioteket", "Reserveret")],
+        steps={date(2026, 11, 24): 2000, date(2026, 11, 23): 2000, date(2026, 11, 22): 2000,
+               date(2026, 11, 21): 9000, date(2026, 11, 20): 9000},
+    )  # fmt: skip
+    assert w is not None
+    text = errand_walk_text(w, NOW, TZ)
+    assert text.startswith("Errand walk tomorrow 09:00-10:00 to Hovedbiblioteket: ")
+    assert "return Bog and collect Reserveret" in text
+    assert "short of usual" in text and text.endswith(").")
+
+
+def test_text_without_step_data_omits_the_deficit() -> None:
+    w = walk(loans=[loan(date(2026, 11, 27))])
+    assert w is not None
+    assert "short of usual" not in errand_walk_text(w, NOW, TZ)

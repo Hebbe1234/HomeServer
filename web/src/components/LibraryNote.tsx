@@ -70,6 +70,7 @@ export function LibraryNote({ library, now }: Props) {
           {r.pickup_by ? ` — by ${formatDayMonth(r.pickup_by)}` : ""}
         </p>
       ))}
+      {library.errand_walk && <p className="library-errand">{library.errand_walk}</p>}
       {library.stale && (
         <div className="note note-stale">Library: {formatAge(library.as_of, now)} old</div>
       )}

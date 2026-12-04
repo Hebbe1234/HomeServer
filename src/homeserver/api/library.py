@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.errand_walk import get_errand_walk_text
 from homeserver.queries import LibraryResult, get_library
 from homeserver.store.repo import Repository
 
@@ -45,9 +46,11 @@ class LibraryStatus(BaseModel):
     as_of: datetime
     stale: bool
     loans_total: int = 0
+    errand_walk: str | None = None  # suggested errand walk; absent when there is none
 
     @classmethod
-    def from_result(cls, result: LibraryResult) -> "LibraryStatus":
+    def from_result(cls, result: LibraryResult, errand_walk: str | None = None) -> "LibraryStatus":
+        extra = {"errand_walk": errand_walk} if errand_walk else {}
         return cls(
             loans=[LoanOut(**vars(x)) for x in result.loans],
             reservations=[ReservationOut(**vars(x)) for x in result.reservations],
@@ -58,10 +61,11 @@ class LibraryStatus(BaseModel):
             as_of=result.as_of,
             stale=result.stale,
             loans_total=result.loans_total,
+            **extra,
         )
 
 
-@router.get("/library")
+@router.get("/library", response_model_exclude_unset=True)
 def library_status(
     request: Request, repo: Annotated[Repository, Depends(get_repo)]
 ) -> LibraryStatus:
@@ -70,4 +74,4 @@ def library_status(
     result = get_library(repo, settings, clock)
     if result is None:
         raise HTTPException(status_code=404, detail="no library data yet")
-    return LibraryStatus.from_result(result)
+    return LibraryStatus.from_result(result, get_errand_walk_text(repo, settings, clock))
