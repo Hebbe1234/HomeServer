@@ -41,6 +41,8 @@ GUIDANCE = (
     "out because its data was incomplete) as a short footnote. "
     "Add `nature_line` (a notable bird sighting near home, logged in the last two weeks) as "
     'one row "Nature" when present. '
+    "Add `errata_line` (claims the hub made that turned out wrong this week) as one short line "
+    "when present, so the owner knows what not to trust. "
     "End with a few questions to reflect on."
 )
 
@@ -94,6 +96,7 @@ class WeeklyReviewOut(BaseModel):
     inbox_total: int = 0
     bridge_line: str | None = None
     nature_line: str | None = None
+    errata_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -118,6 +121,7 @@ class WeeklyReviewOut(BaseModel):
             inbox_total=result.inbox_total,
             bridge_line=result.bridge_line,
             nature_line=result.nature_line,
+            errata_line=result.errata_line,
         )
 
 

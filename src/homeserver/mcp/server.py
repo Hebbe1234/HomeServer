@@ -19,6 +19,7 @@ from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
 from homeserver.api.day_kinds import build_day_kinds
 from homeserver.api.dev_activity import DevActivity
+from homeserver.api.errata import ErrataOut, build_errata
 from homeserver.api.events import EventList, EventOut, build_dossier_body
 from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
@@ -342,6 +343,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> NatureOut:
             with deps.open_repo() as repo:
                 return build_nature(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_errata() -> ErrataOut:
+        """The hub grades its own soft claims (typical drive time, sky tonight, cheapest
+        electricity hours) the day after. `kinds` has the hit rate per kind over 28 days
+        (ungradable claims are left out; `enough_data` needs 10 graded claims), `wrong` the claims
+        that missed in the last 7 days (what was claimed against what happened), `line` the
+        one-line summary (null when nothing was wrong). Use it to judge how far a claim holds."""
+
+        def load() -> ErrataOut:
+            with deps.open_repo() as repo:
+                return build_errata(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

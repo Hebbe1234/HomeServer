@@ -24,6 +24,7 @@ from homeserver.engagement import (
     CardEngagement,
     engagement,
 )
+from homeserver.errata import card_hit_rates
 from homeserver.sources.base import Record
 from homeserver.store.db import OpenRepo
 from homeserver.store.repo import Repository
@@ -45,6 +46,7 @@ class CardOut(BaseModel):
     protected: bool
     dead: bool
     retired: bool
+    claim_hit_rate: float | None = None  # errata; only with >= 10 graded claims
 
 
 class EngagementOut(BaseModel):
@@ -93,6 +95,9 @@ def get_ui_engagement(
     today = local_today(request.app.state.settings, request.app.state.clock)
     settings: Settings = request.app.state.settings
     out = body(*compute(repo, today))
+    rates = card_hit_rates(repo, today)
+    for card in out.cards:
+        card.claim_hit_rate = rates.get(card.card)
     out.collapse_enabled = settings.ui_collapse_enabled
     out.note_budget = settings.ui_note_budget
     return out

@@ -26,6 +26,7 @@ from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dev_activity import router as dev_activity_router
+from homeserver.api.errata import router as errata_router
 from homeserver.api.events import router as events_router
 from homeserver.api.feed import router as feed_router
 from homeserver.api.film_night import router as film_night_router
@@ -753,6 +754,7 @@ def create_app(
     app.include_router(weekly_review_router)
     app.include_router(light_router)
     app.include_router(nature_router)
+    app.include_router(errata_router)
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)
