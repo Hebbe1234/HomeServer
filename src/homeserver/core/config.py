@@ -221,6 +221,13 @@ class Settings(BaseSettings):
     archive_run_cap: int = Field(default=500, gt=0)
     archive_min_free_mb: int = Field(default=5000, ge=0)
     archive_max_mb: int = Field(default=10000, gt=0)
+    # Plain-text life: one markdown file per day under vault_dir (unset: the nightly job is off).
+    # Written at the given local time for yesterday; nothing is written below the free-space floor.
+    vault_dir: str | None = None
+    vault_hour_local: int = Field(default=1, ge=0, le=23)
+    vault_minute_local: int = Field(default=0, ge=0, le=59)
+    vault_min_free_mb: int = Field(default=1000, ge=0)
+    vault_include_mood: bool = True
     # Night scribe spike (issue #777): a local LLM (Ollama, compose.llm.yaml) that writes one-line
     # gists of archived articles. Off by default; see docs/llm-spike.md.
     llm_enabled: bool = False
@@ -356,6 +363,7 @@ class Settings(BaseSettings):
         "owner_sub",
         "web_dist",
         "backup_dir",
+        "vault_dir",
         "public_host",
         "runway_cert_address",
         "storygraph_cookie_set_on",

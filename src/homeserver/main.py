@@ -134,6 +134,7 @@ from homeserver.sources.ynab.source import YnabSource
 from homeserver.spoken_brief import make_spoken_brief_runner
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.tripwires import make_tripwire_hook
+from homeserver.vault.writer import make_vault_job
 from homeserver.web import mount_web
 from homeserver.welfare_job import make_welfare_job
 
@@ -559,6 +560,15 @@ def create_app(
                     make_spoken_brief_runner(resolved, open_repo, app_clock),
                     resolved.spoken_brief_hour_local,
                     resolved.spoken_brief_minute_local,
+                )
+            )
+        if resolved.vault_dir:
+            local_daily.append(
+                (
+                    "vault",
+                    make_vault_job(resolved, open_repo, app_clock),
+                    resolved.vault_hour_local,
+                    resolved.vault_minute_local,
                 )
             )
         every = []
