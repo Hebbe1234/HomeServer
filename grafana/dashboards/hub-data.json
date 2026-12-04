@@ -2485,6 +2485,74 @@
           "rawSql": "SELECT observed_at AS time,\n       (payload->>'blocks')::int AS blocks,\n       (payload->>'minutes')::int AS minutes\nFROM grafana_records\nWHERE source = 'pencilled' AND kind = 'weekly' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 54,
+      "type": "timeseries",
+      "title": "Nature radar: sightings and species per week",
+      "description": "Birds logged within the radius per ISO week (GBIF): total sightings and distinct species. GBIF lags about 10 days, so the newest week is incomplete.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 217
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       sum((payload->>'count')::int) AS sightings,\n       count(DISTINCT payload->>'species') AS species\nFROM grafana_records\nWHERE source = 'nature' AND kind = 'species_week' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "type": "table",
+      "title": "Nature radar: last run",
+      "description": "When the nature source last ran and last succeeded.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 226
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'nature'"
+        }
+      ]
     }
   ]
 }
