@@ -2802,6 +2802,85 @@
           "rawSql": "SELECT week_start::timestamp AS time,\n       domain AS metric,\n       \"index\" AS novelty_index\nFROM grafana_novelty_snapshot\nWHERE $__timeFilter(week_start)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 63,
+      "type": "timeseries",
+      "title": "Streaming radar: films newly available per week",
+      "description": "Watchlist films that are now on one of my streaming services, counted by the week they first appeared there (a film that has left the services drops out). Nightly TMDB/JustWatch data.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 280
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', (payload->>'available_since')::date) AS time,\n       count(*) AS newly_available\nFROM grafana_records\nWHERE source = 'streaming' AND kind = 'film_streaming'\n  AND payload->>'available_since' IS NOT NULL AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "type": "table",
+      "title": "Streaming radar: watchlist match and last run",
+      "description": "Watchlist films tracked, available on my services now, and unmatched (no single TMDB id found, so they are never checked), plus when the source last ran.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 280
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS watchlist,\n       count(*) FILTER (WHERE jsonb_array_length(payload->'my_services') > 0) AS available_now,\n       count(*) FILTER (WHERE payload->>'tmdb_id' IS NULL) AS unmatched\nFROM grafana_records\nWHERE source = 'streaming' AND kind = 'film_streaming'"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'streaming'"
+        }
+      ]
     }
   ]
 }
