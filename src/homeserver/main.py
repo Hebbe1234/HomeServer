@@ -23,6 +23,7 @@ from homeserver.api.capture import router as capture_router
 from homeserver.api.checkin import router as checkin_router
 from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
+from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.events import router as events_router
 from homeserver.api.feed import router as feed_router
@@ -640,6 +641,7 @@ def create_app(
     app.include_router(weather_router)
     app.include_router(prices_router)
     app.include_router(commute_router)
+    app.include_router(day_kinds_router)
     app.include_router(films_router)
     app.include_router(film_night_router)
     app.include_router(whats_on_router)

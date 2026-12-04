@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.daykind import holiday_days
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.history import completions_from_snapshots
 from homeserver.store.repo import Repository
@@ -218,12 +219,15 @@ def get_overdue_rhythms(
     today = clock.now().astimezone(tz).date()
     muted = repo.list_muted_rhythms()
     skips = _skipped(repo, settings, clock, today)
+    # Public holidays are not days you could have done the thing: like days without data they do
+    # not count towards intervals or the time since the last occurrence.
+    holidays = holiday_days(repo.session, today - _LOOKBACK, today)
     found = detect_overdue(
         _calendar_occurrences(repo, tz),
         _todoist_occurrences(repo, tz),
         today,
         min_ratio,
-        skips["calendar"],
-        skips["todoist"],
+        skips["calendar"] | holidays,
+        skips["todoist"] | holidays,
     )
     return [r for r in found if r.key not in muted]

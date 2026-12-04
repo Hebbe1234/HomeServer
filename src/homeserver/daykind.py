@@ -7,6 +7,7 @@ rules, so the service never has to say "unknown".
 
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 
@@ -168,3 +169,49 @@ def day_kind(d: date, holidays: Holidays) -> DayKind:
     ):
         return DayKind.BRIDGE
     return DayKind.WORKDAY
+
+
+def _years_around(start: date, end: date) -> list[int]:
+    """Years needed to classify start..end (the neighbours of each end decide bridge days)."""
+    return list(range((start - timedelta(days=1)).year, (end + timedelta(days=1)).year + 1))
+
+
+def known_holidays(session: Session, start: date, end: date) -> dict[date, str]:
+    """Holidays around start..end from the cache, else the Easter rules; no network."""
+    result: dict[date, str] = {}
+    for year in _years_around(start, end):
+        row = session.get(HolidayYearRow, (COUNTRY, year))
+        if row is not None:
+            result.update({date.fromisoformat(k): v for k, v in row.holidays.items()})
+        else:
+            result.update(fallback_holidays(year))
+    return result
+
+
+def holiday_days(session: Session, start: date, end: date) -> set[date]:
+    """Public holidays within start..end (cache or Easter rules)."""
+    return {d for d in known_holidays(session, start, end) if start <= d <= end}
+
+
+@dataclass(frozen=True)
+class DayKindEntry:
+    day: date
+    kind: DayKind
+    name: str | None  # local holiday name, only for holidays
+
+
+def kinds_between(start: date, end: date, holidays: Holidays) -> list[DayKindEntry]:
+    """The kind of every day from start to end inclusive."""
+    entries = []
+    for offset in range((end - start).days + 1):
+        d = start + timedelta(days=offset)
+        entries.append(DayKindEntry(d, day_kind(d, holidays), holidays.get(d)))
+    return entries
+
+
+async def day_kinds(
+    session: Session, client: httpx.AsyncClient, start: date, end: date, now: datetime
+) -> list[DayKindEntry]:
+    """Day kinds for start..end, fetching and caching missing holiday years."""
+    holidays = await holidays_for_years(session, client, _years_around(start, end), now)
+    return kinds_between(start, end, holidays)
