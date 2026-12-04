@@ -375,6 +375,9 @@ function DayScreen() {
                 onOpen={setOpened}
                 onComplete={complete}
                 leaving={leaving}
+                pencilled={(data.pencilled ?? []).filter(
+                  (block) => !gone.has(`task-${block.task_id}`),
+                )}
               />
             )}
             {data && items.length === 0 && !data.in_window && (

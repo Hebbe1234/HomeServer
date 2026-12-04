@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -8,6 +9,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
 from homeserver.api.films import get_repo
+from homeserver.api.pencilled import make_weekly_job
 from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import Record
@@ -91,3 +93,36 @@ async def test_feed_carries_the_same_blocks_with_stable_uids(
     assert pencils[0]["STATUS"] == "TENTATIVE"
     stamp = datetime.fromisoformat(blocks[0]["start"]).astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
     assert pencils[0]["DTSTART"] == stamp
+
+
+async def test_today_carries_the_blocks_that_start_on_that_day(
+    app: FastAPI, session: Session
+) -> None:
+    seed(session)
+    blocks = (await get(app, "/pencilled")).json()
+    day = datetime.fromisoformat(blocks[0]["start"]).astimezone(ZoneInfo("Europe/Copenhagen"))
+    body = (await get(app, f"/today?date={day.date().isoformat()}")).json()
+    assert [b["task_id"] for b in body["pencilled"]] == ["a"]
+    assert body["pencilled"][0]["title"] == "Task a"
+    other = (await get(app, f"/today?date={(day.date() + timedelta(days=30)).isoformat()}")).json()
+    assert other["pencilled"] == []
+
+
+async def test_today_has_no_pencilled_without_tasks(app: FastAPI) -> None:
+    assert (await get(app, "/today")).json()["pencilled"] == []
+
+
+async def test_weekly_job_stores_block_count_and_minutes(
+    app: FastAPI, session: Session, database_url: str
+) -> None:
+    seed(session)
+    settings = Settings(database_url=database_url, home_lat=55.68, home_lon=12.57)
+
+    @contextmanager
+    def open_repo() -> Iterator[Repository]:
+        yield Repository(session)
+
+    await make_weekly_job(settings, open_repo, FixedClock(NOW))()
+    rec = Repository(session).latest_record("pencilled", "weekly")
+    assert rec is not None
+    assert rec.payload == {"blocks": 1, "minutes": 30}

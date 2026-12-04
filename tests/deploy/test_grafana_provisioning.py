@@ -195,6 +195,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Completeness: successful runs per source per day (%)",
         "Completeness: days healed by backfill",
         "Tripwires: set vs fired per week",
+        "Pencilled: suggested blocks per week",
         "Drop box: captures per week",
     }
 
@@ -648,3 +649,11 @@ def test_drop_box_panel_charts_captures_per_week_and_status() -> None:
     assert "FROM grafana_capture" in sql
     assert "date_trunc('week', created_at)" in sql and "status" in sql
     assert "$__timeFilter(created_at)" in sql
+
+
+def test_pencilled_panel_reads_the_whitelisted_weekly_record() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Pencilled: suggested blocks per week"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'pencilled'" in sql and "kind = 'weekly'" in sql
+    assert "$__timeFilter(observed_at)" in sql
+    assert "pencilled" in _whitelisted_sources()

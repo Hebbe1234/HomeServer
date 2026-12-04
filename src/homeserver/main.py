@@ -37,6 +37,7 @@ from homeserver.api.network import router as network_router
 from homeserver.api.night_shift import router as night_shift_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
+from homeserver.api.pencilled import make_weekly_job as make_pencilled_job
 from homeserver.api.pencilled import router as pencilled_router
 from homeserver.api.podcast import router as podcast_router
 from homeserver.api.presence import router as presence_router
@@ -575,7 +576,10 @@ def create_app(
             local_daily,
             resolved.timezone,
             every,
-            [("ui_engagement", make_ui_engagement_job(resolved, open_repo, app_clock), 4)],
+            [
+                ("ui_engagement", make_ui_engagement_job(resolved, open_repo, app_clock), 4),
+                ("pencilled", make_pencilled_job(resolved, open_repo, app_clock), 4),
+            ],
         )
         scheduler.start()
         try:

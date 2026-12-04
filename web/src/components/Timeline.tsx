@@ -1,4 +1,4 @@
-import type { DayItem, ItemState } from "../api/today";
+import type { DayItem, ItemState, PencilledBlock } from "../api/today";
 import {
   clockTime,
   formatClock,
@@ -19,12 +19,15 @@ interface Props {
   onComplete?: (item: DayItem) => void;
   /** Keys (`kind-id`) of tasks being completed right now: they fade out at once. */
   leaving?: ReadonlySet<string>;
+  /** Suggested blocks for tasks (read-only): one dim line each, nothing when empty. */
+  pencilled?: PencilledBlock[];
 }
 
 type Node =
   | { type: "label"; key: string; text: string }
   | { type: "item"; key: string; item: DayItem }
-  | { type: "now"; key: string };
+  | { type: "now"; key: string }
+  | { type: "pencilled"; key: string; block: PencilledBlock };
 
 function startMs(item: DayItem): number | null {
   if (!item.start || item.start.length <= 10) return null; // a plain date has no time of day
@@ -91,6 +94,41 @@ function build(items: DayItem[], now: Date, showNow: boolean): Node[] {
   return nodes;
 }
 
+/** Put each pencilled block before the first timed item that starts later, else after the last. */
+function withPencilled(nodes: Node[], blocks: PencilledBlock[]): Node[] {
+  const out = [...nodes];
+  for (const block of [...blocks].sort((a, b) => a.start.localeCompare(b.start))) {
+    const at = Date.parse(block.start);
+    let insertAt = -1;
+    let lastTimed = -1;
+    out.forEach((node, index) => {
+      if (node.type !== "item" || node.item.group !== "timed") return;
+      lastTimed = index;
+      const start = startMs(node.item);
+      if (insertAt === -1 && start !== null && start > at) insertAt = index;
+    });
+    if (insertAt === -1) {
+      insertAt =
+        lastTimed !== -1
+          ? lastTimed + 1
+          : (() => {
+              const anytime = out.findIndex(
+                (node) =>
+                  (node.type === "label" && node.key === "label-anytime") ||
+                  (node.type === "item" && node.item.group === "anytime"),
+              );
+              return anytime === -1 ? out.length : anytime;
+            })();
+    }
+    out.splice(insertAt, 0, {
+      type: "pencilled",
+      key: `pencilled-${block.task_id}-${block.start}`,
+      block,
+    });
+  }
+  return out;
+}
+
 /** "Mon 23 Nov · 19:42": the marker only shows on today, so the viewer's date is the day. */
 function nowLabel(now: Date): string {
   const today = isoDate(now);
@@ -131,10 +169,27 @@ export function Timeline({
   onOpen,
   onComplete,
   leaving,
+  pencilled,
 }: Props) {
   return (
     <ol className="tl">
-      {build(items, now, showNow).map((node) => {
+      {withPencilled(build(items, now, showNow), pencilled ?? []).map((node) => {
+        if (node.type === "pencilled") {
+          const { block } = node;
+          return (
+            <li
+              key={node.key}
+              className="tl-pencilled"
+              data-kind="pencilled"
+              data-title={block.title}
+            >
+              <span className="tl-when">
+                {clockTime(block.start)}–{clockTime(block.end)}
+              </span>
+              <span className="tl-title">Pencilled: {block.title}</span>
+            </li>
+          );
+        }
         if (node.type === "label") {
           return (
             <li key={node.key} className="tl-label" data-kind="label">
