@@ -60,6 +60,7 @@ from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
 from homeserver.mcp.exposure import args_hash, count_rows, tag_for
 from homeserver.pencilled import get_pencilled as _get_pencilled
@@ -632,16 +633,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
     @mcp.tool(annotations=READ_ONLY, name="get_library")
     async def library_status() -> dict[str, Any]:
-        """Library loans (soonest due first) and reservations, with counts, as_of and stale."""
+        """Library loans (soonest due first) and reservations, with counts, as_of and stale.
+
+        `errand_walk` (only present when there is one) is a suggested walk in the next 48 h to
+        return or collect items, in dry daylight, free of calendar events."""
 
         def load() -> Any:
             with deps.open_repo() as repo:
-                return get_library(repo, deps.settings, deps.clock)
+                result = get_library(repo, deps.settings, deps.clock)
+                if result is None:
+                    return None
+                walk = get_errand_walk_text(repo, deps.settings, deps.clock)
+                return LibraryStatus.from_result(result, walk)
 
-        result = await asyncio.to_thread(load)
-        if result is None:
+        status = await asyncio.to_thread(load)
+        if status is None:
             return {"available": False, "reason": "no library data yet"}
-        return LibraryStatus.from_result(result).model_dump(mode="json")
+        out: dict[str, Any] = status.model_dump(mode="json", exclude_unset=True)
+        return out
 
     @mcp.tool(annotations=READ_ONLY, name="list_events")
     async def list_calendar_events() -> dict[str, Any]:

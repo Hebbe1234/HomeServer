@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from homeserver.brief import dossier_lines, render_brief_text
+from homeserver.brief import brief_heads_up, dossier_lines, render_brief_text
 from homeserver.dossier import BirthdaySection, Dossier, PreviousSection, WeatherSection
 from homeserver.horizon import Horizon, HorizonItem
 from homeserver.queries import (
@@ -355,3 +355,13 @@ def test_fired_tripwires_get_a_watch_line() -> None:
     text = render_brief_text(brief(tripwires=["petrol cheap", "film listed"]))
     assert "You asked me to watch: petrol cheap; film listed." in text.splitlines()
     assert "You asked me to watch" not in render_brief_text(brief())
+
+
+def test_errand_walk_clause_included_when_present() -> None:
+    line = "Errand walk tomorrow 10:00-11:00 to Hovedbiblioteket: return Bog (4 km)."
+    assert line in render_brief_text(brief(errand_walk=line)).splitlines()
+    assert line in brief_heads_up(brief(errand_walk=line))
+
+
+def test_no_errand_walk_clause_when_absent() -> None:
+    assert render_brief_text(brief(errand_walk=None)) == render_brief_text(brief())

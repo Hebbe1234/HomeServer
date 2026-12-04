@@ -237,3 +237,39 @@ def get_errand_walk(repo: Repository, settings: Settings, clock: Clock) -> Erran
         ZoneInfo(settings.timezone),
         settings.errand_max_km,
     )
+
+
+def _day_word(day: date, today: date) -> str:
+    if day == today:
+        return "today"
+    if day == today + timedelta(days=1):
+        return "tomorrow"
+    return day.strftime("%a")
+
+
+def errand_walk_text(walk: ErrandWalk, now: datetime, tz: ZoneInfo) -> str:
+    """The one-line suggestion shown on the Library card, in get_library and in the brief."""
+    start, end = walk.starts_at.astimezone(tz), walk.ends_at.astimezone(tz)
+    day = _day_word(start.date(), now.astimezone(tz).date())
+    returns = [i.title for i in walk.items if i.kind == "loan"]
+    pickups = [i.title for i in walk.items if i.kind == "reservation"]
+    tasks = []
+    if returns:
+        tasks.append(f"return {', '.join(returns)}")
+    if pickups:
+        tasks.append(f"collect {', '.join(pickups)}")
+    text = (
+        f"Errand walk {day} {start:%H:%M}-{end:%H:%M} to {walk.branch}: "
+        f"{' and '.join(tasks)} ({walk.round_trip_km:g} km, about {walk.steps:,} steps"
+    )
+    if walk.step_deficit:
+        text += f", {walk.step_deficit:,} short of usual"
+    return text + ")."
+
+
+def get_errand_walk_text(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    """The suggestion line, or None when there is no walk to suggest."""
+    walk = get_errand_walk(repo, settings, clock)
+    if walk is None:
+        return None
+    return errand_walk_text(walk, clock.now(), ZoneInfo(settings.timezone))

@@ -31,6 +31,7 @@ export interface Library {
   reservations_total: number;
   as_of: string;
   stale: boolean;
+  errand_walk?: string; // suggested errand walk; absent when there is none
 }
 
 const TIMEOUT_MS = 15_000;

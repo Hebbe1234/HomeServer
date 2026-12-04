@@ -24,6 +24,17 @@ function library(extra: Partial<Library> = {}): Library {
 }
 
 describe("LibraryNote", () => {
+  it("shows the errand walk line when the hub suggests one", () => {
+    const line = "Errand walk tomorrow 09:00-10:00 to Hovedbiblioteket: return Bog (1 km).";
+    render(<LibraryNote library={library({ errand_walk: line })} now={NOW} />);
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("shows no errand line without a suggestion", () => {
+    render(<LibraryNote library={library()} now={NOW} />);
+    expect(screen.queryByText(/Errand walk/)).toBeNull();
+  });
+
   it("shows how many books are currently lent in the title", () => {
     render(<LibraryNote library={library()} now={NOW} />);
     expect(screen.getByRole("heading", { name: /Library/ })).toHaveTextContent("Library 2");
