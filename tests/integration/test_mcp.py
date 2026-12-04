@@ -103,6 +103,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_light",
         "get_nature",
         "get_errata",
+        "get_novelty",
         "get_night_shift",
         "get_quest",
         "get_horizon",
@@ -825,6 +826,17 @@ async def test_get_errata_returns_rest_shape(app: FastAPI) -> None:
     assert result.is_error is False
     body = result.structured_content
     assert body == {"kinds": [], "wrong": [], "line": None}
+
+
+async def test_get_novelty_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_novelty", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["status"] == "unknown"
+    assert set(body) >= {"status", "index", "domains", "stalest", "line", "note", "nudge"}
 
 
 async def test_get_quest_returns_rest_shape(app: FastAPI) -> None:

@@ -11,7 +11,7 @@ from homeserver.core.config import Settings
 from homeserver.errata import record_claim
 from homeserver.main import create_app
 from homeserver.sources.base import Record
-from homeserver.store.models import ClaimRow
+from homeserver.store.models import ClaimRow, NoveltySnapshotRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -164,3 +164,24 @@ async def test_review_errata_line_only_with_a_miss(app: FastAPI, session: Sessio
     _seed_claim(session, date(2026, 11, 18), "miss")
     line = (await get(app)).json()["errata_line"]
     assert line == "1 claim wrong this week: sky: claimed 10 % cloud, actual 80 %"
+
+
+def _seed_novelty(session: Session, week_start: date) -> None:
+    session.add(
+        NoveltySnapshotRow(week_start=week_start, domain="films", index=0.5, new=2, distinct=4)
+    )
+    session.flush()
+
+
+async def test_review_has_novelty_line_when_snapshots_exist(app: FastAPI, session: Session) -> None:
+    _seed_novelty(session, date(2026, 11, 16))  # the review week
+
+    body = (await get(app)).json()
+
+    assert body["novelty_line"] == (
+        "Novelty index 0.50 (1 is all new); stalest: 2 of 4 films were new in the last 30 days"
+    )
+
+
+async def test_review_novelty_line_is_null_without_snapshots(app: FastAPI) -> None:
+    assert (await get(app)).json()["novelty_line"] is None

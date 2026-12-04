@@ -28,6 +28,7 @@ import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
 import { LightNote } from "./components/LightNote";
 import { NatureNote } from "./components/NatureNote";
+import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
 import { SkyNote } from "./components/SkyNote";
 import { LibraryNote } from "./components/LibraryNote";
@@ -63,6 +64,7 @@ import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
 import { useNature } from "./hooks/useNature";
+import { useNovelty } from "./hooks/useNovelty";
 import { useSky } from "./hooks/useSky";
 import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
@@ -113,6 +115,7 @@ function DayScreen() {
   const light = useLight();
   const bridgeDays = useBridgeDays();
   const nature = useNature();
+  const novelty = useNovelty();
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
@@ -213,6 +216,7 @@ function DayScreen() {
     { id: "light", present: light?.status === "slot" },
     { id: "bridge-day", present: !!bridgeDays?.line },
     { id: "nature", present: !!nature?.note },
+    { id: "novelty", present: !!novelty?.note },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
     { id: "garmin", present: !!garmin },
@@ -306,6 +310,13 @@ function DayScreen() {
             <div className="slot" data-slot="nature">
               <TrackedCard id="nature">
                 <NatureNote nature={nature} />
+              </TrackedCard>
+            </div>
+          )}
+          {novelty?.note && budget.show("novelty") && (
+            <div className="slot" data-slot="novelty">
+              <TrackedCard id="novelty">
+                <NoveltyNote novelty={novelty} />
               </TrackedCard>
             </div>
           )}

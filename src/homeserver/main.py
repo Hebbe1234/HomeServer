@@ -41,6 +41,7 @@ from homeserver.api.light import router as light_router
 from homeserver.api.nature import router as nature_router
 from homeserver.api.network import router as network_router
 from homeserver.api.night_shift import router as night_shift_router
+from homeserver.api.novelty import router as novelty_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.pencilled import make_weekly_job as make_pencilled_job
@@ -755,6 +756,7 @@ def create_app(
     app.include_router(light_router)
     app.include_router(nature_router)
     app.include_router(errata_router)
+    app.include_router(novelty_router)
     app.include_router(reentry_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)

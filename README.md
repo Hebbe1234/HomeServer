@@ -713,6 +713,13 @@ is the one Day-screen line, extended with "you are free this evening" and "clear
 the calendar and stored cloud cover; `status` `stale` (no fetch for 14 days) or `unknown` gives no
 note. The weekly review carries the same line as `nature_line`.
 
+`GET /novelty` (MCP tool `get_novelty`) reads the weekly novelty snapshots: `index` is the mean
+over the scored domains (calendar items, films, authors, activities; 1 is all new), `stalest` the
+lowest domain and `line` says it in words ("0 new calendar items in 5 weeks"). The weekly review
+carries `line` as `novelty_line`. `note` and `nudge` (one upcoming What's on event that is not a
+seen film) are set only after 3 consecutive weeks with an index below 0.15, and drive the Day-screen
+note; `status` `stale` (no snapshot for 14 days) or `unknown` gives none.
+
 `GET /reentry` (MCP tool `get_reentry`) answers from the away detector: `state` is `before` (a
 trip starts within `REENTRY_LEAD_DAYS`, default 3), `away`, `back` (a trip ended less than
 `REENTRY_BACK_DAYS` ago, default 2) or `none`. Before a trip it returns loans, birthdays and tasks

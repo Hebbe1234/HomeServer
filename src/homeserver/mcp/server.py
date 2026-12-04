@@ -31,6 +31,7 @@ from homeserver.api.light import LightOut, build_light
 from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
+from homeserver.api.novelty import NoveltyOut, build_novelty_out
 from homeserver.api.pencilled import PencilledOut
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
@@ -357,6 +358,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> ErrataOut:
             with deps.open_repo() as repo:
                 return build_errata(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_novelty() -> NoveltyOut:
+        """The rut detector: how new the last 30 days were against the 90 before, from weekly
+        snapshots. `index` is 0..1 (1 is all new) averaged over `domains` (calendar items, films,
+        authors, activities); `stalest` names the lowest one and `line` says it in words. `note`
+        and `nudge` (one upcoming What's on event) are set only after 3 consecutive weeks below
+        0.15; `status` is `ok`, `stale` (no snapshot for 14 days) or `unknown`."""
+
+        def load() -> NoveltyOut:
+            with deps.open_repo() as repo:
+                return build_novelty_out(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 
