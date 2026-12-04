@@ -97,3 +97,14 @@ BEGIN
     GRANT SELECT ON grafana_field_fill TO grafana_ro;
   END IF;
 END $$;
+
+-- Rut detector (#968): the weekly novelty index per domain with its counts, never the titles or
+-- places behind them. The table comes from migration 0028.
+CREATE OR REPLACE VIEW grafana_novelty_snapshot AS
+  SELECT week_start, domain, "index", new, "distinct" FROM novelty_snapshot;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_novelty_snapshot TO grafana_ro;
+  END IF;
+END $$;

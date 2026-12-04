@@ -205,6 +205,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Errata: hit rate per claim kind per week",
         "Errata: latest misses",
         "Reliability: fill rate per source field",
+        "Rut detector: novelty index per domain",
     }
 
 
@@ -230,6 +231,7 @@ READABLE = {
     "grafana_capture",
     "grafana_claim",
     "grafana_field_fill",
+    "grafana_novelty_snapshot",
 }
 
 
@@ -266,6 +268,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(subject_date)" in sql
                     )
                     or (panel["title"].startswith("Reliability:") and "$__timeFilter(day)" in sql)
+                    or (
+                        panel["title"].startswith("Rut detector:")
+                        and "$__timeFilter(week_start)" in sql
+                    )
                 )
                 assert "ORDER BY" in target["rawSql"].upper()
 
@@ -749,3 +755,20 @@ def test_reliability_panel_charts_fill_rate_per_source_field_over_30_days() -> N
     assert "FROM grafana_field_fill" in sql and "filled" in sql and "total" in sql
     assert "source || '.' || field AS metric" in sql
     assert "$__timeFilter(day)" in sql and "ORDER BY" in sql
+
+
+def test_novelty_view_exposes_only_the_weekly_numbers() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_novelty_snapshot") :].split(";")[0]
+    assert "FROM novelty_snapshot" in view
+    assert "SELECT *" not in view
+    for column in ("week_start", "domain", '"index"', "new", "distinct"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_novelty_snapshot TO grafana_ro" in sql
+
+
+def test_rut_detector_panel_charts_the_index_per_domain_over_time() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Rut detector: novelty index per domain"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_novelty_snapshot" in sql and "domain AS metric" in sql
+    assert '"index"' in sql and "$__timeFilter(week_start)" in sql and "ORDER BY" in sql
