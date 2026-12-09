@@ -12,7 +12,13 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.config import Settings
 from homeserver.history import completions_from_snapshots
-from homeserver.priorities import AreaHours, CompletedTask, Rulebook, hours_per_area
+from homeserver.priorities import (
+    AreaHours,
+    CompletedTask,
+    Rulebook,
+    hours_per_area,
+    load_rulebook,
+)
 from homeserver.sources.gcal.client import GcalEvent
 from homeserver.sources.todoist.duration import effective_duration
 from homeserver.store.repo import Repository
@@ -179,3 +185,22 @@ def build_priorities_mirror(
         "goal_linked_hours": round(result.goal_linked_hours, 2),
         "tasks_without_hours": result.tasks_without_hours,
     }
+
+
+def review_mirror_line(
+    repo: Repository, settings: Settings, week_start: date, today: date
+) -> str | None:
+    """'Stated versus lived: ...' for the review whose Sunday is the first Sunday of a month
+    (day 1-7): it mirrors the month that just ended. None on other weeks, when the feature is
+    off, the rulebook is unusable or the month has no data. Private areas never appear."""
+    week_end = week_start + timedelta(days=6)
+    if week_end.day > 7 or week_end > today:
+        return None
+    rulebook = load_rulebook(settings.priorities_file)
+    if rulebook is None:
+        return None
+    month = (week_end.replace(day=1) - timedelta(days=1)).replace(day=1)
+    result = build_priorities_mirror(repo, settings, rulebook, month)
+    if not result["has_data"]:
+        return None
+    return f"Stated versus lived: {result['text']}"

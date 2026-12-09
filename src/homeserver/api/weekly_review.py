@@ -55,6 +55,8 @@ GUIDANCE = (
     'week and in total) as one row "Saved by waiting" when present. '
     "Add `unusual_line` (the week's day furthest from the climate normal) as one row "
     '"Most unusual day" when present. '
+    "Add `priorities_line` (hours per life area last month against the goals set; first review "
+    'of a month only) as one section "Stated versus lived", numbers only, no verdict. '
     "End with a few questions to reflect on."
 )
 
@@ -115,6 +117,7 @@ class WeeklyReviewOut(BaseModel):
     wish_line: str | None = None
     saved_line: str | None = None
     unusual_line: str | None = None
+    priorities_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -146,6 +149,7 @@ class WeeklyReviewOut(BaseModel):
             wish_line=result.wish_line,
             saved_line=result.saved_line,
             unusual_line=result.unusual_line,
+            priorities_line=result.priorities_line,
         )
 
 
