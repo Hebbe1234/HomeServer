@@ -203,6 +203,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((2, _library_line(brief.library_due_soon)))
     if brief.errand_walk is not None:
         out.append((2.5, brief.errand_walk))
+    if brief.library_event is not None:
+        out.append((3.8, brief.library_event))
     if brief.sky is not None:
         out.append((5, brief.sky))
     if brief.sun_patch is not None:

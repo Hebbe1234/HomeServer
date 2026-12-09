@@ -304,3 +304,14 @@ def test_brief_sun_patch_line_comes_from_the_sun_patch_text(
     assert run(weather_repo(obs(0.1, 4.0))).sun_patch is None
     monkeypatch.setattr(sun_patch_today, "sun_patch_line", lambda *a, **k: "Sun in the kitchen.")
     assert run(weather_repo(obs(0.1, 4.0))).sun_patch == "Sun in the kitchen."
+
+
+def test_brief_library_event_line_comes_from_the_library_events_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from homeserver import library_events
+
+    monkeypatch.setattr(library_events, "get_library_event_line", lambda *a, **k: None)
+    assert run(weather_repo(obs(0.1, 4.0))).library_event is None
+    monkeypatch.setattr(library_events, "get_library_event_line", lambda *a, **k: "Concert.")
+    assert run(weather_repo(obs(0.1, 4.0))).library_event == "Concert."

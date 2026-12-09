@@ -1,3 +1,4 @@
+import logging
 from datetime import date, datetime
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
@@ -10,11 +11,13 @@ from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.horizon import Horizon, HorizonItem, HorizonPick, build_horizon
+from homeserver.library_events import get_library_horizon_picks
 from homeserver.queries import list_events
 from homeserver.quest_state import HorizonSuggestion, horizon_suggestions
 from homeserver.store.models import QuestRow
 from homeserver.store.repo import Repository
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -83,6 +86,10 @@ def build_horizon_body(repo: Repository, settings: Settings, clock: Clock) -> di
         HorizonPick(row.title, row.starts_at.astimezone(tz).date())
         for row in repo.session.scalars(stmt)
     ]
+    try:
+        picks += get_library_horizon_picks(repo, settings, clock)
+    except Exception:  # optional garnish: the horizon works without library events
+        logger.warning("horizon: library events failed", exc_info=True)
     horizon = build_horizon(
         snapshot.events if snapshot else [],
         repo.list_people(),
