@@ -45,6 +45,7 @@ from homeserver.api.fuel import router as fuel_router
 from homeserver.api.gap_reads import router as gap_reads_router
 from homeserver.api.garmin_sleep import router as garmin_sleep_router
 from homeserver.api.goals import router as goals_router
+from homeserver.api.guest_mode import router as guest_mode_router
 from homeserver.api.horizon import router as horizon_router
 from homeserver.api.inflation import router as inflation_router
 from homeserver.api.library import router as library_router
@@ -899,6 +900,7 @@ def create_app(
     app.include_router(garmin_sleep_router)
     app.include_router(birthdays_router)
     app.include_router(goals_router)
+    app.include_router(guest_mode_router)
     app.include_router(tripwires_router)
     app.include_router(papercuts_router)
     app.include_router(pruning_router)

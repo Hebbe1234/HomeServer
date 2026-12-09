@@ -5,10 +5,12 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
+from homeserver.api.guest_mode import GuestOut
 from homeserver.api.pencilled import PencilledOut
 from homeserver.api.weather import CurrentWeather, get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.guest_mode import current_status
 from homeserver.pencilled import get_pencilled
 from homeserver.pruning_admin import muted_sources
 from homeserver.queries import DayItem, DayResult, SourceInfo, get_day
@@ -59,6 +61,7 @@ class Today(BaseModel):
     sources: dict[str, SourceInfoOut]
     tripwires: list[FiredTripwireOut] = []  # fired, not yet shown; today only
     pencilled: list[PencilledOut] = []  # suggested blocks starting that day (read-only)
+    guest: GuestOut = GuestOut(active=False, reason=None, until=None)  # guest mode right now
 
     @classmethod
     def from_result(cls, result: DayResult) -> "Today":
@@ -87,6 +90,7 @@ def get_today(
     for name in muted_sources(repo):
         if name in out.sources:
             out.sources[name].muted = True
+    out.guest = GuestOut.from_status(current_status(repo, settings, clock.now()))
     tz = ZoneInfo(settings.timezone)
     out.pencilled = [
         PencilledOut.from_block(b)

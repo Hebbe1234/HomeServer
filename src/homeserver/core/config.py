@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     # Default task length in minutes per Todoist label, "quick=15,admin=30" (blank: none). Used when
     # a task has no duration of its own; the first matching label wins.
     pencil_label_durations: str = ""
+    # Calendar events whose title contains one of these words (comma separated, case-insensitive)
+    # switch guest mode on from 1 h before they start. Blank: no calendar trigger.
+    guest_keywords: str = "gæster,fødselsdag,middag hos os"
     # Google Calendar OAuth (see docs/ for how to create the client). All three are needed.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
