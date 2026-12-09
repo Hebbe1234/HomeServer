@@ -2995,3 +2995,25 @@ button.gap-cell {
   border-left: 2px solid var(--rule, rgba(0, 0, 0, 0.3));
   font-style: italic;
 }
+
+.papercut {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1rem 1rem;
+  opacity: 0.75;
+}
+.papercut-text {
+  flex: 0 1 18rem;
+  min-width: 0;
+  font: inherit;
+}
+.papercut-btn {
+  font: inherit;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+}
+.papercut-toast {
+  font-size: 0.85rem;
+}

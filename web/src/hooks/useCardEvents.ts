@@ -27,6 +27,8 @@ interface Queued {
 }
 
 let queue: Queued[] = [];
+const RECENT_KEEP = 20;
+let recent: Queued[] = [];
 const seenCards = new Set<string>();
 let users = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -39,9 +41,15 @@ function record(card: string, kind: CardEventKind): void {
     if (seenCards.has(card)) return;
     seenCards.add(card);
   }
+  const event = { card, kind: WIRE_KIND[kind], at: new Date().toISOString() };
+  recent = [...recent.slice(-(RECENT_KEEP - 1)), event];
   // Beyond one batch the surplus would only be thrown away at flush time.
-  if (queue.length < MAX_BATCH)
-    queue.push({ card, kind: WIRE_KIND[kind], at: new Date().toISOString() });
+  if (queue.length < MAX_BATCH) queue.push(event);
+}
+
+/** The last few events of this page view (newest last), kept for context such as a papercut. */
+export function recentCardEvents(count = 10): Queued[] {
+  return recent.slice(-count);
 }
 
 function flush(): void {
@@ -80,6 +88,7 @@ function stop(): void {
 /** Test helper: forget everything about the page so far. */
 export function resetCardEvents(): void {
   queue = [];
+  recent = [];
   seenCards.clear();
 }
 
