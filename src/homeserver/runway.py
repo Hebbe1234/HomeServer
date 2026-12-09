@@ -34,6 +34,10 @@ STORYGRAPH_HINT = (
     "Copy a fresh remember_user_token cookie into STORYGRAPH_COOKIE and set "
     "STORYGRAPH_COOKIE_SET_ON (wiki: StoryGraph)"
 )
+ELOVERBLIK_HINT = (
+    "Create a new refresh token on eloverblik.dk, set ELOVERBLIK_REFRESH_TOKEN and "
+    "ELOVERBLIK_TOKEN_EXPIRES (wiki: Meter)"
+)
 GOOGLE_TESTING_DAYS = 7
 
 # Warn ahead of expiry: tokens, cookies and the certificate under 14 days, disk under 30. The
@@ -230,6 +234,19 @@ def storygraph_item(settings: Settings, now: datetime) -> RunwayItem | None:
     return RunwayItem("storygraph", max(0.0, _days(left)), STORYGRAPH_HINT)
 
 
+def eloverblik_item(settings: Settings, now: datetime) -> RunwayItem | None:
+    """Eloverblik refresh token: days until the expiry date given in the settings."""
+    if settings.eloverblik_refresh_token is None:
+        return None
+    expires = settings.eloverblik_token_expires
+    if expires is None:
+        return RunwayItem(
+            "eloverblik", None, ELOVERBLIK_HINT, "ELOVERBLIK_TOKEN_EXPIRES is not set"
+        )
+    left = datetime.combine(expires, time(), UTC) - now
+    return RunwayItem("eloverblik", max(0.0, _days(left)), ELOVERBLIK_HINT)
+
+
 def runway(
     repo: Repository,
     settings: Settings,
@@ -250,6 +267,7 @@ def runway(
             google_item(repo, settings, now),
             garmin_item(settings, now),
             storygraph_item(settings, now),
+            eloverblik_item(settings, now),
         )
         if i is not None
     ]

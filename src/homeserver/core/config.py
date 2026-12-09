@@ -112,6 +112,11 @@ class Settings(BaseSettings):
     eloverblik_refresh_token: SecretStr | None = None
     eloverblik_metering_point: str | None = None
     meter_extra_dkk_per_kwh: float = Field(default=0.0, ge=0)
+    # Runway: the day the refresh token expires (YYYY-MM-DD; unset: the runway cannot tell).
+    eloverblik_token_expires: date | None = None
+    # Daily poll: the API data arrives with a day's delay, so polling more often is pointless.
+    meter_interval_minutes: int = Field(default=1440, ge=1440)
+    meter_max_age_minutes: int = Field(default=2880, gt=0)
     # Sun patch: `name:from-to@height,...` (compass range, clearing height in degrees). Blank: off.
     sun_windows: str = ""
     # Letterboxd film diary via the user's public RSS feed (a public handle, no login). Blank: off.
@@ -464,6 +469,9 @@ class Settings(BaseSettings):
         "public_host",
         "runway_cert_address",
         "storygraph_cookie_set_on",
+        "eloverblik_refresh_token",
+        "eloverblik_metering_point",
+        "eloverblik_token_expires",
         mode="before",
     )
     @classmethod
