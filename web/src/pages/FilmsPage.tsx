@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchFilms, type Film, type Films } from "../api/films";
 import { fetchStreamingNow, type StreamingNow } from "../api/streaming";
+import { ReadLocally } from "../components/ReadLocally";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, formatDayMonth } from "../format";
 import { registerSourcePage } from "./registry";
@@ -85,6 +86,7 @@ export function FilmsView({ films, now, streaming }: { films: Films; now: Date; 
                 )}
                 {f.year != null && <span className="films-year"> ({f.year})</span>}
               </h3>
+              <ReadLocally url={f.ark_url} />
               <p>
                 {f.rating != null && <span className="lib-accent">{stars(f.rating)}</span>}
                 {f.rating != null && " · "}

@@ -4,6 +4,7 @@ import { dossierLines } from "../api/dossier";
 import type { DayItem } from "../api/today";
 import { formatDayMonth } from "../format";
 import { useDossier } from "../hooks/useDossier";
+import { ReadLocally } from "./ReadLocally";
 
 const GROUPS: Record<DayItem["group"], string> = {
   overdue: "Overdue",
@@ -82,6 +83,7 @@ export function ItemDetails({ item, onClose }: Props) {
             </ul>
           </section>
         )}
+        <ReadLocally url={dossier?.ark_url} />
         <button type="button" onClick={onClose} autoFocus>
           Close
         </button>

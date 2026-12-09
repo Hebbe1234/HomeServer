@@ -1,10 +1,11 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 from homeserver.api.weather import get_repo
+from homeserver.ark import ark_link
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.nature import NatureResult, Status, get_nature
@@ -17,6 +18,14 @@ class TopSpeciesOut(BaseModel):
     species: str
     count: int
     nearest_km: float
+    ark_url: str | None = None  # the local article for the species; Ark on only
+
+    @model_serializer(mode="wrap")
+    def _drop_absent_ark_url(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if data.get("ark_url") is None:
+            data.pop("ark_url", None)  # Ark off: the payload is exactly what it was before
+        return data
 
 
 class NatureOut(BaseModel):
@@ -40,7 +49,10 @@ class NatureOut(BaseModel):
 
 
 def build_nature(repo: Repository, settings: Settings, clock: Clock) -> NatureOut:
-    return NatureOut.from_result(get_nature(repo, settings, clock))
+    out = NatureOut.from_result(get_nature(repo, settings, clock))
+    for species in out.top_species:
+        species.ark_url = ark_link(settings.ark_url, species.species, "da")
+    return out
 
 
 @router.get("/nature")

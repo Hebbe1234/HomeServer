@@ -7,6 +7,7 @@ export interface Film {
   rewatch: boolean;
   watched: string;
   link: string;
+  ark_url?: string; // the local (Ark) article, present only when Ark is on
 }
 
 export interface Films {

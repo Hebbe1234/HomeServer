@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
+from homeserver.ark import ark_link
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import get_event_dossier, list_events
@@ -78,6 +79,7 @@ class DossierOut(BaseModel):
     birthday: BirthdayOut | None = None
     weather: WeatherOut | None = None
     related: list[RelatedOut] | None = None
+    ark_url: str | None = None  # the local article when the event title is one; Ark on only
 
 
 def build_dossier_body(
@@ -93,6 +95,7 @@ def build_dossier_body(
         birthday=BirthdayOut(**vars(d.birthday)) if d.birthday else None,
         weather=WeatherOut(**vars(d.weather)) if d.weather else None,
         related=[RelatedOut(**vars(r)) for r in d.related] or None,
+        ark_url=ark_link(settings.ark_url, d.title, "da"),
     )
 
 

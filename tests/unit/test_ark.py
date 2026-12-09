@@ -64,10 +64,17 @@ def test_empty_result_gives_none() -> None:
 
 
 @respx.mock
-def test_server_error_gives_none_and_is_not_cached() -> None:
+def test_server_error_gives_none_is_not_cached_and_backs_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr(ark, "_now", lambda: now[0])
     route = respx.get(SUGGEST).respond(500)
     assert ark_link(BASE, "Aalborg", "da") is None
+    assert ark_link(BASE, "Odense", "da") is None  # inside the cooldown: no second call
+    assert route.call_count == 1
     route.respond(json=_fx("suggest_aalborg.json"))
+    now[0] += ark.COOLDOWN_SECONDS + 1
     assert ark_link(BASE, "Aalborg", "da") is not None
 
 
@@ -75,6 +82,7 @@ def test_server_error_gives_none_and_is_not_cached() -> None:
 def test_timeout_and_garbage_give_none() -> None:
     respx.get(SUGGEST).mock(side_effect=httpx.ConnectTimeout("slow"))
     assert ark_link(BASE, "Aalborg", "da") is None
+    ark.clear_cache()
     respx.get(SUGGEST).respond(text="<html>nope</html>")
     assert ark_link(BASE, "Aalborg", "da") is None
 

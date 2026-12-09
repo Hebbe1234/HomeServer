@@ -19,7 +19,10 @@ TIMEOUT_SECONDS = 3.0
 CACHE_SECONDS = 24 * 3600
 MAX_CACHE_ENTRIES = 2000
 
+COOLDOWN_SECONDS = 60
+
 _cache: dict[tuple[str, str, str], tuple[float, str | None]] = {}
+_down_until: dict[str, float] = {}
 _lock = threading.Lock()
 
 
@@ -30,6 +33,7 @@ def _now() -> float:
 def clear_cache() -> None:
     with _lock:
         _cache.clear()
+        _down_until.clear()
 
 
 def book_for(lang: str) -> str:
@@ -77,6 +81,8 @@ def ark_link(base_url: str | None, title: str, lang: str = "da") -> str | None:
         hit = _cache.get(key)
     if hit is not None and hit[0] > now:
         return hit[1]
+    if _down_until.get(base, 0.0) > now:
+        return None  # Kiwix failed a moment ago: do not stall a request path on it again
     book = book_for(lang)
     try:
         response = httpx.get(
@@ -87,6 +93,7 @@ def ark_link(base_url: str | None, title: str, lang: str = "da") -> str | None:
         response.raise_for_status()
         entries = response.json()
     except (httpx.HTTPError, ValueError):
+        _down_until[base] = now + COOLDOWN_SECONDS
         return None
     if not isinstance(entries, list):
         return None
