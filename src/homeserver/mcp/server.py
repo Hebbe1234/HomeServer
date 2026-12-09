@@ -36,6 +36,7 @@ from homeserver.api.gap_reads import GapReadOut
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.horizon import build_horizon_body
+from homeserver.api.inflation import Inflation
 from homeserver.api.library import LibraryStatus
 from homeserver.api.light import LightOut, build_light
 from homeserver.api.nature import NatureOut, build_nature
@@ -99,6 +100,7 @@ from homeserver.queries import (
     get_films,
     get_goal_progress,
     get_library,
+    get_personal_inflation,
     get_prices,
     get_server_health,
     get_sleep,
@@ -1103,6 +1105,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return Budget.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_personal_inflation")
+    async def get_personal_inflation_tool() -> dict[str, Any]:
+        """The owner's own price index: Statistics Denmark's sub-indices weighted by the
+        trailing 12 months of budget spending per category group (aggregates only, never payees
+        or transactions). Gives personal vs headline 12-month change, each category's weight,
+        price change and contribution, whether its monthly allowance fell behind its price
+        index, and a one-line summary. state is no_mapping or no_data when it cannot be
+        computed yet; includes the source attribution, as_of and a stale flag."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_personal_inflation(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        return Inflation.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_day_kinds(

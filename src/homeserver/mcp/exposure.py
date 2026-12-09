@@ -74,6 +74,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_sleep": ToolTag("health", ("garmin",)),
     "get_checkins": ToolTag("health", ("checkin",)),
     "get_budget_summary": ToolTag("financial", ("ynab",)),
+    "get_personal_inflation": ToolTag("financial", ("ynab", "inflation")),
     "get_day_kinds": ToolTag("public", ()),
     "get_bridge_days": ToolTag("public", ()),
     "get_commute": ToolTag("personal", ("commute",)),

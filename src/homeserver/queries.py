@@ -16,11 +16,19 @@ from homeserver.daykind import holiday_days
 from homeserver.errata import note_claim
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
+from homeserver.inflation import (
+    CategoryInput,
+    PersonalInflation,
+    month_back,
+    personal_inflation,
+)
 from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
 from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
+from homeserver.sources.inflation.client import ATTRIBUTION as INFLATION_ATTRIBUTION
+from homeserver.sources.inflation.client import parse_category_map
 from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
 from homeserver.store.repo import Repository
 
@@ -1608,6 +1616,90 @@ def get_budget_summary(repo: Repository, settings: Settings, clock: Clock) -> Bu
         as_of=as_of,
         stale=as_of is None or now - as_of > max_age,
     )
+
+
+INFLATION_HEADLINE_CODE = "000000"  # PRIS01 total; map `Headline=000000` to get the headline
+
+
+@dataclass(frozen=True)
+class PersonalInflationResult:
+    inflation: PersonalInflation
+    attribution: str
+    as_of: datetime | None  # last successful price-index fetch
+    stale: bool
+
+
+def get_personal_inflation(
+    repo: Repository, settings: Settings, clock: Clock
+) -> PersonalInflationResult:
+    """Own price index from trailing-12-month YNAB category-group aggregates (no payees) and
+    the stored PRIS01 sub-indices; empty states when the mapping or data is missing."""
+    now = clock.now()
+    status = repo.get_status("inflation")
+    as_of = status.last_success.astimezone(UTC) if status and status.last_success else None
+    stale = as_of is None or now - as_of > timedelta(minutes=settings.inflation_max_age_minutes)
+
+    def done(result: PersonalInflation) -> PersonalInflationResult:
+        return PersonalInflationResult(result, INFLATION_ATTRIBUTION, as_of, stale)
+
+    try:
+        mapping = parse_category_map(settings.inflation_category_map)
+    except ValueError:
+        mapping = {}
+    if not mapping:
+        return done(
+            PersonalInflation(
+                "no_mapping",
+                None,
+                None,
+                None,
+                [],
+                None,
+                [],
+                "No budget-to-price-index mapping set.",
+            )
+        )
+
+    series: dict[str, dict[str, float]] = {}
+    headline: dict[str, float] = {}
+    for r in repo.list_records("inflation", "pris"):
+        p = r.payload
+        if p.get("index") is None:
+            continue
+        target = (
+            headline
+            if p.get("code") == INFLATION_HEADLINE_CODE
+            else series.setdefault(str(p["group"]), {})
+        )
+        target[str(p["period"])] = float(p["index"])
+
+    spend: dict[str, float] = {}
+    budgeted: dict[tuple[str, str], float] = {}
+    months: list[str] = []
+    rows = [
+        (str(r.payload["month"])[:7], r.payload)
+        for r in repo.list_records("ynab", "category")
+        if r.payload["group"] in mapping and r.payload["group"] not in _BUDGET_IGNORED_GROUPS
+    ]
+    if rows:
+        last = max(m for m, _ in rows)
+        months = [month_back(last, n) for n in range(12)]
+        for m, p in rows:
+            group = str(p["group"])
+            if m in months:
+                spend[group] = spend.get(group, 0.0) - float(p["activity"])
+            if m in (last, month_back(last, 12)):
+                budgeted[(group, m)] = budgeted.get((group, m), 0.0) + float(p["budgeted"])
+        first, final = month_back(last, 12), last
+        categories = [
+            CategoryInput(g, round(s, 2), budgeted.get((g, first)), budgeted.get((g, final)))
+            for g, s in spend.items()
+        ]
+    else:
+        categories = []
+    ends = [max(s) for g, s in series.items() if spend.get(g, 0) > 0 and s]
+    end = min(ends) if ends else None
+    return done(personal_inflation(categories, series, headline or None, end))
 
 
 @dataclass(frozen=True)
