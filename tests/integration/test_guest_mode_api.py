@@ -100,3 +100,26 @@ async def test_empty_keywords_disable_calendar(
 
 async def test_post_rejects_bad_body(app: FastAPI) -> None:
     assert (await call(app, "POST", "/guest-mode", json={})).status_code == 422
+
+
+def guest_days(session: Session) -> list[tuple[str, str]]:
+    rows = Repository(session).list_records("guest_mode", "guest_day")
+    return sorted((r.payload["day"], r.payload["reason"]) for r in rows)
+
+
+async def test_activation_is_recorded_once_per_day_and_reason(
+    app: FastAPI, session: Session, clock: FixedClock
+) -> None:
+    assert guest_days(session) == []
+    await call(app, "GET", "/guest-mode")
+    assert guest_days(session) == []  # inactive records nothing
+    await call(app, "POST", "/guest-mode", json={"on": True})
+    await call(app, "GET", "/guest-mode")
+    await call(app, "GET", "/today")
+    assert guest_days(session) == [("2026-12-12", "manual")]
+    store_event(session, "Fødselsdag Emma", T0, T0 + timedelta(hours=4))
+    await call(app, "POST", "/guest-mode", json={"on": False})
+    assert guest_days(session) == [("2026-12-12", "manual")]  # off: calendar held back
+    clock.advance(timedelta(days=1))
+    await call(app, "POST", "/guest-mode", json={"on": True})
+    assert guest_days(session) == [("2026-12-12", "manual"), ("2026-12-13", "manual")]

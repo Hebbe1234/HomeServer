@@ -22,6 +22,7 @@ RESET_HOUR = 4
 SOURCE = "guest_mode"
 KIND = "manual"
 EXTERNAL_ID = "current"
+DAY_KIND = "guest_day"
 
 Reason = Literal["manual", "calendar"]
 
@@ -126,10 +127,31 @@ class _Fixed:
         return self._now
 
 
+def record_activation(repo: Repository, status: GuestStatus, now: datetime, tz: ZoneInfo) -> bool:
+    """Note that guest mode was on today for this reason; once per local day and reason.
+
+    The Hub data dashboard counts these rows. Returns True when a new row was written.
+    """
+    if not status.active or status.reason is None:
+        return False
+    local = now.astimezone(tz)
+    day = local.date().isoformat()
+    external_id = f"{day}:{status.reason}"
+    day_start = datetime.combine(local.date(), time(0), tzinfo=tz)
+    if any(r.external_id == external_id for r in repo.list_records(SOURCE, DAY_KIND, day_start)):
+        return False
+    payload = {"day": day, "reason": status.reason}
+    repo.upsert_record(Record(SOURCE, DAY_KIND, external_id, payload, now))
+    return True
+
+
 def current_status(repo: Repository, settings: Settings, now: datetime) -> GuestStatus:
-    return guest_active(
+    status = guest_active(
         now,
         load_manual(repo),
         calendar_events(repo, settings, now),
         parse_keywords(settings.guest_keywords),
     )
+    if record_activation(repo, status, now, ZoneInfo(settings.timezone)):
+        repo.session.commit()
+    return status
