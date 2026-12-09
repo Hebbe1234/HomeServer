@@ -541,6 +541,33 @@ class TasteDecisionRow(Base):
     refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ShipSampleRow(Base):
+    """One day's ship-clock sample: counts and hour medians only, never issue text."""
+
+    __tablename__ = "ship_sample"
+
+    sample_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    closed_agent: Mapped[int] = mapped_column(Integer)
+    closed_human: Mapped[int] = mapped_column(Integer)
+    median_merge_hours: Mapped[float | None] = mapped_column(Float)
+    median_start_hours: Mapped[float | None] = mapped_column(Float)
+    queue_length: Mapped[int] = mapped_column(Integer)
+    stalled_human: Mapped[int] = mapped_column(Integer)
+    avg_children: Mapped[float | None] = mapped_column(Float)
+    sampled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ShipRunRow(Base):
+    """One run of the ship-clock collector; failures keep the old samples and are logged here."""
+
+    __tablename__ = "ship_run"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    error: Mapped[str | None] = mapped_column(String(200))
+
+
 class CoolingItemRow(Base):
     """One thing in the cooling-off drawer (see homeserver.cooling_off)."""
 

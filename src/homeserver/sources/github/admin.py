@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import httpx
 
+from homeserver.ship_clock import ClosedIssue, MergedPr, ShipFacts
 from homeserver.taste import TasteIssue, trim_quote
 
 API_URL = "https://api.github.com"
@@ -414,4 +415,88 @@ class GithubAdminClient:
                 "f": BOARD_STATUS_FIELD_ID,
                 "o": BOARD_STATUS_OPTIONS[status],
             },
+        )
+
+    # ---- ship clock ----------------------------------------------------
+
+    async def _merged_prs(self, since: datetime) -> list[MergedPr]:
+        out: list[MergedPr] = []
+        for page in range(1, MAX_PAGES + 1):
+            data = await self._get(
+                f"/repos/{self._repo}/pulls",
+                {
+                    "state": "closed",
+                    "sort": "updated",
+                    "direction": "desc",
+                    "per_page": 100,
+                    "page": page,
+                },
+            )
+            if not isinstance(data, list):
+                raise GithubAdminError("github returned an unexpected response")
+            for pr in data:
+                if not isinstance(pr, dict):
+                    continue
+                if pr.get("merged_at") and _ts(pr["merged_at"]) >= since:
+                    text = f"{pr.get('body') or ''} {pr.get('title') or ''}"
+                    numbers = {int(n) for n in _CLOSES_RE.findall(text)}
+                    numbers |= {
+                        int(n) for n in _BRANCH_RE.findall(str((pr.get("head") or {}).get("ref")))
+                    }
+                    out.append(
+                        MergedPr(
+                            closes=frozenset(numbers),
+                            created_at=_ts(pr["created_at"]),
+                            merged_at=_ts(pr["merged_at"]),
+                        )
+                    )
+            oldest = data[-1].get("updated_at") if data and isinstance(data[-1], dict) else None
+            if len(data) < 100 or (oldest and _ts(oldest) < since):
+                break
+        return out
+
+    async def ship_facts(self, since: datetime) -> ShipFacts:
+        """Counts and timestamps for the ship clock; nothing textual is kept."""
+        closed_raw = await self._issue_pages(
+            f"/repos/{self._repo}/issues", {"state": "closed", "since": since.isoformat()}
+        )
+        closed: list[ClosedIssue] = []
+        for r in closed_raw:
+            labels = {str(x["name"]) for x in r.get("labels", []) if "name" in x}
+            if (
+                "pull_request" in r
+                or labels & {"idea", "epic"}
+                or r.get("state_reason") == "not_planned"
+                or not r.get("closed_at")
+                or _ts(r["closed_at"]) < since
+            ):
+                continue
+            closed.append(
+                ClosedIssue(
+                    number=int(r["number"]),
+                    created_at=_ts(r["created_at"]),
+                    closed_at=_ts(r["closed_at"]),
+                    needs_human="needs-human" in labels,
+                )
+            )
+        merged = await self._merged_prs(since)
+        queue = stalled = 0
+        for r in await self._issue_pages(f"/repos/{self._repo}/issues", {"state": "open"}):
+            labels = {str(x["name"]) for x in r.get("labels", []) if "name" in x}
+            if "pull_request" in r or labels & {"idea", "epic"}:
+                continue
+            if "needs-human" in labels:
+                stalled += 1
+            else:
+                queue += 1
+        ideas = await self._issue_pages(
+            f"/repos/{self._repo}/issues", {"labels": "auto-breakdown", "state": "all"}
+        )
+        counts = [n for n in (len(parse_children(str(r.get("body") or ""))) for r in ideas) if n]
+        return ShipFacts(
+            closed=closed,
+            merged=merged,
+            queue_length=queue,
+            stalled_human=stalled,
+            idea_children=counts,
         )
