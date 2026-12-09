@@ -97,6 +97,7 @@ from homeserver.gap_healer import make_gap_healer_job
 from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
+from homeserver.priorities import load_rulebook
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.source_pages import default_badges
 from homeserver.sources.arr.client import ArrService
@@ -621,6 +622,8 @@ def create_app(
 ) -> FastAPI:
     resolved = settings if settings is not None else get_settings()
     configure_logging(resolved.log_level)
+    # A malformed priorities file stops startup here; unknown goal ids are checked in the lifespan.
+    rulebook = load_rulebook(resolved.priorities_file)
     engine = make_engine(resolved.database_url)
     open_repo = make_open_repo(engine)
     sources = registry if registry is not None else default_registry(resolved, open_repo)
@@ -642,6 +645,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if rulebook is not None:
+            with open_repo() as repo:
+                rulebook.check_goal_ids(g.id for g in repo.list_goals(include_archived=True))
+            app.state.rulebook = rulebook
         nightly = []
         if resolved.instapaper_access_token is not None:
             nightly.append(

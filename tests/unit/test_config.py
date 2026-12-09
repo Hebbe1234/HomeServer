@@ -244,3 +244,11 @@ def test_triage_time_parses_and_falls_back_to_default(
     if raw is not None:
         monkeypatch.setenv("HOMESERVER_TRIAGE_TIME", raw)
     assert Settings(_env_file=None).triage_time == expected  # type: ignore[call-arg]
+
+
+def test_priorities_file_blank_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    monkeypatch.setenv("HOMESERVER_PRIORITIES_FILE", "")
+    assert Settings(_env_file=None).priorities_file is None  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_PRIORITIES_FILE", "/data/p.yaml")
+    assert Settings(_env_file=None).priorities_file == "/data/p.yaml"  # type: ignore[call-arg]
