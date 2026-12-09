@@ -53,6 +53,9 @@ class FakeRepo:
     def list_climate_days(self, start: date, end: date) -> list[Any]:
         return [(d, t, None) for d, t in self.climate]
 
+    def list_goals(self) -> list[Any]:
+        return []
+
     def wish_events_since(self, since: datetime) -> list[Any]:
         return []
 
@@ -706,3 +709,72 @@ def test_unusual_line_absent_on_ordinary_weeks_or_without_climate() -> None:
     records = _day_obs(mon, 2.0)
     assert _review(records, climate=_climate_for(mon)).unusual_line is None
     assert _review(_day_obs(mon, 20.0)).unusual_line is None
+
+
+RULES = """
+areas:
+  work:
+    keywords: [standup]
+  health:
+    keywords: [therapy]
+    private: true
+"""
+
+
+def _event(day: date, summary: str, hours: int = 2) -> Record:
+    start = datetime(*day.timetuple()[:3], 9, tzinfo=UTC)
+    end = start + timedelta(hours=hours)
+    payload = {
+        "id": summary,
+        "summary": summary,
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "all_day": False,
+    }
+    return Record("gcal", "event_history", f"{summary}@{day}", payload, start)
+
+
+def _mirror_review(tmp_path: Any, week: date, now: datetime, rules: str | None = RULES):
+    path = tmp_path / "rules.yaml"
+    path.write_text(rules or "")
+    settings = SETTINGS.model_copy(
+        update={"priorities_file": str(path) if rules is not None else None, "timezone": "UTC"}
+    )
+    records = [_event(date(2026, 11, 3), "Standup"), _event(date(2026, 11, 4), "Therapy")]
+    return _review(records, week=week, now=now, settings=settings)
+
+
+FIRST_SUNDAY_WEEK = date(2026, 11, 30)  # its Sunday, 6 December, is the first of the month
+FIRST_SUNDAY_NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+
+
+def test_priorities_mirror_on_the_first_sunday_of_the_month(tmp_path: Any) -> None:
+    review = _mirror_review(tmp_path, FIRST_SUNDAY_WEEK, FIRST_SUNDAY_NOW)
+    line = review.priorities_line
+    assert line is not None
+    assert line.startswith("Stated versus lived: In 2026-11")
+    assert "work 2 h" in line
+
+
+def test_priorities_mirror_never_shows_private_areas(tmp_path: Any) -> None:
+    line = _mirror_review(tmp_path, FIRST_SUNDAY_WEEK, FIRST_SUNDAY_NOW).priorities_line
+    assert line is not None
+    assert "health" not in line.lower()
+    assert "therapy" not in line.lower()
+
+
+def test_priorities_mirror_absent_on_other_weeks(tmp_path: Any) -> None:
+    other = date(2026, 12, 7)  # Sunday 13 December
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+    assert _mirror_review(tmp_path, other, now).priorities_line is None
+
+
+def test_priorities_mirror_absent_when_the_feature_is_off(tmp_path: Any) -> None:
+    review = _mirror_review(tmp_path, FIRST_SUNDAY_WEEK, FIRST_SUNDAY_NOW, rules=None)
+    assert review.priorities_line is None
+
+
+def test_priorities_mirror_absent_for_an_empty_month(tmp_path: Any) -> None:
+    week = date(2026, 3, 30)  # Sunday 5 April; February-March data does not exist
+    now = datetime(2026, 4, 8, 12, 0, tzinfo=UTC)
+    assert _mirror_review(tmp_path, week, now).priorities_line is None

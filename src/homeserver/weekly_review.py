@@ -24,6 +24,7 @@ from homeserver.nature import nature_line
 from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
 from homeserver.presence import indoor_streak, owner_changes
+from homeserver.priorities_mirror import review_mirror_line
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
 from homeserver.sources.base import Record
@@ -107,6 +108,7 @@ class WeeklyReview:
     wish_line: str | None = None  # 'Asked but missing: ...' from the wish log; None when empty
     saved_line: str | None = None  # 'Saved by waiting: ...' from dropped wishes; None at zero
     unusual_line: str | None = None  # 'Most unusual day: ...' for the weather; None if none
+    priorities_line: str | None = None  # 'Stated versus lived: ...'; first Sunday of a month only
 
 
 def last_full_week_start(today: date) -> date:
@@ -441,6 +443,16 @@ def _unusual_line(repo: Repository, settings: Settings, obs: list[Record]) -> st
         return None
 
 
+def _priorities_line(
+    repo: Repository, settings: Settings, week_start: date, today: date
+) -> str | None:
+    try:
+        return review_mirror_line(repo, settings, week_start, today)
+    except Exception:
+        logger.warning("weekly review: priorities mirror failed", exc_info=True)
+        return None
+
+
 def forecast_line(skill: ForecastSkill) -> str | None:
     """One line on which weather model was closest at home; None until there is enough data."""
     if not skill.enough_data:
@@ -652,4 +664,5 @@ def get_weekly_review(
         wish_review_line(load_wish_log(repo, now)),
         saved_line(repo.cooling_saved(start, end), repo.cooling_saved()),
         _unusual_line(repo, settings, obs),
+        _priorities_line(repo, settings, week_start, today),
     )
