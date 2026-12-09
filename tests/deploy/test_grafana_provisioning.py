@@ -220,6 +220,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Taste ledger: approval rate per theme",
         "Normals: temperature against the p10-p90 band",
         "Normals: last fetch",
+        "Sun patch: sunny forecast minutes per day",
     }
 
 
@@ -932,3 +933,14 @@ def test_normals_panels_chart_temperature_against_the_band_and_last_fetch() -> N
     last = panels["Normals: last fetch"]["targets"][0]
     assert last["format"] == "table"
     assert "source_status" in last["rawSql"] and "source = 'climate'" in last["rawSql"]
+
+
+def test_sun_patch_panel_charts_sunny_minutes_per_day_from_weather_records() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Sun patch: sunny forecast minutes per day"]
+    target = panel["targets"][0]
+    sql = target["rawSql"]
+    assert target["format"] == "time_series"
+    assert "FROM grafana_records" in sql and "source = 'weather'" in sql
+    assert "sun_hours" in sql and "dni" in sql and "120" in sql
+    assert "DISTINCT ON" in sql and "$__timeFilter(" in sql and "ORDER BY" in sql
+    assert "weather" in _whitelisted_sources()
