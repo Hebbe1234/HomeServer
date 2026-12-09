@@ -634,6 +634,8 @@ class PruningAnswerRow(Base):
     name: Mapped[str] = mapped_column(String(80), primary_key=True)
     verdict: Mapped[str] = mapped_column(String(10))
     answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The backlog issue a retire answer filed; keeps a repeated retire from filing a second one.
+    issue_number: Mapped[int | None] = mapped_column(default=None)
 
 
 class PruningSnapshotRow(Base):

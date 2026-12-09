@@ -3851,6 +3851,39 @@
           "rawSql": "SELECT sample_date::timestamptz AS time,\n       median_merge_hours AS to_merge_hours,\n       median_start_hours AS to_pr_hours\nFROM grafana_ship_sample\nWHERE $__timeFilter(sample_date)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 86,
+      "type": "table",
+      "title": "Pruning review: answers",
+      "description": "The owner's latest keep / mute / retire answer per source or screen, with when it was given.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 397
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT answered_at AS time, kind, name, verdict\nFROM grafana_pruning_answer\nWHERE $__timeFilter(answered_at)\nORDER BY answered_at DESC"
+        }
+      ]
     }
   ]
 }

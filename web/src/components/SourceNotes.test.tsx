@@ -59,4 +59,17 @@ describe("SourceNotes", () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("says nothing about a muted source", () => {
+    const { container } = render(
+      <SourceNotes
+        sources={sources({
+          gcal: { available: true, as_of: "2026-11-20T10:00:00Z", stale: true, muted: true },
+          todoist: { available: false, as_of: null, stale: false, muted: true },
+        })}
+        now={NOW}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
 });

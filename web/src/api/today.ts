@@ -37,6 +37,7 @@ export interface SourceInfo {
   available: boolean;
   as_of: string | null;
   stale: boolean;
+  muted?: boolean; // muted in the pruning review: show no note
 }
 
 export type SourceName = "weather" | "todoist" | "gcal";

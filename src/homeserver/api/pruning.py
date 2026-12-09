@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict
 
 from homeserver.api.films import get_repo
 from homeserver.core.clock import Clock
-from homeserver.pruning_admin import admin_view, parse_key, record_answer
+from homeserver.core.config import Settings
+from homeserver.pruning_admin import admin_view, file_retire_issue, parse_key, record_answer
+from homeserver.sources.github.admin import GithubAdminClient
 from homeserver.store.repo import Repository
 
 router = APIRouter(prefix="/admin/pruning")
@@ -29,7 +31,7 @@ def get_pruning(request: Request, repo: Annotated[Repository, Depends(get_repo)]
 
 
 @router.post("/{key}", status_code=204)
-def answer_pruning(
+async def answer_pruning(
     key: str, body: AnswerIn, request: Request, repo: Annotated[Repository, Depends(get_repo)]
 ) -> Response:
     parsed = parse_key(key)
@@ -38,8 +40,19 @@ def answer_pruning(
     clock: Clock = request.app.state.clock
     now = clock.now()
     kind, name = parsed
-    if not any(r["kind"] == kind and r["name"] == name for r in admin_view(repo, now)["rows"]):
+    row = next(
+        (r for r in admin_view(repo, now)["rows"] if r["kind"] == kind and r["name"] == name),
+        None,
+    )
+    if row is None:
         raise HTTPException(status_code=404, detail="no such source or screen in the review")
     record_answer(repo, kind, name, body.verdict, now)
     repo.session.commit()
+    settings: Settings = request.app.state.settings
+    if body.verdict == "retire" and settings.github_admin_token is not None:
+        async with GithubAdminClient(
+            settings.github_admin_token.get_secret_value(), settings.github_repo
+        ) as client:
+            if await file_retire_issue(client, repo, row) is not None:
+                repo.session.commit()
     return Response(status_code=204)

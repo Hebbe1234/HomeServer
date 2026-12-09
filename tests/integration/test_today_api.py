@@ -123,6 +123,7 @@ async def test_today_merges_events_tasks_and_weather(app: FastAPI, session: Sess
         "available": True,
         "as_of": "2026-11-22T10:00:00Z",
         "stale": False,
+        "muted": False,
     }
 
 
