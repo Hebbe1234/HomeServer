@@ -1,0 +1,14 @@
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "Make it work on the phone too!"}}
+{"type": "user", "timestamp": "2026-01-06T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "Keep the Danish text out of the code, please"}}
+{"type": "user", "timestamp": "2026-01-07T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": [{"type": "text", "text": "Don't touch the shared clone"}, {"type": "text", "text": "ever again"}]}}
+{"type": "user", "timestamp": "2026-01-05T09:01:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "tool output text"}]}}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "<system-reminder>reminder text</system-reminder>"}}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "<command-name>/clear</command-name>"}}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "sidechain prompt text here"}, "isSidechain": true}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "meta prompt text here"}, "isMeta": true}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x "}}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "see this:\n```\ncode block\n```"}}
+{"type": "user", "timestamp": "2026-01-05T09:00:00.000Z", "sessionId": "sess-r", "message": {"role": "user", "content": "   "}}
+{"type": "user", "timestamp": "nope", "sessionId": "sess-r", "message": {"role": "user", "content": "bad timestamp prompt here"}}
+not json
+{"type": "assistant", "timestamp": "2026-01-05T09:02:00.000Z", "message": {"content": "assistant text"}}

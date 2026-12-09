@@ -176,6 +176,9 @@ class Settings(BaseSettings):
     garmin_session_lifetime_days: int = Field(default=365, gt=0)
     # Claude Code transcripts (*.jsonl) read for token usage. Unset: the source is off.
     claude_usage_dir: str | None = None
+    # Retyped (#1080): off unless true. Reads only the owner's own typed prompts from the
+    # claude-usage transcript copy, locally, to spot instructions that keep coming back.
+    retyped_enabled: bool = False
     # Directory of the scheduled agents' run logs (read-only mount); the agent_runs source is
     # registered when set and stays idle while the directory is missing.
     agent_log_dir: str | None = None
