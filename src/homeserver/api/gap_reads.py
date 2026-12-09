@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from homeserver.api.films import get_repo
 from homeserver.core.clock import Clock
@@ -43,3 +43,17 @@ def list_gap_reads(
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return [GapReadOut.from_view(v) for v in get_gap_reads(repo, settings, clock)]
+
+
+class FeedbackIn(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    action: Literal["read", "skip"]
+
+
+@router.post("/feedback", status_code=204)
+def post_feedback(
+    body: FeedbackIn, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> None:
+    """`read` hides the article for good, `skip` ("not this one") for 30 days."""
+    clock: Clock = request.app.state.clock
+    repo.record_gap_read_feedback(body.id, body.action, clock.now())

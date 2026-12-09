@@ -22,6 +22,7 @@ from homeserver.store.models import (
     ClimateDailyRow,
     CoolingItemRow,
     FieldFillRow,
+    GapReadFeedbackRow,
     GiftIdeaRow,
     GoalEntryRow,
     GoalRow,
@@ -49,6 +50,7 @@ from homeserver.store.models import (
 
 logger = logging.getLogger(__name__)
 
+GAP_SKIP_DAYS = 30  # a skipped gap-read article stays hidden this long
 RECOVERY_SOURCE = "hub"  # records written by the hub itself, not fetched from a source
 RECOVERY_KIND = "source_recovered"
 
@@ -904,6 +906,31 @@ class Repository:
             delete(RhythmMuteRow).where(RhythmMuteRow.key == key.strip())
         )
         return bool(getattr(result, "rowcount", 0))
+
+    def record_gap_read_feedback(self, item_id: str, action: str, at: datetime) -> None:
+        """Store `read` or `skip` for an article. Repeating is a no-op, `read` beats `skip`."""
+        if action not in ("read", "skip"):
+            raise ValueError("action must be read or skip")
+        stmt = insert(GapReadFeedbackRow).values(item_id=item_id, action=action, at=at)
+        if action == "read":
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["item_id"],
+                set_={"action": "read", "at": at},
+                where=GapReadFeedbackRow.action != "read",
+            )
+        else:
+            stmt = stmt.on_conflict_do_nothing(index_elements=["item_id"])
+        self._session.execute(stmt)
+
+    def gap_read_hidden(self, now: datetime) -> set[str]:
+        """Article ids not to offer: read ones, and skipped ones for 30 days from the skip."""
+        cutoff = now - timedelta(days=GAP_SKIP_DAYS)
+        rows = self._session.execute(
+            select(GapReadFeedbackRow.item_id).where(
+                (GapReadFeedbackRow.action == "read") | (GapReadFeedbackRow.at > cutoff)
+            )
+        )
+        return {r[0] for r in rows}
 
     def list_quests_between(self, start: datetime, end: datetime) -> list[QuestRow]:
         """Quests proposed (created) or scheduled to start in [start, end), oldest first."""
