@@ -14,6 +14,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from homeserver.agent_ship_event_job import make_agent_ship_event_job
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
+from homeserver.api.agent_yield import router as agent_yield_router
 from homeserver.api.ark import router as ark_router
 from homeserver.api.arr import router as arr_router
 from homeserver.api.auth import router as auth_router
@@ -884,6 +885,7 @@ def create_app(
 
     app.include_router(dev_activity_router)
     app.include_router(ship_clock_router)
+    app.include_router(agent_yield_router)
     app.include_router(taste_router)
     app.include_router(claude_usage_router)
     app.include_router(budget_router)

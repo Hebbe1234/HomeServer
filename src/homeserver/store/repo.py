@@ -14,6 +14,7 @@ from homeserver.cooling_off import OUTCOMES, answer_update, decide_on, validate_
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
+    AgentShipEventRow,
     ApiTokenRow,
     ArchiveItemRow,
     AuthEventRow,
@@ -1555,6 +1556,17 @@ class Repository:
             .order_by(UiEventDailyRow.day, UiEventDailyRow.card_id, UiEventDailyRow.kind)
         )
         return [(d, c, k, int(n)) for d, c, k, n in self._session.execute(stmt)]
+
+    def list_ship_events(self, since: datetime) -> list[AgentShipEventRow]:
+        """Merged PRs and closed/created issues from `since` (inclusive), oldest first."""
+        stmt = (
+            select(AgentShipEventRow)
+            .where(AgentShipEventRow.occurred_at >= since)
+            .order_by(
+                AgentShipEventRow.occurred_at, AgentShipEventRow.kind, AgentShipEventRow.number
+            )
+        )
+        return list(self._session.scalars(stmt))
 
     def list_ship_samples(self, since: date) -> list[ShipSampleRow]:
         """Daily ship-clock samples from `since` (inclusive), oldest first."""
