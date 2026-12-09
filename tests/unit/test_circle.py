@@ -67,3 +67,75 @@ def test_target_gap_override() -> None:
     assert person_stats(days, D) is None
     s = person_stats(days, D, target_gap_days=14)
     assert s is not None and s.ratio == 2.0
+
+
+# --- review rows, slot phrasing, line ---
+
+from datetime import datetime  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from homeserver.circle import (  # noqa: E402
+    CircleEntry,
+    circle_line,
+    review_rows,
+    slot_label,
+    weeks_label,
+)
+from homeserver.quest import Slot  # noqa: E402
+
+TZ = ZoneInfo("Europe/Copenhagen")
+
+
+def slot(y: int, m: int, d: int, h1: int, h2: int) -> Slot:
+    return Slot(datetime(y, m, d, h1, tzinfo=TZ), datetime(y, m, d, h2, tzinfo=TZ))
+
+
+def entry(name: str, last_days_ago: int, gap: float, ratio: float) -> CircleEntry:
+    return CircleEntry(name, D - timedelta(days=last_days_ago), gap, ratio, 4, None, None)
+
+
+def test_slot_label_names_the_day_and_part() -> None:
+    assert slot_label(slot(2026, 12, 10, 18, 22)) == "Thursday evening"
+    assert slot_label(slot(2026, 12, 12, 12, 18)) == "Saturday lunch"
+    assert slot_label(slot(2026, 12, 13, 15, 18)) == "Sunday afternoon"
+
+
+def test_weeks_label_rounds_and_never_says_zero() -> None:
+    assert [weeks_label(d) for d in (63, 35, 3)] == [9, 5, 1]
+
+
+def test_line_with_two_slots() -> None:
+    line = circle_line(entry("Mette", 63, 35, 1.8), ["Thursday evening", "Saturday lunch"], D)
+    assert line == (
+        "Mette: 9 weeks, you usually meet every 5. You are free Thursday evening and Saturday lunch"
+    )
+
+
+def test_line_with_one_or_no_slot() -> None:
+    e = entry("Mette", 63, 35, 1.8)
+    assert circle_line(e, ["Thursday evening"], D).endswith("You are free Thursday evening")
+    assert circle_line(e, [], D) == "Mette: 9 weeks, you usually meet every 5"
+
+
+def test_review_rows_top_three_with_distinct_slots() -> None:
+    entries = [entry(n, 60, 30, 2.0 - i / 10) for i, n in enumerate(["A", "B", "C", "D"])]
+    slots = [
+        slot(2026, 12, 10, 18, 22),
+        slot(2026, 12, 11, 18, 22),
+        slot(2026, 12, 12, 12, 18),
+        slot(2026, 12, 14, 18, 22),
+        slot(2026, 12, 15, 18, 22),
+    ]
+    rows = review_rows(entries, slots, D)
+    assert [r.name for r in rows] == ["A", "B", "C"]
+    labels = [s for r in rows for s in r.free_slots]
+    assert len(labels) == len(set(labels)) == 5
+    assert all(len(r.free_slots) <= 2 for r in rows)
+    assert rows[0].free_slots == ["Thursday evening", "Friday evening"]
+    assert rows[0].line.startswith("A: 9 weeks, you usually meet every 4. You are free ")
+
+
+def test_review_rows_without_slots_or_people() -> None:
+    assert review_rows([], [slot(2026, 12, 10, 18, 22)], D) == []
+    [row] = review_rows([entry("A", 60, 30, 2.0)], [], D)
+    assert row.free_slots == [] and row.line == "A: 9 weeks, you usually meet every 4"

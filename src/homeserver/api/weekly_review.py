@@ -63,6 +63,9 @@ GUIDANCE = (
     "when present. "
     "Add `papercut_line` (how many papercuts the owner logged this week and how many are "
     'recurring) as one row "Papercuts" when present. '
+    "Add `circle` (people you have not seen for much longer than usual, at most 3, with free "
+    'slots this week) as rows under "Circle" using each row\'s `line` as written; only mention '
+    "the people, never suggest contacting anyone automatically. "
     "End with a few questions to reflect on."
 )
 
@@ -100,6 +103,15 @@ class InboxItemOut(BaseModel):
     age_days: int
 
 
+class CircleRowOut(BaseModel):
+    name: str
+    weeks_since: int
+    typical_gap_weeks: int
+    ratio: float
+    free_slots: list[str]
+    line: str
+
+
 class WeeklyReviewOut(BaseModel):
     week_start: date
     week_end: date
@@ -127,6 +139,7 @@ class WeeklyReviewOut(BaseModel):
     ship_line: str | None = None
     inflation_line: str | None = None
     papercut_line: str | None = None
+    circle: list[CircleRowOut] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -162,6 +175,7 @@ class WeeklyReviewOut(BaseModel):
             ship_line=result.ship_line,
             inflation_line=result.inflation_line,
             papercut_line=result.papercut_line,
+            circle=[CircleRowOut(**vars(r)) for r in result.circle],
         )
 
 

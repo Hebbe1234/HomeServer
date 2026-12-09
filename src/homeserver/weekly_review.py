@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from homeserver.bridgedays import review_line, upcoming_bridge_days
+from homeserver.circle import CircleRow, get_circle, review_rows, week_slots
 from homeserver.cooling_off import saved_line
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -124,6 +125,7 @@ class WeeklyReview:
     )
     inflation_line: str | None = None  # 'Your prices rose X% ...'; None without data
     papercut_line: str | None = None  # '3 papercuts, 1 recurring'; None when none were logged
+    circle: list[CircleRow] = field(default_factory=list)  # top 3 overdue people with free slots
 
 
 def last_full_week_start(today: date) -> date:
@@ -691,6 +693,12 @@ def get_weekly_review(
     rhythms = get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP]
     notes += [n for n in (skill.note, *rhythm_notes(repo, settings, clock)) if n]
     inbox, inbox_total = inbox_items(repo, now)
+    circle_entries = get_circle(repo, settings, clock)
+    circle = (
+        review_rows(circle_entries, week_slots(repo, settings, clock), today)
+        if circle_entries
+        else []
+    )
     return WeeklyReview(
         week_start,
         week_start + timedelta(days=6),
@@ -720,4 +728,5 @@ def get_weekly_review(
         ship_line(repo, clock),
         inflation_review_line(repo, settings, clock),
         papercut_review_line(repo, week_start, tz, now),
+        circle,
     )

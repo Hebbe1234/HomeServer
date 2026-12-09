@@ -1,11 +1,19 @@
 from datetime import date
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from homeserver.api.weather import get_repo
-from homeserver.circle import CircleEntry, circle_notes, get_circle
+from homeserver.circle import (
+    CircleEntry,
+    CircleRow,
+    circle_notes,
+    get_circle,
+    review_rows,
+    week_slots,
+)
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.store.repo import CirclePerson, Repository
@@ -21,6 +29,8 @@ class CircleEntryOut(BaseModel):
     count: int
     target_gap_days: int | None
     person_id: int | None
+    free_slots: list[str] = []  # only with ?slots=true
+    line: str | None = None  # only with ?slots=true: ready-made one-line phrasing
 
 
 class CircleOut(BaseModel):
@@ -52,8 +62,14 @@ class CirclePersonPatch(BaseModel):
     target_gap_days: int | None = None
 
 
-def circle_body(entries: list[CircleEntry], notes: list[str] | None = None) -> CircleOut:
-    return CircleOut(people=[CircleEntryOut(**vars(e)) for e in entries], notes=notes or [])
+def circle_body(
+    entries: list[CircleEntry], notes: list[str] | None = None, rows: list[CircleRow] | None = None
+) -> CircleOut:
+    """`rows` (top entries with free slots) fill `free_slots` and `line` of the first entries."""
+    people = [CircleEntryOut(**vars(e)) for e in entries]
+    for person, row in zip(people, rows or [], strict=False):
+        person.free_slots, person.line = row.free_slots, row.line
+    return CircleOut(people=people, notes=notes or [])
 
 
 def _out(p: CirclePerson) -> CirclePersonOut:
@@ -72,14 +88,20 @@ def circle(
     request: Request,
     repo: Annotated[Repository, Depends(get_repo)],
     all: Annotated[bool, Query()] = False,
+    slots: Annotated[bool, Query()] = False,
 ) -> CircleOut:
     """People you have not seen for more than 1.3 of your usual gap (everyone with enough history
-    with `?all=true`), most overdue first. Birthday people are included without any setup;
-    muted people never appear."""
+    with `?all=true`), most overdue first. With `?slots=true` the top 3 also carry `free_slots` and
+    a ready-made `line` (free evenings and weekend afternoons of the next 7 days). Birthday people
+    are included without any setup; muted people never appear."""
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     entries = get_circle(repo, settings, clock, None if all else 1.3)
-    return circle_body(entries, circle_notes(repo, settings, clock))
+    rows = None
+    if slots and entries:
+        today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+        rows = review_rows(entries, week_slots(repo, settings, clock), today)
+    return circle_body(entries, circle_notes(repo, settings, clock), rows)
 
 
 @router.get("/circle/people")
