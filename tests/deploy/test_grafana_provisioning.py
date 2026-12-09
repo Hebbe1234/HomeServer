@@ -227,6 +227,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Data diet: records payload bytes per source",
         "Data diet: nightly dump size and duration",
         "Data diet: total database size (bytes)",
+        "Ship clock: closed per day and queue length",
+        "Ship clock: hours from issue to merge",
     }
 
 
@@ -257,6 +259,7 @@ READABLE = {
     "grafana_wish_event",
     "grafana_taste_decision",
     "grafana_climate_normal",
+    "grafana_ship_sample",
 }
 
 
@@ -286,6 +289,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(start)" in sql
                     )
                     or (panel["title"].startswith("Wish log:") and "$__timeFilter(ts)" in sql)
+                    or (
+                        panel["title"].startswith("Ship clock:")
+                        and "$__timeFilter(sample_date)" in sql
+                    )
                     or (
                         panel["title"].startswith("Completeness:")
                         and "$__timeFilter(started_at)" in sql
@@ -994,3 +1001,19 @@ def test_data_diet_panels_chart_sizes_only() -> None:
         assert f"kind = '{kind}'" in sql
         assert "$__timeFilter(observed_at)" in sql
     assert {"data_diet"} <= _whitelisted_sources()
+
+
+def test_ship_clock_view_and_panels_chart_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_ship_sample") :].split(";")[0]
+    assert "FROM ship_sample" in view and "SELECT *" not in view
+    assert "GRANT SELECT ON grafana_ship_sample TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title in (
+        "Ship clock: closed per day and queue length",
+        "Ship clock: hours from issue to merge",
+    ):
+        target = panels[title]["targets"][0]
+        assert target["format"] == "time_series"
+        assert "FROM grafana_ship_sample" in target["rawSql"]
+        assert "$__timeFilter(sample_date)" in target["rawSql"]

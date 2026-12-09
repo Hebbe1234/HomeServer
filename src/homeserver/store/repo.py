@@ -37,6 +37,7 @@ from homeserver.store.models import (
     RecordRow,
     RhythmMuteRow,
     SearchIndexRow,
+    ShipSampleRow,
     SourceRunRow,
     SourceStatusRow,
     TasteDecisionRow,
@@ -1437,6 +1438,15 @@ class Repository:
             .order_by(UiEventDailyRow.day, UiEventDailyRow.card_id, UiEventDailyRow.kind)
         )
         return [(d, c, k, int(n)) for d, c, k, n in self._session.execute(stmt)]
+
+    def list_ship_samples(self, since: date) -> list[ShipSampleRow]:
+        """Daily ship-clock samples from `since` (inclusive), oldest first."""
+        stmt = (
+            select(ShipSampleRow)
+            .where(ShipSampleRow.sample_date >= since)
+            .order_by(ShipSampleRow.sample_date)
+        )
+        return list(self._session.scalars(stmt))
 
     def list_taste_rows(self) -> list[TasteDecisionRow]:
         """All taste rows, struck ones included (callers filter)."""

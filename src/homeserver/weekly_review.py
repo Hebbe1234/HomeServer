@@ -25,7 +25,12 @@ from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.priorities_mirror import review_mirror_line
-from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
+from homeserver.queries import (
+    GRAVEYARD_THRESHOLD,
+    get_completion_history,
+    get_ship_clock,
+    get_task_drift,
+)
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
 from homeserver.sources.base import Record
 from homeserver.sources.commute.windows import parse_windows
@@ -109,6 +114,9 @@ class WeeklyReview:
     saved_line: str | None = None  # 'Saved by waiting: ...' from dropped wishes; None at zero
     unusual_line: str | None = None  # 'Most unusual day: ...' for the weather; None if none
     priorities_line: str | None = None  # 'Stated versus lived: ...'; first Sunday of a month only
+    ship_line: str | None = (
+        None  # ship clock band, e.g. 'Everything approved lands ...'; None w/o data
+    )
 
 
 def last_full_week_start(today: date) -> date:
@@ -401,6 +409,12 @@ def quest_line(repo: Repository, week_start: date, tz: ZoneInfo) -> str | None:
     return line
 
 
+def ship_line(repo: Repository, clock: Clock) -> str | None:
+    """The ship clock's plain-language band; None until a week of samples exists."""
+    projection = get_ship_clock(repo, clock)
+    return None if projection.status == "not_enough_data" else projection.message
+
+
 def horizon_review_line(
     snapshots: list[Record], repo: Repository, settings: Settings, week_start: date
 ) -> str | None:
@@ -665,4 +679,5 @@ def get_weekly_review(
         saved_line(repo.cooling_saved(start, end), repo.cooling_saved()),
         _unusual_line(repo, settings, obs),
         _priorities_line(repo, settings, week_start, today),
+        ship_line(repo, clock),
     )

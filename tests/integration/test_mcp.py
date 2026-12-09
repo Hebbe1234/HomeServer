@@ -111,6 +111,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_edition",
         "get_wish_log",
         "get_pruning_review",
+        "get_ship_clock",
         "get_fjord",
         "get_night_shift",
         "get_quest",

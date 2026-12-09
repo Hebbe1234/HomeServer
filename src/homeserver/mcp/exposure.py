@@ -69,6 +69,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_reading_list": ToolTag("personal", ("instapaper", "storygraph")),
     "what_next": ToolTag("personal", ("todoist", "gcal")),
     "get_dev_activity": ToolTag("personal", ("github",)),
+    "get_ship_clock": ToolTag("personal", ("github",)),
     "get_taste": ToolTag("personal", ("github",)),
     "get_claude_usage": ToolTag("personal", ("claude_usage",)),
     "get_sleep": ToolTag("health", ("garmin",)),

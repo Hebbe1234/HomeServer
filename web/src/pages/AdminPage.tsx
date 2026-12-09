@@ -21,6 +21,7 @@ import DeadCards from "../components/DeadCards";
 import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
 import PruningReview from "../components/PruningReview";
+import ShipClockPanel from "../components/ShipClockPanel";
 import TasteLedger from "../components/TasteLedger";
 import WishGaps from "../components/WishGaps";
 import { BackLink } from "../components/SourcePage";
@@ -371,6 +372,7 @@ export default function AdminPage() {
       <WishGaps />
       <Papercuts />
       <PruningReview />
+      <ShipClockPanel />
       <TasteLedger />
       <p className="adm-sub">
         <a href="#/s/gaps">Data completeness</a>: which days each source collected data

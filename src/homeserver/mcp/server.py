@@ -54,6 +54,7 @@ from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
 from homeserver.api.search import build_search
 from homeserver.api.server_health import DataDietOut, RunwayItemOut, ServerHealth
+from homeserver.api.ship_clock import ShipClockOut
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.streaming import StreamingNow
@@ -104,6 +105,7 @@ from homeserver.queries import (
     get_personal_inflation,
     get_prices,
     get_server_health,
+    get_ship_clock,
     get_sleep,
     get_task_drift,
     get_tasks,
@@ -1023,6 +1025,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return DevActivity.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_ship_clock")
+    async def get_ship_clock_tool() -> dict[str, Any]:
+        """The ship clock: when everything the owner has approved will be built, as a plain-language
+        band (for example 'Fri to Sun'), from the agents' recent throughput and the open queue.
+        Returns status (ok, not_enough_data, empty, no_throughput), a ready-to-read message,
+        throughput_per_day, queue length, needs-human issues stalling the queue, the band in days
+        and dates, and amber when the finish is more than a week away. An empty queue carries a
+        hint to approve more ideas."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_ship_clock(repo, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        return ShipClockOut.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_taste")
     async def get_taste_tool() -> dict[str, Any]:

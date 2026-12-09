@@ -25,6 +25,8 @@ from homeserver.inflation import (
 from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
+from homeserver.ship_clock import THROUGHPUT_DAYS, DayPoint, ShipClockProjection
+from homeserver.ship_clock import project as project_ship
 from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.inflation.client import ATTRIBUTION as INFLATION_ATTRIBUTION
@@ -1439,6 +1441,20 @@ class DevActivityResult:
 def _merged_total(payload: dict[str, object]) -> int | None:
     value = payload.get("merged_total")
     return int(value) if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def get_ship_clock(repo: Repository, clock: Clock) -> ShipClockProjection:
+    """Plain-language band for when the approved queue lands, from the stored daily samples.
+
+    Approved ideas without children yet are not stored, so they count as zero here.
+    """
+    today = clock.now().date()  # samples are keyed by UTC day
+    rows = repo.list_ship_samples(today - timedelta(days=THROUGHPUT_DAYS))
+    points = [
+        DayPoint(r.sample_date, r.closed_agent, r.queue_length, r.stalled_human, r.avg_children)
+        for r in rows
+    ]
+    return project_ship(points, today)
 
 
 def get_dev_activity(
