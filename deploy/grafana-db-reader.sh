@@ -42,6 +42,6 @@ $(cat deploy/grafana-view.sql)
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM grafana_ro;
 GRANT USAGE ON SCHEMA public TO grafana_ro;
-GRANT SELECT ON grafana_records, source_status, grafana_auth_events, grafana_auth_tokens, grafana_auth_sessions, grafana_whats_on_run_stat, grafana_welfare_state, grafana_source_run, grafana_tripwire, grafana_capture, grafana_claim, grafana_field_fill, grafana_novelty_snapshot, grafana_mcp_exposure, grafana_wish_event, grafana_taste_decision TO grafana_ro;
+GRANT SELECT ON grafana_records, source_status, grafana_auth_events, grafana_auth_tokens, grafana_auth_sessions, grafana_whats_on_run_stat, grafana_welfare_state, grafana_source_run, grafana_tripwire, grafana_capture, grafana_claim, grafana_field_fill, grafana_novelty_snapshot, grafana_mcp_exposure, grafana_wish_event, grafana_taste_decision, grafana_climate_normal TO grafana_ro;
 SQL
 echo "grafana_ro is ready (read-only: grafana_records, source_status, grafana_auth_*)"

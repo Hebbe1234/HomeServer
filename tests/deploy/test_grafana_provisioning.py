@@ -218,6 +218,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Wish log: events per outcome per day",
         "Taste ledger: idea outcomes per week",
         "Taste ledger: approval rate per theme",
+        "Normals: temperature against the p10-p90 band",
+        "Normals: last fetch",
     }
 
 
@@ -247,6 +249,7 @@ READABLE = {
     "grafana_mcp_exposure",
     "grafana_wish_event",
     "grafana_taste_decision",
+    "grafana_climate_normal",
 }
 
 
@@ -905,3 +908,27 @@ def test_taste_panels_chart_outcomes_per_week_and_approval_rate_per_theme() -> N
     assert rate["format"] == "table"
     assert "FROM grafana_taste_decision" in rate["rawSql"] and "unnest(" in rate["rawSql"]
     assert "approved" in rate["rawSql"] and "rejected" in rate["rawSql"]
+
+
+def test_climate_view_exposes_only_the_percentile_band() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_climate_normal") :].split(";")[0]
+    assert "JOIN climate_daily" in view and "SELECT *" not in view
+    assert "percentile_cont" in view
+    for column in ("month_day", "p10", "p50", "p90"):
+        assert column in view
+    assert "GRANT SELECT ON grafana_climate_normal TO grafana_ro" in sql
+    assert not re.search(r"GRANT[^;]*\bON climate_daily\b", sql)
+
+
+def test_normals_panels_chart_temperature_against_the_band_and_last_fetch() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    band = panels["Normals: temperature against the p10-p90 band"]["targets"][0]
+    assert band["format"] == "time_series"
+    assert "grafana_climate_normal" in band["rawSql"] and "source = 'weather'" in band["rawSql"]
+    assert "$__timeFilter(" in band["rawSql"]
+    for series in ("p10", "p90", "observed"):
+        assert series in band["rawSql"]
+    last = panels["Normals: last fetch"]["targets"][0]
+    assert last["format"] == "table"
+    assert "source_status" in last["rawSql"] and "source = 'climate'" in last["rawSql"]

@@ -9,7 +9,7 @@ CREATE OR REPLACE VIEW grafana_records AS
               ELSE payload END AS payload,
          observed_at
   FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate');
 
 -- Auth monitoring (#549). Metadata only: never token hashes, session ids, subjects or emails.
 -- The tables come from migrations 0007-0009, which have run by the time this file is applied.
@@ -143,5 +143,33 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
     GRANT SELECT ON grafana_taste_decision TO grafana_ro;
+  END IF;
+END $$;
+
+-- Normals (#929): the climate band per calendar day, derived from the stored base years: the 10th, 50th
+-- and 90th percentile of the daily mean temperature within +/-7 days of the day, over all base years
+-- (the same window the unusual-day rule uses; 29 February counts as 28 February). Only the band, never
+-- the individual days. The table comes from migration 0035.
+CREATE OR REPLACE VIEW grafana_climate_normal AS
+  SELECT to_char(s.slot, 'MM-DD') AS month_day,
+         percentile_cont(0.1) WITHIN GROUP (ORDER BY c.temp_mean) AS p10,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY c.temp_mean) AS p50,
+         percentile_cont(0.9) WITHIN GROUP (ORDER BY c.temp_mean) AS p90
+  FROM generate_series(date '2001-01-01', date '2001-12-31', interval '1 day') AS s(slot)
+  JOIN climate_daily c
+    ON c.temp_mean IS NOT NULL
+   AND least(abs(extract(doy FROM s.slot)::int
+                 - extract(doy FROM make_date(2001, extract(month FROM c.day)::int,
+                        CASE WHEN extract(month FROM c.day) = 2 THEN least(extract(day FROM c.day)::int, 28)
+                             ELSE extract(day FROM c.day)::int END))::int),
+             365 - abs(extract(doy FROM s.slot)::int
+                 - extract(doy FROM make_date(2001, extract(month FROM c.day)::int,
+                        CASE WHEN extract(month FROM c.day) = 2 THEN least(extract(day FROM c.day)::int, 28)
+                             ELSE extract(day FROM c.day)::int END))::int)) <= 7
+  GROUP BY s.slot;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_climate_normal TO grafana_ro;
   END IF;
 END $$;
