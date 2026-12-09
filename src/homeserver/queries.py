@@ -25,8 +25,9 @@ from homeserver.inflation import (
 from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
-from homeserver.ship_clock import THROUGHPUT_DAYS, DayPoint, ShipClockProjection
+from homeserver.ship_clock import THROUGHPUT_DAYS, DayPoint, ShipClockProjection, WhatIf
 from homeserver.ship_clock import project as project_ship
+from homeserver.ship_clock import what_if as what_if_ship
 from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.inflation.client import ATTRIBUTION as INFLATION_ATTRIBUTION
@@ -1443,18 +1444,27 @@ def _merged_total(payload: dict[str, object]) -> int | None:
     return int(value) if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _ship_points(repo: Repository, today: date) -> list[DayPoint]:
+    rows = repo.list_ship_samples(today - timedelta(days=THROUGHPUT_DAYS))
+    return [
+        DayPoint(r.sample_date, r.closed_agent, r.queue_length, r.stalled_human, r.avg_children)
+        for r in rows
+    ]
+
+
 def get_ship_clock(repo: Repository, clock: Clock) -> ShipClockProjection:
     """Plain-language band for when the approved queue lands, from the stored daily samples.
 
     Approved ideas without children yet are not stored, so they count as zero here.
     """
     today = clock.now().date()  # samples are keyed by UTC day
-    rows = repo.list_ship_samples(today - timedelta(days=THROUGHPUT_DAYS))
-    points = [
-        DayPoint(r.sample_date, r.closed_agent, r.queue_length, r.stalled_human, r.avg_children)
-        for r in rows
-    ]
-    return project_ship(points, today)
+    return project_ship(_ship_points(repo, today), today)
+
+
+def get_ship_what_if(repo: Repository, clock: Clock, ideas: int) -> WhatIf:
+    """The band before and after approving `ideas` more ideas; read-only."""
+    today = clock.now().date()
+    return what_if_ship(_ship_points(repo, today), today, ideas)
 
 
 def get_dev_activity(

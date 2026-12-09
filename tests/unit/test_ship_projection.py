@@ -80,3 +80,29 @@ def test_uses_only_the_trailing_window_for_throughput() -> None:
 def test_under_a_day_reads_as_today() -> None:
     clock = project(history(10, 4, 2), TODAY)
     assert clock.message.startswith("Everything approved lands today")
+
+
+def test_what_if_adds_ideas_at_the_average_children() -> None:
+    from homeserver.ship_clock import what_if
+
+    result = what_if(history(10, 4, 14, children=4.0), TODAY, 2)
+    assert result.before.queue == 14
+    assert result.after.queue == 22  # two ideas at four children each
+    assert result.after.days_high == 6
+    assert result.ideas == 2
+    assert result.before.days_high == 4
+
+
+def test_what_if_is_pure_and_zero_ideas_changes_nothing() -> None:
+    from homeserver.ship_clock import what_if
+
+    samples = history(10, 4, 14, children=4.0)
+    result = what_if(samples, TODAY, 0)
+    assert result.before == result.after
+    assert samples == history(10, 4, 14, children=4.0)
+
+
+def test_what_if_without_history_is_not_enough_data() -> None:
+    from homeserver.ship_clock import what_if
+
+    assert what_if([], TODAY, 1).after.status == "not_enough_data"
