@@ -3271,6 +3271,131 @@
           "rawSql": "SELECT theme,\n       count(*) FILTER (WHERE outcome = 'approved') AS approved,\n       count(*) FILTER (WHERE outcome = 'rejected') AS rejected,\n       count(*) AS ideas,\n       round((count(*) FILTER (WHERE outcome = 'approved'))::numeric\n             / NULLIF(count(*) FILTER (WHERE outcome IN ('approved', 'rejected')), 0), 2) AS approval_rate\nFROM grafana_taste_decision, unnest(themes) AS theme\nGROUP BY theme\nORDER BY ideas DESC, theme"
         }
       ]
+    },
+    {
+      "id": 75,
+      "type": "timeseries",
+      "title": "Normals: temperature against the p10-p90 band",
+      "description": "Daily mean temperature at home against the 10th and 90th percentile of the climate base years (1991-2020 by default, +/-7 days around the date). Set the range to the last 60 days. Outside the band the Day screen may say so.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 334
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "spanNulls": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p10"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p90"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT obs.day AS time, obs.temp AS observed, n.p10 AS p10, n.p90 AS p90\nFROM (\n  SELECT date_trunc('day', observed_at) AS day, avg((payload->>'temperature_c')::float) AS temp\n  FROM grafana_records\n  WHERE source = 'weather' AND $__timeFilter(observed_at)\n  GROUP BY 1\n) obs\nJOIN grafana_climate_normal n\n  ON n.month_day = CASE WHEN to_char(obs.day, 'MM-DD') = '02-29' THEN '02-28' ELSE to_char(obs.day, 'MM-DD') END\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 76,
+      "type": "table",
+      "title": "Normals: last fetch",
+      "description": "Health of the yearly climate archive fetch (Open-Meteo).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 343
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'climate'"
+        }
+      ]
     }
   ]
 }
