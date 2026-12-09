@@ -1,13 +1,14 @@
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
+from homeserver.normals import MAX_DAYS, Unusual, get_unusual
 from homeserver.queries import get_current_weather
 from homeserver.store.repo import Repository
 
@@ -95,3 +96,29 @@ def weather_skill(
     return ForecastSkillOut.from_skill(
         get_forecast_skill(repo, request.app.state.settings, request.app.state.clock)
     )
+
+
+class UnusualDayOut(BaseModel):
+    day: date
+    direction: str  # "cold" or "warm"
+    temp_c: float
+    median_c: float
+    phrase: str
+
+    @classmethod
+    def from_unusual(cls, u: Unusual) -> "UnusualDayOut":
+        return cls(
+            day=u.day, direction=u.direction, temp_c=u.temp_c, median_c=u.median_c, phrase=u.phrase
+        )
+
+
+@router.get("/weather/unusual")
+def weather_unusual(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    days: Annotated[int, Query(ge=1, le=MAX_DAYS)] = MAX_DAYS,
+) -> list[UnusualDayOut]:
+    """Days among today and the next ones whose forecast mean temperature is far outside the
+    climate normal for the time of year; an empty list on ordinary days."""
+    found = get_unusual(repo, request.app.state.settings, request.app.state.clock, days)
+    return [UnusualDayOut.from_unusual(u) for u in found]
