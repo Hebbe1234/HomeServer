@@ -97,6 +97,36 @@ def _sort_key(task: PencilTask, today: date) -> tuple[int, date, int, str]:
     return (0 if overdue else 1, task.due or date.max, -task.priority, task.id)
 
 
+def free_gaps(
+    busy: Iterable[Interval], days: int, settings: PencilSettings, now: datetime
+) -> list[Interval]:
+    """Free weekday gaps over the next `days` days, sorted by start.
+
+    Same free time `pencil_blocks` uses: working hours from `now` minus busy events and commute
+    windows (each plus the buffer) and lunch. Nothing is placed in them.
+    """
+    tz = settings.tz
+    local_now = now.astimezone(tz)
+    buf = timedelta(minutes=settings.buffer_min)
+    blocked = [(s.astimezone(tz) - buf, e.astimezone(tz) + buf) for s, e in busy]
+    blocked += [(s.astimezone(tz) - buf, e.astimezone(tz) + buf) for s, e in settings.commute]
+    out: list[Interval] = []
+    for offset in range(days):
+        day = local_now.date() + timedelta(days=offset)
+        if day.weekday() >= 5:
+            continue
+        window = (
+            max(datetime.combine(day, settings.workday_start, tz), local_now),
+            datetime.combine(day, settings.workday_end, tz),
+        )
+        lunch = (
+            datetime.combine(day, settings.lunch[0], tz),
+            datetime.combine(day, settings.lunch[1], tz),
+        )
+        out.extend(_gaps(window, [*blocked, lunch]))
+    return out
+
+
 def pencil_blocks(
     tasks: Iterable[PencilTask],
     busy: Iterable[Interval],
