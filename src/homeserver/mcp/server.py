@@ -15,6 +15,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, InputRequiredResult, ToolAnnotations
 from starlette.applications import Starlette
 
+from homeserver.api.agent_yield import AgentYieldResponse
 from homeserver.api.ark import ArkLinkOut, build_ark_link
 from homeserver.api.arr import ArrShelf
 from homeserver.api.bridge_days import build_bridge_days
@@ -93,9 +94,7 @@ from homeserver.priorities import Rulebook
 from homeserver.priorities_mirror import build_priorities_mirror, parse_month
 from homeserver.pruning import build_pruning_review
 from homeserver.queries import (
-    get_arr_shelf as _get_arr_shelf,
-)
-from homeserver.queries import (
+    get_agent_yield,
     get_budget_summary,
     get_checkins,
     get_claude_usage,
@@ -119,6 +118,9 @@ from homeserver.queries import (
     list_network_devices,
     network_summary,
     upcoming_birthdays,
+)
+from homeserver.queries import (
+    get_arr_shelf as _get_arr_shelf,
 )
 from homeserver.queries import (
     get_film_night as _get_film_night,
@@ -1073,6 +1075,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return ShipClockOut.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_agent_yield")
+    async def get_agent_yield_tool(days: int = 28) -> dict[str, Any]:
+        """What the scheduled agents (autopilot, breakdown, ideas, janitor, merger) cost and
+        shipped: per run the tokens in its window, merged PRs, closed and created issues,
+        tokens per shipped item, an overlap flag (windows that overlap each other) and an
+        idle_burn flag (tokens above the agent's 4-week median and nothing shipped); plus per
+        agent and per week totals and tokens per merged PR. Always approximate (approximate:
+        true): tokens are apportioned from hourly usage and include interactive sessions."""
+        if not 1 <= days <= 365:
+            raise ValueError("days must be between 1 and 365")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_agent_yield(repo, deps.settings, deps.clock, days)
+
+        result = await asyncio.to_thread(load)
+        return AgentYieldResponse.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_taste")
     async def get_taste_tool() -> dict[str, Any]:

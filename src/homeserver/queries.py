@@ -9,6 +9,14 @@ from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from homeserver.agent_yield import (
+    MEDIAN_WINDOW,
+    RunWindow,
+    UsageHour,
+    YieldEvent,
+    YieldResult,
+    compute_yield,
+)
 from homeserver.away import AwayWindow, detect_away
 from homeserver.core.clock import Clock
 from homeserver.core.config import ModelPrice, Settings
@@ -1465,6 +1473,41 @@ def get_ship_what_if(repo: Repository, clock: Clock, ideas: int) -> WhatIf:
     """The band before and after approving `ideas` more ideas; read-only."""
     today = clock.now().date()
     return what_if_ship(_ship_points(repo, today), today, ideas)
+
+
+def get_agent_yield(
+    repo: Repository, settings: Settings, clock: Clock, days: int = 28
+) -> YieldResult:
+    """Tokens and shipped counts per agent run for the last `days` (approximate join)."""
+    now = clock.now()
+    since = now - max(timedelta(days=days), MEDIAN_WINDOW)
+    runs = []
+    for r in repo.list_records("agent_runs", "agent_run", since=since):
+        p = r.payload
+        end = p.get("end")
+        runs.append(
+            RunWindow(
+                str(p.get("agent", "")),
+                datetime.fromisoformat(str(p["start"])),
+                datetime.fromisoformat(str(end)) if end else None,
+                int(p["exit_code"]) if p.get("exit_code") is not None else None,
+            )
+        )
+    usage: dict[datetime, int] = {}
+    for r in repo.list_records("claude_usage", "usage_hour", since=since - timedelta(hours=1)):
+        usage[r.observed_at] = usage.get(r.observed_at, 0) + sum(_usage_counts(r.payload).values())
+    events = [
+        YieldEvent(e.kind, e.number, e.occurred_at, e.needs_human)
+        for e in repo.list_ship_events(since)
+    ]
+    return compute_yield(
+        runs,
+        [UsageHour(h, n) for h, n in usage.items()],
+        events,
+        now,
+        days,
+        ZoneInfo(settings.timezone),
+    )
 
 
 def get_dev_activity(
