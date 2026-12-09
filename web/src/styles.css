@@ -3031,3 +3031,8 @@ button.gap-cell {
   font-family: var(--sans);
   margin: 0.4em 0 1em;
 }
+
+.read-locally {
+  font-size: 0.85em;
+  color: var(--muted);
+}

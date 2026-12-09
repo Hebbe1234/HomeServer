@@ -41,6 +41,22 @@ describe("dedupeFilms", () => {
   });
 });
 
+describe("FilmsView local article link", () => {
+  it("shows Read locally only for films with an ark_url", () => {
+    const films = data();
+    films.films[0] = { ...films.films[0]!, ark_url: "http://kiwix/c/Newest" };
+    render(<FilmsView films={films} now={NOW} />);
+    const links = screen.getAllByRole("link", { name: "Read locally" });
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute("href")).toBe("http://kiwix/c/Newest");
+  });
+
+  it("shows no link when Ark is off", () => {
+    render(<FilmsView films={data()} now={NOW} />);
+    expect(screen.queryByRole("link", { name: "Read locally" })).toBeNull();
+  });
+});
+
 describe("FilmsView", () => {
   it("shows entries, rewatch marker, link, average and months", () => {
     render(<FilmsView films={data()} now={NOW} />);

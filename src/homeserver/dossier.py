@@ -80,6 +80,7 @@ class RelatedHit:
 @dataclass(frozen=True)
 class Dossier:
     event_id: str
+    title: str = ""  # the event's summary
     previous: PreviousSection | None = None
     birthday: BirthdaySection | None = None
     weather: WeatherSection | None = None
@@ -227,6 +228,7 @@ def build_dossier(
         weather = _weather(start, forecast, tz, lat, lon)
     return Dossier(
         event.id,
+        title=event.summary,
         previous=_previous(event, start, history, today, tz),
         birthday=_birthday(event, start.astimezone(tz).date(), people),
         weather=weather,

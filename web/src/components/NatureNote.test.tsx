@@ -19,6 +19,20 @@ describe("NatureNote", () => {
     expect(screen.getByText(NOTE)).toBeInTheDocument();
   });
 
+  it("links species to the local article only when present", () => {
+    const withUrl: Nature = {
+      ...base,
+      top_species: [{ species: "Grus grus", count: 4, nearest_km: 6, ark_url: "http://kiwix/c/Grus_grus" }],
+    };
+    render(<NatureNote nature={withUrl} />);
+    expect(screen.getByRole("link", { name: "Read locally" }).getAttribute("href")).toBe("http://kiwix/c/Grus_grus");
+  });
+
+  it("shows no link when Ark is off", () => {
+    render(<NatureNote nature={base} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("is absent when nothing is notable", () => {
     const { container } = render(<NatureNote nature={{ ...base, notable: null, note: null }} />);
     expect(container).toBeEmptyDOMElement();
