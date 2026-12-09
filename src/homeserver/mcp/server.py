@@ -83,6 +83,7 @@ from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
 from homeserver.priorities import Rulebook
 from homeserver.priorities_mirror import build_priorities_mirror, parse_month
+from homeserver.pruning import build_pruning_review
 from homeserver.queries import (
     get_arr_shelf as _get_arr_shelf,
 )
@@ -537,6 +538,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_wish_log_out(repo, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_pruning_review() -> dict[str, Any]:
+        """The pruning review: one row per source and per web screen over the last 90 days with
+        its usage (`uses` MCP calls for a source, `views` and `actions` for a screen), its cost
+        (`runs`, `failed_runs`, `rows_stored`) and a `verdict` (keep, mute or retire) with a
+        `reason`. Young or thinly sampled rows are kept ('not enough data'); backups, health,
+        auth, runway and the run log are exempt. Retire rows come first."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_pruning_review(repo, deps.clock.now().date())
 
         return await asyncio.to_thread(load)
 

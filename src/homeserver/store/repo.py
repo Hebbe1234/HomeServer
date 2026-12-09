@@ -2,7 +2,7 @@ import calendar
 import logging
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, select, text, update
@@ -192,6 +192,14 @@ class ArchiveItem:
     bytes: int | None
     fetched_at: datetime | None
     error: str | None
+
+
+@dataclass(frozen=True)
+class RunRollup:
+    runs: int
+    failed: int
+    records: int
+    first_run: date
 
 
 @dataclass(frozen=True)
@@ -1172,6 +1180,44 @@ class Repository:
         self._session.execute(
             update(AdminAuditRow).where(AdminAuditRow.id == audit_id).values(undone_at=at)
         )
+
+    def mcp_calls_per_source(self, since: date) -> dict[str, int]:
+        """MCP calls per hub source (from each call's tagged sources) on or after day `since`."""
+        rows = self._session.execute(
+            text(
+                "SELECT s AS source, count(*) FROM mcp_call, "
+                "jsonb_array_elements_text(sources) AS s "
+                "WHERE at >= :since GROUP BY s"
+            ),
+            {"since": datetime.combine(since, datetime.min.time(), tzinfo=UTC)},
+        )
+        return {str(src): int(n) for src, n in rows}
+
+    def run_rollup(self, since: date) -> dict[str, RunRollup]:
+        """Per source: runs, failed runs and rows stored since day `since` (backfills left out),
+        and the day of its very first run ever logged."""
+        start = datetime.combine(since, datetime.min.time(), tzinfo=UTC)
+        window = self._session.execute(
+            select(
+                SourceRunRow.source,
+                func.count(),
+                func.count().filter(SourceRunRow.ok.is_(False)),
+                func.coalesce(func.sum(SourceRunRow.records), 0),
+            )
+            .where(SourceRunRow.started_at >= start, SourceRunRow.backfill.is_(False))
+            .group_by(SourceRunRow.source)
+        ).all()
+        first = dict(
+            self._session.execute(
+                select(SourceRunRow.source, func.min(SourceRunRow.started_at))
+                .where(SourceRunRow.backfill.is_(False))
+                .group_by(SourceRunRow.source)
+            ).all()
+        )
+        return {
+            src: RunRollup(int(n), int(bad), int(rec), first[src].date())
+            for src, n, bad, rec in window
+        }
 
     def list_audit(self, limit: int = 50) -> list[AuditEntry]:
         rows = self._session.scalars(
