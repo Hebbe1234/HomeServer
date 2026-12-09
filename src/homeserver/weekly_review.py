@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from homeserver.agent_yield import yield_review_text
 from homeserver.bridgedays import review_line, upcoming_bridge_days
 from homeserver.circle import CircleRow, get_circle, review_rows, week_slots
 from homeserver.cooling_off import saved_line
@@ -32,6 +33,7 @@ from homeserver.priorities_mirror import review_mirror_line
 from homeserver.pruning_admin import muted_sources
 from homeserver.queries import (
     GRAVEYARD_THRESHOLD,
+    get_agent_yield,
     get_completion_history,
     get_personal_inflation,
     get_ship_clock,
@@ -126,6 +128,7 @@ class WeeklyReview:
     inflation_line: str | None = None  # 'Your prices rose X% ...'; None without data
     papercut_line: str | None = None  # '3 papercuts, 1 recurring'; None when none were logged
     circle: list[CircleRow] = field(default_factory=list)  # top 3 overdue people with free slots
+    yield_line: str | None = None  # 'autopilot 4.1M tokens, 3 PRs; ...'; None without agent runs
 
 
 def last_full_week_start(today: date) -> date:
@@ -437,6 +440,13 @@ def ship_line(repo: Repository, clock: Clock) -> str | None:
     return None if projection.status == "not_enough_data" else projection.message
 
 
+def yield_review_line(
+    repo: Repository, settings: Settings, clock: Clock, week_end: datetime
+) -> str | None:
+    """What the agents cost and shipped in the review week; None when no agent ran."""
+    return yield_review_text(get_agent_yield(repo, settings, clock, 7, until=week_end))
+
+
 def inflation_review_line(repo: Repository, settings: Settings, clock: Clock) -> str | None:
     """The personal-inflation sentence; None until prices and spending both exist."""
     return inflation_sentence(get_personal_inflation(repo, settings, clock).inflation)
@@ -729,4 +739,5 @@ def get_weekly_review(
         inflation_review_line(repo, settings, clock),
         papercut_review_line(repo, week_start, tz, now),
         circle,
+        yield_review_line(repo, settings, clock, end),
     )

@@ -1476,13 +1476,19 @@ def get_ship_what_if(repo: Repository, clock: Clock, ideas: int) -> WhatIf:
 
 
 def get_agent_yield(
-    repo: Repository, settings: Settings, clock: Clock, days: int = 28
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    days: int = 28,
+    until: datetime | None = None,
 ) -> YieldResult:
-    """Tokens and shipped counts per agent run for the last `days` (approximate join)."""
-    now = clock.now()
+    """Tokens and shipped counts per agent run for the `days` before `until` (default now)."""
+    now = clock.now() if until is None else min(until, clock.now())
     since = now - max(timedelta(days=days), MEDIAN_WINDOW)
     runs = []
     for r in repo.list_records("agent_runs", "agent_run", since=since):
+        if r.observed_at >= now:
+            continue
         p = r.payload
         end = p.get("end")
         runs.append(

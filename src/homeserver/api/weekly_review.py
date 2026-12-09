@@ -66,6 +66,8 @@ GUIDANCE = (
     "Add `circle` (people you have not seen for much longer than usual, at most 3, with free "
     'slots this week) as rows under "Circle" using each row\'s `line` as written; only mention '
     "the people, never suggest contacting anyone automatically. "
+    "Add `yield_line` (what each scheduled agent cost in tokens and shipped last week, "
+    'approximate) as one row "Agent yield" when present, with its idle-burn count as written. '
     "End with a few questions to reflect on."
 )
 
@@ -140,6 +142,7 @@ class WeeklyReviewOut(BaseModel):
     inflation_line: str | None = None
     papercut_line: str | None = None
     circle: list[CircleRowOut] = []
+    yield_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -176,6 +179,7 @@ class WeeklyReviewOut(BaseModel):
             inflation_line=result.inflation_line,
             papercut_line=result.papercut_line,
             circle=[CircleRowOut(**vars(r)) for r in result.circle],
+            yield_line=result.yield_line,
         )
 
 

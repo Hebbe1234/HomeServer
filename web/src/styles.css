@@ -3036,3 +3036,12 @@ button.gap-cell {
   font-size: 0.85em;
   color: var(--muted);
 }
+
+/* Agent yield on the Dev page */
+.ay { margin: 2em 0 1em; }
+.ay-scroll { overflow-x: auto; }
+.ay-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.ay-table th, .ay-table td { padding: 0.35em 0.6em; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.ay-table th:first-child, .ay-table thead th { text-align: left; font-weight: normal; }
+.ay-table thead th { color: var(--muted); font-size: 0.8em; }
+.ay-note { color: var(--muted); font-size: 0.8em; margin-top: 0.6em; }

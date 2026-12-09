@@ -219,3 +219,32 @@ def compute_yield(
             )
         )
     return YieldResult(rows, agents, True, NOTE)
+
+
+def _tokens(n: int) -> str:
+    if n >= 100_000:
+        return f"{n / 1_000_000:.1f}M"
+    return f"{round(n / 1000)}k" if n >= 1000 else str(n)
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def yield_review_text(result: YieldResult) -> str | None:
+    """'autopilot 4.1M tokens, 3 PRs; ideas 0.6M tokens, 6 issues' plus the idle-burn count."""
+    if not result.agents:
+        return None
+    parts = []
+    for a in sorted(result.agents, key=lambda x: (-x.tokens, x.agent)):
+        kind = PRIMARY.get(a.agent, "merged_prs")
+        if kind == "merged_prs":
+            what = _plural(a.merged_prs, "PR")
+        elif kind == "closed_issues":
+            what = f"{_plural(a.closed_issues, 'issue')} closed"
+        else:
+            what = _plural(a.created_issues, "issue")
+        parts.append(f"{a.agent} {_tokens(a.tokens)} tokens, {what}")
+    line = "; ".join(parts)
+    burn = sum(a.idle_burn_runs for a in result.agents)
+    return f"{line}; {_plural(burn, 'idle-burn run')}" if burn else line

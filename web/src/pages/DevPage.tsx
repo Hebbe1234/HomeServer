@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { fetchDevActivity, type DevActivity } from "../api/devActivity";
+import { AgentYieldSection } from "../components/AgentYieldSection";
 import { ClaudeUsageSection } from "../components/ClaudeUsageSection";
 import { DevChart } from "../components/DevChart";
 import { MergedTotalChart } from "../components/MergedTotalChart";
@@ -54,6 +55,7 @@ export function DevPage() {
           <DevChart history={data.history} />
           <MergedTotalChart history={data.history} />
           <ClaudeUsageSection />
+          <AgentYieldSection />
         </>
       )}
     </SourcePage>
