@@ -110,6 +110,7 @@ from homeserver.pruning_admin import make_pruning_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
 from homeserver.source_pages import default_badges
+from homeserver.sources.agent_runs.source import AgentRunsSource
 from homeserver.sources.arr.client import ArrService
 from homeserver.sources.arr.source import ArrSource
 from homeserver.sources.base import SourceRegistry
@@ -374,6 +375,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 ZoneInfo(settings.timezone),
                 settings.garmin_interval_minutes,
                 settings.garmin_max_age_minutes,
+            )
+        )
+    if settings.agent_log_dir is not None:
+        registry.register(
+            AgentRunsSource(
+                Path(settings.agent_log_dir),
+                settings.agent_runs_interval_minutes,
+                settings.agent_runs_max_age_minutes,
+                ZoneInfo(settings.timezone),
             )
         )
     if settings.claude_usage_dir is not None:

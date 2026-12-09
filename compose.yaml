@@ -89,6 +89,10 @@ services:
       HOMESERVER_CLAUDE_USAGE_DIR: ${HOMESERVER_CLAUDE_USAGE_DIR:+/claude-projects}
       HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES: ${HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES:-10}
       HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES: ${HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES:-120}
+      # The scheduled agents' run logs (mounted read-only below); the agent_runs source is idle
+      # while the host directory does not exist or is empty.
+      HOMESERVER_AGENT_LOG_DIR: /agent-logs
+      HOMESERVER_AGENT_RUNS_INTERVAL_MINUTES: ${HOMESERVER_AGENT_RUNS_INTERVAL_MINUTES:-60}
       HOMESERVER_YNAB_ACCESS_TOKEN: ${HOMESERVER_YNAB_ACCESS_TOKEN:-}
       HOMESERVER_YNAB_BUDGET_ID: ${HOMESERVER_YNAB_BUDGET_ID:-}
       HOMESERVER_YNAB_INTERVAL_MINUTES: ${HOMESERVER_YNAB_INTERVAL_MINUTES:-30}
@@ -147,6 +151,8 @@ services:
       - ${HOMESERVER_VAULT_HOST_DIR:-/opt/homeserver-vault}:/data/vault
       # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
       - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
+      # Run logs of the scheduled Claude agents, read-only, for the agent_runs source.
+      - ${HOMESERVER_AGENT_LOG_DIR_HOST:-/var/log/homeserver-agents}:/agent-logs:ro
     depends_on:
       db:
         condition: service_healthy
