@@ -32,6 +32,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_task_history": ToolTag("personal", ("todoist",)),
     "get_task_graveyard": ToolTag("personal", ("todoist",)),
     "get_overdue_rhythms": ToolTag("personal", ("todoist",)),
+    "get_circle": ToolTag("personal", ("gcal",)),
     "get_daily_brief": ToolTag("personal", ("todoist", "gcal", "weather")),
     "get_weekly_review": ToolTag("health", ("gcal", "garmin", "todoist")),
     "get_light": ToolTag("public", ("weather",)),

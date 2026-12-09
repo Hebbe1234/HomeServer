@@ -23,6 +23,7 @@ from homeserver.api.capture import RATE_MAX as CAPTURE_RATE_MAX
 from homeserver.api.capture import RATE_WINDOW as CAPTURE_RATE_WINDOW
 from homeserver.api.capture import router as capture_router
 from homeserver.api.checkin import router as checkin_router
+from homeserver.api.circle import router as circle_router
 from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.cooling_off import router as cooling_off_router
@@ -879,6 +880,7 @@ def create_app(
     app.include_router(ui_engagement_router)
     app.include_router(tasks_router)
     app.include_router(rhythms_router)
+    app.include_router(circle_router)
     app.include_router(library_router)
     app.include_router(events_router)
     app.include_router(today_router)

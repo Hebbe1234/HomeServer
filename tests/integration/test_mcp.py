@@ -1034,6 +1034,25 @@ async def test_get_overdue_rhythms_matches_the_rest_endpoint(
     assert bad.is_error is True
 
 
+async def test_get_circle_matches_the_rest_endpoint(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    repo.add_person("Mette", 5, 17, None, None, T0)
+    for n in range(4):
+        at = T0 - timedelta(days=60 + 14 * n)
+        event = {"id": f"m{n}", "summary": "Frokost med Mette", "start": at.isoformat()}
+        repo.upsert_record(Record("gcal", "event_history", f"m{n}", event, at))
+    session.flush()
+    async with connect(app) as client:
+        result = await client.call_tool("get_circle", {})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/circle")).json()
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert rest["people"][0]["name"] == "Mette"
+
+
 async def test_get_runway_matches_the_rest_endpoint(app: FastAPI, session: Session) -> None:
     payload = {
         "disks": [{"path": "/", "total_bytes": 100, "used_bytes": 50, "free_bytes": 50}],
