@@ -31,6 +31,7 @@ from homeserver.store.models import (
     McpPairRow,
     NetworkDeviceLabelRow,
     OAuthTokenRow,
+    PapercutRow,
     PersonRow,
     QuestRow,
     RecordRow,
@@ -92,6 +93,33 @@ def _tripwire(row: TripwireRow) -> Tripwire:
         cancelled_at=row.cancelled_at,
         fired_value=row.fired_value,
         shown_at=row.shown_at,
+    )
+
+
+@dataclass(frozen=True)
+class Papercut:
+    id: int
+    text: str | None
+    screen: str | None
+    card: str | None
+    device_kind: str | None
+    build_version: str | None
+    events: list[dict[str, Any]]
+    created_at: datetime
+    dismissed_at: datetime | None
+
+
+def _papercut(row: PapercutRow) -> Papercut:
+    return Papercut(
+        id=row.id,
+        text=row.text,
+        screen=row.screen,
+        card=row.card,
+        device_kind=row.device_kind,
+        build_version=row.build_version,
+        events=list(row.events),
+        created_at=row.created_at,
+        dismissed_at=row.dismissed_at,
     )
 
 
@@ -683,6 +711,45 @@ class Repository:
             update(GiftIdeaRow).where(GiftIdeaRow.id == gift_idea_id).values(done=True)
         )
         return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_papercut(
+        self,
+        text: str | None,
+        screen: str | None,
+        card: str | None,
+        device_kind: str | None,
+        build_version: str | None,
+        events: list[dict[str, Any]],
+        at: datetime,
+    ) -> Papercut:
+        row = PapercutRow(
+            text=text,
+            screen=screen,
+            card=card,
+            device_kind=device_kind,
+            build_version=build_version,
+            events=events,
+            created_at=at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _papercut(row)
+
+    def list_papercuts(self) -> list[Papercut]:
+        """Papercuts not dismissed, oldest first."""
+        stmt = (
+            select(PapercutRow).where(PapercutRow.dismissed_at.is_(None)).order_by(PapercutRow.id)
+        )
+        return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def dismiss_papercut(self, papercut_id: int, at: datetime) -> bool:
+        """Dismiss an undismissed papercut; False if it is unknown or already dismissed."""
+        result = self._session.execute(
+            update(PapercutRow)
+            .where(PapercutRow.id == papercut_id, PapercutRow.dismissed_at.is_(None))
+            .values(dismissed_at=at)
+        )
+        return bool(getattr(result, "rowcount", 0))
 
     def add_tripwire(
         self, text: str, source: str, predicate: dict[str, Any], rearm: bool, at: datetime

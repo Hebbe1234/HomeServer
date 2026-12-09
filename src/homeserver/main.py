@@ -50,6 +50,7 @@ from homeserver.api.night_shift import router as night_shift_router
 from homeserver.api.novelty import router as novelty_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
+from homeserver.api.papercuts import router as papercuts_router
 from homeserver.api.pencilled import make_weekly_job as make_pencilled_job
 from homeserver.api.pencilled import router as pencilled_router
 from homeserver.api.podcast import router as podcast_router
@@ -823,6 +824,7 @@ def create_app(
     app.include_router(birthdays_router)
     app.include_router(goals_router)
     app.include_router(tripwires_router)
+    app.include_router(papercuts_router)
     app.include_router(pencilled_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
