@@ -61,6 +61,8 @@ GUIDANCE = (
     "throughput) as one line when present. "
     "Add `inflation_line` (the owner's own 12-month price rise against the headline) as one line "
     "when present. "
+    "Add `papercut_line` (how many papercuts the owner logged this week and how many are "
+    'recurring) as one row "Papercuts" when present. '
     "End with a few questions to reflect on."
 )
 
@@ -124,6 +126,7 @@ class WeeklyReviewOut(BaseModel):
     priorities_line: str | None = None
     ship_line: str | None = None
     inflation_line: str | None = None
+    papercut_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -158,6 +161,7 @@ class WeeklyReviewOut(BaseModel):
             priorities_line=result.priorities_line,
             ship_line=result.ship_line,
             inflation_line=result.inflation_line,
+            papercut_line=result.papercut_line,
         )
 
 

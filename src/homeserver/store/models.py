@@ -433,6 +433,16 @@ class PapercutRow(Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PapercutClusterRow(Base):
+    """A papercut cluster already filed as an issue; one row per key keeps filing idempotent."""
+
+    __tablename__ = "papercut_cluster"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    issue_number: Mapped[int] = mapped_column(Integer)
+    filed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class TripwireSampleRow(Base):
     """One observation of a tripwire's field, taken after a successful run of its source."""
 

@@ -31,6 +31,7 @@ from homeserver.store.models import (
     McpPairRow,
     NetworkDeviceLabelRow,
     OAuthTokenRow,
+    PapercutClusterRow,
     PapercutRow,
     PersonRow,
     QuestRow,
@@ -750,6 +751,18 @@ class Repository:
             select(PapercutRow).where(PapercutRow.dismissed_at.is_(None)).order_by(PapercutRow.id)
         )
         return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def papercuts_since(self, since: datetime) -> list[Papercut]:
+        """Papercuts logged at or after `since`, dismissed or not, oldest first."""
+        stmt = select(PapercutRow).where(PapercutRow.created_at >= since).order_by(PapercutRow.id)
+        return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def filed_papercut_clusters(self) -> set[str]:
+        return set(self._session.scalars(select(PapercutClusterRow.key)))
+
+    def add_filed_papercut_cluster(self, key: str, issue_number: int, at: datetime) -> None:
+        self._session.add(PapercutClusterRow(key=key, issue_number=issue_number, filed_at=at))
+        self._session.flush()
 
     def dismiss_papercut(self, papercut_id: int, at: datetime) -> bool:
         """Dismiss an undismissed papercut; False if it is unknown or already dismissed."""

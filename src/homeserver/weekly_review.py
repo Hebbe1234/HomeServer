@@ -24,6 +24,8 @@ from homeserver.light import weekly_outdoor_minutes
 from homeserver.nature import nature_line
 from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
+from homeserver.papercut_clusters import CUT_WINDOW_DAYS, to_cut
+from homeserver.papercut_clusters import review_line as cluster_review_line
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.priorities_mirror import review_mirror_line
 from homeserver.pruning_admin import muted_sources
@@ -121,6 +123,7 @@ class WeeklyReview:
         None  # ship clock band, e.g. 'Everything approved lands ...'; None w/o data
     )
     inflation_line: str | None = None  # 'Your prices rose X% ...'; None without data
+    papercut_line: str | None = None  # '3 papercuts, 1 recurring'; None when none were logged
 
 
 def last_full_week_start(today: date) -> date:
@@ -437,6 +440,14 @@ def inflation_review_line(repo: Repository, settings: Settings, clock: Clock) ->
     return inflation_sentence(get_personal_inflation(repo, settings, clock).inflation)
 
 
+def papercut_review_line(
+    repo: Repository, week_start: date, tz: ZoneInfo, now: datetime
+) -> str | None:
+    """ "3 papercuts, 1 recurring" for the week; None when none were logged."""
+    cuts = [to_cut(p) for p in repo.papercuts_since(now - timedelta(days=CUT_WINDOW_DAYS + 7))]
+    return cluster_review_line(cuts, week_start, tz)
+
+
 def horizon_review_line(
     snapshots: list[Record], repo: Repository, settings: Settings, week_start: date
 ) -> str | None:
@@ -708,4 +719,5 @@ def get_weekly_review(
         _priorities_line(repo, settings, week_start, today),
         ship_line(repo, clock),
         inflation_review_line(repo, settings, clock),
+        papercut_review_line(repo, week_start, tz, now),
     )

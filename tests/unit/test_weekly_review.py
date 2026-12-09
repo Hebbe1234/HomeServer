@@ -19,6 +19,7 @@ class FakeRepo:
         self._records = records
         self._success = success
         self.quests: list[Any] = []
+        self.papercuts: list[Any] = []
         self.climate: list[Any] = []
         self.people: list[Any] = []
         self.session = SimpleNamespace(
@@ -58,6 +59,9 @@ class FakeRepo:
 
     def wish_events_since(self, since: datetime) -> list[Any]:
         return []
+
+    def papercuts_since(self, since: datetime) -> list[Any]:
+        return [p for p in self.papercuts if p.created_at >= since]
 
     def list_ship_samples(self, since: date) -> list[Any]:
         return []
@@ -121,6 +125,7 @@ def _review(
     quests: list[Any] | None = None,
     people: list[Any] | None = None,
     climate: list[Any] | None = None,
+    papercuts: list[Any] | None = None,
 ):
     success = (
         dict.fromkeys(
@@ -133,6 +138,7 @@ def _review(
     repo.quests = quests or []
     repo.people = people or []
     repo.climate = climate or []
+    repo.papercuts = papercuts or []
     return get_weekly_review(repo, settings, FixedClock(now), week)  # type: ignore[arg-type]
 
 
@@ -590,6 +596,26 @@ def test_quest_line_omitted_without_quests() -> None:
 
 def test_quest_line_ignores_quests_after_the_week() -> None:
     assert _review([], quests=[_quest("went", 24)]).quest_line is None
+
+
+def _cut(day: int, month: int = 11, card: str = "weather") -> Any:
+    return SimpleNamespace(
+        id=day * 100 + month,
+        created_at=datetime(2026, month, day, 10, tzinfo=UTC),
+        screen="day",
+        card=card,
+        text=None,
+    )
+
+
+def test_papercut_line_counts_the_week_and_recurring_clusters() -> None:
+    cuts = [_cut(10), _cut(17), _cut(18), _cut(19, card="clock")]  # 16-22 Nov is the review week
+    assert _review([], papercuts=cuts).papercut_line == "3 papercuts, 1 recurring"
+
+
+def test_papercut_line_omitted_without_papercuts_that_week() -> None:
+    assert _review([]).papercut_line is None
+    assert _review([], papercuts=[_cut(10)]).papercut_line is None
 
 
 def _nice(id: str, start: str) -> dict[str, Any]:
