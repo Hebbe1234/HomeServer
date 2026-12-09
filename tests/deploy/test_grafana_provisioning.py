@@ -236,6 +236,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Ark: source health",
         "Agent yield: runs per agent",
         "Agent yield: tokens per shipped item",
+        "Slow drives: per week by cause kind",
+        "Slow drives: minutes lost by venue",
     }
 
 
@@ -271,6 +273,7 @@ READABLE = {
     "grafana_papercut",
     "grafana_papercut_cluster",
     "grafana_agent_ship_event",
+    "grafana_slow_drive",
 }
 
 
@@ -902,6 +905,23 @@ def test_agent_yield_view_and_panels_expose_no_numbers_or_text() -> None:
     tokens = panels["Agent yield: tokens per shipped item"]["targets"][0]
     assert "FROM grafana_agent_ship_event" in tokens["rawSql"]
     assert "source = 'claude_usage'" in tokens["rawSql"]
+
+
+def test_slow_drive_view_and_panels_query_only_the_whitelisted_view() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_slow_drive") :].split(";")[0]
+    assert "kind = 'slow_drive'" in view and "SELECT *" not in view
+    assert "cause_label" not in view  # event titles stay out; kind and venue are enough
+    assert "GRANT SELECT ON grafana_slow_drive TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Slow drives: per week by cause kind"]["targets"][0]
+    assert weekly["format"] == "time_series"
+    assert "FROM grafana_slow_drive" in weekly["rawSql"]
+    assert "cause_kind" in weekly["rawSql"]
+    assert "$__timeFilter(observed_at)" in weekly["rawSql"]
+    venue = panels["Slow drives: minutes lost by venue"]["targets"][0]
+    assert "FROM grafana_slow_drive" in venue["rawSql"]
+    assert "venue" in venue["rawSql"] and "minutes_lost" in venue["rawSql"]
 
 
 def test_exposure_view_is_aggregates_only() -> None:
