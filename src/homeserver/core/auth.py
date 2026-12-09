@@ -94,6 +94,8 @@ PATH_SCOPES: dict[str, AuthScope] = {
 # Reading or dismissing papercuts is for the owner; only logging one is an ordinary write.
 PAPERCUTS_PATH = "/papercuts"
 PAPERCUT_DISMISS_RE = re.compile(r"^/papercuts/\d+/dismiss$")
+# The pruning review and its answers are for the owner only.
+PRUNING_RE = re.compile(r"^/admin/pruning(/.*)?$")
 PROXY_HEADERS = frozenset(
     {
         "forwarded",
@@ -140,8 +142,10 @@ def required_scope(method: str, path: str) -> AuthScope:
     """The scope a request needs. Unknown verbs need the destructive scope (fail closed)."""
     clean = path.rstrip("/") or "/"
     override = PATH_SCOPES.get(clean)
-    if PAPERCUT_DISMISS_RE.match(clean) or (
-        clean == PAPERCUTS_PATH and method.upper() in ("GET", "HEAD")
+    if (
+        PAPERCUT_DISMISS_RE.match(clean)
+        or PRUNING_RE.match(clean)
+        or (clean == PAPERCUTS_PATH and method.upper() in ("GET", "HEAD"))
     ):
         override = AuthScope.ADMIN
     base = {

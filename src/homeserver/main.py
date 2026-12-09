@@ -58,6 +58,7 @@ from homeserver.api.podcast import router as podcast_router
 from homeserver.api.presence import router as presence_router
 from homeserver.api.prices import router as prices_router
 from homeserver.api.priorities import router as priorities_router
+from homeserver.api.pruning import router as pruning_router
 from homeserver.api.quest import router as quest_router
 from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
@@ -103,6 +104,7 @@ from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
 from homeserver.priorities import load_rulebook
+from homeserver.pruning_admin import make_pruning_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
 from homeserver.source_pages import default_badges
@@ -736,6 +738,14 @@ def create_app(
             local_daily.append(
                 ("ship_clock", make_ship_clock_job(resolved, open_repo, app_clock), 4, 0)
             )
+        local_daily.append(
+            (
+                "pruning",
+                make_pruning_job(open_repo, app_clock, resolved.pruning_review_interval_days),
+                5,
+                0,
+            )
+        )
         if resolved.vault_dir:
             local_daily.append(
                 (
@@ -841,6 +851,7 @@ def create_app(
     app.include_router(goals_router)
     app.include_router(tripwires_router)
     app.include_router(papercuts_router)
+    app.include_router(pruning_router)
     app.include_router(pencilled_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
