@@ -72,6 +72,9 @@ class FakeRepo:
     def list_people(self) -> list[Any]:
         return self.people
 
+    def list_circle_people(self) -> list[Any]:
+        return []
+
     def list_muted_rhythms(self) -> set[str]:
         return set()
 
@@ -807,3 +810,48 @@ def test_priorities_mirror_absent_for_an_empty_month(tmp_path: Any) -> None:
     week = date(2026, 3, 30)  # Sunday 5 April; February-March data does not exist
     now = datetime(2026, 4, 8, 12, 0, tzinfo=UTC)
     assert _mirror_review(tmp_path, week, now).priorities_line is None
+
+
+def _lunches(who: str, last_days_ago: int, gap: int = 21, n: int = 4) -> list[Record]:
+    out = []
+    for i in range(n):
+        at = NOW - timedelta(days=last_days_ago + gap * i)
+        ev = {"id": f"{who}{i}", "summary": f"Frokost med {who}", "start": at.isoformat()}
+        out.append(Record("gcal", "event_history", f"{who}{i}", ev, at))
+    return out
+
+
+def _calendar_snapshot() -> Record:
+    return Record("gcal", "event_snapshot", "s", {"events": []}, NOW)
+
+
+def test_circle_rows_list_overdue_birthday_people_with_slots() -> None:
+    people = [SimpleNamespace(id=1, name="Mette Hansen")]
+    review = _review([*_lunches("Mette", 63), _calendar_snapshot()], people=people)
+    [row] = review.circle
+    assert (row.name, row.weeks_since, row.typical_gap_weeks) == ("Mette", 9, 3)
+    assert row.free_slots == ["Wednesday evening", "Thursday evening"]
+    assert row.line == (
+        "Mette: 9 weeks, you usually meet every 3. "
+        "You are free Wednesday evening and Thursday evening"
+    )
+
+
+def test_circle_row_without_calendar_snapshot_has_no_slot_part() -> None:
+    people = [SimpleNamespace(id=1, name="Mette")]
+    [row] = _review(_lunches("Mette", 63), people=people).circle
+    assert row.free_slots == []
+    assert row.line == "Mette: 9 weeks, you usually meet every 3"
+
+
+def test_circle_is_empty_without_people_or_when_nobody_is_overdue() -> None:
+    assert _review(_lunches("Mette", 63)).circle == []
+    people = [SimpleNamespace(id=1, name="Mette")]
+    assert _review(_lunches("Mette", 5), people=people).circle == []
+
+
+def test_circle_keeps_only_the_three_most_overdue() -> None:
+    names = ["Anna", "Bent", "Carl", "Dina"]
+    people = [SimpleNamespace(id=i, name=n) for i, n in enumerate(names)]
+    records = [r for i, n in enumerate(names) for r in _lunches(n, 60 + i * 20)]
+    assert [r.name for r in _review(records, people=people).circle] == ["Dina", "Carl", "Bent"]

@@ -131,3 +131,19 @@ async def test_people_crud_and_errors(app: FastAPI, session: Session) -> None:
     ).status_code == 422
     assert (await _call(app, "DELETE", f"/circle/people/{pid}")).status_code == 204
     assert (await _call(app, "DELETE", f"/circle/people/{pid}")).status_code == 404
+
+
+async def test_slots_flag_adds_the_line_and_free_slots(app: FastAPI, session: Session) -> None:
+    _birthday(session, "Mette")
+    _meet(session, "Mette", last_days_ago=63, gap=21)
+    plain = (await _call(app, "GET", "/circle")).json()["people"][0]
+    assert plain["line"] is None and plain["free_slots"] == []
+    snap = Record("gcal", "event_snapshot", "s", {"events": []}, NOW)
+    Repository(session).upsert_record(snap)
+    session.flush()
+    [p] = (await _call(app, "GET", "/circle?slots=true")).json()["people"]
+    assert p["free_slots"] == ["Wednesday evening", "Thursday evening"]
+    assert p["line"] == (
+        "Mette: 9 weeks, you usually meet every 3. "
+        "You are free Wednesday evening and Thursday evening"
+    )

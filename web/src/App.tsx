@@ -7,6 +7,7 @@ import { GraveyardCard } from "./components/GraveyardCard";
 import { QuestCard } from "./components/QuestCard";
 import { NightShiftCard } from "./components/NightShiftCard";
 import { ReentryCard } from "./components/ReentryCard";
+import { CircleNote } from "./components/CircleNote";
 import { RhythmNote } from "./components/RhythmNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
@@ -114,6 +115,7 @@ import { useEngagement } from "./hooks/useEngagement";
 import { useHorizon } from "./hooks/useHorizon";
 import { TripwireNote } from "./components/TripwireNote";
 import { HorizonNote } from "./components/HorizonNote";
+import { useCircle } from "./hooks/useCircle";
 import { useRhythms } from "./hooks/useRhythms";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
@@ -166,6 +168,7 @@ function DayScreen() {
   const engagement = useEngagement();
   const nightShift = useNightShift();
   const rhythms = useRhythms();
+  const circle = useCircle(now.getDay() === 0);
   const badges = useSourceBadges();
   const newSources = useNewSources(
     (badges ?? [])
@@ -298,6 +301,7 @@ function DayScreen() {
       present: offset === 0 && !!graveyard && graveyard.tasks.length > 0,
     },
     { id: "rhythms", present: offset === 0 && !!rhythms && rhythms.length > 0 },
+    { id: "circle", present: offset === 0 && now.getDay() === 0 && !!circle },
   ];
   const budget = useNoteBudget(budgetNotes, engagement);
 
@@ -570,6 +574,11 @@ function DayScreen() {
           {offset === 0 && budget.show("rhythms") && (
             <TrackedCard id="rhythms">
               <RhythmNote rhythms={rhythms} now={now} />
+            </TrackedCard>
+          )}
+          {offset === 0 && budget.show("circle") && (
+            <TrackedCard id="circle">
+              <CircleNote line={circle} now={now} />
             </TrackedCard>
           )}
           <NoteBudget budget={budget} />

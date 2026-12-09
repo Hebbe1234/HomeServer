@@ -2484,6 +2484,14 @@ body {
   font-family: var(--serif);
 }
 
+.circle-note {
+  margin: 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted);
+  font-family: var(--serif);
+}
+
 .rhythm-mute {
   appearance: none;
   background: none;
