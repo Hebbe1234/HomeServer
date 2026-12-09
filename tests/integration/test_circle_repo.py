@@ -49,7 +49,7 @@ def test_migration_upgrades_and_downgrades(engine: Engine, database_url: str) ->
     config.set_main_option("sqlalchemy.url", database_url)
     assert "circle_person" in inspect(engine).get_table_names()
     try:
-        command.downgrade(config, "0042")
+        command.downgrade(config, "0043")
         assert "circle_person" not in inspect(engine).get_table_names()
     finally:
         command.upgrade(config, "head")
