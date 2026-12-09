@@ -4260,6 +4260,57 @@
           "rawSql": "SELECT date_trunc('week', first_seen AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       status AS metric,\n       count(*) AS patterns\nFROM grafana_retyped_pattern\nWHERE $__timeFilter(first_seen)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 97,
+      "type": "timeseries",
+      "title": "Guest mode: days per month by reason",
+      "description": "Local days on which guest mode was on, per reason (manual tap or calendar keyword). Counts only: no event titles.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 447
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false
+          },
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('month', observed_at) AS time,\n       payload->>'reason' AS metric,\n       count(DISTINCT external_id) AS days\nFROM grafana_records\nWHERE source = 'guest_mode' AND kind = 'guest_day' AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

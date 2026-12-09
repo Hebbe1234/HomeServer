@@ -240,6 +240,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Slow drives: minutes lost by venue",
         "Retyped: patterns by status",
         "Retyped: new patterns over time",
+        "Guest mode: days per month by reason",
     }
 
 
@@ -1144,3 +1145,16 @@ def test_papercut_views_and_panels_never_expose_the_note() -> None:
         target = panels[title]["targets"][0]
         assert target["format"] == "time_series"
         assert f"FROM {view_name}" in target["rawSql"]
+
+
+def test_guest_mode_panel_counts_days_per_reason_from_the_whitelisted_source() -> None:
+    assert "guest_mode" in _whitelisted_sources()
+    panel = {p["title"]: p for p in _hub_panels()}["Guest mode: days per month by reason"]
+    target = panel["targets"][0]
+    assert target["format"] == "time_series"
+    sql = target["rawSql"]
+    assert "FROM grafana_records" in sql
+    assert "source = 'guest_mode' AND kind = 'guest_day'" in sql
+    assert "payload->>'reason'" in sql and "date_trunc('month'" in sql
+    assert "$__timeFilter(observed_at)" in sql
+    assert "title" not in sql and "summary" not in sql
