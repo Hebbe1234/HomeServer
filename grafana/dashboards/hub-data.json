@@ -3442,6 +3442,54 @@
           "rawSql": "SELECT date_trunc('day', hour) AS time, count(*) FILTER (WHERE dni > 120) * 60 AS \"sunny minutes\"\nFROM (\n  SELECT DISTINCT ON (hour) hour, dni\n  FROM (\n    SELECT (e->>'time')::timestamptz AS hour, (e->>'dni')::float AS dni, r.observed_at\n    FROM grafana_records r, jsonb_array_elements(r.payload->'sun_hours') AS e\n    WHERE r.source = 'weather' AND r.kind = 'current' AND r.payload ? 'sun_hours'\n      AND $__timeFilter(observed_at)\n  ) raw\n  ORDER BY hour, observed_at DESC\n) latest\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 78,
+      "type": "timeseries",
+      "title": "Library events: events per week by branch",
+      "description": "Library events (What's on, Aalborg Bibliotekerne) per start week and branch. The time range applies to the event start, so set it to reach into the future to see what is coming. Counts only, no titles.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 361
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', start) AS time, branch AS metric, count(*) AS events\nFROM (\n  SELECT (payload->>'start')::timestamptz AS start, payload->'extra'->>'branch' AS branch\n  FROM grafana_records\n  WHERE source = 'whats_on' AND payload->>'kind' = 'library'\n) library_events\nWHERE $__timeFilter(start)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
