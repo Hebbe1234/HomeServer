@@ -1,6 +1,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 import httpx
 
@@ -39,6 +40,76 @@ async def _total(client: httpx.AsyncClient, query: str) -> int:
     if not isinstance(total, int) or isinstance(total, bool):
         raise GithubFetchError("github response has no total_count")
     return total
+
+
+@dataclass(frozen=True)
+class ShippedPr:
+    """A merged PR as kept for the shipped log. The PR body is never read into this."""
+
+    number: int
+    title: str
+    merged_at: datetime
+    author: str
+    labels: list[str]
+
+
+MERGED_WINDOW_DAYS = 14
+MERGED_MAX_PAGES = 5
+
+
+def _pr_from_item(item: Any) -> ShippedPr | None:
+    if not isinstance(item, dict):
+        return None
+    merged_at = (item.get("pull_request") or {}).get("merged_at")
+    number = item.get("number")
+    if not merged_at or not isinstance(number, int) or isinstance(number, bool):
+        return None
+    try:
+        when = datetime.fromisoformat(str(merged_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return ShippedPr(
+        number=number,
+        title=str(item.get("title") or ""),
+        merged_at=when,
+        author=str((item.get("user") or {}).get("login") or ""),
+        labels=[
+            str(x["name"]) for x in item.get("labels") or [] if isinstance(x, dict) and "name" in x
+        ],
+    )
+
+
+async def fetch_merged_prs(client: httpx.AsyncClient, repo: str, now: datetime) -> list[ShippedPr]:
+    """PRs merged in the last 14 days (number, title, merge time, author, labels; no body)."""
+    since = (now - timedelta(days=MERGED_WINDOW_DAYS)).strftime("%Y-%m-%d")
+    out: list[ShippedPr] = []
+    for page in range(1, MERGED_MAX_PAGES + 1):
+        try:
+            response = await client.get(
+                SEARCH_URL,
+                params={
+                    "q": f"repo:{repo} is:pr is:merged merged:>={since}",
+                    "per_page": 100,
+                    "page": page,
+                },
+            )
+            response.raise_for_status()
+            body = response.json()
+        except httpx.HTTPStatusError as exc:
+            raise GithubFetchError(
+                f"github request failed: HTTP {exc.response.status_code}"
+            ) from None
+        except httpx.HTTPError as exc:
+            raise GithubFetchError(f"github request failed: {type(exc).__name__}") from None
+        except ValueError:
+            raise GithubFetchError("github returned a non-JSON body") from None
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            raise GithubFetchError("github response has no items")
+        out.extend(pr for pr in map(_pr_from_item, items) if pr is not None)
+        if len(items) < 100:
+            break
+    return out
 
 
 async def fetch_counts(client: httpx.AsyncClient, repo: str, now: datetime) -> GithubCounts:
