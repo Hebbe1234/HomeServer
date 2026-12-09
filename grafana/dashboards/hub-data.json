@@ -3695,6 +3695,58 @@
           "rawSql": "SELECT observed_at AS time,\n       (payload->>'dump_bytes')::bigint AS dump_bytes,\n       (payload->>'seconds')::numeric AS seconds\nFROM grafana_records\nWHERE source = 'data_diet' AND kind = 'backup_size_sample' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 83,
+      "type": "timeseries",
+      "title": "Data diet: total database size (bytes)",
+      "description": "Sum of all table sizes per sample day: the line GET /data-diet fits to forecast the backup size and restore time.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 379
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": true,
+            "showPoints": "auto"
+          },
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at) AS time,\n       sum((payload->>'total_bytes')::bigint) AS total_bytes\nFROM grafana_records\nWHERE source = 'data_diet' AND kind = 'db_size_sample' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

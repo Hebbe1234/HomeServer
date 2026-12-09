@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from homeserver.core.config import Settings
-from homeserver.runway import fetch_cert_not_after, runway
+from homeserver.runway import fetch_cert_not_after, is_urgent, runway
 from homeserver.sources.base import Record
 from homeserver.store.repo import OAuthToken
 from tests.helpers import FixedClock
@@ -32,7 +32,11 @@ class Repo:
         return self._records[-1] if self._records else None
 
     def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
-        return [r for r in self._records if since is None or r.observed_at >= since]
+        return [
+            r
+            for r in self._records
+            if r.source == source and r.kind == kind and (since is None or r.observed_at >= since)
+        ]
 
 
 def settings(**over: Any) -> Settings:
@@ -171,8 +175,8 @@ def test_sorted_ascending_with_unknown_last() -> None:
         lambda h, p: NOW + timedelta(days=30),
     )
 
-    assert [i.name for i in items] == ["backup", "certificate", "disk:/"]
-    assert [i.days_left for i in items] == [2.0, 30.0, 40.0]
+    assert [i.name for i in items] == ["backup", "certificate", "disk:/", "restore"]
+    assert [i.days_left for i in items] == [2.0, 30.0, 40.0, None]
     unknown = runway(Repo([]), settings(), FixedClock(NOW))
     assert all(i.days_left is None for i in unknown)
 
@@ -313,3 +317,40 @@ def test_credential_settings_defaults() -> None:
     assert s.storygraph_cookie_lifetime_days == 30
     assert s.storygraph_cookie_set_on is None
     assert settings(storygraph_cookie_set_on="").storygraph_cookie_set_on is None
+
+
+def _diet(day: int, total: int) -> Record:
+    at = NOW - timedelta(days=day)
+    payload = {"table": "t", "total_bytes": total, "live_rows": 1, "day": at.date().isoformat()}
+    return Record("data_diet", "db_size_sample", f"t|{day}", payload, at)
+
+
+def _dump(day: int, size: int, seconds: int) -> Record:
+    at = NOW - timedelta(days=day)
+    payload = {"dump_bytes": size, "seconds": seconds}
+    return Record("data_diet", "backup_size_sample", at.isoformat(), payload, at)
+
+
+def test_restore_row_unknown_without_enough_samples() -> None:
+    item = run([_diet(0, GB)])["restore"]
+
+    assert item.days_left is None
+    assert item.reason == "not enough data"
+    assert not is_urgent(item)
+
+
+def test_restore_row_counts_days_until_ten_minutes() -> None:
+    # 2 min restore now (60 s dump x2), dump doubles over the 90 day horizon -> +2 min / 90 days
+    records = [_diet(d, GB + (10 - d) * GB // 10) for d in (9, 6, 3, 0)] + [_dump(0, GB, 60)]
+    item = run(records)["restore"]
+
+    assert item.days_left is not None and item.days_left > 30
+    assert not is_urgent(item)
+
+
+def test_restore_row_is_amber_above_ten_minutes() -> None:
+    records = [_diet(d, GB + (10 - d) * GB // 10) for d in (9, 6, 3, 0)] + [_dump(0, GB, 600)]
+    item = run(records)["restore"]
+
+    assert item.days_left == 0.0
+    assert is_urgent(item)

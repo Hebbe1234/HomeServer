@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.data_diet import DataDiet, get_data_diet
 from homeserver.queries import ServerHealthResult, get_server_health
 from homeserver.runway import RunwayItem, is_urgent, runway
 from homeserver.sources.base import SourceRegistry
@@ -36,6 +37,38 @@ class RunwayItemOut(BaseModel):
             renew_hint=item.renew_hint,
             reason=item.reason,
             urgent=is_urgent(item),
+        )
+
+
+class HeavyOut(BaseModel):
+    kind: str
+    name: str
+    bytes_per_day: float
+    rows_per_day: float
+
+
+class DataDietOut(BaseModel):
+    enough_data: bool
+    message: str
+    samples: int
+    db_bytes: int | None
+    db_bytes_per_day: float | None
+    horizon_days: int
+    horizon_month: str | None
+    db_bytes_at_horizon: int | None
+    band_low: int | None
+    band_high: int | None
+    backup_bytes_at_horizon: int | None
+    restore_minutes_now: float | None
+    restore_minutes_at_horizon: float | None
+    days_to_restore_alert: float | None
+    heaviest: list[HeavyOut]
+
+    @classmethod
+    def from_result(cls, d: DataDiet) -> "DataDietOut":
+        return cls(
+            **{k: v for k, v in vars(d).items() if k != "heaviest"},
+            heaviest=[HeavyOut(**vars(h)) for h in d.heaviest],
         )
 
 
@@ -79,3 +112,11 @@ def get_runway(
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return [RunwayItemOut.from_item(i) for i in runway(repo, settings, clock)]
+
+
+@router.get("/data-diet")
+def get_data_diet_route(
+    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> DataDietOut:
+    clock: Clock = request.app.state.clock
+    return DataDietOut.from_result(get_data_diet(repo, clock.now()))

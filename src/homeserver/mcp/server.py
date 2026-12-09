@@ -53,7 +53,7 @@ from homeserver.api.reading_list import ReadingList
 from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
 from homeserver.api.search import build_search
-from homeserver.api.server_health import RunwayItemOut, ServerHealth
+from homeserver.api.server_health import DataDietOut, RunwayItemOut, ServerHealth
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.streaming import StreamingNow
@@ -73,6 +73,7 @@ from homeserver.api.wish_log import build_wish_log_out
 from homeserver.cooling_off import AlreadyDecided
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.data_diet import get_data_diet as load_data_diet
 from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
 from homeserver.gapreads import get_gap_reads as _get_gap_reads
@@ -1204,6 +1205,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         items = await asyncio.to_thread(load)
         return [RunwayItemOut.from_item(i).model_dump(mode="json") for i in items]
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_data_diet() -> dict[str, Any]:
+        """Data diet: how fast the database grows and what that means for backups. A linear fit
+        over the weekly table-size samples gives the database size at a 90 day horizon with a
+        band, the nightly dump size, the estimated restore time ('backup grows to X GB by <month>,
+        restore takes about Y minutes') and the three heaviest high-frequency tables or sources.
+        Fewer than three samples says 'not enough data'."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return load_data_diet(repo, deps.clock.now())
+
+        return DataDietOut.from_result(await asyncio.to_thread(load)).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_today(date: str | None = None) -> dict[str, Any]:

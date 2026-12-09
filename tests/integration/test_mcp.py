@@ -97,6 +97,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_electricity_prices",
         "get_server_health_status",
         "get_runway",
+        "get_data_diet",
         "get_daily_brief",
         "get_whats_on",
         "get_film_night",
@@ -1169,3 +1170,36 @@ async def test_mcp_log_papercut(app: FastAPI) -> None:
         assert empty.is_error is False
     with app.state.open_repo() as repo:
         assert [p.text for p in repo.list_papercuts()] == ["ugly", None]
+
+
+async def test_get_data_diet_matches_the_rest_endpoint(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    for i in range(4):
+        at = datetime(2026, 12, 1 + i, 6, 0, tzinfo=UTC)
+        payload = {
+            "table": "t",
+            "total_bytes": 1000 * (i + 1),
+            "live_rows": 10,
+            "day": at.date().isoformat(),
+        }
+        repo.upsert_record(Record("data_diet", "db_size_sample", f"t|{i}", payload, at))
+    session.commit()
+    async with connect(app) as client:
+        result = await client.call_tool("get_data_diet", {})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/data-diet")).json()
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert rest["enough_data"] is True
+    assert rest["db_bytes_per_day"] == 1000.0
+
+
+async def test_data_diet_endpoint_without_samples_says_not_enough(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        body = (await http.get("/data-diet")).json()
+
+    assert body["enough_data"] is False
+    assert body["message"] == "not enough data"

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.data_diet import get_data_diet
 from homeserver.store.repo import Repository
 
 DISK_FULL_PERCENT = 90.0
@@ -24,6 +25,9 @@ CERT_HINT = "Check the Caddy container and its DNS challenge token (README: HTTP
 DISK_HINT = "Free space (docker system prune, old backups) or grow the disk"
 BACKUP_HINT = "Run deploy/backup.sh and check its cron job"
 
+RESTORE_HINT = (
+    "Data diet: see GET /data-diet; trim the heaviest tables or move the dumps to faster disk"
+)
 GOOGLE_HINT = "Re-consent: open /oauth/google/start (wiki: Google Calendar)"
 GARMIN_HINT = "Log in again: python -m homeserver.sources.garmin.login (wiki: Garmin)"
 STORYGRAPH_HINT = (
@@ -55,6 +59,8 @@ def is_urgent(item: RunwayItem) -> bool:
         return False
     if item.name.startswith("disk"):
         limit = URGENT_DISK_DAYS
+    elif item.name == "restore":
+        return item.days_left == 0.0  # amber only once a restore is estimated over the threshold
     elif item.name == "backup":
         limit = URGENT_BACKUP_DAYS
     else:
@@ -167,6 +173,22 @@ def backup_item(repo: Repository, settings: Settings) -> RunwayItem:
     return RunwayItem(name, max(0.0, round(limit_days - age / 1440, 1)), BACKUP_HINT)
 
 
+def restore_item(repo: Repository, now: datetime) -> RunwayItem:
+    """Days until the estimated restore time passes the alert threshold (0 when already over)."""
+    name = "restore"
+    diet = get_data_diet(repo, now)
+    if not diet.enough_data:
+        return RunwayItem(name, None, RESTORE_HINT, diet.message)
+    if diet.restore_minutes_now is None:
+        return RunwayItem(name, None, RESTORE_HINT, "no backup size and duration logged yet")
+    hint = f"{RESTORE_HINT} (restore about {diet.restore_minutes_now:.0f} min now)"
+    if diet.days_to_restore_alert is None:
+        return RunwayItem(
+            name, None, hint, f"restore about {diet.restore_minutes_now:.0f} min, not growing"
+        )
+    return RunwayItem(name, diet.days_to_restore_alert, hint)
+
+
 def google_item(repo: Repository, settings: Settings, now: datetime) -> RunwayItem | None:
     """Google refresh token: 7 days from the last consent while the OAuth app is in Testing."""
     name = "google"
@@ -220,6 +242,7 @@ def runway(
         certificate_item(settings, now, cert_fetcher),
         *disk_items(repo, now),
         backup_item(repo, settings),
+        restore_item(repo, now),
     ]
     items += [
         i
