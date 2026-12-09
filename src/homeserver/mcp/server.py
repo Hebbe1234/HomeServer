@@ -58,7 +58,7 @@ from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_t
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
 from homeserver.api.tripwires import TripwireOut
-from homeserver.api.weather import CurrentWeather, ForecastSkillOut
+from homeserver.api.weather import CurrentWeather, ForecastSkillOut, UnusualDayOut
 from homeserver.api.week_margin import build_week_margin
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
@@ -70,6 +70,8 @@ from homeserver.core.config import Settings
 from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
 from homeserver.mcp.exposure import args_hash, count_rows, tag_for
+from homeserver.normals import MAX_DAYS
+from homeserver.normals import get_unusual as compute_unusual
 from homeserver.pencilled import get_pencilled as _get_pencilled
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
@@ -253,6 +255,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 )
 
         return (await asyncio.to_thread(load)).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_weather_unusual(days: int = MAX_DAYS) -> list[dict[str, Any]]:
+        """Forecast days (today and the next `days - 1`, 1-3, default 3) whose mean temperature
+        is far outside the climate normal (1991-2020, +/-7 days) for the time of year, each
+        with direction (cold or warm), temp_c, median_c and a phrase such as "Coldest 4 December
+        since 2010". An empty list means the coming days are ordinary."""
+
+        def load() -> list[dict[str, Any]]:
+            with deps.open_repo() as repo:
+                found = compute_unusual(
+                    repo, deps.settings, deps.clock, max(1, min(days, MAX_DAYS))
+                )
+            return [UnusualDayOut.from_unusual(u).model_dump(mode="json") for u in found]
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def source_status() -> list[dict[str, Any]]:

@@ -23,6 +23,7 @@ UNTAGGED: Final = "untagged"
 TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_weather": ToolTag("public", ("weather",)),
     "get_forecast_skill": ToolTag("public", ("weather",)),
+    "get_weather_unusual": ToolTag("public", ("weather", "climate")),
     "source_status": ToolTag("public", ()),
     "get_data_gaps": ToolTag("public", ()),
     "get_pencilled": ToolTag("personal", ("gcal",)),
