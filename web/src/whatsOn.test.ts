@@ -14,6 +14,7 @@ function ev(kind: EventKind, title: string, start: string, over: Partial<WhatsOn
     language: null,
     three_d: null,
     price: null,
+    free: false,
     seen: false,
     ...over,
   };
@@ -28,6 +29,7 @@ describe("chipOf", () => {
     expect(chipOf("exhibition")).toBe("culture");
     expect(chipOf("market")).toBe("culture");
     expect(chipOf("sport")).toBe("culture");
+    expect(chipOf("library")).toBe("library");
   });
 });
 

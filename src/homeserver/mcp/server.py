@@ -868,9 +868,10 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         include_past: bool = False,
     ) -> dict[str, Any]:
         """What's on in Aalborg (concerts, and films when a cinema source exists), soonest first
-        (kind, title, venue, start, end, url, price, language, three_d, seen). Filters combine:
+        (kind, title, venue, start, end, url, price, free, language,
+        three_d, seen). Filters combine:
         `date` (ISO date at home), `kind` (film, theatre, concert, exhibition, festival, market,
-        sport, other) and `venue` (part of the name). Past events are left out unless
+        sport, library, other) and `venue` (part of the name). Past events are left out unless
         `include_past`. `seen` is true only for films matched in the Letterboxd diary."""
         try:
             check_kind(kind)

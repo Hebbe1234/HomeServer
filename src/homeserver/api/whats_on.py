@@ -27,6 +27,7 @@ class WhatsOnEventOut(BaseModel):
     language: str | None
     three_d: bool | None
     price: float | None
+    free: bool
     seen: bool
 
 

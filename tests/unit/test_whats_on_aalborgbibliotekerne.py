@@ -36,7 +36,7 @@ def test_parse_maps_fields() -> None:
     first = events[0]
     assert first.title == "Vi julehygger med dig på Nibe Bibliotek"
     assert first.venue == "Nibe Bibliotek" and first.provider == "aalborgbibliotekerne"
-    assert first.kind == "other"
+    assert first.kind == "library"
     assert first.start.isoformat() == "2026-12-01T10:00:00+01:00"
     assert first.end is not None and first.end.isoformat() == "2026-12-23T15:00:00+01:00"
     assert first.url == (

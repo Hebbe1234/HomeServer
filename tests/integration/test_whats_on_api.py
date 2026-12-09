@@ -201,9 +201,34 @@ async def test_rest_returns_filtered_data(app: FastAPI, session: Session) -> Non
         "language": None,
         "three_d": None,
         "price": 100.0,
+        "free": False,
         "seen": True,
     }
     assert body["stale"] is False
+
+
+async def test_library_kind_and_free_flag(app: FastAPI, session: Session) -> None:
+    event(
+        session,
+        "l1",
+        "Strikkecafe",
+        NOW + timedelta(days=1),
+        "library",
+        "Hovedbiblioteket",
+        free=True,
+    )
+    event(session, "l2", "Foredrag", NOW + timedelta(days=2), "library", "Nibe", free=False)
+    event(session, "c1", "Band", NOW + timedelta(days=1))
+    Repository(session).mark_success("whats_on", NOW - timedelta(hours=1))
+
+    body = (await get(app, "/whats-on?kind=library")).json()
+
+    assert [(e["title"], e["free"]) for e in body["events"]] == [
+        ("Strikkecafe", True),
+        ("Foredrag", False),
+    ]
+    everything = (await get(app, "/whats-on")).json()
+    assert {e["title"]: e["free"] for e in everything["events"]}["Band"] is False
 
 
 async def test_rest_rejects_bad_kind_and_date(app: FastAPI) -> None:
