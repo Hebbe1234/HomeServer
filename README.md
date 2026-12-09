@@ -352,6 +352,10 @@ The `inflation` source reads Statistics Denmark's consumer price index (Statbank
 
 The `weather` records also carry a `daily` list (`date`, `sunrise`, `sunset` as UTC ISO text, `daylight_seconds`) for the next 16 days, requested with `daily=sunrise,sunset,daylight_duration`; `homeserver.daylight.sunset_after_again` turns it into the winter countdown ("sunset after 16:00 again on <date>").
 
+## Data diet
+
+The `data_diet` source measures what the database weighs, once a week (and again after every restart, at most one row per table and day): per table the total, table and index bytes plus live and dead row counts (`pg_total_relation_size`, `pg_stat_user_tables`), the payload bytes and row count per source inside the shared `records` table, and one sample per nightly dump. `deploy/backup.sh` appends the dump's time, size and duration (and the archive's size) to `backup-sizes.log` next to the dumps (trimmed to 400 lines); the hub reads it through the read-only `/backups` mount. A missing log (dev host, first run) is not an error. Only counts and bytes are stored. Panels: "Data diet: ..." on the Hub data Grafana dashboard. Settings: `HOMESERVER_DATA_DIET_INTERVAL_MINUTES`, `HOMESERVER_DATA_DIET_MAX_AGE_MINUTES`.
+
 ## Claude usage
 
 The hub can count Claude Code token usage from the session transcripts (`~/.claude/projects/**/*.jsonl`).

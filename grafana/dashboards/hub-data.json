@@ -3539,6 +3539,162 @@
           "rawSql": "SELECT observed_at AS time,\n       payload->>'group' AS metric,\n       (payload->>'yoy_pct')::numeric AS yoy_pct\nFROM grafana_records\nWHERE source = 'inflation' AND kind = 'pris' AND payload->>'yoy_pct' IS NOT NULL AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 80,
+      "type": "timeseries",
+      "title": "Data diet: heaviest tables (bytes)",
+      "description": "Total size (table, indexes, TOAST) of the ten largest tables, sampled once a week. Counts and bytes only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 370
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": true,
+            "showPoints": "auto"
+          },
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'table' AS metric,\n       (payload->>'total_bytes')::bigint AS bytes\nFROM grafana_records\nWHERE source = 'data_diet' AND kind = 'db_size_sample' AND $__timeFilter(observed_at)\n  AND payload->>'table' IN (\n    SELECT payload->>'table' FROM grafana_records\n    WHERE source = 'data_diet' AND kind = 'db_size_sample'\n    ORDER BY (payload->>'total_bytes')::bigint DESC LIMIT 10)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 81,
+      "type": "timeseries",
+      "title": "Data diet: records payload bytes per source",
+      "description": "Stored payload bytes per source inside the shared records table, sampled once a week.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 370
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": true,
+            "showPoints": "auto"
+          },
+          "unit": "bytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'source' AS metric,\n       (payload->>'payload_bytes')::bigint AS bytes\nFROM grafana_records\nWHERE source = 'data_diet' AND kind = 'records_source_sample' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 82,
+      "type": "timeseries",
+      "title": "Data diet: nightly dump size and duration",
+      "description": "Size of each nightly pg_dump (dump_bytes) and how long it took (seconds), from the log deploy/backup.sh keeps.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 379
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": true,
+            "showPoints": "auto"
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       (payload->>'dump_bytes')::bigint AS dump_bytes,\n       (payload->>'seconds')::numeric AS seconds\nFROM grafana_records\nWHERE source = 'data_diet' AND kind = 'backup_size_sample' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

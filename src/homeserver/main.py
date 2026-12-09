@@ -119,6 +119,7 @@ from homeserver.sources.climate.client import parse_base_years
 from homeserver.sources.climate.source import ClimateSource
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.commute.windows import parse_windows
+from homeserver.sources.data_diet.source import DataDietSource
 from homeserver.sources.edition.source import EditionSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fjord.client import parse_stations
@@ -506,6 +507,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 SystemClock(),
                 settings.runway_interval_minutes,
                 settings.runway_max_age_minutes,
+            )
+        )
+        registry.register(
+            DataDietSource(
+                open_repo,
+                SystemClock(),
+                settings.backup_dir,
+                settings.data_diet_interval_minutes,
+                settings.data_diet_max_age_minutes,
             )
         )
     return registry

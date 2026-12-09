@@ -145,6 +145,7 @@ assert_out_has() { grep -q -- "$1" "$TMP/out" || fail "stdout missing: $1"; }
 # DOCKER_FAIL=1 makes docker exit 1 (db container down); DOCKER_EXIT=N exits N after printing the dump (partial dump); DOCKER_SQL is the "dump" it prints.
 setup_backup_env() {
   setup_env
+  unset SIZE_LOG SIZE_LOG_KEEP
   export BACKUP_DIR="$TMP/backups"
   export KEEP=14
   export ARCHIVE_DIR="$TMP/no-archive" ARCHIVE_MAX_BYTES=1000000

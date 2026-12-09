@@ -228,6 +228,10 @@ class Settings(BaseSettings):
     # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.
     runway_interval_minutes: int = Field(default=60, gt=0)
     runway_max_age_minutes: int = Field(default=180, gt=0)
+    # Weekly table sizes and the nightly dump's size/duration (data diet); the dump log is read
+    # from backup_dir.
+    data_diet_interval_minutes: int = Field(default=10080, gt=0)
+    data_diet_max_age_minutes: int = Field(default=20160, gt=0)
     # NOAA Kp index and forecast (space weather), one small JSON file every 3 hours.
     space_weather_interval_minutes: int = Field(default=180, gt=0)
     space_weather_max_age_minutes: int = Field(default=540, gt=0)

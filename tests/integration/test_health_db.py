@@ -26,13 +26,17 @@ async def test_health_reports_db_up(database_url: str) -> None:
         "degraded": [
             "weather",
             "weather_forecast",
+            "climate",
             "electricity",
             "fuel",
             "space_weather",
+            "fjord",
             "nature",
+            "arr",
             "whats_on",
             "server",
             "runway",
+            "data_diet",
         ]
     }
 

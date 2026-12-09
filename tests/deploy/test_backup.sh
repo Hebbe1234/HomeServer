@@ -175,6 +175,42 @@ test_backup_prunes_old_archive_backups() {
   [ ! -e "$BACKUP_DIR/archive-20200101-000001.tar.gz" ] || fail "oldest not pruned" || return 1
 }
 
+test_backup_appends_size_and_duration_to_log() {
+  export ARCHIVE_DIR="$TMP/archive" ARCHIVE_MAX_BYTES=10000
+  make_archive "$ARCHIVE_DIR" 2
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  run_backup
+  local log="$BACKUP_DIR/backup-sizes.log" dump
+  [ "$(wc -l <"$log")" -eq 2 ] || fail "expected 2 log lines, got $(wc -l <"$log")" || return 1
+  dump=$(stat -c %s "$(find "$BACKUP_DIR" -name 'homeserver-*.sql.gz' | sort | tail -n 1)")
+  grep -qE "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z dump_bytes=[0-9]+ seconds=[0-9]+ archive_bytes=[0-9]+$" "$log" ||
+    fail "bad line: $(cat "$log")" || return 1
+  grep -q "dump_bytes=$dump " "$log" || fail "dump size missing: $(cat "$log")" || return 1
+}
+
+test_backup_size_log_is_trimmed_and_not_counted_as_backup() {
+  export SIZE_LOG_KEEP=3
+  local i
+  for i in 1 2 3 4; do run_backup; done
+  [ "$(wc -l <"$BACKUP_DIR/backup-sizes.log")" -eq 3 ] || fail "log not trimmed" || return 1
+  [ -z "$(find "$BACKUP_DIR" -name '.homeserver-tmp.*')" ] || fail "temp file left" || return 1
+}
+
+test_backup_size_log_failure_never_fails_backup() {
+  export SIZE_LOG="$TMP/no-such-dir/sizes.log"
+  run_backup
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  [ "$(count_backups)" -eq 1 ] || fail "db backup missing" || return 1
+}
+
+test_backup_failure_writes_no_size_line() {
+  export DOCKER_FAIL=1
+  run_backup
+  [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
+  [ ! -e "$BACKUP_DIR/backup-sizes.log" ] || fail "size line written for a failed backup" || return 1
+}
+
 test_unit_files_have_expected_lines() {
   local svc="$REPO_ROOT/deploy/homeserver-backup.service" tim="$REPO_ROOT/deploy/homeserver-backup.timer"
   grep -qx 'ExecStart=/opt/homeserver/deploy/backup.sh' "$svc" || fail "ExecStart" || return 1
