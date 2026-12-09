@@ -59,6 +59,8 @@ GUIDANCE = (
     'of a month only) as one section "Stated versus lived", numbers only, no verdict. '
     "Add `ship_line` (when everything the owner approved will be built, from the agents' recent "
     "throughput) as one line when present. "
+    "Add `inflation_line` (the owner's own 12-month price rise against the headline) as one line "
+    "when present. "
     "End with a few questions to reflect on."
 )
 
@@ -121,6 +123,7 @@ class WeeklyReviewOut(BaseModel):
     unusual_line: str | None = None
     priorities_line: str | None = None
     ship_line: str | None = None
+    inflation_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -154,6 +157,7 @@ class WeeklyReviewOut(BaseModel):
             unusual_line=result.unusual_line,
             priorities_line=result.priorities_line,
             ship_line=result.ship_line,
+            inflation_line=result.inflation_line,
         )
 
 

@@ -159,3 +159,16 @@ async def test_rest_and_mcp_match_and_leak_no_payees(app: FastAPI, session: Sess
 async def test_rest_empty_state(app: FastAPI) -> None:
     body = (await get(app, "/inflation")).json()
     assert body["state"] == "no_data" and body["personal_pct"] is None and body["categories"] == []
+
+
+async def test_inflation_line_in_rest_and_weekly_review(app: FastAPI, session: Session) -> None:
+    empty = await get(app, "/inflation")
+    assert empty.json()["line"] is None
+    assert (await get(app, "/weekly-review")).json()["inflation_line"] is None
+
+    seed(session)
+
+    line = (await get(app, "/inflation")).json()["line"]
+    assert line.startswith("Your prices rose ") and "the headline says 1.9%" in line
+    assert "Food +6.1% is why." in line and "Behind your allowance: Transport." in line
+    assert (await get(app, "/weekly-review")).json()["inflation_line"] == line

@@ -3017,3 +3017,9 @@ button.gap-cell {
 .papercut-toast {
   font-size: 0.85rem;
 }
+
+.ynab-inflation {
+  color: var(--muted);
+  font-family: var(--sans);
+  margin: 0.4em 0 1em;
+}

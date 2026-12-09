@@ -150,3 +150,18 @@ def personal_inflation(
         missing=missing,
         summary=summary,
     )
+
+
+def inflation_sentence(result: PersonalInflation) -> str | None:
+    """One plain sentence for the weekly review and the Budget screen; None without data."""
+    if result.state != "ok" or result.personal_pct is None or not result.categories:
+        return None
+    top = result.categories[0]
+    line = f"Your prices rose {result.personal_pct}% over 12 months"
+    if result.headline_pct is not None:
+        line += f"; the headline says {result.headline_pct}%"
+    line += f". {top.name} {top.price_change_pct:+.1f}% is why."
+    behind = [c.name for c in result.categories if c.behind_allowance]
+    if behind:
+        line += f" Behind your allowance: {', '.join(behind)}."
+    return line
