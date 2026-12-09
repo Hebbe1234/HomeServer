@@ -9,7 +9,7 @@ CREATE OR REPLACE VIEW grafana_records AS
               ELSE payload END AS payload,
          observed_at
   FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'ark');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'ark', 'agent_runs');
 
 -- Auth monitoring (#549). Metadata only: never token hashes, session ids, subjects or emails.
 -- The tables come from migrations 0007-0009, which have run by the time this file is applied.
@@ -211,5 +211,17 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
     GRANT SELECT ON grafana_papercut, grafana_papercut_cluster TO grafana_ro;
+  END IF;
+END $$;
+
+-- Agent yield (#1187): what and when the cron agents shipped; kind, time and the needs-human flag
+-- only. The issue and PR numbers (and everything else about them) are left out.
+CREATE OR REPLACE VIEW grafana_agent_ship_event AS
+  SELECT kind, occurred_at, needs_human
+  FROM agent_ship_event;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_agent_ship_event TO grafana_ro;
   END IF;
 END $$;

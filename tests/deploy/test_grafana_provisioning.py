@@ -234,6 +234,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Papercuts: clusters filed as issues",
         "Ark: zim size and age per book",
         "Ark: source health",
+        "Agent yield: runs per agent",
+        "Agent yield: tokens per shipped item",
     }
 
 
@@ -268,6 +270,7 @@ READABLE = {
     "grafana_pruning_answer",
     "grafana_papercut",
     "grafana_papercut_cluster",
+    "grafana_agent_ship_event",
 }
 
 
@@ -882,6 +885,23 @@ def test_ark_panels_show_zim_size_and_age_per_book() -> None:
     health = panels["Ark: source health"]["targets"][0]["rawSql"]
     assert "source_status" in health and "source = 'ark'" in health
     assert "ark" in _whitelisted_sources()
+
+
+def test_agent_yield_view_and_panels_expose_no_numbers_or_text() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_agent_ship_event") :].split(";")[0]
+    assert "FROM agent_ship_event" in view and "SELECT *" not in view
+    assert "number" not in view
+    assert "GRANT SELECT ON grafana_agent_ship_event TO grafana_ro" in sql
+    assert "agent_runs" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels()}
+    runs = panels["Agent yield: runs per agent"]["targets"][0]
+    assert runs["format"] == "time_series"
+    assert "source = 'agent_runs'" in runs["rawSql"]
+    assert "$__timeFilter(observed_at)" in runs["rawSql"]
+    tokens = panels["Agent yield: tokens per shipped item"]["targets"][0]
+    assert "FROM grafana_agent_ship_event" in tokens["rawSql"]
+    assert "source = 'claude_usage'" in tokens["rawSql"]
 
 
 def test_exposure_view_is_aggregates_only() -> None:
