@@ -34,8 +34,15 @@ function budget(over: Partial<Budget> = {}): Budget {
   };
 }
 
-function serve(body: unknown, status = 200) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+function serve(body: unknown, status = 200, inflation: { line: string | null } = { line: null }) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === "/inflation"
+        ? new Response(JSON.stringify(inflation))
+        : new Response(JSON.stringify(body), { status }),
+    ),
+  );
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -58,6 +65,20 @@ describe("YnabPage", () => {
     expect(screen.getByText("Rent")).toBeInTheDocument();
     expect(screen.getByText("Checking")).toBeInTheDocument();
     expect(screen.getByText(/Subscriptions/)).toBeInTheDocument();
+  });
+
+  it("shows the personal inflation line from the hub when there is one", async () => {
+    const line = "Your prices rose 3.2% over 12 months; the headline says 1.9%. Food +6.1% is why.";
+    serve(budget(), 200, { line });
+    render(<YnabPage />);
+    expect(await screen.findByLabelText("Personal inflation")).toHaveTextContent(line);
+  });
+
+  it("shows no inflation line without data", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    await screen.findByText("Day 15 of 30");
+    expect(screen.queryByLabelText("Personal inflation")).not.toBeInTheDocument();
   });
 
   it("shows a hero with the total left to spend", async () => {

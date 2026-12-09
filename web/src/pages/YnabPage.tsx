@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { addWish } from "../api/coolingOff";
+import { fetchInflationLine } from "../api/inflation";
 import { fetchBudget, formatMoney, type Budget, type BudgetCategory } from "../api/budget";
 import { SourcePage } from "../components/SourcePage";
 import { WishDrawer } from "../components/WishDrawer";
@@ -38,6 +39,7 @@ export default function YnabPage() {
   const { wishes, refresh: refreshWishes } = useWishes();
   const [data, setData] = useState<Budget | null>(null);
   const [failed, setFailed] = useState(false);
+  const [inflation, setInflation] = useState<string | null>(null);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -49,6 +51,10 @@ export default function YnabPage() {
       .catch(() => {
         if (!ctl.signal.aborted) setFailed(true);
       });
+    // The line is optional: a failure just leaves it out.
+    fetchInflationLine(ctl.signal)
+      .then(setInflation)
+      .catch(() => undefined);
     return () => ctl.abort();
   }, []);
 
@@ -86,6 +92,12 @@ export default function YnabPage() {
               />
             )}
           </section>
+
+          {inflation && (
+            <p className="ynab-inflation" aria-label="Personal inflation">
+              {inflation}
+            </p>
+          )}
 
           <div className="ynab-grid">
           {data.groups.map((g) => (

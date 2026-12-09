@@ -2,6 +2,8 @@ import pytest
 
 from homeserver.inflation import (
     CategoryInput,
+    PersonalInflation,
+    inflation_sentence,
     month_back,
     personal_inflation,
     series_growth,
@@ -92,3 +94,27 @@ def test_nothing_usable_is_a_clear_empty_state() -> None:
     assert r.state == "no_data" and r.personal_pct is None and r.summary
     r = personal_inflation(CATS, {}, None, None)
     assert r.state == "no_data" and r.categories == []
+
+
+def _result() -> PersonalInflation:
+    return personal_inflation(CATS, SERIES, ramp(0.04), "2026-10")
+
+
+def test_review_line_names_personal_headline_and_driver() -> None:
+    line = inflation_sentence(_result())
+    assert line is not None
+    assert line.startswith("Your prices rose ")
+    assert "the headline says 4.0%" in line
+    assert "Food +6.1% is why." in line
+
+
+def test_review_line_lists_categories_behind_allowance() -> None:
+    line = inflation_sentence(_result())
+    assert line is not None
+    assert line.endswith("Behind your allowance: Food, Leisure.")
+
+
+def test_review_line_without_headline_and_without_data() -> None:
+    no_head = inflation_sentence(personal_inflation(CATS, SERIES, None, "2026-10"))
+    assert no_head is not None and "headline" not in no_head
+    assert inflation_sentence(personal_inflation([], {}, None, None)) is None

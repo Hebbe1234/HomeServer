@@ -19,6 +19,7 @@ from homeserver.fjord import review_month_line
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
+from homeserver.inflation import inflation_sentence
 from homeserver.light import weekly_outdoor_minutes
 from homeserver.nature import nature_line
 from homeserver.normals import observed_unusual_line
@@ -29,6 +30,7 @@ from homeserver.pruning_admin import muted_sources
 from homeserver.queries import (
     GRAVEYARD_THRESHOLD,
     get_completion_history,
+    get_personal_inflation,
     get_ship_clock,
     get_task_drift,
 )
@@ -118,6 +120,7 @@ class WeeklyReview:
     ship_line: str | None = (
         None  # ship clock band, e.g. 'Everything approved lands ...'; None w/o data
     )
+    inflation_line: str | None = None  # 'Your prices rose X% ...'; None without data
 
 
 def last_full_week_start(today: date) -> date:
@@ -429,6 +432,11 @@ def ship_line(repo: Repository, clock: Clock) -> str | None:
     return None if projection.status == "not_enough_data" else projection.message
 
 
+def inflation_review_line(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    """The personal-inflation sentence; None until prices and spending both exist."""
+    return inflation_sentence(get_personal_inflation(repo, settings, clock).inflation)
+
+
 def horizon_review_line(
     snapshots: list[Record], repo: Repository, settings: Settings, week_start: date
 ) -> str | None:
@@ -699,4 +707,5 @@ def get_weekly_review(
         _unusual_line(repo, settings, obs),
         _priorities_line(repo, settings, week_start, today),
         ship_line(repo, clock),
+        inflation_review_line(repo, settings, clock),
     )

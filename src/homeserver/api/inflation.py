@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.inflation import inflation_sentence
 from homeserver.queries import PersonalInflationResult, get_personal_inflation
 from homeserver.store.repo import Repository
 
@@ -27,6 +28,7 @@ class Inflation(BaseModel):
 
     state: str  # ok, no_mapping or no_data
     summary: str
+    line: str | None  # the one-sentence review line; None without data
     period: str | None
     personal_pct: float | None
     headline_pct: float | None
@@ -43,6 +45,7 @@ class Inflation(BaseModel):
         return cls(
             state=i.state,
             summary=i.summary,
+            line=inflation_sentence(i),
             period=i.period,
             personal_pct=i.personal_pct,
             headline_pct=i.headline_pct,
