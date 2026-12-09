@@ -46,6 +46,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_reentry": ToolTag("personal", ("todoist", "gcal")),
     "get_quest": ToolTag("personal", ()),
     "get_week_margin": ToolTag("personal", ("gcal", "todoist")),
+    "get_revealed_priorities": ToolTag("personal", ("gcal", "todoist")),
     "get_event_dossier": ToolTag("personal", ("gcal",)),
     "get_horizon": ToolTag("personal", ("gcal",)),
     "get_night_shift": ToolTag("personal", ()),

@@ -12,6 +12,11 @@ class Completion:
     project_id: str
     labels: list[str]
     completed_at: datetime
+    duration_minutes: int | None = None
+
+
+def _minutes(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def completions_from_snapshots(
@@ -39,6 +44,7 @@ def completions_from_snapshots(
                         project_id=t.get("project_id", ""),
                         labels=list(t.get("labels", [])),
                         completed_at=completed_at,
+                        duration_minutes=_minutes(t.get("duration_minutes")),
                     )
                 )
     completions.sort(key=lambda c: (c.completed_at, c.task_id))

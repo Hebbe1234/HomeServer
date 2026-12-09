@@ -6,6 +6,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -76,6 +77,8 @@ from homeserver.mcp.exposure import args_hash, count_rows, tag_for
 from homeserver.pencilled import get_pencilled as _get_pencilled
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
+from homeserver.priorities import Rulebook
+from homeserver.priorities_mirror import build_priorities_mirror, parse_month
 from homeserver.queries import (
     get_arr_shelf as _get_arr_shelf,
 )
@@ -145,6 +148,8 @@ class McpDeps:
     clock: Clock
     sources: Callable[[], list[Source]]
     open_repo: Callable[[], AbstractContextManager[Repository]]
+    # The priorities rulebook (None = feature off); looked up at call time.
+    rulebook: Callable[[], Rulebook | None] = lambda: None
 
 
 log = logging.getLogger(__name__)
@@ -568,6 +573,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_week_margin(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_revealed_priorities(month: str | None = None) -> dict[str, Any]:
+        """Stated versus revealed priorities for one calendar month (`month` as YYYY-MM,
+        default the previous month): hours per life area from your calendar events and
+        completed tasks, matched with your own rulebook, `unmapped_hours`, hours that went to
+        areas linked to your goals and a plain `text` sentence. Numbers only, no score or
+        advice. Returns `enabled: false` with empty text when the rulebook is not configured."""
+        rulebook = deps.rulebook()
+        if rulebook is None:
+            return {"enabled": False, "text": ""}
+        target = parse_month(month, deps.clock.now(), ZoneInfo(deps.settings.timezone))
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_priorities_mirror(repo, deps.settings, rulebook, target)
 
         return await asyncio.to_thread(load)
 

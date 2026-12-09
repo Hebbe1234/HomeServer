@@ -55,6 +55,7 @@ from homeserver.api.pencilled import router as pencilled_router
 from homeserver.api.podcast import router as podcast_router
 from homeserver.api.presence import router as presence_router
 from homeserver.api.prices import router as prices_router
+from homeserver.api.priorities import router as priorities_router
 from homeserver.api.quest import router as quest_router
 from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
@@ -658,6 +659,7 @@ def create_app(
             sources=sources.all,
             # Looked up on app.state at call time so tests can substitute it.
             open_repo=lambda: app.state.open_repo(),
+            rulebook=lambda: app.state.rulebook,
         )
     )
     # Must be created before the lifespan runs: it creates mcp.session_manager.
@@ -670,7 +672,6 @@ def create_app(
         if rulebook is not None:
             with open_repo() as repo:
                 rulebook.check_goal_ids(g.id for g in repo.list_goals(include_archived=True))
-            app.state.rulebook = rulebook
         nightly = []
         if resolved.instapaper_access_token is not None:
             nightly.append(
@@ -773,6 +774,7 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware)  # outermost: also on 401/403/429 and 400s
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=resolved.allowed_host_list)
     app.state.settings = resolved
+    app.state.rulebook = rulebook
     app.state.engine = engine
     app.state.clock = app_clock
     app.state.registry = sources
@@ -840,6 +842,7 @@ def create_app(
     app.include_router(night_shift_router)
     app.include_router(quest_router)
     app.include_router(week_margin_router)
+    app.include_router(priorities_router)
     app.include_router(horizon_router)
     app.include_router(welfare_router)
     app.include_router(sky_router)
