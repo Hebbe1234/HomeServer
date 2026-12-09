@@ -62,7 +62,7 @@ async def _get(app: FastAPI) -> dict[str, object]:
 async def test_feature_off_returns_empty(database_url: str, session: Session) -> None:
     _seed(session)
     body = await _get(_app(database_url, session, windows=""))
-    assert body == {"status": "off", "patches": []}
+    assert body == {"status": "off", "patches": [], "text": None}
 
 
 async def test_without_stored_sunlight_status_is_unknown(
@@ -70,13 +70,13 @@ async def test_without_stored_sunlight_status_is_unknown(
 ) -> None:
     _seed(session, hours=False)
     body = await _get(_app(database_url, session))
-    assert body == {"status": "unknown", "patches": []}
+    assert body == {"status": "unknown", "patches": [], "text": None}
 
 
 async def test_grey_day_returns_no_patches(database_url: str, session: Session) -> None:
     _seed(session, dni=50.0)
     body = await _get(_app(database_url, session))
-    assert body == {"status": "none", "patches": []}
+    assert body == {"status": "none", "patches": [], "text": None}
 
 
 async def test_sunny_day_patch_overlapping_free_time_is_free(
@@ -100,6 +100,8 @@ async def test_sunny_day_patch_overlapping_free_time_is_free(
         datetime(2026, 12, 1, 9, tzinfo=UTC) <= start < end <= datetime(2026, 12, 1, 13, tzinfo=UTC)
     )
     assert patch["minutes"] >= 100
+    text = body["text"]
+    assert isinstance(text, str) and text.startswith("Sun in the south ")
 
 
 async def test_patch_inside_a_meeting_is_not_free(database_url: str, session: Session) -> None:
@@ -110,3 +112,4 @@ async def test_patch_inside_a_meeting_is_not_free(database_url: str, session: Se
     assert patches[0]["free"] is False
     assert patches[0]["free_minutes"] == 0
     assert patches[0]["free_from"] is None
+    assert body["text"] is None

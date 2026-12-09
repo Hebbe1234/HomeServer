@@ -101,3 +101,24 @@ def get_sun_patches(repo: Repository, settings: Settings, clock: Clock) -> SunPa
             )
     patches.sort(key=lambda p: (p.starts_at, p.window))
     return SunPatchResult("ok" if patches else "none", patches)
+
+
+MIN_NOTE_MINUTES = 20  # shorter patches are not worth a line
+
+
+def sun_patch_line(result: SunPatchResult, now: datetime, tz_name: str) -> str | None:
+    """One line about the earliest patch that is long enough, not over and free per the
+    calendar; None on grey days, with a busy calendar or when the feature is off."""
+    tz = ZoneInfo(tz_name)
+    for p in sorted(result.patches, key=lambda x: x.starts_at):
+        if not p.free or p.free_from is None or p.free_until is None:
+            continue
+        if p.minutes < MIN_NOTE_MINUTES or p.ends_at <= now:
+            continue
+        a, b = p.starts_at.astimezone(tz), p.ends_at.astimezone(tz)
+        f, u = p.free_from.astimezone(tz), p.free_until.astimezone(tz)
+        return (
+            f"Sun in the {p.window} {a:%H:%M}-{b:%H:%M}, clear sky. "
+            f"Your calendar is free {f:%H:%M}-{u:%H:%M}: coffee in the sun?"
+        )
+    return None

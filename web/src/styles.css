@@ -1906,13 +1906,15 @@ body {
   color: var(--muted);
 }
 
-.light-note {
+.light-note,
+.sun-patch-note {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
   min-width: 0;
 }
 
-.light-note-text {
+.light-note-text,
+.sun-patch-note-text {
   margin: 0;
   color: var(--muted);
 }
