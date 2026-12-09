@@ -97,6 +97,7 @@ def test_registry_without_token_has_no_todoist() -> None:
         "nature",
         "arr",
         "whats_on",
+        "meter",
         "checkin",
         "server",
     ]
@@ -138,6 +139,7 @@ def test_empty_token_counts_as_not_configured(monkeypatch: pytest.MonkeyPatch) -
         "nature",
         "arr",
         "whats_on",
+        "meter",
         "checkin",
         "server",
     ]

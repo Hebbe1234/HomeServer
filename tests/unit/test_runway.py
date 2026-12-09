@@ -354,3 +354,29 @@ def test_restore_row_is_amber_above_ten_minutes() -> None:
 
     assert item.days_left == 0.0
     assert is_urgent(item)
+
+
+def el(**over: Any) -> Settings:
+    return settings(eloverblik_refresh_token="t", eloverblik_metering_point="571", **over)  # noqa: S106
+
+
+def test_eloverblik_not_listed_without_token() -> None:
+    assert "eloverblik" not in run([])
+    assert "eloverblik" not in run([], settings(eloverblik_token_expires="2027-01-01"))  # noqa: S106
+
+
+def test_eloverblik_days_until_expiry() -> None:
+    item = run([], el(eloverblik_token_expires="2026-12-09"))["eloverblik"]  # noqa: S106
+
+    assert item.days_left == 9.5  # from 2026-11-29 12:00 to the start of 2026-12-09
+
+
+def test_eloverblik_expired_is_zero() -> None:
+    assert run([], el(eloverblik_token_expires="2026-01-01"))["eloverblik"].days_left == 0.0  # noqa: S106
+
+
+def test_eloverblik_unknown_without_expiry_date() -> None:
+    item = run([], el())["eloverblik"]
+
+    assert item.days_left is None
+    assert item.reason is not None

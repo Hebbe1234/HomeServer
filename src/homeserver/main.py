@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
@@ -148,6 +149,8 @@ from homeserver.sources.letterboxd.import_csv import WatchlistEntry
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
+from homeserver.sources.meter.client import MeterClient
+from homeserver.sources.meter.source import MeterSource
 from homeserver.sources.nature.source import NatureSource
 from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
@@ -475,6 +478,17 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.library_max_age_minutes,
             )
         )
+    meter_client = None
+    if settings.eloverblik_refresh_token is not None and settings.eloverblik_metering_point:
+        meter_client = MeterClient(
+            httpx.AsyncClient(),
+            settings.eloverblik_refresh_token.get_secret_value(),
+            settings.eloverblik_metering_point,
+        )
+    # Registered even without secrets: it then idles and says so in its status.
+    registry.register(
+        MeterSource(meter_client, settings.meter_interval_minutes, settings.meter_max_age_minutes)
+    )
     storygraph_client = build_storygraph_client(settings)
     if storygraph_client is not None and settings.storygraph_cookie is not None:
         registry.register(
