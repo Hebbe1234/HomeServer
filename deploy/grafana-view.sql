@@ -243,3 +243,15 @@ BEGIN
     GRANT SELECT ON grafana_slow_drive TO grafana_ro;
   END IF;
 END $$;
+
+-- Retyped (#1226): repeated-instruction candidates as counts only. Status, count and first/last
+-- seen; never the fingerprint, the quoted examples or the draft text.
+CREATE OR REPLACE VIEW grafana_retyped_pattern AS
+  SELECT status, count, first_seen, last_seen
+  FROM retyped_pattern;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_retyped_pattern TO grafana_ro;
+  END IF;
+END $$;

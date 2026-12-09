@@ -4192,6 +4192,74 @@
           "rawSql": "SELECT venue, count(*) AS slow_drives, round(sum(minutes_lost), 1) AS minutes_lost\nFROM grafana_slow_drive\nWHERE venue IS NOT NULL AND $__timeFilter(observed_at)\nGROUP BY venue\nORDER BY minutes_lost DESC"
         }
       ]
+    },
+    {
+      "id": 95,
+      "type": "table",
+      "title": "Retyped: patterns by status",
+      "description": "Repeated-instruction candidates by status (new, accepted, dismissed). Counts only; no quotes or drafts.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 439
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT status, count(*) AS patterns, sum(count) AS occurrences\nFROM grafana_retyped_pattern\nGROUP BY status\nORDER BY status"
+        }
+      ]
+    },
+    {
+      "id": 96,
+      "type": "timeseries",
+      "title": "Retyped: new patterns over time",
+      "description": "Candidate patterns per week by the week they were first seen. Counts only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 439
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', first_seen AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       status AS metric,\n       count(*) AS patterns\nFROM grafana_retyped_pattern\nWHERE $__timeFilter(first_seen)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
