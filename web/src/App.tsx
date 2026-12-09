@@ -69,10 +69,11 @@ import {
   rememberOpened,
   shouldAutoOpenTriage,
 } from "./triageGate";
+import { PapercutButton } from "./components/PapercutButton";
 import { AdminLink } from "./components/AdminLink";
 import { getSourcePage } from "./pages/registry";
 import { markSeen } from "./sourceSeen";
-import { TRIAGE_HREF, useEscapeToDay, useRoute } from "./route";
+import { TRIAGE_HREF, useEscapeToDay, useRoute, type Route } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
 import { useWishes } from "./hooks/useWishes";
@@ -590,6 +591,15 @@ export default function App() {
   const route = useRoute();
   useAutoReload();
   useEscapeToDay(route.kind !== "day");
+  return (
+    <>
+      <Screen route={route} />
+      <PapercutButton screen={route.kind === "source" ? `source-${route.id}` : route.kind} />
+    </>
+  );
+}
+
+function Screen({ route }: { route: Route }) {
   if (route.kind === "day") return <DayScreen />;
   if (route.kind === "admin") return <AdminPage />;
   if (route.kind === "backlog") return <BacklogPage />;

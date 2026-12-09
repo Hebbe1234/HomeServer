@@ -31,3 +31,22 @@ export async function dismissPapercut(id: number): Promise<void> {
   });
   if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
 }
+
+export interface PapercutContext {
+  text: string | null;
+  screen: string;
+  card: string | null;
+  device_kind: string;
+  build_version: string | null;
+  events: { card: string; kind: string; at: string }[];
+}
+
+export async function addPapercut(body: PapercutContext): Promise<void> {
+  const response = await fetch("/papercuts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+}

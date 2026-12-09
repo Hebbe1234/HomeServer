@@ -316,3 +316,25 @@ test("reloads itself when the hub serves a new build", async ({ page }) => {
   await page.clock.runFor("01:00"); // and the quiet period
   await expect.poll(() => pageLoads).toBe(2);
 });
+
+test.describe("papercut button", () => {
+  test("one tap on the Day screen posts a papercut with context", async ({ page }) => {
+    const posted: unknown[] = [];
+    await page.route("**/papercuts", (route) => {
+      posted.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: {} });
+    });
+    await open(page, NORMAL);
+    await page.getByRole("button", { name: "Papercut" }).click();
+    await expect(page.getByRole("status")).toHaveText("Papercut logged");
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ screen: "day", device_kind: "laptop" });
+  });
+
+  test("is hidden once the device is marked as the wall tablet", async ({ page }) => {
+    await page.route("**/today*", (route) => route.abort("connectionrefused"));
+    await page.goto("/?device=kiosk");
+    await expect(page.getByText("Papercut", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Papercut" })).toHaveCount(0);
+  });
+});

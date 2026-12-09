@@ -13,7 +13,7 @@ export function buildIdFromHtml(html: string): string | null {
   return SCRIPT_RE.exec(html)?.[1] ?? null;
 }
 
-function runningBuild(): string | null {
+export function runningBuild(): string | null {
   const src = document
     .querySelector<HTMLScriptElement>('script[type="module"][src*="assets/"]')
     ?.getAttribute("src");
