@@ -578,6 +578,19 @@ class ShipRunRow(Base):
     error: Mapped[str | None] = mapped_column(String(200))
 
 
+class AgentShipEventRow(Base):
+    """A merged PR, closed issue or created issue with its timestamp; numbers only, no text."""
+
+    __tablename__ = "agent_ship_event"
+
+    kind: Mapped[str] = mapped_column(
+        String(16), primary_key=True
+    )  # merged_pr|closed_issue|created_issue
+    number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    needs_human: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class CoolingItemRow(Base):
     """One thing in the cooling-off drawer (see homeserver.cooling_off)."""
 

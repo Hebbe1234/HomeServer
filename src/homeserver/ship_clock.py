@@ -21,6 +21,14 @@ class MergedPr:
     closes: frozenset[int]
     created_at: datetime
     merged_at: datetime
+    number: int = 0
+
+
+@dataclass(frozen=True)
+class CreatedIssue:
+    number: int
+    created_at: datetime
+    needs_human: bool
 
 
 @dataclass(frozen=True)
@@ -30,6 +38,7 @@ class ShipFacts:
     queue_length: int  # open agent-workable issues
     stalled_human: int  # open `needs-human` issues
     idea_children: list[int] = field(default_factory=list)  # child count per approved idea
+    created: list[CreatedIssue] = field(default_factory=list)  # every issue (not PR) created
 
 
 @dataclass(frozen=True)
