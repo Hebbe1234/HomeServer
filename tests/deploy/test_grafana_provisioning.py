@@ -221,6 +221,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Normals: temperature against the p10-p90 band",
         "Normals: last fetch",
         "Sun patch: sunny forecast minutes per day",
+        "Library events: events per week by branch",
     }
 
 
@@ -275,6 +276,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
+                    or (
+                        panel["title"].startswith("Library events:")
+                        and "$__timeFilter(start)" in sql
+                    )
                     or (panel["title"].startswith("Wish log:") and "$__timeFilter(ts)" in sql)
                     or (
                         panel["title"].startswith("Completeness:")
@@ -944,3 +949,15 @@ def test_sun_patch_panel_charts_sunny_minutes_per_day_from_weather_records() -> 
     assert "sun_hours" in sql and "dni" in sql and "120" in sql
     assert "DISTINCT ON" in sql and "$__timeFilter(" in sql and "ORDER BY" in sql
     assert "weather" in _whitelisted_sources()
+
+
+def test_library_events_panel_charts_events_per_week_by_branch() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Library events: events per week by branch"]
+    target = panel["targets"][0]
+    sql = target["rawSql"]
+    assert target["format"] == "time_series"
+    assert "FROM grafana_records" in sql and "source = 'whats_on'" in sql
+    assert "'library'" in sql and "branch" in sql and "date_trunc('week'" in sql
+    assert "$__timeFilter(start)" in sql and "ORDER BY" in sql
+    assert "title" not in sql  # counts per branch only
+    assert {"whats_on"} <= _whitelisted_sources()
