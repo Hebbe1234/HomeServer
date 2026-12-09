@@ -1,7 +1,8 @@
 """Ship clock facts and the daily sample computed from them (counts and hours only, no text)."""
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from math import ceil, floor
 from statistics import mean, median
 
 WINDOW_DAYS = 30
@@ -71,4 +72,117 @@ def compute_sample(facts: ShipFacts, now: datetime) -> ShipSample:
         queue_length=facts.queue_length,
         stalled_human=facts.stalled_human,
         avg_children=round(mean(facts.idea_children), 2) if facts.idea_children else None,
+    )
+
+
+# Projection (Little's law: waiting time is queue length over throughput).
+THROUGHPUT_DAYS = 14  # trailing window of daily samples
+MIN_HISTORY_DAYS = 7  # fewer samples than this: not enough data
+AMBER_DAYS = 7  # projected finish further away than this turns the queue amber
+EMPTY_HINT = "The queue is empty: approve an idea so the agents have work."
+
+
+@dataclass(frozen=True)
+class DayPoint:
+    """One stored daily sample, reduced to what the projection reads."""
+
+    day: date
+    closed_agent: int
+    queue_length: int
+    stalled_human: int
+    avg_children: float | None
+
+
+@dataclass(frozen=True)
+class ShipClockProjection:
+    status: str  # ok | not_enough_data | empty | no_throughput
+    message: str
+    hint: str | None
+    throughput_per_day: float | None
+    queue: int
+    stalled_human: int
+    days_low: int | None
+    days_high: int | None
+    finish_from: date | None
+    finish_to: date | None
+    amber: bool
+
+
+def _empty(
+    status: str, message: str, queue: int, stalled: int, **kw: object
+) -> ShipClockProjection:
+    values: dict[str, object] = {
+        "hint": None,
+        "throughput_per_day": None,
+        "days_low": None,
+        "days_high": None,
+        "finish_from": None,
+        "finish_to": None,
+        "amber": False,
+    }
+    values.update(kw)
+    return ShipClockProjection(status, message, queue=queue, stalled_human=stalled, **values)  # type: ignore[arg-type]
+
+
+def project(samples: list[DayPoint], today: date, unexpanded_ideas: int = 0) -> ShipClockProjection:
+    """Plain-language band for when the approved queue lands, from the trailing daily samples.
+
+    The queue is the latest open agent-workable count plus `unexpanded_ideas` approved ideas
+    that have no children yet, each counted at the average children per idea from history.
+    """
+    window = sorted(
+        (s for s in samples if today - timedelta(days=THROUGHPUT_DAYS) < s.day <= today),
+        key=lambda s: s.day,
+    )
+    if len(window) < MIN_HISTORY_DAYS:
+        return _empty("not_enough_data", "Not enough data", 0, 0)
+    latest = window[-1]
+    children = next((s.avg_children for s in reversed(window) if s.avg_children), None) or 0.0
+    queue = latest.queue_length + round(unexpanded_ideas * children)
+    stalled = latest.stalled_human
+    rate = sum(s.closed_agent for s in window) / len(window)
+    waiting = f"; {stalled} waiting on you" if stalled else ""
+    if queue == 0:
+        return _empty(
+            "empty",
+            f"Nothing is queued{waiting}.",
+            queue,
+            stalled,
+            hint=EMPTY_HINT,
+            throughput_per_day=round(rate, 1),
+        )
+    if rate <= 0:
+        return _empty(
+            "no_throughput",
+            f"{queue} issues queued but none shipped lately{waiting}.",
+            queue,
+            stalled,
+            throughput_per_day=0.0,
+        )
+    days = queue / rate
+    low = max(1, floor(days * 0.8))
+    high = max(low, ceil(days))
+    start, end = today + timedelta(days=low), today + timedelta(days=high)
+    if days <= 1:
+        when = "today"
+    elif low == high:
+        when = f"{end:%a}"
+    else:
+        when = f"{start:%a} to {end:%a}"
+    message = (
+        f"Everything approved lands {when}; {queue} issues queued, "
+        f"about {f'{rate:.1f}'.removesuffix('.0')} a day{waiting}."
+    )
+    return ShipClockProjection(
+        "ok",
+        message,
+        None,
+        round(rate, 1),
+        queue,
+        stalled,
+        low,
+        high,
+        start,
+        end,
+        days > AMBER_DAYS,
     )

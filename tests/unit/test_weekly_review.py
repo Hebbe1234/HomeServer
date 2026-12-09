@@ -59,6 +59,9 @@ class FakeRepo:
     def wish_events_since(self, since: datetime) -> list[Any]:
         return []
 
+    def list_ship_samples(self, since: date) -> list[Any]:
+        return []
+
     def cooling_saved(self, start: datetime | None = None, end: datetime | None = None) -> int:
         return 0
 

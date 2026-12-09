@@ -173,3 +173,16 @@ BEGIN
     GRANT SELECT ON grafana_climate_normal TO grafana_ro;
   END IF;
 END $$;
+
+-- Ship clock (#1051): the daily counts and hour medians of closed issues and the open queue; no
+-- issue text or numbers are ever stored in the table (migration 0038).
+CREATE OR REPLACE VIEW grafana_ship_sample AS
+  SELECT sample_date, closed_agent, closed_human, median_merge_hours, median_start_hours,
+         queue_length, stalled_human, avg_children
+  FROM ship_sample;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_ship_sample TO grafana_ro;
+  END IF;
+END $$;

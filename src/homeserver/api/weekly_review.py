@@ -57,6 +57,8 @@ GUIDANCE = (
     '"Most unusual day" when present. '
     "Add `priorities_line` (hours per life area last month against the goals set; first review "
     'of a month only) as one section "Stated versus lived", numbers only, no verdict. '
+    "Add `ship_line` (when everything the owner approved will be built, from the agents' recent "
+    "throughput) as one line when present. "
     "End with a few questions to reflect on."
 )
 
@@ -118,6 +120,7 @@ class WeeklyReviewOut(BaseModel):
     saved_line: str | None = None
     unusual_line: str | None = None
     priorities_line: str | None = None
+    ship_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -150,6 +153,7 @@ class WeeklyReviewOut(BaseModel):
             saved_line=result.saved_line,
             unusual_line=result.unusual_line,
             priorities_line=result.priorities_line,
+            ship_line=result.ship_line,
         )
 
 

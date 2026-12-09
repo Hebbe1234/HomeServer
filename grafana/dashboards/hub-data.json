@@ -3747,6 +3747,110 @@
           "rawSql": "SELECT date_trunc('day', observed_at) AS time,\n       sum((payload->>'total_bytes')::bigint) AS total_bytes\nFROM grafana_records\nWHERE source = 'data_diet' AND kind = 'db_size_sample' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 84,
+      "type": "timeseries",
+      "title": "Ship clock: closed per day and queue length",
+      "description": "Agent-worked issues closed per day (closed_agent), open agent-workable issues (queue_length) and needs-human issues stalling the queue (stalled_human), from the daily ship-clock sample.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 388
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": true,
+            "showPoints": "auto"
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT sample_date::timestamptz AS time,\n       closed_agent AS closed_per_day,\n       queue_length AS queue,\n       stalled_human AS needs_human\nFROM grafana_ship_sample\nWHERE $__timeFilter(sample_date)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "type": "timeseries",
+      "title": "Ship clock: hours from issue to merge",
+      "description": "Median hours from issue creation to merged PR (median_merge_hours) and to the PR being opened (median_start_hours) over the trailing 30 days.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 388
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "lineWidth": 1,
+            "spanNulls": true,
+            "showPoints": "auto"
+          },
+          "unit": "h",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT sample_date::timestamptz AS time,\n       median_merge_hours AS to_merge_hours,\n       median_start_hours AS to_pr_hours\nFROM grafana_ship_sample\nWHERE $__timeFilter(sample_date)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
