@@ -226,6 +226,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Data diet: heaviest tables (bytes)",
         "Data diet: records payload bytes per source",
         "Data diet: nightly dump size and duration",
+        "Data diet: total database size (bytes)",
     }
 
 
@@ -984,6 +985,7 @@ def test_data_diet_panels_chart_sizes_only() -> None:
         ("Data diet: heaviest tables (bytes)", "db_size_sample"),
         ("Data diet: records payload bytes per source", "records_source_sample"),
         ("Data diet: nightly dump size and duration", "backup_size_sample"),
+        ("Data diet: total database size (bytes)", "db_size_sample"),
     ):
         target = panels[title]["targets"][0]
         sql = target["rawSql"]
