@@ -1,12 +1,12 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.clock import Clock
-from homeserver.queries import get_ship_clock
+from homeserver.queries import get_ship_clock, get_ship_what_if
 from homeserver.ship_clock import ShipClockProjection
 from homeserver.store.repo import Repository
 
@@ -35,3 +35,25 @@ class ShipClockOut(BaseModel):
 def ship_clock(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> ShipClockOut:
     clock: Clock = request.app.state.clock
     return ShipClockOut.from_result(get_ship_clock(repo, clock))
+
+
+class ShipWhatIfOut(BaseModel):
+    ideas: int
+    before: ShipClockOut
+    after: ShipClockOut
+
+
+@router.get("/ship-clock/what-if")
+def ship_clock_what_if(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    ideas: Annotated[int, Query(ge=0, le=100)] = 1,
+) -> ShipWhatIfOut:
+    """Preview of the band after approving `ideas` ideas; nothing is written."""
+    clock: Clock = request.app.state.clock
+    result = get_ship_what_if(repo, clock, ideas)
+    return ShipWhatIfOut(
+        ideas=result.ideas,
+        before=ShipClockOut.from_result(result.before),
+        after=ShipClockOut.from_result(result.after),
+    )

@@ -22,6 +22,7 @@ import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
 import PruningReview from "../components/PruningReview";
 import ShipClockPanel from "../components/ShipClockPanel";
+import ShipWhatIfMarker from "../components/ShipWhatIfMarker";
 import TasteLedger from "../components/TasteLedger";
 import WishGaps from "../components/WishGaps";
 import { BackLink } from "../components/SourcePage";
@@ -390,8 +391,10 @@ export default function AdminPage() {
           <button className="adm-btn" type="button" onClick={() => act(picked, "park", { enabled: true })}>Park selected</button>
           <button className="adm-btn" type="button" onClick={() => act(picked, "auto-breakdown", { enabled: true })}>Breakdown selected</button>
           <button className="adm-btn" type="button" onClick={() => act(picked, "reject")}>Reject selected</button>
+          <ShipWhatIfMarker ideas={picked.length} />
         </div>
       )}
+      {picked.length === 0 && <ShipWhatIfMarker ideas={1} />}
       {ideas === null && !error && <p className="empty">Loading…</p>}
       {ideas !== null && shown.length === 0 && <p className="empty">No ideas match</p>}
       <ul className="net-list">

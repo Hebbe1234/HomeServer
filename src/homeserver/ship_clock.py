@@ -186,3 +186,15 @@ def project(samples: list[DayPoint], today: date, unexpanded_ideas: int = 0) -> 
         end,
         days > AMBER_DAYS,
     )
+
+
+@dataclass(frozen=True)
+class WhatIf:
+    ideas: int
+    before: ShipClockProjection
+    after: ShipClockProjection
+
+
+def what_if(samples: list[DayPoint], today: date, ideas: int) -> WhatIf:
+    """The band now and with `ideas` more approved ideas, each at the average children."""
+    return WhatIf(ideas, project(samples, today), project(samples, today, ideas))

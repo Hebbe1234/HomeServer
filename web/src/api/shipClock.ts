@@ -25,3 +25,21 @@ export async function fetchShipClock(signal?: AbortSignal): Promise<ShipClock> {
   if (typeof body.message !== "string" || typeof body.status !== "string") throw new Error("unexpected ship clock");
   return body as ShipClock;
 }
+
+export interface ShipWhatIf {
+  ideas: number;
+  before: ShipClock;
+  after: ShipClock;
+}
+
+/** Preview the band if `ideas` more ideas were approved. Read-only; rejects on any failure. */
+export async function fetchShipWhatIf(ideas: number, signal?: AbortSignal): Promise<ShipWhatIf> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const response = await fetch(`/ship-clock/what-if?ideas=${ideas}`, {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  const body = (await response.json()) as Partial<ShipWhatIf>;
+  if (!body.before || !body.after) throw new Error("unexpected what-if");
+  return body as ShipWhatIf;
+}

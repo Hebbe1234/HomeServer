@@ -113,3 +113,19 @@ async def test_mcp_matches_rest(app: FastAPI, session: Session) -> None:
     assert result.structured_content == rest
     assert tools["get_ship_clock"].annotations is not None
     assert tools["get_ship_clock"].annotations.read_only_hint is True
+
+
+async def test_what_if_shows_before_and_after(app: FastAPI, session: Session) -> None:
+    seed(session, 10)
+    body = (await get(app, "/ship-clock/what-if?ideas=2")).json()
+    assert body["ideas"] == 2
+    assert body["before"]["queue"] == 14
+    assert body["after"]["queue"] == 22
+    assert body["after"]["finish_to"] == "2026-12-15"
+    # the stored clock is unchanged
+    assert (await get(app)).json()["queue"] == 14
+
+
+async def test_what_if_rejects_bad_counts(app: FastAPI) -> None:
+    assert (await get(app, "/ship-clock/what-if?ideas=-1")).status_code == 422
+    assert (await get(app, "/ship-clock/what-if?ideas=999")).status_code == 422
