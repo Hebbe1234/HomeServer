@@ -1917,29 +1917,6 @@ body {
   color: var(--muted);
 }
 
-.gap-reads {
-  border-top: 2px solid var(--ink);
-  padding-top: 0.5em;
-  min-width: 0;
-}
-
-.gap-reads-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
-}
-
-.gap-read-tap {
-  font: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
 .bridge-note,
 .nature-note,
 .fjord-note,

@@ -34,7 +34,6 @@ import {
 } from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
-import { GapReadsNote } from "./components/GapReadsNote";
 import { LightNote } from "./components/LightNote";
 import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
@@ -85,7 +84,6 @@ import { useStreamingNow } from "./hooks/useStreamingNow";
 import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
-import { useGapReads } from "./hooks/useGapReads";
 import { useNature } from "./hooks/useNature";
 import { useFjord } from "./hooks/useFjord";
 import { useWeatherUnusual } from "./hooks/useWeatherUnusual";
@@ -146,7 +144,6 @@ function DayScreen() {
   const arrShelf = useArrShelf();
   const freshAir = useFreshAir();
   const light = useLight();
-  const { reads: gapReads, answer: answerGapRead } = useGapReads();
   const bridgeDays = useBridgeDays();
   const nature = useNature();
   const novelty = useNovelty();
@@ -254,8 +251,6 @@ function DayScreen() {
   const hasFilmNight =
     visibleFilmNightText(filmNight, now) !== null ||
     visibleStreamingText(streamingNow, now) !== null;
-  const viewedDay = addDays(isoDate(now), offset);
-  const gapReadsToday = gapReads.filter((r) => isoDate(new Date(r.start)) === viewedDay);
   const budgetNotes: BudgetNote[] = [
     { id: "price", present: !!(prices || fuel) },
     { id: "commute", present: !!commute && commute.directions.length > 0 },
@@ -371,11 +366,6 @@ function DayScreen() {
               <TrackedCard id="light">
                 <LightNote light={light} />
               </TrackedCard>
-            </div>
-          )}
-          {gapReadsToday.length > 0 && (
-            <div className="slot" data-slot="gap-reads">
-              <GapReadsNote reads={gapReadsToday} onAnswer={answerGapRead} />
             </div>
           )}
           {bridgeDays?.line && budget.show("bridge-day") && (
