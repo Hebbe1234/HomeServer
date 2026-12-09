@@ -548,3 +548,15 @@ class ClimateDailyRow(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     temp_mean: Mapped[float | None] = mapped_column(Float)
     precip_sum: Mapped[float | None] = mapped_column(Float)
+
+
+class GapReadFeedbackRow(Base):
+    """What the owner did with a gap-read offer: `read` (never again) or `skip` (30 days)."""
+
+    __tablename__ = "gap_read_feedback"
+
+    item_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    action: Mapped[str] = mapped_column(String(8))  # read | skip
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (CheckConstraint("action IN ('read', 'skip')", name="ck_gap_read_action"),)

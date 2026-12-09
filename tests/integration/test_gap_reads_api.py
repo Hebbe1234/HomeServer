@@ -175,3 +175,32 @@ async def test_mcp_tool_matches_the_rest_endpoint(
     assert result.structured_content["reads"] == rest
     assert rest
     assert "get_gap_reads" in {t.name for t in listed.tools}
+
+
+async def post(app: FastAPI, url: str, body: dict[str, object]) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(url, json=body)
+
+
+async def test_skip_and_read_hide_the_article(
+    app: FastAPI, session: Session, archive_dir: Path
+) -> None:
+    calendar(session)
+    article(session, archive_dir, 2, 3000)
+    session.commit()
+    assert [r["id"] for r in (await get(app, "/gap-reads")).json()][:1] == ["2"]
+
+    for _ in range(2):  # repeated posts are fine
+        assert (
+            await post(app, "/gap-reads/feedback", {"id": "2", "action": "skip"})
+        ).status_code == 204
+    assert all(r["id"] != "2" for r in (await get(app, "/gap-reads")).json())
+
+    await post(app, "/gap-reads/feedback", {"id": "2", "action": "read"})
+    assert all(r["id"] != "2" for r in (await get(app, "/gap-reads")).json())
+
+
+async def test_feedback_rejects_unknown_action(app: FastAPI) -> None:
+    r = await post(app, "/gap-reads/feedback", {"id": "2", "action": "love"})
+    assert r.status_code == 422

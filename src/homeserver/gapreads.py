@@ -120,11 +120,13 @@ def get_gap_reads(
     repo: Repository,
     settings: Settings,
     clock: Clock,
-    skipped: Collection[str] = (),
+    skipped: Collection[str] | None = None,
     days: int = GAP_READS_DAYS,
 ) -> list[GapReadView]:
     """Article offers for the free gaps of the next `days` days, sorted by gap start."""
     now = clock.now()
+    if skipped is None:
+        skipped = repo.gap_read_hidden(now)
     candidates, meta = _candidates(repo, settings)
     if not candidates:
         return []
