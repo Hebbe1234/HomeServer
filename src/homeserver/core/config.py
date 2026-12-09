@@ -217,6 +217,10 @@ class Settings(BaseSettings):
     whats_on_enabled: bool = True
     whats_on_interval_minutes: int = Field(default=360, gt=0)
     whats_on_max_age_minutes: int = Field(default=1440, gt=0)
+    # Aalborg Bibliotekerne events: children's events are dropped by default; branches is a comma
+    # list of branch names (e.g. "Hovedbiblioteket,Nørresundby Bibliotek"), empty means all.
+    library_exclude_children: bool = True
+    library_branches: str = ""
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -364,6 +368,10 @@ class Settings(BaseSettings):
             if net.overlaps(ipaddress.ip_network("::1/128")):
                 raise ValueError(f"trusted network {net} covers loopback")
         return value
+
+    @property
+    def library_branch_list(self) -> list[str]:
+        return [b.strip() for b in self.library_branches.split(",") if b.strip()]
 
     @property
     def owner_email_list(self) -> list[str]:

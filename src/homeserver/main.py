@@ -147,6 +147,7 @@ from homeserver.sources.todoist.source import TodoistSource
 from homeserver.sources.weather.forecast import WeatherForecastSource
 from homeserver.sources.weather.source import WeatherSource
 from homeserver.sources.whats_on.aalborg_teater import AalborgTeaterAdapter
+from homeserver.sources.whats_on.aalborgbibliotekerne import AalborgBibliotekerneAdapter
 from homeserver.sources.whats_on.akkc import AkkcAdapter
 from homeserver.sources.whats_on.biffen import BiffenAdapter
 from homeserver.sources.whats_on.drift import BASELINE_RUNS, KEEP_RUNS, RunStats
@@ -397,6 +398,11 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                     GigantiumAdapter(ZoneInfo(settings.timezone)),
                     AalborgTeaterAdapter(ZoneInfo(settings.timezone)),
                     VisitAalborgAdapter(ZoneInfo(settings.timezone)),
+                    AalborgBibliotekerneAdapter(
+                        ZoneInfo(settings.timezone),
+                        exclude_children=settings.library_exclude_children,
+                        branches=settings.library_branch_list,
+                    ),
                 ],
                 settings.whats_on_interval_minutes,
                 settings.whats_on_max_age_minutes,
