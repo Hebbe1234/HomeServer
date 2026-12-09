@@ -1920,6 +1920,7 @@ body {
 .bridge-note,
 .nature-note,
 .fjord-note,
+.unusual-note,
 .week-margin,
 .novelty-note {
   border-top: 2px solid var(--ink);
@@ -1930,6 +1931,7 @@ body {
 .bridge-note-text,
 .nature-note-text,
 .fjord-note-text,
+.unusual-note-text,
 .novelty-note-text,
 .week-margin-head,
 .week-margin-line {

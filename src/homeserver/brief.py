@@ -205,6 +205,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((2.5, brief.errand_walk))
     if brief.sky is not None:
         out.append((5, brief.sky))
+    if brief.unusual is not None:
+        out.append((4.8, brief.unusual))
     if brief.quest is not None:
         out.append((4.5, brief.quest))  # between sky and power
     if brief.power is not None:

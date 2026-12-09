@@ -16,6 +16,7 @@ from homeserver.daykind import holiday_days
 from homeserver.errata import note_claim
 from homeserver.goals import METRICS, Status, pace
 from homeserver.history import completions_from_snapshots
+from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
 from homeserver.sources.base import Record, Source
@@ -2116,6 +2117,7 @@ class BriefResult:
     horizon: "Horizon | None" = None  # None without fresh calendar data
     tripwires: list[str] = field(default_factory=list)  # texts of fired, not yet shown tripwires
     errand_walk: str | None = None  # library errand walk suggestion, only when there is one
+    unusual: str | None = None  # 'Unusual for the season: ...', only when today is unusual
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -2278,6 +2280,22 @@ def _brief_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horiz
 EVENING_HOUR = 17
 
 
+def _brief_unusual(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    for hit in get_unusual(repo, settings, clock, 1):
+        if hit.day == today:
+            return f"Unusual for the season: {hit.phrase}."
+    return None
+
+
+def _safe_unusual(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    try:
+        return _brief_unusual(repo, settings, clock)
+    except Exception:
+        logger.warning("brief: unusual failed", exc_info=True)
+        return None
+
+
 def _safe_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horizon | None":
     try:
         return _brief_horizon(repo, settings, clock)
@@ -2390,6 +2408,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         dossier_lines=_safe_dossier_lines(repo, settings, clock),
         horizon=_safe_horizon(repo, settings, clock),
         tripwires=_safe_tripwire_texts(repo),
+        unusual=_safe_unusual(repo, settings, clock),
     )
 
 

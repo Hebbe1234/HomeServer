@@ -37,6 +37,7 @@ import { BridgeDayNote } from "./components/BridgeDayNote";
 import { LightNote } from "./components/LightNote";
 import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
+import { UnusualNote, unusualFor } from "./components/UnusualNote";
 import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
 import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
@@ -85,6 +86,7 @@ import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
 import { useNature } from "./hooks/useNature";
 import { useFjord } from "./hooks/useFjord";
+import { useWeatherUnusual } from "./hooks/useWeatherUnusual";
 import { useWeekMargin } from "./hooks/useWeekMargin";
 import { useNovelty } from "./hooks/useNovelty";
 import { useSky } from "./hooks/useSky";
@@ -146,6 +148,8 @@ function DayScreen() {
   const nature = useNature();
   const novelty = useNovelty();
   const fjord = useFjord();
+  const unusualDays = useWeatherUnusual();
+  const unusual = offset === 0 ? unusualFor(unusualDays, data?.date) : null;
   const { edition } = useEdition();
   const weekMargin = useWeekMargin();
   const sky = useSky();
@@ -262,6 +266,7 @@ function DayScreen() {
     { id: "bridge-day", present: !!bridgeDays?.line },
     { id: "nature", present: !!nature?.note },
     { id: "novelty", present: !!novelty?.note },
+    { id: "unusual", present: !!unusual },
     { id: "fjord", present: !!fjord?.unusual && fjord.status === "ok" && !!fjord.line },
     { id: "week-margin", present: offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) },
     { id: "sky", present: !!sky },
@@ -381,6 +386,13 @@ function DayScreen() {
             <div className="slot" data-slot="novelty">
               <TrackedCard id="novelty">
                 <NoveltyNote novelty={novelty} />
+              </TrackedCard>
+            </div>
+          )}
+          {unusual && budget.show("unusual") && (
+            <div className="slot" data-slot="unusual">
+              <TrackedCard id="unusual">
+                <UnusualNote unusual={unusual} />
               </TrackedCard>
             </div>
           )}

@@ -90,3 +90,17 @@ def test_fires_roughly_once_or_twice_a_month_and_is_deterministic() -> None:
         hits += hit is not None
     assert 6 <= hits <= 30  # 12 months at 1-2 days each is 12-24; allow some sampling noise
     assert unusual(date(2021, 3, 3), 15.0, base) == unusual(date(2021, 3, 3), 15.0, base)
+
+
+def test_review_unusual_picks_the_most_extreme_day_or_none() -> None:
+    from homeserver.normals import review_unusual_line
+
+    day = date(2026, 12, 4)
+    hist = history(day)
+    temps = {date(2026, 12, 3): 2.0, day: 20.0, date(2026, 12, 5): -9.0}
+    line = review_unusual_line(temps, hist)
+    assert line is not None
+    assert line.startswith("Most unusual day: Fri 4 December, 20.0 C")
+    assert "Warmest 4 December" in line
+    assert review_unusual_line({date(2026, 12, 3): 2.0}, hist) is None
+    assert review_unusual_line({day: 20.0}, []) is None

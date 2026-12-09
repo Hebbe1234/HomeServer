@@ -19,8 +19,11 @@ class FakeRepo:
         self._records = records
         self._success = success
         self.quests: list[Any] = []
+        self.climate: list[Any] = []
         self.people: list[Any] = []
-        self.session = SimpleNamespace(get=lambda *a: None)  # no cached holiday years
+        self.session = SimpleNamespace(
+            get=lambda *a: None, scalars=lambda *a, **k: []
+        )  # no cached holiday years
 
         self.list_runs = lambda source, since: []
 
@@ -43,6 +46,15 @@ class FakeRepo:
     def latest_record(self, source: str, kind: str) -> Record | None:
         records = self.list_records(source, kind)
         return records[-1] if records else None
+
+    def climate_coverage(self) -> Any:
+        return object() if self.climate else None
+
+    def list_climate_days(self, start: date, end: date) -> list[Any]:
+        return [(d, t, None) for d, t in self.climate]
+
+    def wish_events_since(self, since: datetime) -> list[Any]:
+        return []
 
     def cooling_saved(self, start: datetime | None = None, end: datetime | None = None) -> int:
         return 0
@@ -102,6 +114,7 @@ def _review(
     settings: Settings = SETTINGS,
     quests: list[Any] | None = None,
     people: list[Any] | None = None,
+    climate: list[Any] | None = None,
 ):
     success = (
         dict.fromkeys(
@@ -113,6 +126,7 @@ def _review(
     repo = FakeRepo(records, success)
     repo.quests = quests or []
     repo.people = people or []
+    repo.climate = climate or []
     return get_weekly_review(repo, settings, FixedClock(now), week)  # type: ignore[arg-type]
 
 
@@ -664,3 +678,31 @@ def test_bridge_line_is_omitted_when_the_calendar_has_that_day() -> None:
     ev = _ev("b", "2027-05-07", "2027-05-08", all_day=True)
     snap = _snap(datetime(2026, 11, 23, 6, tzinfo=UTC), [ev])
     assert _review([snap]).bridge_line is None
+
+
+def _climate_for(day: date) -> list[Any]:
+    rows = []
+    for year in range(1991, 2021):
+        for offset in range(-10, 11):
+            d = date(year, day.month, day.day) + timedelta(days=offset)
+            rows.append((d, 2.0 + ((year * 7 + offset * 3) % 7) - 3))
+    return rows
+
+
+def _day_obs(day: date, temp: float) -> list[Record]:
+    return [_wx(datetime(*day.timetuple()[:3], h, tzinfo=UTC), temp, 3) for h in range(6, 18)]
+
+
+def test_unusual_line_names_the_most_unusual_day_of_the_week() -> None:
+    mon = date(2026, 11, 16)
+    records = _day_obs(mon, 2.0) + _day_obs(date(2026, 11, 18), 20.0)
+    review = _review(records, climate=_climate_for(mon))
+    assert review.unusual_line is not None
+    assert review.unusual_line.startswith("Most unusual day: Wed 18 November, 20.0 C")
+
+
+def test_unusual_line_absent_on_ordinary_weeks_or_without_climate() -> None:
+    mon = date(2026, 11, 16)
+    records = _day_obs(mon, 2.0)
+    assert _review(records, climate=_climate_for(mon)).unusual_line is None
+    assert _review(_day_obs(mon, 20.0)).unusual_line is None

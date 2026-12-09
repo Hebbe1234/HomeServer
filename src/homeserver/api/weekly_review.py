@@ -53,6 +53,8 @@ GUIDANCE = (
     'broken tool) as one row "Asked but missing" when present. '
     "Add `saved_line` (what the owner saved by dropping things in the cooling-off drawer, this "
     'week and in total) as one row "Saved by waiting" when present. '
+    "Add `unusual_line` (the week's day furthest from the climate normal) as one row "
+    '"Most unusual day" when present. '
     "End with a few questions to reflect on."
 )
 
@@ -112,6 +114,7 @@ class WeeklyReviewOut(BaseModel):
     margin_line: str | None = None
     wish_line: str | None = None
     saved_line: str | None = None
+    unusual_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -142,6 +145,7 @@ class WeeklyReviewOut(BaseModel):
             margin_line=result.margin_line,
             wish_line=result.wish_line,
             saved_line=result.saved_line,
+            unusual_line=result.unusual_line,
         )
 
 
