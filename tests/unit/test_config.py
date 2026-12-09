@@ -252,3 +252,12 @@ def test_priorities_file_blank_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings(_env_file=None).priorities_file is None  # type: ignore[call-arg]
     monkeypatch.setenv("HOMESERVER_PRIORITIES_FILE", "/data/p.yaml")
     assert Settings(_env_file=None).priorities_file == "/data/p.yaml"  # type: ignore[call-arg]
+
+
+def test_ark_url_empty_means_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    _base_env(monkeypatch)
+    assert Settings(_env_file=None).ark_url is None  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_ARK_URL", "")
+    assert Settings(_env_file=None).ark_url is None  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_ARK_URL", "http://kiwix:8080")
+    assert Settings(_env_file=None).ark_url == "http://kiwix:8080"  # type: ignore[call-arg]

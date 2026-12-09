@@ -1,0 +1,22 @@
+# Optional "Ark" stack (issue #1174): offline Wikipedia and Wiktionary served by kiwix-serve.
+# Not part of the default stack. Enable it by adding this file in .env:
+#   COMPOSE_FILE=compose.yaml:compose.kiwix.yaml
+# Fetch the zim files first with deploy/ark-fetch.sh; see docs/ark.md.
+services:
+  kiwix:
+    image: ghcr.io/kiwix/kiwix-serve:${KIWIX_IMAGE_TAG:-3.7.0}
+    # Zim file names (relative to the volume) come from .env; the default is Danish Wikipedia + Wiktionary.
+    command: ${ARK_ZIMS:-wikipedia_da_all_maxi_2025-01.zim wiktionary_da_all_maxi_2025-01.zim}
+    volumes:
+      # Read-only: only deploy/ark-fetch.sh writes the zim files.
+      - ${ARK_ZIM_DIR:-/opt/homeserver-ark}:/data:ro
+    ports:
+      # Loopback only by default; the app reaches it on the compose network as http://kiwix:8080.
+      - "${ARK_HOST:-127.0.0.1}:${ARK_PORT:-8085}:8080"
+    mem_limit: ${ARK_MEM_LIMIT:-1g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
