@@ -11,6 +11,7 @@ export function SourceNotes({ sources, now }: { sources: Today["sources"]; now: 
   const notes: string[] = [];
   for (const [name, label] of NAMES) {
     const info = sources[name];
+    if (info.muted) continue;
     if (!info.available) notes.push(`${label}: no data yet`);
     else if (info.stale) notes.push(`${label}: ${formatAge(info.as_of ?? "", now)} old`);
   }

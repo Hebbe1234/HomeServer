@@ -16,7 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from homeserver.core.clock import Clock
-from homeserver.pruning import build_pruning_review
+from homeserver.pruning import WINDOW_DAYS, build_pruning_review
+from homeserver.sources.github.admin import GithubAdminClient, GithubAdminError
 from homeserver.store.db import OpenRepo
 from homeserver.store.models import PruningAnswerRow, PruningSnapshotRow, TasteDecisionRow
 from homeserver.store.repo import Repository
@@ -78,6 +79,11 @@ def muted(repo: Repository) -> set[tuple[str, str]]:
     return {k for k, r in answers(repo).items() if r.verdict == "mute"}
 
 
+def muted_sources(repo: Repository) -> set[str]:
+    """Names of muted sources: collection continues, but notes and reviews leave them out."""
+    return {name for kind, name in muted(repo) if kind == "source"}
+
+
 def latest_snapshot(repo: Repository) -> PruningSnapshotRow | None:
     return repo.session.scalars(
         select(PruningSnapshotRow).order_by(PruningSnapshotRow.taken_at.desc()).limit(1)
@@ -106,6 +112,7 @@ def admin_view(repo: Repository, now: datetime) -> dict[str, Any]:
         a = given.get((row["kind"], row["name"]))
         row["answer"] = a.verdict if a else None
         row["answered_at"] = a.answered_at.isoformat() if a else None
+        row["issue_number"] = a.issue_number if a else None
     snap = latest_snapshot(repo)
     review["snapshot"] = {
         "taken_at": snap.taken_at.isoformat() if snap else None,
@@ -137,3 +144,47 @@ def make_pruning_job(
             logger.exception("pruning review snapshot failed")
 
     return job
+
+
+def retire_issue_text(row: dict[str, Any]) -> tuple[str, str]:
+    """Title and body of the backlog issue for a retire answer, with the usage/cost evidence."""
+    kind, name = row["kind"], row["name"]
+    lines = [
+        f"The pruning review verdict for {kind} `{name}` is retire (owner answered retire).",
+        "",
+        f"Reason: {row['reason']}.",
+        f"Window: last {WINDOW_DAYS} days, first seen {row['first_seen']}.",
+        "",
+        "Evidence",
+    ]
+    if kind == "source":
+        lines += [
+            f"- MCP calls reading it: {row['uses']}",
+            f"- Runs: {row['runs']}, failed: {row['failed_runs']}",
+            f"- Rows stored: {row['rows_stored']}",
+        ]
+    else:
+        lines += [f"- Views: {row['views']}", f"- Actions: {row['actions']}"]
+    lines += ["", "Remove it and its stored data; collection may already be muted."]
+    return f"Retire {kind} {name} (pruning review)", "\n".join(lines)
+
+
+async def file_retire_issue(
+    client: GithubAdminClient, repo: Repository, row: dict[str, Any]
+) -> int | None:
+    """File the backlog issue for a retire answer once; None when it exists or GitHub failed."""
+    answer = repo.session.get(PruningAnswerRow, (row["kind"], row["name"]))
+    if answer is None or answer.verdict != "retire" or answer.issue_number is not None:
+        return None
+    title, body = retire_issue_text(row)
+    try:
+        created = await client.create_issue(title, body, ["pruning"])
+    except GithubAdminError:
+        logger.warning("pruning retire issue not filed for %s:%s", row["kind"], row["name"])
+        return None
+    answer.issue_number = created.number
+    try:
+        await client.set_board_status(created.number, "todo")
+    except GithubAdminError:
+        logger.warning("board sync failed for #%s", created.number)
+    return created.number

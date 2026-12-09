@@ -229,6 +229,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Data diet: total database size (bytes)",
         "Ship clock: closed per day and queue length",
         "Ship clock: hours from issue to merge",
+        "Pruning review: answers",
     }
 
 
@@ -260,6 +261,7 @@ READABLE = {
     "grafana_taste_decision",
     "grafana_climate_normal",
     "grafana_ship_sample",
+    "grafana_pruning_answer",
 }
 
 
@@ -1017,3 +1019,14 @@ def test_ship_clock_view_and_panels_chart_counts_only() -> None:
         assert target["format"] == "time_series"
         assert "FROM grafana_ship_sample" in target["rawSql"]
         assert "$__timeFilter(sample_date)" in target["rawSql"]
+
+
+def test_pruning_answers_view_and_panel_leave_out_the_issue_number() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_pruning_answer") :].split(";")[0]
+    assert "FROM pruning_answer" in view and "SELECT *" not in view
+    assert "issue_number" not in view
+    assert "GRANT SELECT ON grafana_pruning_answer TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Pruning review: answers"]["targets"][0]
+    assert "FROM grafana_pruning_answer" in target["rawSql"]
+    assert "$__timeFilter(answered_at)" in target["rawSql"]

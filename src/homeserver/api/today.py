@@ -10,6 +10,7 @@ from homeserver.api.weather import CurrentWeather, get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.pencilled import get_pencilled
+from homeserver.pruning_admin import muted_sources
 from homeserver.queries import DayItem, DayResult, SourceInfo, get_day
 from homeserver.store.repo import Repository
 
@@ -35,6 +36,7 @@ class SourceInfoOut(BaseModel):
     available: bool
     as_of: datetime | None
     stale: bool
+    muted: bool = False  # the owner muted it in the pruning review; the screen shows no note
 
     @classmethod
     def from_info(cls, info: SourceInfo) -> "SourceInfoOut":
@@ -82,6 +84,9 @@ def get_today(
     clock: Clock = request.app.state.clock
     result = get_day(repo, settings, clock, day)
     out = Today.from_result(result)
+    for name in muted_sources(repo):
+        if name in out.sources:
+            out.sources[name].muted = True
     tz = ZoneInfo(settings.timezone)
     out.pencilled = [
         PencilledOut.from_block(b)

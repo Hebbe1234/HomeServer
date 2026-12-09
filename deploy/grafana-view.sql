@@ -186,3 +186,15 @@ BEGIN
     GRANT SELECT ON grafana_ship_sample TO grafana_ro;
   END IF;
 END $$;
+
+-- Pruning review (#1149): the owner's latest answer per source or screen; the issue number a retire
+-- filed is left out.
+CREATE OR REPLACE VIEW grafana_pruning_answer AS
+  SELECT kind, name, verdict, answered_at
+  FROM pruning_answer;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_pruning_answer TO grafana_ro;
+  END IF;
+END $$;

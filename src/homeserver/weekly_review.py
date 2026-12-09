@@ -25,6 +25,7 @@ from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.priorities_mirror import review_mirror_line
+from homeserver.pruning_admin import muted_sources
 from homeserver.queries import (
     GRAVEYARD_THRESHOLD,
     get_completion_history,
@@ -337,6 +338,19 @@ def _compare(
     return {name: _metric(value, previous.get(name)) for name, value in this.items()}
 
 
+SECTION_SOURCE = {
+    "activities": "garmin",
+    "sleep": "garmin",
+    "tasks": "todoist",
+    "weather": "weather",
+    "spending": "ynab",
+    "calendar": "gcal",
+    "library": "library",
+    "dev_activity": "github",
+    "mood": "checkin",
+    "presence": "network",
+}
+
 INBOX_TOP = 5
 INBOX_MIN_AGE = timedelta(days=1)
 INBOX_TEXT_MAX = 120
@@ -509,6 +523,7 @@ def get_weekly_review(
     def between(source: str, kind: str, a: datetime, b: datetime) -> list[Record]:
         return repo.list_records_between(source, kind, a, b)
 
+    muted_names = muted_sources(repo)
     sections: dict[str, dict[str, Metric]] = {}
     missing: list[str] = []
     notes: list[str] = []
@@ -517,7 +532,7 @@ def get_weekly_review(
     def left_out(source: str) -> set[date]:
         """Incomplete days of the two weeks; adds the note line when there are any."""
         bad = incomplete_days(repo, settings, clock, source, first_day, last_day)
-        if note := incomplete_note(source, len(bad)):
+        if (note := incomplete_note(source, len(bad))) and source not in muted_names:
             notes.append(note)
         return bad
 
@@ -648,6 +663,10 @@ def get_weekly_review(
                 outdoors, weekly_outdoor_minutes(repo, settings, prev_start, now)
             )
         }
+
+    # A muted source is still collected, but its sections and gap lines stay out of the review.
+    missing = [m for m in missing if m not in muted_names]
+    sections = {k: v for k, v in sections.items() if SECTION_SOURCE.get(k) not in muted_names}
 
     skill = get_forecast_skill(repo, settings, clock)
     rhythms = get_overdue_rhythms(repo, settings, clock)[:OVERDUE_RHYTHMS_TOP]
