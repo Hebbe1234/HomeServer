@@ -69,7 +69,8 @@ export default function TasteLedger() {
           <li key={d.issue_number} className="net-item taste-decision" data-struck={d.struck}>
             <div className="taste-text">
               <span className="taste-title" style={d.struck ? { textDecoration: "line-through" } : undefined}>
-                #{d.issue_number} {d.title}
+                {d.issue_number > 0 ? `#${d.issue_number} ` : ""}
+                {d.title}
               </span>
               <span className="adm-sub">
                 {" "}

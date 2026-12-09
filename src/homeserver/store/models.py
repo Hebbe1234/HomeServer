@@ -623,3 +623,24 @@ class DownsamplePolicyRow(Base):
             "(rollup = 'keep_forever') = (keep_days IS NULL)", name="ck_downsample_keep"
         ),
     )
+
+
+class PruningAnswerRow(Base):
+    """The owner's latest verdict for one source or screen; a re-answer replaces it."""
+
+    __tablename__ = "pruning_answer"
+
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    verdict: Mapped[str] = mapped_column(String(10))
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PruningSnapshotRow(Base):
+    """A quarterly snapshot of the pruning review; the newest one decides whether it is due."""
+
+    __tablename__ = "pruning_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    review: Mapped[dict[str, Any]] = mapped_column(JSONB)

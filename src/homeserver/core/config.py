@@ -146,6 +146,8 @@ class Settings(BaseSettings):
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"
+    # Pruning review: a new snapshot (shown as due on the Admin page) this many days after the last.
+    pruning_review_interval_days: int = Field(default=90, gt=0)
     github_interval_minutes: int = Field(default=30, gt=0)
     github_max_age_minutes: int = Field(default=120, gt=0)
     # Admin page (backlog ideas). Both must be set to enable it: a separate GitHub token used
