@@ -110,6 +110,8 @@ from homeserver.sources.claude_usage.source import (
     ClaudeUsageSource,
     Stored,
 )
+from homeserver.sources.climate.client import parse_base_years
+from homeserver.sources.climate.source import ClimateSource
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.edition.source import EditionSource
@@ -200,6 +202,18 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.weather_forecast_max_age_minutes,
         )
     )
+    if open_repo is not None:
+        registry.register(
+            ClimateSource(
+                settings.home_lat,
+                settings.home_lon,
+                settings.timezone,
+                parse_base_years(settings.climate_base_years),
+                settings.climate_interval_minutes,
+                settings.climate_max_age_minutes,
+                open_repo,
+            )
+        )
     registry.register(
         ElectricitySource(
             settings.electricity_area,

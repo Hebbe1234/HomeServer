@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # Daily per-model forecast snapshots (one request per model per run).
     weather_forecast_interval_minutes: int = Field(default=1440, gt=0)
     weather_forecast_max_age_minutes: int = Field(default=1560, gt=0)
+    # Climate normals (Open-Meteo archive): base years, one request fills the table.
+    climate_base_years: str = "1991-2020"
+    climate_interval_minutes: int = Field(default=1440, gt=0)
+    climate_max_age_minutes: int = Field(default=576000, gt=0)  # the refresh is yearly
     # Danish day-ahead spot prices (Energi Data Service, no key). Area DK1 = west, DK2 = east.
     electricity_area: str = "DK1"
     electricity_interval_minutes: int = Field(default=60, gt=0)
@@ -515,6 +519,14 @@ class Settings(BaseSettings):
         if match and int(match[1]) <= 23 and int(match[2]) <= 59:
             return f"{int(match[1]):02d}:{match[2]}"
         return DEFAULT_TRIAGE_TIME
+
+    @field_validator("climate_base_years")
+    @classmethod
+    def _valid_base_years(cls, value: str) -> str:
+        from homeserver.sources.climate.client import parse_base_years
+
+        start, end = parse_base_years(value)
+        return f"{start}-{end}"
 
     @field_validator("timezone")
     @classmethod

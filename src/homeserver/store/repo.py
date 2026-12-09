@@ -1,6 +1,6 @@
 import calendar
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -19,6 +19,7 @@ from homeserver.store.models import (
     AuthEventRow,
     AuthSessionRow,
     CaptureRow,
+    ClimateDailyRow,
     CoolingItemRow,
     FieldFillRow,
     GiftIdeaRow,
@@ -623,6 +624,36 @@ class Repository:
         if end is not None:
             stmt = stmt.where(CoolingItemRow.decided_at < end)
         return int(self._session.scalar(stmt) or 0)
+
+    def upsert_climate_days(self, rows: Sequence[tuple[date, float | None, float | None]]) -> None:
+        """Insert or replace climate_daily rows (day, mean temperature, precipitation sum)."""
+        for i in range(0, len(rows), 5000):  # stay far below the bind-parameter limit
+            stmt = insert(ClimateDailyRow).values(
+                [{"day": d, "temp_mean": t, "precip_sum": p} for d, t, p in rows[i : i + 5000]]
+            )
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["day"],
+                set_={"temp_mean": stmt.excluded.temp_mean, "precip_sum": stmt.excluded.precip_sum},
+            )
+            self._session.execute(stmt)
+
+    def climate_coverage(self) -> tuple[date, date] | None:
+        """First and last stored climate day, or None when the table is empty."""
+        first, last = self._session.execute(
+            select(func.min(ClimateDailyRow.day), func.max(ClimateDailyRow.day))
+        ).one()
+        return None if first is None else (first, last)
+
+    def list_climate_days(
+        self, start: date, end: date
+    ) -> list[tuple[date, float | None, float | None]]:
+        """Climate days from `start` to `end` inclusive, oldest first."""
+        rows = self._session.scalars(
+            select(ClimateDailyRow)
+            .where(ClimateDailyRow.day >= start, ClimateDailyRow.day <= end)
+            .order_by(ClimateDailyRow.day)
+        )
+        return [(r.day, r.temp_mean, r.precip_sum) for r in rows]
 
     def add_gift_idea(self, person_id: int, text: str, at: datetime) -> GiftIdea:
         text = text.strip()
