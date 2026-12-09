@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 import httpx
 
-from homeserver.ship_clock import ClosedIssue, MergedPr, ShipFacts
+from homeserver.ship_clock import ClosedIssue, CreatedIssue, MergedPr, ShipFacts
 from homeserver.taste import TasteIssue, trim_quote
 
 API_URL = "https://api.github.com"
@@ -448,6 +448,7 @@ class GithubAdminClient:
                             closes=frozenset(numbers),
                             created_at=_ts(pr["created_at"]),
                             merged_at=_ts(pr["merged_at"]),
+                            number=int(pr.get("number") or 0),
                         )
                     )
             oldest = data[-1].get("updated_at") if data and isinstance(data[-1], dict) else None
@@ -461,8 +462,13 @@ class GithubAdminClient:
             f"/repos/{self._repo}/issues", {"state": "closed", "since": since.isoformat()}
         )
         closed: list[ClosedIssue] = []
+        created: list[CreatedIssue] = []
         for r in closed_raw:
             labels = {str(x["name"]) for x in r.get("labels", []) if "name" in x}
+            if "pull_request" not in r and r.get("created_at") and _ts(r["created_at"]) >= since:
+                created.append(
+                    CreatedIssue(int(r["number"]), _ts(r["created_at"]), "needs-human" in labels)
+                )
             if (
                 "pull_request" in r
                 or labels & {"idea", "epic"}
@@ -483,6 +489,10 @@ class GithubAdminClient:
         queue = stalled = 0
         for r in await self._issue_pages(f"/repos/{self._repo}/issues", {"state": "open"}):
             labels = {str(x["name"]) for x in r.get("labels", []) if "name" in x}
+            if "pull_request" not in r and r.get("created_at") and _ts(r["created_at"]) >= since:
+                created.append(
+                    CreatedIssue(int(r["number"]), _ts(r["created_at"]), "needs-human" in labels)
+                )
             if "pull_request" in r or labels & {"idea", "epic"}:
                 continue
             if "needs-human" in labels:
@@ -499,4 +509,5 @@ class GithubAdminClient:
             queue_length=queue,
             stalled_human=stalled,
             idea_children=counts,
+            created=created,
         )

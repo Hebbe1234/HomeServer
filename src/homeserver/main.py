@@ -10,6 +10,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from homeserver.agent_ship_event_job import make_agent_ship_event_job
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
 from homeserver.api.arr import router as arr_router
@@ -749,6 +750,14 @@ def create_app(
             local_daily.append(("taste", make_taste_job(resolved, open_repo, app_clock), 3, 30))
             local_daily.append(
                 ("ship_clock", make_ship_clock_job(resolved, open_repo, app_clock), 4, 0)
+            )
+            local_daily.append(
+                (
+                    "agent_ship_events",
+                    make_agent_ship_event_job(resolved, open_repo, app_clock),
+                    4,
+                    15,
+                )
             )
         local_daily.append(
             (
