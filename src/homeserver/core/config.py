@@ -262,6 +262,8 @@ class Settings(BaseSettings):
     # Plain-text life: one markdown file per day under vault_dir (unset: the nightly job is off).
     # Written at the given local time for yesterday; nothing is written below the free-space floor.
     vault_dir: str | None = None
+    # Revealed priorities rulebook (YAML, see homeserver.priorities); blank turns the feature off.
+    priorities_file: str | None = None
     vault_hour_local: int = Field(default=1, ge=0, le=23)
     vault_minute_local: int = Field(default=0, ge=0, le=59)
     vault_min_free_mb: int = Field(default=1000, ge=0)
@@ -416,6 +418,7 @@ class Settings(BaseSettings):
         "web_dist",
         "backup_dir",
         "vault_dir",
+        "priorities_file",
         "public_host",
         "runway_cert_address",
         "storygraph_cookie_set_on",
