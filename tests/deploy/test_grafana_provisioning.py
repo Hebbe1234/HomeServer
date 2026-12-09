@@ -230,6 +230,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Ship clock: closed per day and queue length",
         "Ship clock: hours from issue to merge",
         "Pruning review: answers",
+        "Papercuts: logged per week by card",
+        "Papercuts: clusters filed as issues",
     }
 
 
@@ -262,6 +264,8 @@ READABLE = {
     "grafana_climate_normal",
     "grafana_ship_sample",
     "grafana_pruning_answer",
+    "grafana_papercut",
+    "grafana_papercut_cluster",
 }
 
 
@@ -291,6 +295,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(start)" in sql
                     )
                     or (panel["title"].startswith("Wish log:") and "$__timeFilter(ts)" in sql)
+                    or (
+                        panel["title"].startswith("Papercuts:")
+                        and ("$__timeFilter(created_at)" in sql or "$__timeFilter(filed_at)" in sql)
+                    )
                     or (
                         panel["title"].startswith("Ship clock:")
                         and "$__timeFilter(sample_date)" in sql
@@ -1030,3 +1038,24 @@ def test_pruning_answers_view_and_panel_leave_out_the_issue_number() -> None:
     target = {p["title"]: p for p in _hub_panels()}["Pruning review: answers"]["targets"][0]
     assert "FROM grafana_pruning_answer" in target["rawSql"]
     assert "$__timeFilter(answered_at)" in target["rawSql"]
+
+
+def test_papercut_views_and_panels_never_expose_the_note() -> None:
+    sql = VIEW_SQL.read_text()
+    views = (
+        ("grafana_papercut", "papercut"),
+        ("grafana_papercut_cluster", "papercut_cluster"),
+    )
+    for name, source in views:
+        view = sql[sql.index(f"VIEW {name} AS") :].split(";")[0]
+        assert f"FROM {source}" in view and "SELECT *" not in view
+        assert "text" not in view and "events" not in view
+    assert "GRANT SELECT ON grafana_papercut, grafana_papercut_cluster TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title, view_name in (
+        ("Papercuts: logged per week by card", "grafana_papercut"),
+        ("Papercuts: clusters filed as issues", "grafana_papercut_cluster"),
+    ):
+        target = panels[title]["targets"][0]
+        assert target["format"] == "time_series"
+        assert f"FROM {view_name}" in target["rawSql"]

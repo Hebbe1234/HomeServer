@@ -104,6 +104,7 @@ from homeserver.gap_healer import make_gap_healer_job
 from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
+from homeserver.papercut_job import make_papercut_job
 from homeserver.priorities import load_rulebook
 from homeserver.pruning_admin import make_pruning_job
 from homeserver.search.indexer import make_reindex_jobs
@@ -786,6 +787,11 @@ def create_app(
                 ("ui_engagement", make_ui_engagement_job(resolved, open_repo, app_clock), 4),
                 ("pencilled", make_pencilled_job(resolved, open_repo, app_clock), 4),
                 ("light", make_light_job(resolved, open_repo, app_clock), 4),
+                *(
+                    [("papercuts", make_papercut_job(resolved, open_repo, app_clock), 5)]
+                    if resolved.github_token is not None
+                    else []
+                ),
             ],
         )
         scheduler.start()

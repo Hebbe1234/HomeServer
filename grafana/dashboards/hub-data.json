@@ -3884,6 +3884,110 @@
           "rawSql": "SELECT answered_at AS time, kind, name, verdict\nFROM grafana_pruning_answer\nWHERE $__timeFilter(answered_at)\nORDER BY answered_at DESC"
         }
       ]
+    },
+    {
+      "id": 87,
+      "type": "timeseries",
+      "title": "Papercuts: logged per week by card",
+      "description": "Papercuts logged per ISO week and card (screen when no card), from the one-tap papercut button. Counts only, never the note text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 406
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       coalesce(card, screen, 'unknown') AS metric,\n       count(*) AS papercuts\nFROM grafana_papercut\nWHERE $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 88,
+      "type": "timeseries",
+      "title": "Papercuts: clusters filed as issues",
+      "description": "Recurring papercut clusters (three distinct weeks in 60 days) filed as a papercut-labelled issue by the weekly job, per week.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 406
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', filed_at) AS time,\n       count(*) AS filed\nFROM grafana_papercut_cluster\nWHERE $__timeFilter(filed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
