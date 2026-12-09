@@ -66,6 +66,9 @@ class FakeRepo:
     def list_ship_samples(self, since: date) -> list[Any]:
         return []
 
+    def list_ship_events(self, since: datetime) -> list[Any]:
+        return []
+
     def cooling_saved(self, start: datetime | None = None, end: datetime | None = None) -> int:
         return 0
 
@@ -855,3 +858,32 @@ def test_circle_keeps_only_the_three_most_overdue() -> None:
     people = [SimpleNamespace(id=i, name=n) for i, n in enumerate(names)]
     records = [r for i, n in enumerate(names) for r in _lunches(n, 60 + i * 20)]
     assert [r.name for r in _review(records, people=people).circle] == ["Dina", "Carl", "Bent"]
+
+
+def _agent_run(agent: str, start: datetime) -> Record:
+    payload = {
+        "agent": agent,
+        "start": start.isoformat(),
+        "end": (start + timedelta(minutes=30)).isoformat(),
+        "exit_code": 0,
+    }
+    return Record("agent_runs", "agent_run", f"{agent}|{start.isoformat()}", payload, start)
+
+
+def test_yield_line_covers_the_review_week() -> None:
+    start = datetime(2026, 11, 18, 4, 0, tzinfo=UTC)
+    usage = Record(
+        "claude_usage",
+        "usage_hour",
+        "h",
+        {"input_tokens": 2_000_000, "output_tokens": 0},
+        start,
+    )
+    line = _review([_agent_run("autopilot", start), usage]).yield_line
+    assert line is not None and line.startswith("autopilot 1.0M tokens, 0 PRs")
+
+
+def test_yield_line_omitted_without_runs_in_the_week() -> None:
+    other_week = datetime(2026, 11, 10, 4, 0, tzinfo=UTC)
+    assert _review([]).yield_line is None
+    assert _review([_agent_run("autopilot", other_week)]).yield_line is None

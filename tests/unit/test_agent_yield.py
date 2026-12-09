@@ -125,3 +125,26 @@ def test_no_runs_gives_empty_results() -> None:
     out = compute_yield([], [UsageHour(t(9, 10), 5)], [], NOW, 28, TZ)
     assert out.runs == [] and out.agents == []
     assert out.approximate is True and "approximate" in out.note.lower()
+
+
+def test_review_line_summarises_agents_and_idle_burn() -> None:
+    from homeserver.agent_yield import yield_review_text
+
+    runs = [run("autopilot", t(2 + i, 4)) for i in range(3)] + [run("ideas", t(3, 3))]
+    usage = [UsageHour(t(2, 4), 4_000_000), UsageHour(t(3, 4), 4_200_000), UsageHour(t(4, 4), 0)]
+    usage.append(UsageHour(t(3, 3), 1_200_000))
+    events = [YieldEvent("merged_pr", n, t(2, 4, 5), False) for n in range(3)]
+    events += [YieldEvent("created_issue", n, t(3, 3, 5), False) for n in range(6)]
+    line = yield_review_text(compute_yield(runs, usage, events, NOW, 28, TZ))
+    assert line is not None
+    assert line.startswith("autopilot 4.1M tokens, 3 PRs; ideas 0.6M tokens, 6 issues")
+
+
+def test_review_line_none_without_runs_and_mentions_idle_burn() -> None:
+    from homeserver.agent_yield import yield_review_text
+
+    assert yield_review_text(compute_yield([], [], [], NOW, 7, TZ)) is None
+    runs = [run("merger", t(2 + i, 4)) for i in range(3)] + [run("merger", t(8, 4))]
+    usage = [UsageHour(t(2 + i, 4), 1_000_000) for i in range(3)] + [UsageHour(t(8, 4), 4_000_000)]
+    line = yield_review_text(compute_yield(runs, usage, [], NOW, 28, TZ))
+    assert line is not None and line.endswith("1 idle-burn run")
