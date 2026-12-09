@@ -3396,6 +3396,52 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'climate'"
         }
       ]
+    },
+    {
+      "id": 77,
+      "type": "timeseries",
+      "title": "Sun patch: sunny forecast minutes per day",
+      "description": "Minutes per day with direct normal irradiance above 120 W/m2 (the WMO sunshine threshold), from the newest stored hourly forecast for each hour. This is the upper bound for the Sun patch line: a window only gets sun while the sun is also inside its compass range and above its clearing height (HOMESERVER_SUN_WINDOWS). Forecast hours reach about two days ahead.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 352
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', hour) AS time, count(*) FILTER (WHERE dni > 120) * 60 AS \"sunny minutes\"\nFROM (\n  SELECT DISTINCT ON (hour) hour, dni\n  FROM (\n    SELECT (e->>'time')::timestamptz AS hour, (e->>'dni')::float AS dni, r.observed_at\n    FROM grafana_records r, jsonb_array_elements(r.payload->'sun_hours') AS e\n    WHERE r.source = 'weather' AND r.kind = 'current' AND r.payload ? 'sun_hours'\n      AND $__timeFilter(observed_at)\n  ) raw\n  ORDER BY hour, observed_at DESC\n) latest\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
