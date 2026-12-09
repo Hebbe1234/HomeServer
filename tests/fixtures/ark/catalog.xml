@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/" xmlns:opds="http://opds-spec.org/2010/catalog">
+  <id>8a0c9f5e-6f3a-4c1c-9d3c-1f0f0c1b2a10</id>
+  <title>All entries</title>
+  <updated>2026-12-09T08:00:00Z</updated>
+  <totalResults>3</totalResults>
+  <startIndex>0</startIndex>
+  <itemsPerPage>3</itemsPerPage>
+  <entry>
+    <id>urn:uuid:11111111-1111-1111-1111-111111111111</id>
+    <title>Wikipedia</title>
+    <updated>2025-01-05T00:00:00Z</updated>
+    <summary>Danish Wikipedia</summary>
+    <language>dan</language>
+    <name>wikipedia_da_all</name>
+    <flavour>maxi</flavour>
+    <category>wikipedia</category>
+    <tags>wikipedia;_category:wikipedia;_pictures:yes</tags>
+    <articleCount>312000</articleCount>
+    <mediaCount>150000</mediaCount>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="http://kiwix:8080/catalog/v2/illustration/wikipedia_da_all_maxi_2025-01.zim.meta4" length="3221225472"/>
+    <link rel="alternate" type="text/html" href="/content/wikipedia_da_all_maxi_2025-01"/>
+    <author><name>Wikipedia</name></author>
+    <publisher><name>Kiwix</name></publisher>
+  </entry>
+  <entry>
+    <id>urn:uuid:22222222-2222-2222-2222-222222222222</id>
+    <title>Wiktionary</title>
+    <updated>2026-10-20T00:00:00Z</updated>
+    <summary>Danish Wiktionary</summary>
+    <language>dan</language>
+    <name>wiktionary_da_all</name>
+    <flavour>maxi</flavour>
+    <category>wiktionary</category>
+    <articleCount>180000</articleCount>
+    <mediaCount>1</mediaCount>
+    <link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" href="http://kiwix:8080/x/wiktionary_da_all_maxi_2026-10.zim.meta4" length="450000000"/>
+  </entry>
+  <entry>
+    <id>urn:uuid:33333333-3333-3333-3333-333333333333</id>
+    <title>Broken entry without name</title>
+    <updated>not-a-date</updated>
+  </entry>
+</feed>

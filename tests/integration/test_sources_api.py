@@ -175,3 +175,36 @@ async def test_sources_shows_field_warnings(app: FastAPI, session: Session) -> N
     [warning] = entry["field_warnings"]
     assert warning["text"] == "weather: temperature empty for 3 days, was 97% filled"
     assert (warning["field"], warning["days"], warning["baseline"]) == ("temperature", 3, 0.97)
+
+
+async def test_sources_notes_an_old_ark_zim_and_stays_silent_for_a_fresh_one(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    from homeserver.sources.ark.source import ArkSource
+    from homeserver.sources.base import Record
+
+    registry = SourceRegistry()
+    registry.register(ArkSource("http://kiwix:8080", 1440, 2880))
+    app = create_app(settings, registry=registry, clock=clock)
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    repo = Repository(session)
+
+    def book(name: str, zim: date) -> Record:
+        return Record(
+            "ark",
+            "book",
+            f"ark:{name}",
+            {"name": name, "size_bytes": 1, "article_count": 1, "zim_date": zim.isoformat()},
+            datetime.combine(zim, datetime.min.time(), tzinfo=UTC),
+        )
+
+    repo.upsert_record(book("fresh", date(2026, 11, 1)))
+    session.flush()
+    [entry] = (await get_sources(app)).json()
+    assert entry["source"] == "ark" and "notes" not in entry
+
+    repo.upsert_record(book("old", date(2026, 8, 1)))
+    session.flush()
+    [entry] = (await get_sources(app)).json()
+    assert entry["notes"] == ["zim older than 90 days: old (2026-08-01)"]
+    app.state.engine.dispose()
