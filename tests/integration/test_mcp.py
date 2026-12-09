@@ -129,6 +129,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "add_wish",
         "answer_wish",
         "cancel_tripwire",
+        "log_papercut",
     }
     assert writes <= names
     assert "upcoming_birthdays" in names
@@ -1156,3 +1157,14 @@ async def test_get_fjord_returns_rest_shape(app: FastAPI) -> None:
     assert body is not None
     assert body["status"] == "unknown"
     assert set(body) >= {"status", "level_cm", "unusual", "basis", "threshold_cm", "month", "line"}
+
+
+async def test_mcp_log_papercut(app: FastAPI) -> None:
+    async with connect(app) as client:
+        added = await client.call_tool("log_papercut", {"text": "ugly", "screen": "day"})
+        assert added.is_error is False and added.structured_content is not None
+        assert added.structured_content["screen"] == "day"
+        empty = await client.call_tool("log_papercut", {})
+        assert empty.is_error is False
+    with app.state.open_repo() as repo:
+        assert [p.text for p in repo.list_papercuts()] == ["ugly", None]

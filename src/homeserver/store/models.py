@@ -416,6 +416,23 @@ class TripwireRow(Base):
     shown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PapercutRow(Base):
+    """A one-line annoyance with the screen context it was logged in; dismissed rows are kept."""
+
+    __tablename__ = "papercut"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str | None] = mapped_column(Text)
+    screen: Mapped[str | None] = mapped_column(String(40))
+    card: Mapped[str | None] = mapped_column(String(40))
+    device_kind: Mapped[str | None] = mapped_column(String(20))
+    build_version: Mapped[str | None] = mapped_column(String(64))
+    # The last few UI events before the tap, as sent by the web app.
+    events: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class TripwireSampleRow(Base):
     """One observation of a tripwire's field, taken after a successful run of its source."""
 

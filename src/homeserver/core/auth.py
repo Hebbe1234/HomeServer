@@ -91,6 +91,9 @@ PATH_SCOPES: dict[str, AuthScope] = {
     "/auth/tokens": AuthScope.ADMIN,
     "/admin/exposure": AuthScope.ADMIN,
 }
+# Reading or dismissing papercuts is for the owner; only logging one is an ordinary write.
+PAPERCUTS_PATH = "/papercuts"
+PAPERCUT_DISMISS_RE = re.compile(r"^/papercuts/\d+/dismiss$")
 PROXY_HEADERS = frozenset(
     {
         "forwarded",
@@ -135,7 +138,12 @@ class Principal:
 
 def required_scope(method: str, path: str) -> AuthScope:
     """The scope a request needs. Unknown verbs need the destructive scope (fail closed)."""
-    override = PATH_SCOPES.get(path.rstrip("/") or "/")
+    clean = path.rstrip("/") or "/"
+    override = PATH_SCOPES.get(clean)
+    if PAPERCUT_DISMISS_RE.match(clean) or (
+        clean == PAPERCUTS_PATH and method.upper() in ("GET", "HEAD")
+    ):
+        override = AuthScope.ADMIN
     base = {
         "GET": AuthScope.READ,
         "HEAD": AuthScope.READ,

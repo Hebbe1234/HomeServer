@@ -42,6 +42,8 @@ from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
 from homeserver.api.novelty import NoveltyOut, build_novelty_out
+from homeserver.api.papercuts import PapercutIn, PapercutOut
+from homeserver.api.papercuts import log_papercut as log_papercut_row
 from homeserver.api.pencilled import PencilledOut
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
@@ -1394,6 +1396,33 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                     raise ToolError(str(exc)) from None
                 repo.session.commit()
                 return TripwireOut.from_tripwire(tripwire).model_dump(mode="json")
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def log_papercut(
+        text: str | None = None,
+        screen: str | None = None,
+        card: str | None = None,
+        device_kind: str | None = None,
+        build_version: str | None = None,
+    ) -> dict[str, Any]:
+        """WRITE: log a papercut, a one-line "this annoyed me" about the hub or its screens.
+        Everything is optional (an empty note is fine); `screen` and `card` say where it happened.
+        Recurring papercuts become backlog issues. Not read-only, but it only adds a row."""
+
+        def save() -> dict[str, Any]:
+            body = PapercutIn(
+                text=text,
+                screen=screen,
+                card=card,
+                device_kind=device_kind,
+                build_version=build_version,
+            )
+            with deps.open_repo() as repo:
+                found = log_papercut_row(repo, body, deps.clock.now())
+                repo.session.commit()
+                return PapercutOut.from_papercut(found).model_dump(mode="json")
 
         return await asyncio.to_thread(save)
 

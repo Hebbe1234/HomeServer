@@ -322,6 +322,9 @@ async def test_mcp_tool_calls_map_to_scopes_and_the_body_still_reaches_the_app()
         ("POST", "/admin/undo", AuthScope.WRITE_DESTRUCTIVE),
         ("GET", "/auth/tokens", AuthScope.ADMIN),
         ("GET", "/admin/exposure", AuthScope.ADMIN),
+        ("POST", "/papercuts", AuthScope.WRITE_ADDITIVE),
+        ("GET", "/papercuts", AuthScope.ADMIN),
+        ("POST", "/papercuts/7/dismiss", AuthScope.ADMIN),
     ],
 )
 def test_required_scope(method: str, path: str, scope: AuthScope) -> None:
