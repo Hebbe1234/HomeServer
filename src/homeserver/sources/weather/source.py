@@ -27,6 +27,11 @@ class WeatherSource:
             payload["cloud_cover_pct"] = obs.cloud_cover_pct
         if obs.cloud_hours:
             payload["cloud_hours"] = [{"time": t, "pct": v} for t, v in obs.cloud_hours]
+        if obs.sun_hours:
+            payload["sun_hours"] = [
+                {"time": t, "dni": dni, "direct": direct, "sunshine_s": sunshine}
+                for t, dni, direct, sunshine in obs.sun_hours
+            ]
         if obs.daily:
             payload["daily"] = [
                 {

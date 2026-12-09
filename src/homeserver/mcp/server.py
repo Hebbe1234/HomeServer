@@ -52,6 +52,7 @@ from homeserver.api.server_health import RunwayItemOut, ServerHealth
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.streaming import StreamingNow
+from homeserver.api.sun_patch import SunPatchOut, build_sun_patch
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.taste import get_taste
 from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_timeline
@@ -414,6 +415,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> LightOut:
             with deps.open_repo() as repo:
                 return build_light(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_sun_patch() -> SunPatchOut:
+        """Today's sun patches: when the sun reaches each configured window (compass range,
+        clearing height and direct sunlight forecast). `patches` lists `window`, `starts_at`,
+        `ends_at`, `minutes` and `free` (true when the calendar is free for 15+ minutes of it,
+        then `free_from`/`free_until` give that stretch). `status` is `ok`, `none` (grey day or
+        no sun reaches a window), `off` (no windows configured) or `unknown` (no forecast)."""
+
+        def load() -> SunPatchOut:
+            with deps.open_repo() as repo:
+                return build_sun_patch(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

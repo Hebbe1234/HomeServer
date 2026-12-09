@@ -37,6 +37,9 @@ class WeatherObservation:
     cloud_hours: tuple[tuple[str, float], ...] = ()
     # Sunrise/sunset/daylight per day, today first (empty when Open-Meteo gave none).
     daily: tuple[DailyLight, ...] = ()
+    # Hourly direct sunlight (hour start as UTC ISO text, direct normal irradiance W/m2, direct
+    # radiation W/m2, sunshine seconds) for the next two days; empty when not given.
+    sun_hours: tuple[tuple[str, float, float, float], ...] = ()
 
 
 async def fetch_current(client: httpx.AsyncClient, lat: float, lon: float) -> WeatherObservation:
@@ -44,7 +47,7 @@ async def fetch_current(client: httpx.AsyncClient, lat: float, lon: float) -> We
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,weather_code,wind_speed_10m,cloud_cover",
-        "hourly": "cloud_cover",
+        "hourly": "cloud_cover,direct_normal_irradiance,direct_radiation,sunshine_duration",
         "daily": "sunrise,sunset,daylight_duration",
         "forecast_days": DAILY_DAYS,
         "forecast_hours": CLOUD_HOURS,
@@ -94,6 +97,7 @@ def _parse(body: object) -> WeatherObservation:
             cloud_cover_pct=None if cloud is None else float(cloud),
             cloud_hours=_parse_cloud_hours(body),
             daily=_parse_daily(body),
+            sun_hours=_parse_sun_hours(body),
         )
     except (TypeError, ValueError) as exc:
         raise WeatherFetchError(f"open-meteo response has malformed fields: {exc}") from exc
@@ -114,6 +118,36 @@ def _parse_cloud_hours(body: object) -> tuple[tuple[str, float], ...]:
         try:
             moment = datetime.fromisoformat(str(t)).replace(tzinfo=UTC)
             rows.append((moment.isoformat(), float(v)))
+        except ValueError:
+            continue
+    return tuple(rows)
+
+
+def _parse_sun_hours(body: object) -> tuple[tuple[str, float, float, float], ...]:
+    """Hourly direct sunlight; optional, hours without a normal irradiance are skipped."""
+    hourly = body.get("hourly") if isinstance(body, dict) else None
+    if not isinstance(hourly, dict):
+        return ()
+    series = [
+        hourly.get(k)
+        for k in ("time", "direct_normal_irradiance", "direct_radiation", "sunshine_duration")
+    ]
+    if not all(isinstance(v, list) for v in series):
+        return ()
+    rows: list[tuple[str, float, float, float]] = []
+    for t, dni, direct, sunshine in zip(*series, strict=False):
+        if dni is None:
+            continue
+        try:
+            moment = datetime.fromisoformat(str(t)).replace(tzinfo=UTC)
+            rows.append(
+                (
+                    moment.isoformat(),
+                    float(dni),
+                    0.0 if direct is None else float(direct),
+                    0.0 if sunshine is None else float(sunshine),
+                )
+            )
         except ValueError:
             continue
     return tuple(rows)

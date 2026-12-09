@@ -45,7 +45,7 @@ class LightSlot:
     text: str
 
 
-def _free_gaps(
+def free_gaps(
     start: datetime, end: datetime, busy: list[FreeBusy]
 ) -> list[tuple[datetime, datetime]]:
     gaps: list[tuple[datetime, datetime]] = []
@@ -78,7 +78,7 @@ def best_light(
         return None
     by_hour = {h.start.astimezone(UTC): h.pct for h in cloud}
     best: tuple[tuple[float, timedelta, datetime], datetime, datetime, float | None] | None = None
-    for gap_start, gap_end in _free_gaps(start, end, busy):
+    for gap_start, gap_end in free_gaps(start, end, busy):
         cursor = gap_start.astimezone(UTC)
         while cursor < gap_end:
             hour = cursor.replace(minute=0, second=0, microsecond=0)

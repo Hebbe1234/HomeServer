@@ -103,6 +103,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_network_overview",
         "get_reentry",
         "get_light",
+        "get_sun_patch",
         "get_nature",
         "get_errata",
         "get_novelty",
@@ -815,6 +816,17 @@ async def test_get_light_returns_rest_shape(app: FastAPI) -> None:
     assert body is not None
     assert body["status"] == "unknown"
     assert set(body) >= {"status", "daylight_hours", "text", "starts_at", "free_minutes"}
+
+
+async def test_get_sun_patch_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_sun_patch", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["status"] == "off"
+    assert body["patches"] == []
 
 
 async def test_get_nature_returns_rest_shape(app: FastAPI) -> None:

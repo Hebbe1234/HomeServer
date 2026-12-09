@@ -24,6 +24,9 @@ GOOD: dict[str, Any] = {
     "hourly": {
         "time": ["2026-11-22T10:00", "2026-11-22T11:00", "2026-11-22T12:00"],
         "cloud_cover": [35, None, 80],
+        "direct_normal_irradiance": [210.5, 0.0, None],
+        "direct_radiation": [60.0, 0.0, None],
+        "sunshine_duration": [1800.0, 0.0, None],
     },
     "daily": {
         "time": ["2026-11-22", "2026-11-23"],
@@ -47,13 +50,19 @@ async def test_fetch_current_parses_open_meteo_response() -> None:
     assert obs.weather_code == 3
     params = route.calls.last.request.url.params
     assert params["current"] == "temperature_2m,weather_code,wind_speed_10m,cloud_cover"
-    assert params["hourly"] == "cloud_cover"
+    assert params["hourly"] == (
+        "cloud_cover,direct_normal_irradiance,direct_radiation,sunshine_duration"
+    )
     assert params["daily"] == "sunrise,sunset,daylight_duration"
     assert params["forecast_hours"] == "48"
     assert obs.cloud_cover_pct == 35.0
     assert obs.cloud_hours == (
         ("2026-11-22T10:00:00+00:00", 35.0),
         ("2026-11-22T12:00:00+00:00", 80.0),
+    )
+    assert obs.sun_hours == (
+        ("2026-11-22T10:00:00+00:00", 210.5, 60.0, 1800.0),
+        ("2026-11-22T11:00:00+00:00", 0.0, 0.0, 0.0),
     )
     assert params["timezone"] == "UTC"
     assert params["latitude"] == "55.68"
@@ -209,4 +218,28 @@ async def test_source_stores_daily_light_in_the_record() -> None:
         "sunrise": "2026-11-22T06:55:00+00:00",
         "sunset": "2026-11-22T14:40:00+00:00",
         "daylight_seconds": 28500.5,
+    }
+
+
+async def test_fetch_current_without_irradiance_gives_no_sun_hours() -> None:
+    body = {
+        **GOOD,
+        "hourly": {k: v for k, v in GOOD["hourly"].items() if k == "time" or k == "cloud_cover"},
+    }
+    with respx.mock:
+        respx.get(URL).respond(json=body)
+        async with httpx.AsyncClient() as client:
+            obs = await fetch_current(client, 55.68, 12.57)
+    assert obs.sun_hours == ()
+
+
+async def test_source_stores_sun_hours_in_the_payload() -> None:
+    with respx.mock:
+        respx.get(URL).respond(json=GOOD)
+        records = await WeatherSource(55.68, 12.57, 15, 45).fetch()
+    assert records[0].payload["sun_hours"][0] == {
+        "time": "2026-11-22T10:00:00+00:00",
+        "dni": 210.5,
+        "direct": 60.0,
+        "sunshine_s": 1800.0,
     }
