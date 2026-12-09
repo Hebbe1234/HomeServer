@@ -55,6 +55,7 @@ async def test_birthday_person_appears_without_setup(app: FastAPI, session: Sess
     assert p["typical_gap_days"] == 14
     assert p["ratio"] == pytest.approx(4.29, abs=0.01)
     assert p["person_id"] is None
+    assert p["birthday_id"] is not None
 
 
 async def test_only_overdue_unless_all(app: FastAPI, session: Session) -> None:

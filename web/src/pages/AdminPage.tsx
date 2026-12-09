@@ -20,6 +20,7 @@ import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, 
 import DeadCards from "../components/DeadCards";
 import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
+import CirclePeople from "../components/CirclePeople";
 import PruningReview from "../components/PruningReview";
 import ShipClockPanel from "../components/ShipClockPanel";
 import ShipWhatIfMarker from "../components/ShipWhatIfMarker";
@@ -373,6 +374,7 @@ export default function AdminPage() {
       <WishGaps />
       <Papercuts />
       <PruningReview />
+      <CirclePeople />
       <ShipClockPanel />
       <TasteLedger />
       <p className="adm-sub">

@@ -29,6 +29,7 @@ class CircleEntryOut(BaseModel):
     count: int
     target_gap_days: int | None
     person_id: int | None
+    birthday_id: int | None
     free_slots: list[str] = []  # only with ?slots=true
     line: str | None = None  # only with ?slots=true: ready-made one-line phrasing
 
