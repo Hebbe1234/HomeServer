@@ -127,6 +127,8 @@ from homeserver.sources.garmin.client import GarminClient
 from homeserver.sources.garmin.source import GarminSource, Known
 from homeserver.sources.gcal.source import GcalSource
 from homeserver.sources.github.source import GithubSource
+from homeserver.sources.inflation.client import parse_category_map
+from homeserver.sources.inflation.source import InflationSource
 from homeserver.sources.instapaper.archive_job import make_archive_runner
 from homeserver.sources.instapaper.client import InstapaperClient
 from homeserver.sources.instapaper.source import InstapaperSource
@@ -239,6 +241,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.space_weather_max_age_minutes,
         )
     )
+    inflation_map = parse_category_map(settings.inflation_category_map)
+    if inflation_map:
+        registry.register(
+            InflationSource(
+                inflation_map,
+                settings.inflation_interval_minutes,
+                settings.inflation_max_age_minutes,
+            )
+        )
     registry.register(
         FjordSource(
             parse_stations(settings.fjord_stations),

@@ -3490,6 +3490,55 @@
           "rawSql": "SELECT date_trunc('week', start) AS time, branch AS metric, count(*) AS events\nFROM (\n  SELECT (payload->>'start')::timestamptz AS start, payload->'extra'->>'branch' AS branch\n  FROM grafana_records\n  WHERE source = 'whats_on' AND payload->>'kind' = 'library'\n) library_events\nWHERE $__timeFilter(start)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 79,
+      "type": "timeseries",
+      "title": "Personal inflation: index and change vs last year",
+      "description": "Statistics Denmark (Statbank PRIS01): consumer price change against the same month a year earlier (%) per mapped commodity group. Monthly figures, so set the range to a year or more. Source: Statistics Denmark.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 361
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": true,
+            "showPoints": "always"
+          },
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       payload->>'group' AS metric,\n       (payload->>'yoy_pct')::numeric AS yoy_pct\nFROM grafana_records\nWHERE source = 'inflation' AND kind = 'pris' AND payload->>'yoy_pct' IS NOT NULL AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

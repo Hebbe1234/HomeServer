@@ -188,6 +188,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "What's on: drift status",
         "Forecast report card: temperature error per model (C)",
         "Space weather: Kp index",
+        "Personal inflation: index and change vs last year",
         "Spoken brief: run time (s) and size (KB)",
         "Spoken brief: last success and source health",
         "Welfare: state",
@@ -598,6 +599,17 @@ def test_space_weather_panel_charts_kp_including_the_forecast() -> None:
     assert "source = 'space_weather'" in sql
     assert "grafana_records" in sql
     assert "payload->>'kp'" in sql
+    assert "$__timeFilter(observed_at)" in sql
+
+
+def test_inflation_panel_charts_yoy_per_group() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}[
+        "Personal inflation: index and change vs last year"
+    ]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'inflation'" in sql
+    assert "grafana_records" in sql
+    assert "payload->>'yoy_pct'" in sql
     assert "$__timeFilter(observed_at)" in sql
 
 
