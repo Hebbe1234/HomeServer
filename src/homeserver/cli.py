@@ -2,17 +2,19 @@
 
 import sys
 
-from homeserver import cast_cli, token_cli
+from homeserver import cast_cli, data_diet_cli, token_cli
 from homeserver.sources.gcal import backfill
 from homeserver.sources.nature import backfill as nature_backfill
 
-USAGE = "usage: homeserver {cast,token,backfill-calendar,backfill-nature} ..."
+USAGE = "usage: homeserver {cast,token,data-diet,backfill-calendar,backfill-nature} ..."
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args and args[0] == "token":
         return token_cli.main(args[1:])
+    if args and args[0] == "data-diet":
+        return data_diet_cli.main(args[1:])
     if args and args[0] == "backfill-calendar":
         return backfill.main(args[1:])
     if args and args[0] == "backfill-nature":

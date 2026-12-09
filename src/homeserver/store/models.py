@@ -604,3 +604,22 @@ class GapReadFeedbackRow(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (CheckConstraint("action IN ('read', 'skip')", name="ck_gap_read_action"),)
+
+
+class DownsamplePolicyRow(Base):
+    """What may be rolled up per target (`records:<source>`); nothing runs unless approved."""
+
+    __tablename__ = "downsample_policy"
+
+    target: Mapped[str] = mapped_column(String(80), primary_key=True)
+    keep_days: Mapped[int | None] = mapped_column(Integer)  # None = keep forever
+    rollup: Mapped[str] = mapped_column(String(16))  # keep_forever | daily
+    approved: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("rollup IN ('keep_forever', 'daily')", name="ck_downsample_rollup"),
+        CheckConstraint(
+            "(rollup = 'keep_forever') = (keep_days IS NULL)", name="ck_downsample_keep"
+        ),
+    )
