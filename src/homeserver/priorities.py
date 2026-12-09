@@ -63,10 +63,14 @@ class CompletedTask:
 
 
 class TimedEvent(Protocol):
-    summary: str
-    start: str
-    end: str
-    all_day: bool
+    @property
+    def summary(self) -> str: ...
+    @property
+    def start(self) -> str: ...
+    @property
+    def end(self) -> str: ...
+    @property
+    def all_day(self) -> bool: ...
 
 
 @dataclass(frozen=True)

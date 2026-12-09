@@ -230,6 +230,8 @@ def _record_completion(repo: Repository, task_id: str, now: datetime) -> None:
             "project_id": task.get("project_id"),
             "labels": task.get("labels", []),
         }
+        if task.get("duration_minutes") is not None:
+            payload["duration_minutes"] = task["duration_minutes"]
     repo.upsert_record(
         Record("todoist", COMPLETED_KIND, f"{task_id}@{now.isoformat()}", payload, now)
     )
