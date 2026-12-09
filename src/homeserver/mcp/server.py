@@ -19,6 +19,7 @@ from homeserver.api.bridge_days import build_bridge_days
 from homeserver.api.brief import build_brief
 from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
+from homeserver.api.circle import circle_body
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import Commute
 from homeserver.api.cooling_off import UnknownWish, WishIn, build_wishes_out
@@ -71,6 +72,8 @@ from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.api.wish_log import build_wish_log_out
+from homeserver.circle import circle_notes as compute_circle_notes
+from homeserver.circle import get_circle as compute_circle
 from homeserver.cooling_off import AlreadyDecided
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -412,6 +415,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         rhythms, notes = await asyncio.to_thread(load)
         return overdue_body(rhythms, limit, notes).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_circle(include_all: bool = False) -> dict[str, Any]:
+        """People you have not seen in a while compared with how often you usually meet them,
+        found from calendar titles (birthday people are included automatically, muted people never
+        appear). Each has last seen date, typical gap in days, ratio (days since last over the gap)
+        and a count of days seen. Listed when the ratio exceeds 1.3, most overdue first; with
+        `include_all` everyone with at least 3 meetings is listed."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return (
+                    compute_circle(repo, deps.settings, deps.clock, None if include_all else 1.3),
+                    compute_circle_notes(repo, deps.settings, deps.clock),
+                )
+
+        entries, notes = await asyncio.to_thread(load)
+        return circle_body(entries, notes).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_daily_brief() -> dict[str, Any]:

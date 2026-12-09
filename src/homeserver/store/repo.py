@@ -19,6 +19,7 @@ from homeserver.store.models import (
     AuthEventRow,
     AuthSessionRow,
     CaptureRow,
+    CirclePersonRow,
     ClimateDailyRow,
     CoolingItemRow,
     FieldFillRow,
@@ -252,6 +253,36 @@ GOAL_METRICS = ("manual", "films_watched", "library_loans")
 
 _UNSET: Any = object()
 _LEAP_YEAR = 2000  # a leap year, so 29 Feb is valid when no birth year is known
+
+
+@dataclass(frozen=True)
+class CirclePerson:
+    id: int
+    name: str
+    aliases: tuple[str, ...]
+    muted: bool
+    target_gap_days: int | None
+    birthday_id: int | None
+
+
+def _circle(row: CirclePersonRow) -> CirclePerson:
+    return CirclePerson(
+        row.id, row.name, tuple(row.aliases), row.muted, row.target_gap_days, row.birthday_id
+    )
+
+
+def _clean_aliases(aliases: Sequence[str]) -> list[str]:
+    seen: dict[str, str] = {}
+    for a in aliases:
+        a = a.strip()
+        if a:
+            seen.setdefault(a.casefold(), a)
+    return list(seen.values())
+
+
+def _check_gap(days: int | None) -> None:
+    if days is not None and not 1 <= days <= 3650:
+        raise ValueError("target gap must be 1-3650 days")
 
 
 @dataclass(frozen=True)
@@ -981,6 +1012,79 @@ class Repository:
     def list_device_labels(self) -> dict[str, DeviceLabel]:
         rows = self._session.scalars(select(NetworkDeviceLabelRow))
         return {r.mac: DeviceLabel(r.mac, r.name, r.known, r.updated_at) for r in rows}
+
+    def add_circle_person(
+        self,
+        name: str,
+        *,
+        aliases: Sequence[str] = (),
+        muted: bool = False,
+        target_gap_days: int | None = None,
+        birthday_id: int | None = None,
+    ) -> CirclePerson:
+        """Add an extra person, or (with `birthday_id`) an override row for a birthday person.
+
+        Raises ValueError on invalid input or when the birthday person already has an override.
+        """
+        name = name.strip()
+        if not name:
+            raise ValueError("name must not be empty")
+        _check_gap(target_gap_days)
+        if birthday_id is not None:
+            if self._session.get(PersonRow, birthday_id) is None:
+                raise ValueError("unknown birthday person")
+            taken = self._session.scalar(
+                select(CirclePersonRow.id).where(CirclePersonRow.birthday_id == birthday_id)
+            )
+            if taken is not None:
+                raise ValueError("that birthday person already has settings")
+        row = CirclePersonRow(
+            name=name,
+            aliases=_clean_aliases(aliases),
+            muted=muted,
+            target_gap_days=target_gap_days,
+            birthday_id=birthday_id,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _circle(row)
+
+    def list_circle_people(self) -> list[CirclePerson]:
+        rows = self._session.scalars(select(CirclePersonRow).order_by(CirclePersonRow.id))
+        return [_circle(r) for r in rows]
+
+    def update_circle_person(
+        self,
+        person_id: int,
+        *,
+        name: str = _UNSET,
+        aliases: Sequence[str] = _UNSET,
+        muted: bool = _UNSET,
+        target_gap_days: int | None = _UNSET,
+    ) -> CirclePerson | None:
+        """Change the given fields only (pass None to clear the target gap)."""
+        row = self._session.get(CirclePersonRow, person_id)
+        if row is None:
+            return None
+        if name is not _UNSET:
+            if not name.strip():
+                raise ValueError("name must not be empty")
+            row.name = name.strip()
+        if aliases is not _UNSET:
+            row.aliases = _clean_aliases(aliases)
+        if muted is not _UNSET:
+            row.muted = muted
+        if target_gap_days is not _UNSET:
+            _check_gap(target_gap_days)
+            row.target_gap_days = target_gap_days
+        self._session.flush()
+        return _circle(row)
+
+    def delete_circle_person(self, person_id: int) -> bool:
+        result = self._session.execute(
+            delete(CirclePersonRow).where(CirclePersonRow.id == person_id)
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
 
     def mute_rhythm(self, key: str, at: datetime) -> None:
         """Mute a rhythm by its normalised key; muting twice keeps the first time."""
