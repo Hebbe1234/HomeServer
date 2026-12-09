@@ -115,6 +115,7 @@ from homeserver.priorities import load_rulebook
 from homeserver.pruning_admin import make_pruning_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
+from homeserver.slow_drives_job import make_slow_drives_job
 from homeserver.source_pages import default_badges
 from homeserver.sources.agent_runs.source import AgentRunsSource
 from homeserver.sources.ark.source import ArkSource
@@ -782,6 +783,9 @@ def create_app(
                     15,
                 )
             )
+        local_daily.append(
+            ("slow_drives", make_slow_drives_job(resolved, open_repo, app_clock), 4, 30)
+        )
         local_daily.append(
             (
                 "pruning",

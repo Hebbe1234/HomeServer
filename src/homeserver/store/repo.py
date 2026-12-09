@@ -386,6 +386,16 @@ def _audit(row: AdminAuditRow) -> AuditEntry:
     )
 
 
+@dataclass(frozen=True)
+class SlowDrive:
+    observed_at: datetime
+    direction: str
+    minutes_lost: float
+    cause_kind: str  # event, weather, day_kind or none
+    cause_label: str
+    venue: str | None
+
+
 class Repository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -443,6 +453,23 @@ class Repository:
             .order_by(RecordRow.observed_at, RecordRow.id)
         )
         return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
+
+    def list_slow_drives(self, since: datetime) -> list[SlowDrive]:
+        """Explained slow drives observed at or after `since`, oldest first."""
+        out = []
+        for r in self.list_records("commute", "slow_drive", since=since):
+            p = r.payload
+            out.append(
+                SlowDrive(
+                    observed_at=r.observed_at,
+                    direction=str(p["direction"]),
+                    minutes_lost=float(p["minutes_lost"]),
+                    cause_kind=str(p["cause_kind"]),
+                    cause_label=str(p["cause_label"]),
+                    venue=str(p["venue"]) if p.get("venue") else None,
+                )
+            )
+        return out
 
     def mark_success(self, source: str, at: datetime) -> None:
         before = self._session.get(SourceStatusRow, source)

@@ -99,3 +99,11 @@ def test_priority_event_then_weather_then_day_kind() -> None:
     assert both is not None and both.kind == "event"
     wx = candidate_causes(T, [], rain, ["holiday"], 9.0)
     assert wx is not None and wx.kind == "weather"
+
+
+def test_venue_aliases_and_hall_suffix() -> None:
+    kongres = ev(T + timedelta(minutes=30), "Aalborg Kongres & Kultur Center: Store Sal")
+    cause = candidate_causes(T, [kongres], None, [], 9.0)
+    assert cause is not None and cause.venue == "AKKC"
+    nk = candidate_causes(T, [ev(T + timedelta(minutes=30), "Nordkraft: Foo")], None, [], 9.0)
+    assert nk is not None and nk.venue == "Nordkraft"
