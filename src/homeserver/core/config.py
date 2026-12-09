@@ -165,6 +165,11 @@ class Settings(BaseSettings):
     garmin_session_lifetime_days: int = Field(default=365, gt=0)
     # Claude Code transcripts (*.jsonl) read for token usage. Unset: the source is off.
     claude_usage_dir: str | None = None
+    # Directory of the scheduled agents' run logs (read-only mount); the agent_runs source is
+    # registered when set and stays idle while the directory is missing.
+    agent_log_dir: str | None = None
+    agent_runs_interval_minutes: int = Field(default=60, gt=0)
+    agent_runs_max_age_minutes: int = Field(default=240, gt=0)
     claude_usage_interval_minutes: int = Field(default=10, gt=0)
     claude_usage_max_age_minutes: int = Field(default=120, gt=0)
     # Price overrides for the usage cost ESTIMATE, as JSON in HOMESERVER_CLAUDE_USAGE_PRICES:
@@ -417,6 +422,7 @@ class Settings(BaseSettings):
         "garmin_email",
         "garmin_password",
         "claude_usage_dir",
+        "agent_log_dir",
         "instapaper_access_token",
         "ynab_access_token",
         "ynab_budget_id",
