@@ -12,6 +12,7 @@ from typing import Literal
 
 SLOW_VERDICTS = frozenset({"slower", "much_slower"})
 BIG_VENUES = ("Gigantium", "AKKC", "Nordkraft", "Skraaen")
+VENUE_ALIASES = {"Aalborg Kongres & Kultur Center": "AKKC"}  # as the What's on adapters name them
 EVENT_START_MIN_BEFORE = 15  # event starts this many minutes after the sample ...
 EVENT_START_MAX_BEFORE = 90  # ... up to this many
 EVENT_END_MAX_AFTER = 45  # event ended up to this many minutes before the sample
@@ -46,6 +47,13 @@ class WeatherHour:
     weather_code: int | None = None
 
 
+def big_venue(venue: str) -> str | None:
+    """The canonical big-venue name for an event's venue text ("Nordkraft: Foo" -> "Nordkraft")."""
+    base = venue.split(":", 1)[0].strip()
+    name = VENUE_ALIASES.get(base, base)
+    return name if name in BIG_VENUES else None
+
+
 def detect_slow_drive(
     sample_seconds: float, typical_seconds: float | None, verdict: str
 ) -> float | None:
@@ -62,9 +70,10 @@ def detect_slow_drive(
 def _event_cause(
     sample_time: datetime, events: Sequence[SlowEvent], minutes_lost: float
 ) -> Cause | None:
-    best: tuple[datetime, SlowEvent] | None = None
+    best: tuple[datetime, SlowEvent, str] | None = None
     for ev in events:
-        if ev.venue not in BIG_VENUES:
+        venue = big_venue(ev.venue)
+        if venue is None:
             continue
         until_start = ev.start - sample_time
         starts_soon = (
@@ -76,12 +85,12 @@ def _event_cause(
         since_end = sample_time - end
         just_ended = timedelta(0) <= since_end <= timedelta(minutes=EVENT_END_MAX_AFTER)
         if (starts_soon or just_ended) and (best is None or ev.start < best[0]):
-            best = (ev.start, ev)
+            best = (ev.start, ev, venue)
     if best is None:
         return None
-    ev = best[1]
+    _, ev, venue = best
     local = ev.start.astimezone(sample_time.tzinfo) if sample_time.tzinfo else ev.start
-    return Cause("event", f"{ev.title} at {ev.venue} {local:%H:%M}", ev.venue, minutes_lost)
+    return Cause("event", f"{ev.title} at {venue} {local:%H:%M}", venue, minutes_lost)
 
 
 def _weather_cause(weather: WeatherHour | None, minutes_lost: float) -> Cause | None:
