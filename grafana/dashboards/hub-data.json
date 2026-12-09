@@ -3988,6 +3988,74 @@
           "rawSql": "SELECT date_trunc('week', filed_at) AS time,\n       count(*) AS filed\nFROM grafana_papercut_cluster\nWHERE $__timeFilter(filed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 89,
+      "type": "table",
+      "title": "Ark: zim size and age per book",
+      "description": "Offline Wikipedia and Wiktionary books on the hub: size, article count and zim date; age in days is over 90 when the monthly update chore is due.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 415
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'name' AS book,\n       round((payload->>'size_bytes')::bigint / 1048576.0) AS size_mb,\n       (payload->>'article_count')::bigint AS articles,\n       (payload->>'zim_date')::date AS zim_date,\n       (now()::date - (payload->>'zim_date')::date) AS age_days\nFROM (SELECT DISTINCT ON (external_id) payload\n      FROM grafana_records\n      WHERE source = 'ark' AND kind = 'book'\n      ORDER BY external_id, observed_at DESC) b\nORDER BY book"
+        }
+      ]
+    },
+    {
+      "id": 90,
+      "type": "table",
+      "title": "Ark: source health",
+      "description": "When the Ark (Kiwix catalog) source last succeeded or failed.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 415
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'ark'"
+        }
+      ]
     }
   ]
 }

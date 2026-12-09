@@ -232,6 +232,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Pruning review: answers",
         "Papercuts: logged per week by card",
         "Papercuts: clusters filed as issues",
+        "Ark: zim size and age per book",
+        "Ark: source health",
     }
 
 
@@ -869,6 +871,17 @@ def test_fjord_panels_chart_level_and_water_temperature() -> None:
     assert "source = 'fjord'" in temp and "payload->>'parameter' = 'tw'" in temp
     assert "$__timeFilter(observed_at)" in temp
     assert "fjord" in _whitelisted_sources()
+
+
+def test_ark_panels_show_zim_size_and_age_per_book() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    books = panels["Ark: zim size and age per book"]["targets"][0]["rawSql"]
+    assert "source = 'ark'" in books and "kind = 'book'" in books and "DISTINCT ON" in books
+    assert "payload->>'size_bytes'" in books and "payload->>'zim_date'" in books
+    assert "age_days" in books
+    health = panels["Ark: source health"]["targets"][0]["rawSql"]
+    assert "source_status" in health and "source = 'ark'" in health
+    assert "ark" in _whitelisted_sources()
 
 
 def test_exposure_view_is_aggregates_only() -> None:

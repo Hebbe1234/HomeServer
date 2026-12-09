@@ -116,6 +116,7 @@ from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
 from homeserver.source_pages import default_badges
 from homeserver.sources.agent_runs.source import AgentRunsSource
+from homeserver.sources.ark.source import ArkSource
 from homeserver.sources.arr.client import ArrService
 from homeserver.sources.arr.source import ArrSource
 from homeserver.sources.base import SourceRegistry
@@ -326,6 +327,10 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.jellyfin_interval_minutes,
                 settings.jellyfin_max_age_minutes,
             )
+        )
+    if settings.ark_url:
+        registry.register(
+            ArkSource(settings.ark_url, settings.ark_interval_minutes, settings.ark_max_age_minutes)
         )
     arr_services = [
         ArrService(kind, url, key.get_secret_value())

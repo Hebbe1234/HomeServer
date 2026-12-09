@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from homeserver.api.weather import get_repo
+from homeserver.ark import old_zim_notes
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.field_warnings import FieldWarning, get_field_warnings
@@ -37,19 +38,28 @@ class SourceStatusOut(BaseModel):
     stale: bool
     # Only set (so only present in the body) while a field has quietly gone empty.
     field_warnings: list[FieldWarningOut] = Field(default_factory=list)
+    # Only set while the source has something to flag (Ark: a zim older than 90 days).
+    notes: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_result(
-        cls, result: SourceStatusResult, warnings: Sequence[FieldWarning] = ()
+        cls,
+        result: SourceStatusResult,
+        warnings: Sequence[FieldWarning] = (),
+        notes: Sequence[str] = (),
     ) -> "SourceStatusOut":
-        extra = {"field_warnings": [FieldWarningOut.from_warning(w) for w in warnings]}
+        extra: dict[str, Any] = {}
+        if warnings:
+            extra["field_warnings"] = [FieldWarningOut.from_warning(w) for w in warnings]
+        if notes:
+            extra["notes"] = list(notes)
         return cls(
             source=result.source,
             last_success=result.last_success,
             last_error=result.last_error,
             last_attempt=result.last_attempt,
             stale=result.stale,
-            **(extra if warnings else {}),
+            **extra,
         )
 
 
@@ -60,9 +70,14 @@ def build_source_statuses(
     by_source: dict[str, list[FieldWarning]] = {}
     for w in get_field_warnings(repo, settings, clock):
         by_source.setdefault(w.source, []).append(w)
+    results = get_source_statuses(repo, clock, sources)
+    notes: dict[str, list[str]] = {}
+    if any(r.source == "ark" for r in results):
+        today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+        notes["ark"] = old_zim_notes(repo.list_records("ark", "book"), today)
     return [
-        SourceStatusOut.from_result(r, by_source.get(r.source, ()))
-        for r in get_source_statuses(repo, clock, sources)
+        SourceStatusOut.from_result(r, by_source.get(r.source, ()), notes.get(r.source, ()))
+        for r in results
     ]
 
 

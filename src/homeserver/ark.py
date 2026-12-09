@@ -10,12 +10,17 @@ import re
 import threading
 import time
 import unicodedata
+from collections.abc import Sequence
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
+from homeserver.sources.base import Record
+
 TIMEOUT_SECONDS = 3.0
+ARK_OLD_ZIM_DAYS = 90
 CACHE_SECONDS = 24 * 3600
 MAX_CACHE_ENTRIES = 2000
 
@@ -104,3 +109,22 @@ def ark_link(base_url: str | None, title: str, lang: str = "da") -> str | None:
             _cache.clear()
         _cache[key] = (now + CACHE_SECONDS, url)
     return url
+
+
+def old_zim_notes(books: Sequence[Record], today: date) -> list[str]:
+    """Source-status notes for the latest `ark` book records whose zim is over 90 days old."""
+    latest: dict[str, Record] = {}
+    for r in books:
+        if r.kind == "book" and (
+            r.external_id not in latest or r.observed_at > latest[r.external_id].observed_at
+        ):
+            latest[r.external_id] = r
+    notes: list[str] = []
+    for r in sorted(latest.values(), key=lambda r: r.external_id):
+        try:
+            zim = date.fromisoformat(str(r.payload["zim_date"]))
+        except (KeyError, ValueError):
+            continue
+        if today - zim > timedelta(days=ARK_OLD_ZIM_DAYS):
+            notes.append(f"zim older than {ARK_OLD_ZIM_DAYS} days: {r.payload.get('name')} ({zim})")
+    return notes
