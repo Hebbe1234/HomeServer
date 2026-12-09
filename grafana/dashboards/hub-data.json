@@ -4056,6 +4056,74 @@
           "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'ark'"
         }
       ]
+    },
+    {
+      "id": 91,
+      "type": "timeseries",
+      "title": "Agent yield: runs per agent",
+      "description": "Scheduled agent runs per day by agent (from the run logs; start, end and exit code only).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 423
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       payload->>'agent' AS metric,\n       count(*) AS runs\nFROM grafana_records\nWHERE source = 'agent_runs' AND kind = 'agent_run' AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 92,
+      "type": "timeseries",
+      "title": "Agent yield: tokens per shipped item",
+      "description": "Approximate: all Claude tokens in the week (interactive sessions included) divided by merged PRs, closed and created issues that week.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 423
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT t.week AS time,\n       t.tokens / NULLIF(s.shipped, 0) AS \"tokens per shipped item\"\nFROM (SELECT date_trunc('week', observed_at) AS week,\n             SUM((payload->>'input_tokens')::bigint + (payload->>'output_tokens')::bigint + (payload->>'cache_read_tokens')::bigint + (payload->>'cache_write_tokens')::bigint) AS tokens\n      FROM grafana_records\n      WHERE source = 'claude_usage' AND kind = 'usage_hour' AND $__timeFilter(observed_at)\n      GROUP BY 1) t\nJOIN (SELECT date_trunc('week', occurred_at) AS week, count(*) AS shipped\n      FROM grafana_agent_ship_event\n      WHERE $__timeFilter(occurred_at)\n      GROUP BY 1) s ON s.week = t.week\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
