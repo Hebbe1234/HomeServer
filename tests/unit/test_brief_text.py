@@ -387,3 +387,13 @@ def test_sun_patch_line_included_when_present() -> None:
 def test_no_sun_patch_line_on_grey_days() -> None:
     assert render_brief_text(brief(sun_patch=None)) == render_brief_text(brief())
     assert "Sun in" not in "".join(brief_heads_up(brief()))
+
+
+def test_library_event_line_included_when_present() -> None:
+    line = "Thursday 17:00 free event Concert at Hovedbiblioteket, your reservation is ready there."
+    assert line in render_brief_text(brief(library_event=line)).splitlines()
+    assert line in brief_heads_up(brief(library_event=line))
+
+
+def test_no_library_event_line_without_a_match() -> None:
+    assert render_brief_text(brief(library_event=None)) == render_brief_text(brief())

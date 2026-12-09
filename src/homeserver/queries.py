@@ -26,7 +26,7 @@ from homeserver.store.repo import Repository
 
 if TYPE_CHECKING:  # dossier imports sky, which imports this module
     from homeserver.dossier import Dossier, ForecastHour, RelatedHit
-    from homeserver.horizon import Horizon
+    from homeserver.horizon import Horizon, HorizonPick
 
 
 @dataclass(frozen=True)
@@ -2119,6 +2119,7 @@ class BriefResult:
     errand_walk: str | None = None  # library errand walk suggestion, only when there is one
     sun_patch: str | None = None  # 'Sun in the kitchen ...', only on a sunny day with a free slot
     unusual: str | None = None  # 'Unusual for the season: ...', only when today is unusual
+    library_event: str | None = None  # best free library event matched to pickups or reading
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -2275,7 +2276,13 @@ def _brief_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horiz
     if snapshot is None or snapshot.stale:
         return None
     today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
-    return build_horizon(snapshot.events, repo.list_people(), [], settings, today)
+    return build_horizon(
+        snapshot.events,
+        repo.list_people(),
+        _safe_library_picks(repo, settings, clock),
+        settings,
+        today,
+    )
 
 
 EVENING_HOUR = 17
@@ -2294,6 +2301,26 @@ def _safe_unusual(repo: Repository, settings: Settings, clock: Clock) -> str | N
         return _brief_unusual(repo, settings, clock)
     except Exception:
         logger.warning("brief: unusual failed", exc_info=True)
+        return None
+
+
+def _safe_library_picks(repo: Repository, settings: Settings, clock: Clock) -> "list[HorizonPick]":
+    from homeserver import library_events  # imports this module, so only at call time
+
+    try:
+        return library_events.get_library_horizon_picks(repo, settings, clock)
+    except Exception:
+        logger.warning("brief: library events failed", exc_info=True)
+        return []
+
+
+def _safe_library_event(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    from homeserver import library_events
+
+    try:
+        return library_events.get_library_event_line(repo, settings, clock)
+    except Exception:
+        logger.warning("brief: library event failed", exc_info=True)
         return None
 
 
@@ -2423,6 +2450,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         tripwires=_safe_tripwire_texts(repo),
         unusual=_safe_unusual(repo, settings, clock),
         sun_patch=_safe_sun_patch(repo, settings, clock),
+        library_event=_safe_library_event(repo, settings, clock),
     )
 
 
