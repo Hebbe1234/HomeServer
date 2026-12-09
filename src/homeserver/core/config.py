@@ -106,6 +106,12 @@ class Settings(BaseSettings):
     commute_idle_interval_minutes: int = Field(default=10, gt=0)
     commute_windows: str = DEFAULT_WINDOWS_SPEC
     commute_max_age_minutes: int = Field(default=1440, gt=0)
+    # Eloverblik (Energinet's customer API) smart-meter readings. The refresh token comes from
+    # eloverblik.dk (valid one year); both it and the metering point id are needed, blank: off.
+    # `meter_extra_dkk_per_kwh` is added per kWh when the tariffs are not known.
+    eloverblik_refresh_token: SecretStr | None = None
+    eloverblik_metering_point: str | None = None
+    meter_extra_dkk_per_kwh: float = Field(default=0.0, ge=0)
     # Sun patch: `name:from-to@height,...` (compass range, clearing height in degrees). Blank: off.
     sun_windows: str = ""
     # Letterboxd film diary via the user's public RSS feed (a public handle, no login). Blank: off.
