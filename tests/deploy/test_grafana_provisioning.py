@@ -238,6 +238,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Agent yield: tokens per shipped item",
         "Slow drives: per week by cause kind",
         "Slow drives: minutes lost by venue",
+        "Retyped: patterns by status",
+        "Retyped: new patterns over time",
     }
 
 
@@ -274,6 +276,7 @@ READABLE = {
     "grafana_papercut_cluster",
     "grafana_agent_ship_event",
     "grafana_slow_drive",
+    "grafana_retyped_pattern",
 }
 
 
@@ -303,6 +306,9 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(start)" in sql
                     )
                     or (panel["title"].startswith("Wish log:") and "$__timeFilter(ts)" in sql)
+                    or (
+                        panel["title"].startswith("Retyped:") and "$__timeFilter(first_seen)" in sql
+                    )
                     or (
                         panel["title"].startswith("Papercuts:")
                         and ("$__timeFilter(created_at)" in sql or "$__timeFilter(filed_at)" in sql)
@@ -922,6 +928,32 @@ def test_slow_drive_view_and_panels_query_only_the_whitelisted_view() -> None:
     venue = panels["Slow drives: minutes lost by venue"]["targets"][0]
     assert "FROM grafana_slow_drive" in venue["rawSql"]
     assert "venue" in venue["rawSql"] and "minutes_lost" in venue["rawSql"]
+
+
+def test_retyped_view_and_panels_expose_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_retyped_pattern") :].split(";")[0]
+    assert "FROM retyped_pattern" in view and "SELECT *" not in view
+    for forbidden in ("quotes", "draft_text", "fingerprint"):
+        assert forbidden not in view
+    assert "GRANT SELECT ON grafana_retyped_pattern TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title in ("Retyped: patterns by status", "Retyped: new patterns over time"):
+        raw = panels[title]["targets"][0]["rawSql"]
+        assert "FROM grafana_retyped_pattern" in raw
+        assert "quotes" not in raw and "draft_text" not in raw
+    over_time = panels["Retyped: new patterns over time"]["targets"][0]
+    assert over_time["format"] == "time_series"
+    assert "$__timeFilter(first_seen)" in over_time["rawSql"]
+
+
+def test_grafana_views_over_prompt_tables_have_no_text_columns() -> None:
+    """The Retyped view may only carry status, counts and times: no free text of any kind."""
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_retyped_pattern") :].split(";")[0]
+    selected = view.split("SELECT", 1)[1].split("FROM", 1)[0]
+    columns = {c.strip() for c in selected.split(",")}
+    assert columns == {"status", "count", "first_seen", "last_seen"}
 
 
 def test_exposure_view_is_aggregates_only() -> None:
