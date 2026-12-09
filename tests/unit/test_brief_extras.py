@@ -272,3 +272,20 @@ def test_horizon_in_brief_only_with_fresh_calendar() -> None:
     assert brief.horizon.next is not None
     assert brief.horizon.next.days_until == 8
     assert run(Repo({})).horizon is None
+
+
+def test_brief_unusual_line_only_for_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import date
+
+    from homeserver import queries
+    from homeserver.normals import Unusual
+
+    today = Unusual(date(2026, 11, 23), "cold", -8.0, 3.0, "Coldest 23 November since 2010")
+    later = Unusual(date(2026, 11, 24), "cold", -8.0, 3.0, "Coldest 24 November since 2010")
+    monkeypatch.setattr(queries, "get_unusual", lambda *a, **k: [later, today])
+    brief = run(weather_repo(obs(0.1, 4.0)))
+    assert brief.unusual == "Unusual for the season: Coldest 23 November since 2010."
+    monkeypatch.setattr(queries, "get_unusual", lambda *a, **k: [later])
+    assert run(weather_repo(obs(0.1, 4.0))).unusual is None
+    monkeypatch.setattr(queries, "get_unusual", lambda *a, **k: [])
+    assert run(weather_repo(obs(0.1, 4.0))).unusual is None

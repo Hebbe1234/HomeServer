@@ -365,3 +365,14 @@ def test_errand_walk_clause_included_when_present() -> None:
 
 def test_no_errand_walk_clause_when_absent() -> None:
     assert render_brief_text(brief(errand_walk=None)) == render_brief_text(brief())
+
+
+def test_unusual_clause_included_when_present() -> None:
+    line = "Unusual for the season: Coldest 23 November since 2010."
+    assert line in render_brief_text(brief(unusual=line)).splitlines()
+    assert line in brief_heads_up(brief(unusual=line))
+
+
+def test_no_unusual_clause_on_a_normal_day() -> None:
+    assert render_brief_text(brief(unusual=None)) == render_brief_text(brief())
+    assert "Unusual" not in "".join(brief_heads_up(brief()))

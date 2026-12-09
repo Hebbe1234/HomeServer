@@ -122,3 +122,32 @@ def get_unusual(
     history = [(d, t) for d, t, _ in repo.list_climate_days(date(1900, 1, 1), date(2100, 1, 1))]
     hits = (unusual(d, means[d], history) for d in wanted)
     return [h for h in hits if h is not None]
+
+
+MIN_OBSERVATIONS = 6  # observations a past day needs before its mean counts
+
+
+def review_unusual_line(day_temps: dict[date, float], history: Sequence[ClimateDay]) -> str | None:
+    """'Most unusual day: ...' for the day (of the given observed daily means) furthest from the
+    climate normal; None when no day was unusual."""
+    hits = [h for d, t in sorted(day_temps.items()) if (h := unusual(d, t, history)) is not None]
+    if not hits:
+        return None
+    top = max(hits, key=lambda h: abs(h.temp_c - h.median_c))
+    when = f"{top.day:%a} {top.day.day} {top.day:%B}"
+    return f"Most unusual day: {when}, {top.temp_c:.1f} C: {top.phrase}"
+
+
+def observed_unusual_line(
+    repo: Repository, settings: Settings, observations: Iterable[tuple[datetime, float]]
+) -> str | None:
+    """The review row for observed (time, temperature) pairs of one week."""
+    tz = ZoneInfo(settings.timezone)
+    by_day: dict[date, list[float]] = {}
+    for at, temp in observations:
+        by_day.setdefault(at.astimezone(tz).date(), []).append(temp)
+    means = {d: sum(v) / len(v) for d, v in by_day.items() if len(v) >= MIN_OBSERVATIONS}
+    if not means or repo.climate_coverage() is None:
+        return None
+    history = [(d, t) for d, t, _ in repo.list_climate_days(date(1900, 1, 1), date(2100, 1, 1))]
+    return review_unusual_line(means, history)

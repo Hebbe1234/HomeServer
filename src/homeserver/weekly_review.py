@@ -4,6 +4,7 @@ The hub only assembles numbers (no LLM, no payees or names); Claude writes the n
 exception is the task graveyard, which lists the titles of the top 5 stuck tasks.
 """
 
+import logging
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -20,6 +21,7 @@ from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.light import weekly_outdoor_minutes
 from homeserver.nature import nature_line
+from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
 from homeserver.presence import indoor_streak, owner_changes
 from homeserver.queries import GRAVEYARD_THRESHOLD, get_completion_history, get_task_drift
@@ -32,6 +34,8 @@ from homeserver.wish_log import load_wish_log
 from homeserver.wish_log import review_line as wish_review_line
 
 # WMO weather codes (Open-Meteo): drizzle, rain, showers, thunderstorm / snow, snow showers.
+logger = logging.getLogger(__name__)
+
 RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
 SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
 
@@ -102,6 +106,7 @@ class WeeklyReview:
     margin_line: str | None = None  # 'Last week had 21 free hours (...)'; None without history
     wish_line: str | None = None  # 'Asked but missing: ...' from the wish log; None when empty
     saved_line: str | None = None  # 'Saved by waiting: ...' from dropped wishes; None at zero
+    unusual_line: str | None = None  # 'Most unusual day: ...' for the weather; None if none
 
 
 def last_full_week_start(today: date) -> date:
@@ -425,6 +430,17 @@ class _Event:
 MODEL_NAMES = {"best_match": "best match", "dmi_seamless": "DMI", "ecmwf_ifs025": "ECMWF"}
 
 
+def _unusual_line(repo: Repository, settings: Settings, obs: list[Record]) -> str | None:
+    pairs = [
+        (r.observed_at, t) for r in obs if (t := _num(r.payload.get("temperature_c"))) is not None
+    ]
+    try:
+        return observed_unusual_line(repo, settings, pairs)
+    except Exception:
+        logger.warning("weekly review: unusual day failed", exc_info=True)
+        return None
+
+
 def forecast_line(skill: ForecastSkill) -> str | None:
     """One line on which weather model was closest at home; None until there is enough data."""
     if not skill.enough_data:
@@ -635,4 +651,5 @@ def get_weekly_review(
         ),
         wish_review_line(load_wish_log(repo, now)),
         saved_line(repo.cooling_saved(start, end), repo.cooling_saved()),
+        _unusual_line(repo, settings, obs),
     )
