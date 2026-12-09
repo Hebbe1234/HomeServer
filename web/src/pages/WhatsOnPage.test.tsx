@@ -20,6 +20,7 @@ function ev(kind: EventKind, title: string, start: string, over: Partial<WhatsOn
     language: null,
     three_d: null,
     price: null,
+    free: false,
     seen: false,
     ...over,
   };
@@ -31,6 +32,8 @@ const EVENTS = [
   ev("film", "Dune", "2026-11-27T21:00", { seen: true, three_d: true }),
   ev("film", "Alien", "2026-11-27T19:30"),
   ev("exhibition", "Art", "2026-11-28T10:00", { venue: "Museum" }),
+  ev("library", "Knitting", "2026-11-28T14:00", { venue: "Hovedbiblioteket", free: true }),
+  ev("library", "Lecture", "2026-11-28T16:00", { venue: "Nibe" }),
 ];
 
 afterEach(() => {
@@ -61,6 +64,15 @@ describe("WhatsOnView", () => {
     expect(link).toHaveAttribute("href", "https://v.example/Band");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  it("filters library events and marks the free ones", () => {
+    render(<WhatsOnView events={EVENTS} now={NOW} />);
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(screen.getByText("Knitting")).toBeInTheDocument();
+    expect(screen.getByText("Lecture")).toBeInTheDocument();
+    expect(screen.queryByText("Art")).toBeNull();
+    expect(screen.getAllByText("Gratis")).toHaveLength(1);
   });
 
   it("filters with chips without a reload", () => {

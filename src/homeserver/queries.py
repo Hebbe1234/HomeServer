@@ -2601,6 +2601,7 @@ class WhatsOnEvent:
     language: str | None
     three_d: bool | None
     price: float | None
+    free: bool  # the source says admission is free (libraries); False when unknown
     seen: bool  # films only: matched in the Letterboxd diary; never hides the showing
 
 
@@ -2666,6 +2667,7 @@ def get_whats_on(
                 language=p.get("language"),
                 three_d=p.get("three_d"),
                 price=p.get("price"),
+                free=(p.get("extra") or {}).get("free") is True,
                 seen=seen,
             )
         )

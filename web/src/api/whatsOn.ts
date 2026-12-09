@@ -1,6 +1,6 @@
 // Types mirror the hub's GET /whats-on (src/homeserver/api/whats_on.py).
 
-export type EventKind = "film" | "theatre" | "concert" | "exhibition" | "festival" | "market" | "sport" | "other";
+export type EventKind = "film" | "theatre" | "concert" | "exhibition" | "festival" | "market" | "sport" | "library" | "other";
 
 export interface WhatsOnEvent {
   kind: EventKind;
@@ -12,6 +12,7 @@ export interface WhatsOnEvent {
   language: string | null;
   three_d: boolean | null;
   price: number | null;
+  free: boolean;
   seen: boolean;
 }
 
@@ -32,7 +33,8 @@ function isEvent(value: unknown): value is WhatsOnEvent {
     typeof v.venue === "string" &&
     typeof v.start === "string" &&
     (v.url === null || typeof v.url === "string") &&
-    typeof v.seen === "boolean"
+    typeof v.seen === "boolean" &&
+    (v.free === undefined || typeof v.free === "boolean")
   );
 }
 

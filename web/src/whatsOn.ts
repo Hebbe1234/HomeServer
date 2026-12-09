@@ -1,20 +1,21 @@
 import { addDays } from "./format";
 import type { EventKind, WhatsOnEvent } from "./api/whatsOn";
 
-export type Chip = "all" | "film" | "theatre" | "concert" | "culture";
+export type Chip = "all" | "film" | "theatre" | "concert" | "library" | "culture";
 
 export const CHIPS: { id: Chip; label: string }[] = [
   { id: "all", label: "All" },
   { id: "film", label: "Film" },
   { id: "theatre", label: "Theatre" },
   { id: "concert", label: "Concert" },
+  { id: "library", label: "Library" },
   { id: "culture", label: "Culture" },
 ];
 
 export const WINDOW_DAYS = 7;
 
 export function chipOf(kind: EventKind): Exclude<Chip, "all"> {
-  return kind === "film" || kind === "theatre" || kind === "concert" ? kind : "culture";
+  return kind === "film" || kind === "theatre" || kind === "concert" || kind === "library" ? kind : "culture";
 }
 
 export interface Showing {
@@ -37,6 +38,7 @@ export interface OtherEntry {
   venue: string;
   time: string;
   url: string | null;
+  free: boolean;
   first: string;
 }
 
@@ -87,7 +89,7 @@ function entriesOf(events: WhatsOnEvent[]): Entry[] {
       }
       venue.showings.push({ time, url: e.url, detail: detail(e) });
     } else {
-      entries.push({ type: "event", title: e.title, venue: e.venue, time, url: e.url, first: time });
+      entries.push({ type: "event", title: e.title, venue: e.venue, time, url: e.url, free: e.free === true, first: time });
     }
   }
   for (const entry of entries) {

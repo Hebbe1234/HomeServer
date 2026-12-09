@@ -75,7 +75,7 @@ def _card(block: str, tz: ZoneInfo) -> Event:
     price_text = _PRICE.search(block)
     free, price = _price(price_text.group(1) if price_text else None)
     return Event(
-        kind="other",
+        kind="library",
         title=name,
         venue=branch_name,
         start=start,

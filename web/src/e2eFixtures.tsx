@@ -23,9 +23,9 @@ export const WHATS_ON_FIXTURE = {
     { kind: "film", title: "Example Film", venue: "Cinema A", start: "2026-11-27T18:00:00+01:00", end: null, url: "https://cinema-a.example/1", language: "Danish", three_d: false, price: null, seen: true },
     { kind: "film", title: "Example Film", venue: "Cinema A", start: "2026-11-27T21:00:00+01:00", end: null, url: "https://cinema-a.example/2", language: null, three_d: true, price: null, seen: true },
     { kind: "film", title: "Example Film", venue: "Cinema B", start: "2026-11-27T19:30:00+01:00", end: null, url: "https://cinema-b.example/1", language: null, three_d: null, price: null, seen: true },
-    { kind: "film", title: "Another Film", venue: "Cinema B", start: "2026-11-27T20:15:00+01:00", end: null, url: "https://cinema-b.example/2", language: null, three_d: null, price: null, seen: false },
-    { kind: "theatre", title: "Example Play", venue: "Theatre One", start: "2026-11-28T19:30:00+01:00", end: null, url: "https://theatre.example/play", language: null, three_d: null, price: null, seen: false },
-    { kind: "exhibition", title: "Example Exhibition", venue: "Museum", start: "2026-11-29T11:00:00+01:00", end: null, url: null, language: null, three_d: null, price: null, seen: false },
-    { kind: "concert", title: "Another Artist", venue: "Venue One", start: "2026-12-01T19:30:00+01:00", end: null, url: "https://venue.example/artist", language: null, three_d: null, price: null, seen: false },
+    { kind: "film", title: "Another Film", venue: "Cinema B", start: "2026-11-27T20:15:00+01:00", end: null, url: "https://cinema-b.example/2", language: null, three_d: null, price: null, free: false, seen: false },
+    { kind: "theatre", title: "Example Play", venue: "Theatre One", start: "2026-11-28T19:30:00+01:00", end: null, url: "https://theatre.example/play", language: null, three_d: null, price: null, free: false, seen: false },
+    { kind: "exhibition", title: "Example Exhibition", venue: "Museum", start: "2026-11-29T11:00:00+01:00", end: null, url: null, language: null, three_d: null, price: null, free: false, seen: false },
+    { kind: "concert", title: "Another Artist", venue: "Venue One", start: "2026-12-01T19:30:00+01:00", end: null, url: "https://venue.example/artist", language: null, three_d: null, price: null, free: false, seen: false },
   ],
 };

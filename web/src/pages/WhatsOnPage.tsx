@@ -53,7 +53,10 @@ function EntryRow({ entry }: { entry: Entry }) {
   return (
     <li className="wo-entry">
       <Link url={entry.url}>
-        <div className="wo-title">{entry.title}</div>
+        <div className="wo-title">
+          {entry.title}
+          {entry.free && <span className="wo-seen wo-free">Gratis</span>}
+        </div>
         <div className="wo-venue-line">
           <span className="wo-venue">{entry.venue}</span>
           <span className="wo-time">{entry.time}</span>

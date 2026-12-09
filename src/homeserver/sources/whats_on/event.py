@@ -6,7 +6,17 @@ from typing import Any, Protocol
 
 import httpx
 
-EVENT_KINDS = ("film", "theatre", "concert", "exhibition", "festival", "market", "sport", "other")
+EVENT_KINDS = (
+    "film",
+    "theatre",
+    "concert",
+    "exhibition",
+    "festival",
+    "market",
+    "sport",
+    "library",
+    "other",
+)
 
 
 @dataclass(frozen=True)
