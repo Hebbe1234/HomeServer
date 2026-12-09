@@ -223,6 +223,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Normals: last fetch",
         "Sun patch: sunny forecast minutes per day",
         "Library events: events per week by branch",
+        "Data diet: heaviest tables (bytes)",
+        "Data diet: records payload bytes per source",
+        "Data diet: nightly dump size and duration",
     }
 
 
@@ -973,3 +976,19 @@ def test_library_events_panel_charts_events_per_week_by_branch() -> None:
     assert "$__timeFilter(start)" in sql and "ORDER BY" in sql
     assert "title" not in sql  # counts per branch only
     assert {"whats_on"} <= _whitelisted_sources()
+
+
+def test_data_diet_panels_chart_sizes_only() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title, kind in (
+        ("Data diet: heaviest tables (bytes)", "db_size_sample"),
+        ("Data diet: records payload bytes per source", "records_source_sample"),
+        ("Data diet: nightly dump size and duration", "backup_size_sample"),
+    ):
+        target = panels[title]["targets"][0]
+        sql = target["rawSql"]
+        assert target["format"] == "time_series"
+        assert "FROM grafana_records" in sql and "source = 'data_diet'" in sql
+        assert f"kind = '{kind}'" in sql
+        assert "$__timeFilter(observed_at)" in sql
+    assert {"data_diet"} <= _whitelisted_sources()

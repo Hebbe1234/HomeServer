@@ -4,6 +4,8 @@
 # WAIT_TIMEOUT seconds to wait for the db to accept connections (default 120), WAIT_INTERVAL poll seconds (default 3).
 # ARCHIVE_DIR (default /opt/homeserver-archive) holds the local copies of Instapaper pages: it is
 # tarred next to the dump while its size is at most ARCHIVE_MAX_BYTES (default 10 GB), otherwise skipped.
+# SIZE_LOG (default $BACKUP_DIR/backup-sizes.log) gets one line per backup (time, dump size, seconds,
+# archive size) for the hub's data-diet source; it is trimmed to SIZE_LOG_KEEP (default 400) lines.
 # The credentials are expanded by the container's own shell; this script never reads .env.
 set -euo pipefail
 umask 077
@@ -15,6 +17,8 @@ WAIT_TIMEOUT=${WAIT_TIMEOUT:-120}
 WAIT_INTERVAL=${WAIT_INTERVAL:-3}
 ARCHIVE_DIR=${ARCHIVE_DIR:-/opt/homeserver-archive}
 ARCHIVE_MAX_BYTES=${ARCHIVE_MAX_BYTES:-10000000000}
+SIZE_LOG=${SIZE_LOG:-$BACKUP_DIR/backup-sizes.log}
+SIZE_LOG_KEEP=${SIZE_LOG_KEEP:-400}
 
 case "$KEEP" in '' | *[!0-9]*) echo "KEEP must be a positive integer" >&2; exit 2 ;; esac
 [ "$KEEP" -ge 1 ] || { echo "KEEP must be a positive integer" >&2; exit 2; }
@@ -40,6 +44,7 @@ until docker compose exec -T db sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$PO
   waited=$((waited + WAIT_INTERVAL))
 done
 
+started=$(date +%s)
 # shellcheck disable=SC2016 # expanded inside the container on purpose
 docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip >"$tmp"
 
@@ -51,6 +56,8 @@ final="$BACKUP_DIR/homeserver-$stamp.sql.gz"
 mv "$tmp" "$final"
 chmod 0600 "$final"
 echo "backup written: $final"
+dump_seconds=$(($(date +%s) - started))
+dump_bytes=$(stat -c %s "$final")
 
 # The archive of saved pages: included only while it fits the cap; a problem here never fails the
 # database backup that was just written.
@@ -72,6 +79,22 @@ if [ -d "$ARCHIVE_DIR" ]; then
     fi
   fi
 fi
+
+# Size log: a problem here never fails the backup that was just written.
+append_size_log() {
+  local line="$1" kept
+  printf '%s\n' "$line" >>"$SIZE_LOG" || return 1
+  kept=$(mktemp "$BACKUP_DIR/.homeserver-tmp.XXXXXX") || return 1
+  if tail -n "$SIZE_LOG_KEEP" "$SIZE_LOG" >"$kept"; then
+    cat "$kept" >"$SIZE_LOG"
+  fi
+  rm -f "$kept"
+  chmod 0644 "$SIZE_LOG" 2>/dev/null || true
+}
+archive_bytes=""
+[ -z "$archive_final" ] || archive_bytes=" archive_bytes=$(stat -c %s "$archive_final")"
+append_size_log "$(date -u +%Y-%m-%dT%H:%M:%SZ) dump_bytes=$dump_bytes seconds=$dump_seconds$archive_bytes" ||
+  echo "size log not written: $SIZE_LOG" >&2
 
 # Prune: keep the newest KEEP timestamped backups per kind (names sort chronologically). Only
 # <prefix>-YYYYmmdd-HHMMSS.<ext> is considered, and the file just written is never deleted,
