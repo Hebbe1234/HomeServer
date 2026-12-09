@@ -1,0 +1,5 @@
+[
+  {"value": "Mercury (planet)", "label": "Mercury (planet)", "kind": "path", "path": "Mercury_(planet)"},
+  {"value": "Mercury (element)", "label": "Mercury (element)", "kind": "path", "path": "Mercury_(element)"},
+  {"value": "containing 'mercury'...", "label": "containing 'mercury'...", "kind": "pattern", "path": "", "pattern": "mercury"}
+]

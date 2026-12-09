@@ -1,0 +1,6 @@
+[
+  {"value": "Aalborg", "label": "Aalborg", "kind": "path", "path": "Aalborg"},
+  {"value": "Aalborg Kommune", "label": "Aalborg Kommune", "kind": "path", "path": "Aalborg_Kommune"},
+  {"value": "Aalborg Universitet", "label": "Aalborg Universitet", "kind": "path", "path": "Aalborg_Universitet"},
+  {"value": "containing 'aalborg'...", "label": "containing 'aalborg'...", "kind": "pattern", "path": "", "pattern": "aalborg"}
+]
