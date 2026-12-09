@@ -344,6 +344,10 @@ time zone, and the slowest sample, plus `as_of` and a `stale` flag.
 
 The `space_weather` source reads NOAA's planetary Kp index with its 3-day forecast (no key, every 3 hours) and keeps one record per 3-hour slot, flagged observed, estimated or predicted. It shows on the Hub data Grafana dashboard ("Space weather: Kp index"). Settings: `HOMESERVER_SPACE_WEATHER_INTERVAL_MINUTES`, `HOMESERVER_SPACE_WEATHER_MAX_AGE_MINUTES`.
 
+## Personal inflation
+
+The `inflation` source reads Statistics Denmark's consumer price index (Statbank table PRIS01) for the commodity groups in `HOMESERVER_INFLATION_CATEGORY_MAP` (`YNAB category group=PRIS01 code`, semicolon separated, for example `Groceries=02;Housing=04`; empty means the source is off and nothing is stored). Once a day (monthly figures) it stores one `pris` record per group and month with the index and the percentage change against the same month a year earlier, plus the attribution line "Source: Statistics Denmark". It shows on the Hub data Grafana dashboard ("Personal inflation: index and change vs last year"). Settings: `HOMESERVER_INFLATION_INTERVAL_MINUTES`, `HOMESERVER_INFLATION_MAX_AGE_MINUTES`.
+
 `GET /sky-tonight` (MCP `get_sky_tonight`) combines that Kp forecast with the hourly cloud cover now kept in the `weather` records, local sun and moon maths and the calendar: it returns an aurora window when Kp reaches `HOMESERVER_SKY_KP_THRESHOLD` (default 5) in a dark stretch with cloud below `HOMESERVER_SKY_CLOUD_MAX_PCT` (default 40), `null` otherwise. `HOMESERVER_SKY_SHOW_STARS=true` also returns a `stars` variant on clear dark nights. `free` is false when a calendar event overlaps the window.
 
 The `weather` records also carry a `daily` list (`date`, `sunrise`, `sunset` as UTC ISO text, `daylight_seconds`) for the next 16 days, requested with `daily=sunrise,sunset,daylight_duration`; `homeserver.daylight.sunset_after_again` turns it into the winter countdown ("sunset after 16:00 again on <date>").

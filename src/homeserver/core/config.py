@@ -231,6 +231,11 @@ class Settings(BaseSettings):
     # NOAA Kp index and forecast (space weather), one small JSON file every 3 hours.
     space_weather_interval_minutes: int = Field(default=180, gt=0)
     space_weather_max_age_minutes: int = Field(default=540, gt=0)
+    # Personal inflation: Statistics Denmark PRIS01 per mapped commodity group. Map is
+    # "YNAB category group=PRIS01 code;..." (empty: source off). Monthly figures, polled daily.
+    inflation_category_map: str = ""
+    inflation_interval_minutes: int = Field(default=1440, gt=0)
+    inflation_max_age_minutes: int = Field(default=4320, gt=0)
     # DMI tide gauges (water level sea_reg, temperature tw): station:param+param, comma separated.
     fjord_stations: str = "20302:sea_reg,20423:sea_reg+tw"
     fjord_interval_minutes: int = Field(default=10, gt=0)

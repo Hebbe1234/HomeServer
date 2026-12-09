@@ -41,7 +41,7 @@ test_creates_role_view_and_grants() {
   sql_has "CREATE ROLE grafana_ro" || return 1
   sql_has "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION" || return 1
   sql_has "CREATE OR REPLACE VIEW grafana_records" || return 1
-  sql_has "'weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate'" || return 1
+  sql_has "'weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation'" || return 1
   sql_has "payload - 'note'" || return 1
   sql_has "GRANT SELECT ON grafana_records, source_status, grafana_auth_events, grafana_auth_tokens, grafana_auth_sessions, grafana_whats_on_run_stat, grafana_welfare_state, grafana_source_run, grafana_tripwire, grafana_capture, grafana_claim, grafana_field_fill, grafana_novelty_snapshot, grafana_mcp_exposure, grafana_wish_event, grafana_taste_decision, grafana_climate_normal TO grafana_ro" || return 1
   sql_has "CREATE OR REPLACE VIEW grafana_auth_events" || return 1
