@@ -225,3 +225,21 @@ BEGIN
     GRANT SELECT ON grafana_agent_ship_event TO grafana_ro;
   END IF;
 END $$;
+
+-- Slow drives (#1221): one row per explained slow drive from the nightly job (records
+-- commute / slow_drive). Direction, minutes lost, cause kind and venue only; the cause label (it
+-- can carry an event title) stays out.
+CREATE OR REPLACE VIEW grafana_slow_drive AS
+  SELECT observed_at,
+         payload->>'direction' AS direction,
+         (payload->>'minutes_lost')::numeric AS minutes_lost,
+         payload->>'cause_kind' AS cause_kind,
+         payload->>'venue' AS venue
+  FROM records
+  WHERE source = 'commute' AND kind = 'slow_drive';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_slow_drive TO grafana_ro;
+  END IF;
+END $$;

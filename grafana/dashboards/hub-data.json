@@ -4124,6 +4124,74 @@
           "rawSql": "SELECT t.week AS time,\n       t.tokens / NULLIF(s.shipped, 0) AS \"tokens per shipped item\"\nFROM (SELECT date_trunc('week', observed_at) AS week,\n             SUM((payload->>'input_tokens')::bigint + (payload->>'output_tokens')::bigint + (payload->>'cache_read_tokens')::bigint + (payload->>'cache_write_tokens')::bigint) AS tokens\n      FROM grafana_records\n      WHERE source = 'claude_usage' AND kind = 'usage_hour' AND $__timeFilter(observed_at)\n      GROUP BY 1) t\nJOIN (SELECT date_trunc('week', occurred_at) AS week, count(*) AS shipped\n      FROM grafana_agent_ship_event\n      WHERE $__timeFilter(occurred_at)\n      GROUP BY 1) s ON s.week = t.week\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 93,
+      "type": "timeseries",
+      "title": "Slow drives: per week by cause kind",
+      "description": "Slow drives per week by likely cause: event, weather, day kind, or none (no known cause).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 431
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       cause_kind AS metric,\n       count(*) AS slow_drives\nFROM grafana_slow_drive\nWHERE $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 94,
+      "type": "table",
+      "title": "Slow drives: minutes lost by venue",
+      "description": "Total minutes lost in slow drives explained by an event, per venue.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 431
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT venue, count(*) AS slow_drives, round(sum(minutes_lost), 1) AS minutes_lost\nFROM grafana_slow_drive\nWHERE venue IS NOT NULL AND $__timeFilter(observed_at)\nGROUP BY venue\nORDER BY minutes_lost DESC"
+        }
+      ]
     }
   ]
 }
