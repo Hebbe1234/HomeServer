@@ -111,24 +111,27 @@ class CircleEntry:
     count: int
     target_gap_days: int | None
     person_id: int | None  # circle_person row id when the person has settings, else None
+    birthday_id: int | None = None  # the birthday person this is (to give them settings), if any
 
 
-def build_roster(repo: Repository) -> list[tuple[Person, int | None]]:
-    """People to track with their circle_person id: extras and overrides first, then the birthday
-    people without settings (first name). Muted people are left out; first name wins on clashes."""
+def build_roster(repo: Repository) -> list[tuple[Person, int | None, int | None]]:
+    """People to track with their circle_person id and birthday id: extras and overrides first,
+    then the birthday people without settings (first name). Muted people are left out; first name
+    wins on clashes."""
     birthdays = {p.id: p for p in repo.list_people()}
-    roster: dict[str, tuple[Person, int | None]] = {}
+    roster: dict[str, tuple[Person, int | None, int | None]] = {}
     overridden: set[int] = set()
     for c in repo.list_circle_people():
         if c.birthday_id is not None:
             overridden.add(c.birthday_id)
         if c.muted:
             continue
-        roster.setdefault(c.name.casefold(), (Person(c.name, c.aliases, c.target_gap_days), c.id))
+        person = Person(c.name, c.aliases, c.target_gap_days)
+        roster.setdefault(c.name.casefold(), (person, c.id, c.birthday_id))
     for p in birthdays.values():
         first = p.name.split()[0] if p.name.split() else ""
         if first and p.id not in overridden:
-            roster.setdefault(first.casefold(), (Person(first), None))
+            roster.setdefault(first.casefold(), (Person(first), None, p.id))
     return list(roster.values())
 
 
@@ -163,9 +166,9 @@ def get_circle(
     )
     shift = _shifter(skip)
     events = [(t, d) for t, d in _calendar_occurrences(repo, tz) if d <= today]
-    occurrences = person_occurrences(events, [p for p, _ in roster])
+    occurrences = person_occurrences(events, [p for p, _, _ in roster])
     found = []
-    for person, pid in roster:
+    for person, pid, bid in roster:
         days = [shift(d) for d in occurrences[person.name] if d not in skip]
         stats = person_stats(days, shift(today), person.target_gap_days)
         if stats is None:
@@ -183,6 +186,7 @@ def get_circle(
                 stats.count,
                 person.target_gap_days,
                 pid,
+                bid,
             )
         )
     found.sort(key=lambda e: (-e.ratio, e.name))

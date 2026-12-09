@@ -91,7 +91,7 @@ def slot(y: int, m: int, d: int, h1: int, h2: int) -> Slot:
 
 
 def entry(name: str, last_days_ago: int, gap: float, ratio: float) -> CircleEntry:
-    return CircleEntry(name, D - timedelta(days=last_days_ago), gap, ratio, 4, None, None)
+    return CircleEntry(name, D - timedelta(days=last_days_ago), gap, ratio, 4, None, None, None)
 
 
 def test_slot_label_names_the_day_and_part() -> None:
