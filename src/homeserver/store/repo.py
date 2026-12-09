@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from homeserver.cooling_off import OUTCOMES, answer_update, decide_on, validate_item
+from homeserver.retyped import Pattern
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
@@ -38,6 +39,7 @@ from homeserver.store.models import (
     PersonRow,
     QuestRow,
     RecordRow,
+    RetypedPatternRow,
     RhythmMuteRow,
     SearchIndexRow,
     ShipSampleRow,
@@ -97,6 +99,36 @@ def _tripwire(row: TripwireRow) -> Tripwire:
         cancelled_at=row.cancelled_at,
         fired_value=row.fired_value,
         shown_at=row.shown_at,
+    )
+
+
+RETYPED_STATUSES = ("new", "accepted", "dismissed")
+
+
+@dataclass(frozen=True)
+class RetypedPattern:
+    id: int
+    fingerprint: str
+    count: int
+    first_seen: datetime
+    last_seen: datetime
+    quotes: list[str]
+    status: str
+    draft_text: str | None
+    updated_at: datetime
+
+
+def _retyped(row: RetypedPatternRow) -> RetypedPattern:
+    return RetypedPattern(
+        id=row.id,
+        fingerprint=row.fingerprint,
+        count=row.count,
+        first_seen=row.first_seen,
+        last_seen=row.last_seen,
+        quotes=list(row.quotes),
+        status=row.status,
+        draft_text=row.draft_text,
+        updated_at=row.updated_at,
     )
 
 
@@ -788,6 +820,67 @@ class Repository:
         """Papercuts logged at or after `since`, dismissed or not, oldest first."""
         stmt = select(PapercutRow).where(PapercutRow.created_at >= since).order_by(PapercutRow.id)
         return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def upsert_retyped(self, patterns: Sequence[Pattern], now: datetime) -> None:
+        """Insert new patterns (status new, draft = first quote); refresh the numbers of known
+        ones. Status and draft are kept; dismissed patterns are left entirely untouched."""
+        for p in patterns:
+            row = self._session.scalar(
+                select(RetypedPatternRow).where(RetypedPatternRow.fingerprint == p.fingerprint)
+            )
+            if row is None:
+                self._session.add(
+                    RetypedPatternRow(
+                        fingerprint=p.fingerprint,
+                        count=p.count,
+                        first_seen=p.first_seen,
+                        last_seen=p.last_seen,
+                        quotes=list(p.quotes),
+                        status="new",
+                        draft_text=p.quotes[0] if p.quotes else None,
+                        updated_at=now,
+                    )
+                )
+            elif row.status != "dismissed":
+                row.count = p.count
+                row.first_seen = min(row.first_seen, p.first_seen)
+                row.last_seen = max(row.last_seen, p.last_seen)
+                row.quotes = list(p.quotes)
+                row.updated_at = now
+        self._session.flush()
+
+    def list_retyped(self, status: str | None = None) -> list[RetypedPattern]:
+        stmt = select(RetypedPatternRow).order_by(
+            RetypedPatternRow.last_seen.desc(), RetypedPatternRow.id
+        )
+        if status is not None:
+            stmt = stmt.where(RetypedPatternRow.status == status)
+        return [_retyped(r) for r in self._session.scalars(stmt)]
+
+    def get_retyped(self, pattern_id: int) -> RetypedPattern | None:
+        row = self._session.get(RetypedPatternRow, pattern_id)
+        return _retyped(row) if row is not None else None
+
+    def set_retyped_status(self, pattern_id: int, status: str, at: datetime) -> bool:
+        """Set new/accepted/dismissed; False if unknown. Raises ValueError on a bad status."""
+        if status not in RETYPED_STATUSES:
+            raise ValueError(f"unknown retyped status {status!r}")
+        row = self._session.get(RetypedPatternRow, pattern_id)
+        if row is None:
+            return False
+        row.status = status
+        row.updated_at = at
+        self._session.flush()
+        return True
+
+    def set_retyped_draft(self, pattern_id: int, draft_text: str, at: datetime) -> bool:
+        row = self._session.get(RetypedPatternRow, pattern_id)
+        if row is None:
+            return False
+        row.draft_text = draft_text
+        row.updated_at = at
+        self._session.flush()
+        return True
 
     def filed_papercut_clusters(self) -> set[str]:
         return set(self._session.scalars(select(PapercutClusterRow.key)))

@@ -112,6 +112,7 @@ from homeserver.novelty_job import make_novelty_job
 from homeserver.papercut_job import make_papercut_job
 from homeserver.priorities import load_rulebook
 from homeserver.pruning_admin import make_pruning_job
+from homeserver.retyped_job import make_retyped_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
 from homeserver.source_pages import default_badges
@@ -828,6 +829,8 @@ def create_app(
                 ("ui_engagement", make_ui_engagement_job(resolved, open_repo, app_clock), 4),
                 ("pencilled", make_pencilled_job(resolved, open_repo, app_clock), 4),
                 ("light", make_light_job(resolved, open_repo, app_clock), 4),
+                # Monday 00:15 local = Sunday night; the job is a no-op unless the flag is on.
+                ("retyped", make_retyped_job(resolved, open_repo, app_clock), 0),
                 *(
                     [("papercuts", make_papercut_job(resolved, open_repo, app_clock), 5)]
                     if resolved.github_token is not None

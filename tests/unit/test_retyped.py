@@ -20,7 +20,9 @@ def _one(prompts: list[tuple[datetime, str, str]]) -> Pattern:
 
 
 def test_same_instruction_in_three_weeks_is_one_pattern() -> None:
-    p = _one([_p(1, PHONE), _p(8, PHONE + "!"), _p(15, "Make it work on the phone too, new layout")])
+    p = _one(
+        [_p(1, PHONE), _p(8, PHONE + "!"), _p(15, "Make it work on the phone too, new layout")]
+    )
     assert p.count == 3
     assert p.first_seen == NOW - timedelta(days=15)
     assert p.last_seen == NOW - timedelta(days=1)

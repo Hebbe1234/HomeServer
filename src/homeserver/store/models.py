@@ -458,6 +458,22 @@ class PapercutClusterRow(Base):
     filed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class RetypedPatternRow(Base):
+    """A repeated instruction found by Retyped (#1080): fingerprint, counts, short quotes."""
+
+    __tablename__ = "retyped_pattern"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True)
+    count: Mapped[int] = mapped_column(Integer)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    quotes: Mapped[list[str]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16), server_default="new")
+    draft_text: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class TripwireSampleRow(Base):
     """One observation of a tripwire's field, taken after a successful run of its source."""
 
