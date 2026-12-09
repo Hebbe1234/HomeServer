@@ -103,6 +103,7 @@ from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
 from homeserver.priorities import load_rulebook
 from homeserver.search.indexer import make_reindex_jobs
+from homeserver.ship_clock_job import make_ship_clock_job
 from homeserver.source_pages import default_badges
 from homeserver.sources.arr.client import ArrService
 from homeserver.sources.arr.source import ArrSource
@@ -721,6 +722,9 @@ def create_app(
             local_daily.append(("edition", make_edition_job(resolved, open_repo, app_clock), 6, 30))
         if resolved.github_token is not None:
             local_daily.append(("taste", make_taste_job(resolved, open_repo, app_clock), 3, 30))
+            local_daily.append(
+                ("ship_clock", make_ship_clock_job(resolved, open_repo, app_clock), 4, 0)
+            )
         if resolved.vault_dir:
             local_daily.append(
                 (
