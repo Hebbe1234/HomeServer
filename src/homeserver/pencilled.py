@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.pencil import PencilSettings, PencilTask, pencil_blocks
+from homeserver.pencil import Interval, PencilSettings, PencilTask, pencil_blocks
 from homeserver.queries import list_events
 from homeserver.sources.todoist.duration import effective_duration
 from homeserver.store.repo import Repository
@@ -24,6 +24,16 @@ class PencilledBlock:
     title: str
     start: datetime
     end: datetime
+
+
+def busy_intervals(repo: Repository, settings: Settings, clock: Clock) -> list[Interval]:
+    """Timed calendar events from the latest snapshot as (start, end) pairs."""
+    events = list_events(repo, settings, clock)
+    return [
+        (datetime.fromisoformat(e.start), datetime.fromisoformat(e.end))
+        for e in (events.events if events else [])
+        if not e.all_day
+    ]
 
 
 def get_pencilled(
@@ -46,12 +56,7 @@ def get_pencilled(
         )
         for tid, t in raw.items()
     ]
-    events = list_events(repo, settings, clock)
-    busy = [
-        (datetime.fromisoformat(e.start), datetime.fromisoformat(e.end))
-        for e in (events.events if events else [])
-        if not e.all_day
-    ]
+    busy = busy_intervals(repo, settings, clock)
     blocks = pencil_blocks(tasks, busy, days, PencilSettings(tz=tz), clock.now())
     return [
         PencilledBlock(b.task_id, str(raw[b.task_id]["content"]), b.start, b.end) for b in blocks

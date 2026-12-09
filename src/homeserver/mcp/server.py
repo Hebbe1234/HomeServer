@@ -31,6 +31,7 @@ from homeserver.api.events import EventList, EventOut, build_dossier_body
 from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.fjord import FjordOut, build_fjord
+from homeserver.api.gap_reads import GapReadOut
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
 from homeserver.api.horizon import build_horizon_body
@@ -70,6 +71,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
+from homeserver.gapreads import get_gap_reads as _get_gap_reads
 from homeserver.mcp.exposure import args_hash, count_rows, tag_for
 from homeserver.pencilled import get_pencilled as _get_pencilled
 from homeserver.presence import IndoorStreak
@@ -291,6 +293,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             with deps.open_repo() as repo:
                 blocks = _get_pencilled(repo, deps.settings, deps.clock)
             return {"blocks": [PencilledOut.from_block(b).model_dump(mode="json") for b in blocks]}
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_gap_reads() -> dict[str, Any]:
+        """Saved Instapaper articles that fit the short (10-25 minute) free gaps of the next two
+        weeks: at most one per gap and two per day, never in the evening. Same list as
+        GET /gap-reads; empty when no gap qualifies or no reading times exist."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                reads = _get_gap_reads(repo, deps.settings, deps.clock)
+            return {"reads": [GapReadOut.from_view(v).model_dump(mode="json") for v in reads]}
 
         return await asyncio.to_thread(load)
 
