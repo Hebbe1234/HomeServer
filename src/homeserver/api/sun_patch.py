@@ -8,7 +8,7 @@ from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.store.repo import Repository
-from homeserver.sun_patch_today import Status, SunPatch, get_sun_patches
+from homeserver.sun_patch_today import Status, SunPatch, get_sun_patches, sun_patch_line
 
 router = APIRouter()
 
@@ -34,12 +34,15 @@ class SunPatchOut(BaseModel):
 
     status: Status
     patches: list[SunPatchItem]
+    text: str | None = None  # the one Day-screen and brief line; None unless a free sunny patch
 
 
 def build_sun_patch(repo: Repository, settings: Settings, clock: Clock) -> SunPatchOut:
     result = get_sun_patches(repo, settings, clock)
     return SunPatchOut(
-        status=result.status, patches=[SunPatchItem.from_patch(p) for p in result.patches]
+        status=result.status,
+        patches=[SunPatchItem.from_patch(p) for p in result.patches],
+        text=sun_patch_line(result, clock.now(), settings.timezone),
     )
 
 

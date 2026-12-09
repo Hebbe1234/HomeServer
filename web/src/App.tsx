@@ -35,6 +35,7 @@ import {
 import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
 import { LightNote } from "./components/LightNote";
+import { SunPatchNote } from "./components/SunPatchNote";
 import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
 import { UnusualNote, unusualFor } from "./components/UnusualNote";
@@ -84,6 +85,7 @@ import { useStreamingNow } from "./hooks/useStreamingNow";
 import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
+import { useSunPatch } from "./hooks/useSunPatch";
 import { useNature } from "./hooks/useNature";
 import { useFjord } from "./hooks/useFjord";
 import { useWeatherUnusual } from "./hooks/useWeatherUnusual";
@@ -144,6 +146,7 @@ function DayScreen() {
   const arrShelf = useArrShelf();
   const freshAir = useFreshAir();
   const light = useLight();
+  const sunPatch = useSunPatch();
   const bridgeDays = useBridgeDays();
   const nature = useNature();
   const novelty = useNovelty();
@@ -263,6 +266,7 @@ function DayScreen() {
     },
     { id: "fresh-air", present: !!freshAir?.text },
     { id: "light", present: light?.status === "slot" },
+    { id: "sun-patch", present: offset === 0 && !!sunPatch?.text },
     { id: "bridge-day", present: !!bridgeDays?.line },
     { id: "nature", present: !!nature?.note },
     { id: "novelty", present: !!novelty?.note },
@@ -365,6 +369,13 @@ function DayScreen() {
             <div className="slot" data-slot="light">
               <TrackedCard id="light">
                 <LightNote light={light} />
+              </TrackedCard>
+            </div>
+          )}
+          {offset === 0 && sunPatch?.text && budget.show("sun-patch") && (
+            <div className="slot" data-slot="sun-patch">
+              <TrackedCard id="sun-patch">
+                <SunPatchNote sunPatch={sunPatch} />
               </TrackedCard>
             </div>
           )}
