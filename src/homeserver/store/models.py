@@ -538,3 +538,13 @@ class CoolingItemRow(Base):
     outcome: Mapped[str | None] = mapped_column(String(8))  # buy | drop
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     snoozed_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class ClimateDailyRow(Base):
+    """One day of the climate base years: daily mean temperature and precipitation sum."""
+
+    __tablename__ = "climate_daily"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    temp_mean: Mapped[float | None] = mapped_column(Float)
+    precip_sum: Mapped[float | None] = mapped_column(Float)
