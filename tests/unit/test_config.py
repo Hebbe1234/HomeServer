@@ -261,3 +261,15 @@ def test_ark_url_empty_means_off(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings(_env_file=None).ark_url is None  # type: ignore[call-arg]
     monkeypatch.setenv("HOMESERVER_ARK_URL", "http://kiwix:8080")
     assert Settings(_env_file=None).ark_url == "http://kiwix:8080"  # type: ignore[call-arg]
+
+
+def test_ynab_discretionary_categories_default_and_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HOMESERVER_DATABASE_URL", "postgresql://u@h/db")
+    monkeypatch.setenv("HOMESERVER_HOME_LAT", "1")
+    monkeypatch.setenv("HOMESERVER_HOME_LON", "1")
+    default = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert default.ynab_discretionary_categories.startswith("Eating out,Fun")
+    monkeypatch.setenv("HOMESERVER_YNAB_DISCRETIONARY_CATEGORIES", "Cinema")
+    assert Settings(_env_file=None).ynab_discretionary_categories == "Cinema"  # type: ignore[call-arg]

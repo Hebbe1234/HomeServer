@@ -230,6 +230,9 @@ class Settings(BaseSettings):
     ynab_budget_id: str | None = None
     ynab_interval_minutes: int = Field(default=30, gt=0)
     ynab_max_age_minutes: int = Field(default=360, gt=0)
+    # Comma list of YNAB category names (case-insensitive) that count as discretionary spending
+    # for the event price tags.
+    ynab_discretionary_categories: str = "Eating out,Fun,Entertainment,Restaurants,Hobbies"
     # Local network devices via the router's web UI (i4882). Enabled only when URL, user and
     # password are all set; use a read-only router user if the router has one.
     router_url: str | None = None
