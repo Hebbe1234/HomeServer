@@ -70,6 +70,8 @@ GUIDANCE = (
     "the people, never suggest contacting anyone automatically. "
     "Add `yield_line` (what each scheduled agent cost in tokens and shipped last week, "
     'approximate) as one row "Agent yield" when present, with its idle-burn count as written. '
+    "Add `shipped` (plain sentences about what the builders shipped this week) as a section "
+    '"Shipped this week", one bullet per sentence, only when the list is not empty. '
     "End with a few questions to reflect on."
 )
 
@@ -146,6 +148,7 @@ class WeeklyReviewOut(BaseModel):
     slow_drive_line: str | None = None
     circle: list[CircleRowOut] = []
     yield_line: str | None = None
+    shipped: list[str] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -184,6 +187,7 @@ class WeeklyReviewOut(BaseModel):
             slow_drive_line=result.slow_drive_line,
             circle=[CircleRowOut(**vars(r)) for r in result.circle],
             yield_line=result.yield_line,
+            shipped=result.shipped,
         )
 
 

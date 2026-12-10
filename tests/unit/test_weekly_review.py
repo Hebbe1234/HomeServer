@@ -925,3 +925,22 @@ def test_slow_drive_line_omitted_without_repeat_causes() -> None:
     assert _review([], slow_drives=drives).slow_drive_line is None
     unknown = [_slow(d, None, 5) for d in (1, 8, 15)]
     assert _review([], slow_drives=unknown).slow_drive_line is None
+
+
+def _shipped_week(week: str, sentences: list[str]) -> Record:
+    items = [{"area": "A", "sentence": s, "link": None} for s in sentences]
+    at = datetime(2026, 11, 22, 7, 0, tzinfo=UTC)
+    return Record("shipped", "shipped_week", week, {"week": week, "items": items}, at)
+
+
+def test_shipped_section_lists_the_review_weeks_sentences() -> None:
+    records = [
+        _shipped_week("2026-W47", ["Edition: card"]),  # review week 16-22 Nov
+        _shipped_week("2026-W46", ["Old: thing"]),
+    ]
+    assert _review(records).shipped == ["Edition: card"]
+
+
+def test_shipped_section_omitted_when_empty_or_missing() -> None:
+    assert _review([]).shipped == []
+    assert _review([_shipped_week("2026-W47", [])]).shipped == []
