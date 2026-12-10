@@ -240,6 +240,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Slow drives: minutes lost by venue",
         "Retyped: patterns by status",
         "Retyped: new patterns over time",
+        "Meter: kWh per day against mean temperature",
+        "Meter: latest charges snapshot",
         "Guest mode: days per month by reason",
     }
 
@@ -1158,3 +1160,17 @@ def test_guest_mode_panel_counts_days_per_reason_from_the_whitelisted_source() -
     assert "payload->>'reason'" in sql and "date_trunc('month'" in sql
     assert "$__timeFilter(observed_at)" in sql
     assert "title" not in sql and "summary" not in sql
+
+
+def test_meter_panels_use_the_whitelisted_source_and_no_identifiers() -> None:
+    assert "meter" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels()}
+    use = panels["Meter: kWh per day against mean temperature"]["targets"][0]
+    assert use["format"] == "time_series"
+    sql = use["rawSql"]
+    assert "m.source = 'meter' AND m.kind = 'meter_day'" in sql
+    assert "total_kwh" in sql and "temperature_c" in sql and "$__timeFilter(observed_at)" in sql
+    charges = panels["Meter: latest charges snapshot"]["targets"][0]["rawSql"]
+    assert "source = 'meter' AND kind = 'meter_charges'" in charges
+    for text in (sql, charges):
+        assert "metering_point" not in text and "refresh_token" not in text
