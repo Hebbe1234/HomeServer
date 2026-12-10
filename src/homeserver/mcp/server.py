@@ -43,6 +43,7 @@ from homeserver.api.horizon import build_horizon_body
 from homeserver.api.inflation import Inflation
 from homeserver.api.library import LibraryStatus
 from homeserver.api.light import LightOut, build_light
+from homeserver.api.meter import MeterOut, build_meter
 from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
@@ -608,6 +609,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> FjordOut:
             with deps.open_repo() as repo:
                 return build_fjord(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_meter() -> MeterOut:
+        """The electricity bill forecast for this month from the smart meter: `forecast_month_dkk`
+        with a `low_dkk`..`high_dkk` range, the month so far, a 7-day kWh outlook, `cold_adds_dkk`
+        (extra cost if a cold snap hits), the fit quality (`fit_r2`, `weak_fit`), the last meter
+        day (`data_to`) and the `baseline` month it is compared with. `line` is the Day-screen
+        text, set only when the forecast differs over 10% from the baseline. `status` is `ok` or
+        `insufficient_data` (with a `reason`). The bill is an estimate, not the invoice."""
+
+        def load() -> MeterOut:
+            with deps.open_repo() as repo:
+                return build_meter(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 
