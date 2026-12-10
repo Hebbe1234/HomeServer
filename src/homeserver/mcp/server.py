@@ -51,6 +51,7 @@ from homeserver.api.novelty import NoveltyOut, build_novelty_out
 from homeserver.api.papercuts import PapercutIn, PapercutOut
 from homeserver.api.papercuts import log_papercut as log_papercut_row
 from homeserver.api.pencilled import PencilledOut
+from homeserver.api.pocket import PocketOut, build_pocket
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
 from homeserver.api.quest import build_quest
@@ -490,6 +491,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> LightOut:
             with deps.open_repo() as repo:
                 return build_light(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_pocket() -> PocketOut:
+        """What to take with you when you leave the house. `items` (kind return, weather, gift,
+        errand or always, each with `text` and a one-line `reason`): library books due within 3
+        days, umbrella or jacket for the forecast at the guessed return time, gift ideas for
+        today's birthdays, Todoist errand tasks and the always-carry list. `leave_by` is the
+        typical departure, `show_from` 45 minutes before it, `return_time` the guessed time you
+        are back; the `*_source` fields say whether it came from the calendar, presence or a
+        fallback."""
+
+        def load() -> PocketOut:
+            with deps.open_repo() as repo:
+                return build_pocket(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

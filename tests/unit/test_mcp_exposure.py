@@ -40,3 +40,9 @@ def test_count_rows() -> None:
     assert count_rows({"result": [1, 2, 3]}) == 3
     assert count_rows({"a": [1], "b": [2, 3], "c": "x"}) == 3
     assert count_rows({"a": 1}) == 1
+
+
+def test_get_pocket_is_tagged_personal() -> None:
+    tag = tag_for("get_pocket")
+    assert tag.sensitivity == "personal"
+    assert {"library", "weather", "todoist", "gcal"} <= set(tag.sources)

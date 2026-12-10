@@ -705,6 +705,13 @@ ahead: ..." with the top three).
 
 ## Before you go and re-entry
 
+`GET /pocket` (MCP tool `get_pocket`) lists what to take when you leave: library books due within 3
+days, umbrella/jacket for the forecast at the guessed return time, gift ideas for today's
+birthdays, Todoist tasks labelled `POCKET_ERRAND_LABEL` (default `errand`) and the comma separated
+`POCKET_ALWAYS` list. Return time: end of the last timed calendar event today, else the usual
+weekday away interval, else 17:00. `leave_by` is the median weekday departure of the last 30 days
+(fallback 08:00) and `show_from` is 45 minutes before it. A source without data adds nothing.
+
 `GET /light` (MCP tool `get_light`) names the best free daylight slot of a short winter day from
 the stored sunrise/sunset, the hourly cloud cover and the calendar: least cloud, then the longer
 stretch, at least 15 minutes ("Best light: 11:40-12:20, 35% cloud, 20 free minutes"). `status` is
