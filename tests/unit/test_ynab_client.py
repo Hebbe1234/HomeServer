@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 import pytest
 import respx
@@ -162,6 +164,82 @@ async def test_scheduled_transactions_have_no_payee_or_memo() -> None:
         "Subscriptions",
     )
     assert "Secret" not in repr(item) and "memo" not in repr(item)
+
+
+TX_BODY = wrap(
+    {
+        "transactions": [
+            {
+                "id": "t1",
+                "date": "2026-11-20",
+                "amount": -340000,
+                "category_id": "c1",
+                "category_name": "Eating out",
+                "payee_name": "Secret Payee",
+                "memo": "private memo",
+                "account_name": "Secret Account",
+                "account_id": "acc-1",
+                "deleted": False,
+                "subtransactions": [],
+            },
+            {
+                "id": "t2",
+                "date": "2026-11-21",
+                "amount": -500000,
+                "category_id": "c-split",
+                "category_name": "Split",
+                "payee_name": "Secret Payee",
+                "memo": "private memo",
+                "deleted": False,
+                "subtransactions": [
+                    {"amount": -200000, "category_id": "c1", "category_name": "Eating out"},
+                    {"amount": -300000, "category_id": "c2", "category_name": "Fun"},
+                ],
+            },
+            {
+                "id": "t3",
+                "date": "2026-11-22",
+                "amount": -1000,
+                "category_id": None,
+                "category_name": None,
+                "deleted": True,
+            },
+        ],
+        "server_knowledge": 9,
+    }
+)
+
+
+async def test_transactions_keep_only_date_amount_and_category() -> None:
+    with respx.mock:
+        route = respx.get(BASE + f"budgets/{BUDGET}/transactions").respond(json=TX_BODY)
+        result = await YnabClient(TOKEN, BUDGET).get_transactions(date(2024, 11, 25), None)
+
+    params = route.calls.last.request.url.params
+    assert params["since_date"] == "2024-11-25"
+    assert "last_knowledge_of_server" not in params
+    assert result.server_knowledge == 9
+    plain, split, gone = result.items
+    assert (plain.id, plain.date, plain.amount) == ("t1", "2026-11-20", -340.0)
+    assert (plain.category_id, plain.category_name, plain.deleted) == ("c1", "Eating out", False)
+    assert plain.splits == []
+    assert [(s.category_name, s.amount) for s in split.splits] == [
+        ("Eating out", -200.0),
+        ("Fun", -300.0),
+    ]
+    assert gone.deleted is True and gone.category_name is None
+    text = repr(result.items).lower()
+    assert "secret" not in text and "memo" not in text and "acc-1" not in text
+
+
+async def test_transactions_delta_sends_knowledge_instead_of_date() -> None:
+    with respx.mock:
+        route = respx.get(BASE + f"budgets/{BUDGET}/transactions").respond(json=TX_BODY)
+        await YnabClient(TOKEN, BUDGET).get_transactions(date(2024, 11, 25), 7)
+
+    params = route.calls.last.request.url.params
+    assert params["last_knowledge_of_server"] == "7"
+    assert "since_date" not in params
 
 
 @pytest.mark.parametrize(

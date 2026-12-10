@@ -1,5 +1,5 @@
 import contextlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from homeserver.sources.ynab.client import (
     Account,
@@ -7,6 +7,8 @@ from homeserver.sources.ynab.client import (
     Delta,
     MonthBudget,
     ScheduledTransaction,
+    Transaction,
+    TransactionSplit,
 )
 from homeserver.sources.ynab.source import YnabSource
 
@@ -21,6 +23,10 @@ def sched(id_: str, deleted: bool = False) -> ScheduledTransaction:
     return ScheduledTransaction(id_, "2026-12-01", "monthly", -99.0, "Subs", deleted)
 
 
+def tx(id_: str, amount: float, deleted: bool = False) -> Transaction:
+    return Transaction(id_, "2026-11-20", amount, "c1", "Eating out", deleted, [])
+
+
 class FakeApi:
     def __init__(self) -> None:
         self.account_calls: list[int | None] = []
@@ -31,6 +37,35 @@ class FakeApi:
         ]
         self.scheduled_deltas = [Delta([sched("s1")], 3), Delta([], 4)]
         self.fail = False
+        self.tx_calls: list[tuple[date, int | None]] = []
+        self.tx_deltas = [
+            Delta(
+                [
+                    tx("t1", -100.0),
+                    tx("t2", -50.0),
+                    Transaction(
+                        "t3",
+                        "2026-11-21",
+                        -90.0,
+                        "x",
+                        "Split",
+                        False,
+                        [
+                            TransactionSplit(-40.0, "c1", "Eating out"),
+                            TransactionSplit(-50.0, "c2", "Fun"),
+                        ],
+                    ),
+                ],
+                11,
+            ),
+            Delta([tx("t1", -120.0), tx("t2", -50.0, deleted=True)], 12),
+        ]
+
+    async def get_transactions(
+        self, since_date: date, since_knowledge: int | None = None
+    ) -> Delta[Transaction]:
+        self.tx_calls.append((since_date, since_knowledge))
+        return self.tx_deltas[len(self.tx_calls) - 1]
 
     async def get_currency(self) -> str:
         if self.fail:
@@ -119,3 +154,58 @@ async def test_daily_total_sums_left_to_spend_per_local_day() -> None:
     (total,) = [r for r in records if r.kind == "daily_total"]
     assert total.external_id == "2026-11-26"
     assert total.payload == {"day": "2026-11-26", "left_to_spend": 400.0}
+
+
+async def test_transactions_backfill_two_years_then_use_the_knowledge_delta() -> None:
+    api = FakeApi()
+    source = YnabSource(api, 30, 360, now=lambda: NOW)
+    first = await source.fetch()
+    second = await source.fetch()
+
+    assert api.tx_calls == [(date(2024, 11, 25), None), (date(2024, 11, 25), 11)]
+    kinds = {r.external_id: r for r in first if r.kind == "transaction"}
+    assert set(kinds) == {"t1", "t2", "t3"}
+    assert kinds["t3"].payload["splits"][1] == {
+        "amount": -50.0,
+        "category_id": "c2",
+        "category_name": "Fun",
+    }
+    merged = {r.external_id: r for r in second if r.kind == "transaction"}
+    assert merged["t1"].payload["amount"] == -120.0
+    assert merged["t2"].payload["deleted"] is True
+    assert merged["t3"].payload["amount"] == -90.0
+
+
+async def test_transaction_payload_has_only_the_allowed_keys() -> None:
+    records = await YnabSource(FakeApi(), 30, 360, now=lambda: NOW).fetch()
+
+    for r in records:
+        if r.kind == "transaction":
+            assert set(r.payload) == {
+                "id",
+                "date",
+                "amount",
+                "category_id",
+                "category_name",
+                "deleted",
+                "splits",
+            }
+
+
+async def test_failed_transactions_call_keeps_the_knowledge() -> None:
+    class Api(FakeApi):
+        async def get_transactions(
+            self, since_date: date, since_knowledge: int | None = None
+        ) -> Delta[Transaction]:
+            self.tx_calls.append((since_date, since_knowledge))
+            if len(self.tx_calls) == 1:
+                raise RuntimeError("boom")
+            return self.tx_deltas[0]
+
+    api = Api()
+    source = YnabSource(api, 30, 360, now=lambda: NOW)
+    with contextlib.suppress(RuntimeError):
+        await source.fetch()
+    await source.fetch()
+
+    assert [k for _, k in api.tx_calls] == [None, None]

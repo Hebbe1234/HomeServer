@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
@@ -10,6 +10,7 @@ from homeserver.sources.ynab.client import (
     Delta,
     MonthBudget,
     ScheduledTransaction,
+    Transaction,
     YnabClient,
 )
 
@@ -21,18 +22,25 @@ class YnabApi(Protocol):
     async def get_scheduled_transactions(
         self, since: int | None = None
     ) -> Delta[ScheduledTransaction]: ...
+    async def get_transactions(
+        self, since_date: date, since_knowledge: int | None = None
+    ) -> Delta[Transaction]: ...
 
+
+_BACKFILL_DAYS = 730  # first run: two years of transactions
 
 _IGNORED_GROUPS = {"Internal Master Category", "Credit Card Payments"}
 
 
 class YnabSource:
-    """Budget aggregates from YNAB as generic records (no payee, no memo, no transactions).
+    """Budget data from YNAB as generic records (date, amount, category only; no payee/memo).
 
     Records: `budget` (currency), `category` (per month: budgeted, activity, balance),
     `daily_total` (total left to spend, one per local day, overwritten by each run so the
-    day keeps its last value), `account` and `scheduled` (amount, category and next date only).
-    Accounts and scheduled transactions are synced with deltas: after the first run only changes
+    day keeps its last value), `account` and `scheduled` (amount, category and next date only),
+    `transaction` (id, date, amount, category id and name, split parts; nothing else).
+    The first run back-fills two years of transactions. Accounts, scheduled transactions and
+    transactions are synced with deltas: after the first run only changes
     are requested and merged into an in-memory copy; every run returns the whole merged set, so a
     failed store never loses a delta. Deleted rows stay as `deleted: true` records so readers
     can skip them.
@@ -57,6 +65,8 @@ class YnabSource:
         self._accounts_knowledge: int | None = None
         self._scheduled: dict[str, ScheduledTransaction] = {}
         self._scheduled_knowledge: int | None = None
+        self._transactions: dict[str, Transaction] = {}
+        self._transactions_knowledge: int | None = None
 
     async def fetch(self) -> list[Record]:
         observed_at = self._now()
@@ -64,11 +74,16 @@ class YnabSource:
         month = await self._client.get_month("current")
         accounts = await self._client.get_accounts(self._accounts_knowledge)
         scheduled = await self._client.get_scheduled_transactions(self._scheduled_knowledge)
+        since = observed_at.astimezone(self._tz).date() - timedelta(days=_BACKFILL_DAYS)
+        transactions = await self._client.get_transactions(since, self._transactions_knowledge)
         # Only advance the knowledge once every call has succeeded.
         for account in accounts.items:
             self._accounts[account.id] = account
         for item in scheduled.items:
             self._scheduled[item.id] = item
+        for t in transactions.items:
+            self._transactions[t.id] = t
+        self._transactions_knowledge = transactions.server_knowledge
         self._accounts_knowledge = accounts.server_knowledge
         self._scheduled_knowledge = scheduled.server_knowledge
 
@@ -86,4 +101,6 @@ class YnabSource:
             records.append(rec("account", account.id, asdict(account)))
         for item in self._scheduled.values():
             records.append(rec("scheduled", item.id, asdict(item)))
+        for t in self._transactions.values():
+            records.append(rec("transaction", t.id, asdict(t)))
         return records
