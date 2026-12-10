@@ -151,3 +151,19 @@ async def test_dossier_endpoint_without_hits_has_no_related(app: FastAPI, sessio
         response = await client.get("/events/d2/dossier")
 
     assert response.json() == {"event_id": "d2"}
+
+
+async def test_dossier_endpoint_price_section_only_with_a_tag(
+    app: FastAPI, session: Session
+) -> None:
+    from tests.integration.test_event_dossier import seed_price_history
+
+    seed_price_history(Repository(session))
+    session.flush()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        tagged = await client.get("/events/e9/dossier")
+        plain = await client.get("/events/h0/dossier")
+
+    assert tagged.json()["price"] == {"median": 300.0, "low": 200.0, "high": 480.0, "samples": 3}
+    assert "price" not in plain.json()

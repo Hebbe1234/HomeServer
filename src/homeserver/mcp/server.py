@@ -709,7 +709,9 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         """What the hub knows about one calendar event (`id` from list_events): `previous` (how
         often and when it happened before, typical length), `birthday` (a person named in the
         title), `weather` (forecast and sunset for a timed upcoming event) and `related` (up to 3
-        search hits: tasks, books, films, library items with `title`, `ref`, `day`). Sections
+        search hits: tasks, books, films, library items with `title`, `ref`, `day`) and `price`
+        (what this kind of event usually costs in kr: `median`, `low`, `high`, `samples`; only
+        with 3+ earlier occurrences and matching YNAB discretionary spend). Sections
         with nothing to show are left out. An unknown id is an error."""
 
         def load() -> dict[str, Any] | None:

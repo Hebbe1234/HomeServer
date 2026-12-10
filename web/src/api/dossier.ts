@@ -21,6 +21,12 @@ export interface Dossier {
     wind_kmh: number;
     sunset: string | null;
   };
+  price?: {
+    median: number;
+    low: number;
+    high: number;
+    samples: number;
+  };
   related?: {
     title: string;
     ref: string;
@@ -92,6 +98,12 @@ export function dossierLines(d: Dossier): string[] {
     );
     const sun = w.sunset ? /T(\d{2}:\d{2})/.exec(w.sunset)?.[1] : null;
     if (sun) lines.push(`Sunset at ${sun}`);
+  }
+  if (d.price) {
+    const p = d.price;
+    lines.push(
+      `Usually ~${Math.round(p.median)} kr (${p.samples} earlier, ${Math.round(p.low)}-${Math.round(p.high)})`,
+    );
   }
   for (const r of d.related ?? []) lines.push(`Related: ${r.title}`);
   return lines;

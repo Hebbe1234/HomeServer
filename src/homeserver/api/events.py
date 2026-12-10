@@ -71,6 +71,13 @@ class WeatherOut(BaseModel):
     sunset: datetime | None
 
 
+class PriceOut(BaseModel):
+    median: float
+    low: float
+    high: float
+    samples: int
+
+
 class DossierOut(BaseModel):
     """What the hub knows about one event; sections with nothing to show are left out."""
 
@@ -79,6 +86,7 @@ class DossierOut(BaseModel):
     birthday: BirthdayOut | None = None
     weather: WeatherOut | None = None
     related: list[RelatedOut] | None = None
+    price: PriceOut | None = None  # what this kind of event usually costs (3+ earlier samples)
     ark_url: str | None = None  # the local article when the event title is one; Ark on only
 
 
@@ -95,6 +103,7 @@ def build_dossier_body(
         birthday=BirthdayOut(**vars(d.birthday)) if d.birthday else None,
         weather=WeatherOut(**vars(d.weather)) if d.weather else None,
         related=[RelatedOut(**vars(r)) for r in d.related] or None,
+        price=PriceOut(**vars(d.price)) if d.price else None,
         ark_url=ark_link(settings.ark_url, d.title, "da"),
     )
 

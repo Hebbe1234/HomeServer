@@ -46,6 +46,7 @@ from homeserver.store.repo import Repository
 if TYPE_CHECKING:  # dossier imports sky, which imports this module
     from homeserver.dossier import Dossier, ForecastHour, RelatedHit
     from homeserver.horizon import Horizon, HorizonPick
+    from homeserver.price_tags import PriceTag
 
 
 @dataclass(frozen=True)
@@ -520,8 +521,28 @@ def get_event_dossier(
         settings.home_lat,
         settings.home_lon,
     )
-    related = _related_hits(repo, event, clock.now().astimezone(tz).date(), tz)
-    return replace(dossier, related=related)
+    today = clock.now().astimezone(tz).date()
+    related = _related_hits(repo, event, today, tz)
+    price = _event_price_tag(repo, settings, event, [*history, *current], today, tz)
+    return replace(dossier, related=related, price=price)
+
+
+def _event_price_tag(
+    repo: Repository,
+    settings: Settings,
+    event: EventResult,
+    events: "Sequence[EventResult]",
+    today: date,
+    tz: ZoneInfo,
+) -> "PriceTag | None":
+    """What events like `event` usually cost (YNAB discretionary spend), or None."""
+    from homeserver.price_tags import parse_categories, price_tag, spend_rows
+
+    categories = parse_categories(settings.ynab_discretionary_categories)
+    if not categories:
+        return None
+    rows = spend_rows(r.payload for r in repo.list_records("ynab", "transaction"))
+    return price_tag(event.summary, events, rows, categories, today, tz=tz, event_id=event.id)
 
 
 def away_windows(repo: Repository, settings: Settings, clock: Clock) -> list[AwayWindow]:

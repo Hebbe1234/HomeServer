@@ -10,12 +10,15 @@ import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
 from homeserver.sky import sun_altitude
 from homeserver.store.repo import Person
+
+if TYPE_CHECKING:  # price_tags imports this module
+    from homeserver.price_tags import PriceTag
 
 SUNSET_ALTITUDE = -0.833  # degrees: the Sun's upper limb touches the horizon
 SUNSET_STEP = timedelta(minutes=5)
@@ -85,6 +88,7 @@ class Dossier:
     birthday: BirthdaySection | None = None
     weather: WeatherSection | None = None
     related: tuple[RelatedHit, ...] = ()
+    price: "PriceTag | None" = None  # what this kind of event usually costs; None under 3 samples
 
     @property
     def empty(self) -> bool:
@@ -93,6 +97,7 @@ class Dossier:
             and self.birthday is None
             and self.weather is None
             and not self.related
+            and self.price is None
         )
 
 

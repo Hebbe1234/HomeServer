@@ -56,15 +56,39 @@ describe("ItemDetails dossier", () => {
     expect(mock.mock.calls[0]?.[0]).toBe("/events/e1/dossier");
   });
 
+  it("shows the price tag line only when the dossier has a price", async () => {
+    stub(async () =>
+      Response.json({
+        event_id: "e1",
+        price: { median: 340, low: 210, high: 480, samples: 3 },
+      }),
+    );
+    render(<ItemDetails item={EVENT} onClose={() => {}} />);
+    expect(
+      await screen.findByText("Usually ~340 kr (3 earlier, 210-480)"),
+    ).toBeTruthy();
+    cleanup();
+    stub(async () => Response.json({ event_id: "e1" }));
+    render(<ItemDetails item={EVENT} onClose={() => {}} />);
+    await waitFor(() => expect(screen.queryByText(/Usually/)).toBeNull());
+  });
+
   it("shows Read locally only when the dossier has an ark_url", async () => {
-    stub(async () => Response.json({ event_id: "e1", ark_url: "http://kiwix/c/Aalborg_Zoo" }));
+    stub(async () =>
+      Response.json({ event_id: "e1", ark_url: "http://kiwix/c/Aalborg_Zoo" }),
+    );
     render(<ItemDetails item={EVENT} onClose={() => {}} />);
     const link = await screen.findByRole("link", { name: "Read locally" });
     expect(link.getAttribute("href")).toBe("http://kiwix/c/Aalborg_Zoo");
   });
 
   it("shows no link without an ark_url", async () => {
-    stub(async () => Response.json({ event_id: "e1", weather: { temp_c: 3, precip_mm: 0, wind_kmh: 5, sunset: null } }));
+    stub(async () =>
+      Response.json({
+        event_id: "e1",
+        weather: { temp_c: 3, precip_mm: 0, wind_kmh: 5, sunset: null },
+      }),
+    );
     render(<ItemDetails item={EVENT} onClose={() => {}} />);
     await screen.findByText("What the hub knows");
     expect(screen.queryByRole("link", { name: "Read locally" })).toBeNull();
