@@ -11,6 +11,8 @@ the per-minute sequence, so they only come from raw probes.
 * Outage: 3 or more consecutive failed probes of one target (a gap in the data ends the streak).
   Overlapping streaks of different targets are one outage. It is local when the router target
   failed during it, else the ISP's.
+* Download: with the paid speed known, the median of the nightly downloads under 70% of it
+  (at least 3 successful nights) is a finding.
 * Verdict: one line about the findings, None when the line is fine.
 """
 
@@ -32,6 +34,8 @@ MIN_OTHER_HOURS = 6  # hours with data in the rest of the day
 MIN_DAYS = 5
 OUTAGE_PROBES = 3
 MAX_GAP = timedelta(minutes=3)  # larger gaps between probes of a target end a failure streak
+MIN_DOWNLOADS = 3
+PAID_SHARE = 0.7
 WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 OutageKind = Literal["isp", "local"]
@@ -72,6 +76,7 @@ class Assessment:
     congestion: list[CongestionWindow]
     outages: list[Outage]
     verdict: str | None
+    download: str | None = None  # the slow-download finding, already part of the verdict
 
 
 def hour_stats(probes: list[Record], hourly: list[Record]) -> list[HourStat]:
@@ -208,7 +213,32 @@ def weekday_text(days: tuple[int, ...]) -> str:
     return ", ".join(parts)
 
 
-def _verdict(congestion: list[CongestionWindow], outages: list[Outage], tz: ZoneInfo) -> str | None:
+def download_finding(downloads: list[Record], paid_mbit: float | None) -> str | None:
+    """A sentence when the nightly downloads ran well under the paid speed, else None."""
+    if paid_mbit is None:
+        return None
+    speeds = [
+        float(r.payload["mbit_per_s"])
+        for r in downloads
+        if r.payload.get("ok") and r.payload.get("mbit_per_s") is not None
+    ]
+    if len(speeds) < MIN_DOWNLOADS:
+        return None
+    median = statistics.median(speeds)
+    if median >= PAID_SHARE * paid_mbit:
+        return None
+    return (
+        f"downloads ran at {median:.0f} of {paid_mbit:g} Mbit/s paid "
+        f"(median of {len(speeds)} nights)"
+    )
+
+
+def _verdict(
+    congestion: list[CongestionWindow],
+    outages: list[Outage],
+    tz: ZoneInfo,
+    download: str | None = None,
+) -> str | None:
     parts = [
         f"{weekday_text(w.weekdays)} {w.start_hour:02d}:00-{w.end_hour % 24:02d}:00 "
         f"your latency doubled {w.days} times"
@@ -225,13 +255,22 @@ def _verdict(congestion: list[CongestionWindow], outages: list[Outage], tz: Zone
             f"{count} {label} outage{'s' if count != 1 else ''}, "
             f"longest {longest.minutes} min ({days})"
         )
+    if download:
+        parts.append(download)
     if not parts:
         return None
     return "; ".join(parts)
 
 
-def assess(probes: list[Record], hourly: list[Record], tz: ZoneInfo) -> Assessment:
+def assess(
+    probes: list[Record],
+    hourly: list[Record],
+    tz: ZoneInfo,
+    downloads: list[Record] | None = None,
+    paid_mbit: float | None = None,
+) -> Assessment:
     """Findings and the verdict for the given records (the caller picks the period)."""
     congestion = find_congestion(hour_stats(probes, hourly), tz)
     outages = find_outages(probes)
-    return Assessment(congestion, outages, _verdict(congestion, outages, tz))
+    download = download_finding(downloads or [], paid_mbit)
+    return Assessment(congestion, outages, _verdict(congestion, outages, tz, download), download)

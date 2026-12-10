@@ -128,3 +128,12 @@ def test_a_failed_run_changes_nothing(session: Session, monkeypatch: pytest.Monk
 def test_rollup_hours_skips_records_without_a_target() -> None:
     rec = Record("line", "probe", "x", {"ok": True}, OLD_HOUR)
     assert rollup_hours([rec]) == []
+
+
+def test_old_download_records_are_pruned_after_a_year(session: Session) -> None:
+    repo = Repository(session)
+    for day, age in (("old", 400), ("new", 10)):
+        at = NOW - timedelta(days=age)
+        repo.upsert_record(Record("line", "download", day, {"ok": True}, at))
+    run_rollup(repo, FixedClock(NOW))
+    assert [r.external_id for r in repo.list_records("line", "download")] == ["new"]

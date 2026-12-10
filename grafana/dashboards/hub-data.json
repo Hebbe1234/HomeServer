@@ -4552,6 +4552,141 @@
           "rawSql": "SELECT max(observed_at) AS last_sync, count(*) AS rows\nFROM grafana_records\nWHERE source = 'ynab' AND kind = 'transaction'"
         }
       ]
+    },
+    {
+      "id": 104,
+      "type": "timeseries",
+      "title": "Line: latency per target",
+      "description": "Median latency of the home line probes (router TCP connect, DNS lookup, HTTPS HEAD) in 15-minute buckets, from the raw probes kept 7 days. Failed probes have no latency and are left out.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 479
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT to_timestamp(floor(date_part('epoch', observed_at) / 900) * 900) AS time,\n       payload->>'target' AS metric,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY (payload->>'latency_ms')::float) AS latency\nFROM grafana_records\nWHERE source = 'line' AND kind = 'probe' AND (payload->>'ok')::boolean AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "type": "timeseries",
+      "title": "Line: failure rate per target",
+      "description": "Share of failed probes per target in 15-minute buckets (0 to 100 percent). A router failure means the problem is inside the home; DNS and HTTPS failing alone points at the ISP.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 479
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT to_timestamp(floor(date_part('epoch', observed_at) / 900) * 900) AS time,\n       payload->>'target' AS metric,\n       100.0 * avg(CASE WHEN (payload->>'ok')::boolean THEN 0 ELSE 1 END) AS failure_rate\nFROM grafana_records\nWHERE source = 'line' AND kind = 'probe' AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "type": "timeseries",
+      "title": "Line: nightly download speed",
+      "description": "Speed of the optional nightly download test (03:30, one fixed file) in Mbit/s, one point per night. Empty when LINE_DOWNLOAD_URL is not set.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 487
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Mbits",
+          "min": 0,
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       (payload->>'mbit_per_s')::float AS \"Mbit/s\"\nFROM grafana_records\nWHERE source = 'line' AND kind = 'download' AND (payload->>'ok')::boolean AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
