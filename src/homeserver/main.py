@@ -1,8 +1,10 @@
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -160,6 +162,8 @@ from homeserver.sources.letterboxd.import_csv import WatchlistEntry
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
+from homeserver.sources.line.probe import Prober
+from homeserver.sources.line.source import LineSource
 from homeserver.sources.meter.client import MeterClient
 from homeserver.sources.meter.source import MeterSource
 from homeserver.sources.nature.source import NatureSource
@@ -202,6 +206,8 @@ from homeserver.vault.writer import make_vault_job
 from homeserver.web import mount_web
 from homeserver.welfare_job import make_welfare_job
 from homeserver.wish_log import WishLog, install_mcp_recording
+
+logger = logging.getLogger(__name__)
 
 
 class _BareMcpPath:
@@ -479,6 +485,25 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.router_max_age_minutes,
             )
         )
+    if settings.line_enabled:
+        line_router_host = settings.line_router_host or (
+            urlparse(settings.router_url).hostname if settings.router_url else None
+        )
+        if line_router_host is None:
+            logger.warning("line source not started: set HOMESERVER_LINE_ROUTER_HOST")
+        else:
+            registry.register(
+                LineSource(
+                    Prober(
+                        line_router_host,
+                        settings.line_router_port,
+                        settings.line_dns_name,
+                        settings.line_https_url,
+                    ),
+                    settings.line_interval_minutes,
+                    settings.line_max_age_minutes,
+                )
+            )
     library_client = build_library_client(settings)
     if (
         library_client is not None

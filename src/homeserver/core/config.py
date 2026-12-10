@@ -237,6 +237,16 @@ class Settings(BaseSettings):
     router_password: SecretStr | None = None
     router_interval_minutes: int = Field(default=5, gt=0)
     router_max_age_minutes: int = Field(default=30, gt=0)
+    # Line quality: every minute a TCP connect to the router, a DNS lookup and an HTTPS HEAD, one
+    # `probe` record per target. Off unless line_enabled. The router host falls back to the host
+    # of router_url when unset.
+    line_enabled: bool = False
+    line_router_host: str | None = None
+    line_router_port: int = Field(default=80, gt=0, le=65535)
+    line_dns_name: str = "example.com"
+    line_https_url: str = "https://example.com/"
+    line_interval_minutes: int = Field(default=1, gt=0)
+    line_max_age_minutes: int = Field(default=10, gt=0)
     # What's on in Aalborg (public event feeds, no credentials). Set false to switch it off.
     whats_on_enabled: bool = True
     whats_on_interval_minutes: int = Field(default=360, gt=0)
