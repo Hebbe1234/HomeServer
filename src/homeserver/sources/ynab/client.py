@@ -1,20 +1,24 @@
-"""YNAB API v1 client (read-only), aggregates inputs only.
+"""YNAB API v1 client (read-only): aggregates plus transactions with date, amount, category only.
 
 Checked against the API docs (https://api.ynab.com/v1):
 
 - Auth is a personal access token as `Authorization: Bearer ...`.
 - Rate limit: 200 requests per hour per token; HTTP 429 when exceeded.
 - Amounts are milliunits: 1000 milliunits = 1 currency unit (so 12340 is 12.34).
-- Delta requests: the list endpoints (accounts, scheduled transactions, months) take
+- Delta requests: the list endpoints (accounts, scheduled transactions, transactions) take
   `last_knowledge_of_server` and answer with only what changed since, plus a new
   `server_knowledge` to send next time. Deleted rows come back flagged `deleted: true`.
 - Currency comes from `GET /budgets/{id}/settings` (`currency_format.iso_code`).
 
-Individual transactions, payee names and memos are never requested or kept. The token is only
+Transactions are parsed down to id, date, amount, category id and name (split transactions keep
+their sub-transaction amounts and categories); payee, memo and account are dropped in the parser
+and never kept. `GET /transactions` takes `since_date` for the first (back-fill) call and
+`last_knowledge_of_server` afterwards. The token is only
 sent in the Authorization header and never appears in an exception message.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 import httpx
@@ -71,6 +75,28 @@ class ScheduledTransaction:
 
 
 @dataclass(frozen=True)
+class TransactionSplit:
+    """One part of a split transaction: amount and category only."""
+
+    amount: float
+    category_id: str | None
+    category_name: str | None
+
+
+@dataclass(frozen=True)
+class Transaction:
+    """Only date, amount and category: no payee, no memo, no account."""
+
+    id: str
+    date: str  # ISO date
+    amount: float  # negative: money out
+    category_id: str | None
+    category_name: str | None
+    deleted: bool
+    splits: list[TransactionSplit]
+
+
+@dataclass(frozen=True)
 class Delta[T]:
     items: list[T]
     server_knowledge: int
@@ -122,6 +148,14 @@ class YnabClient:
         data = await self._get("scheduled_transactions", _delta(since))
         items = [_parse_scheduled(s) for s in _list(data, "scheduled_transactions")]
         return Delta(items, _knowledge(data))
+
+    async def get_transactions(
+        self, since_date: date, since_knowledge: int | None = None
+    ) -> Delta[Transaction]:
+        """First call back-fills from `since_date`; with a knowledge only changes come back."""
+        params = _delta(since_knowledge) or {"since_date": since_date.isoformat()}
+        data = await self._get("transactions", params)
+        return Delta([_parse_transaction(t) for t in _list(data, "transactions")], _knowledge(data))
 
     async def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         url = BASE_URL + self._budget + path
@@ -214,4 +248,29 @@ def _parse_scheduled(item: dict[str, Any]) -> ScheduledTransaction:
         amount=_milli(item, "amount"),
         category=category if isinstance(category, str) else None,
         deleted=bool(item.get("deleted")),
+    )
+
+
+def _opt_text(item: dict[str, Any], key: str) -> str | None:
+    value = item.get(key)
+    return value if isinstance(value, str) else None
+
+
+def _parse_transaction(item: dict[str, Any]) -> Transaction:
+    raw_splits = item.get("subtransactions")
+    splits = [
+        TransactionSplit(
+            _milli(s, "amount"), _opt_text(s, "category_id"), _opt_text(s, "category_name")
+        )
+        for s in (raw_splits if isinstance(raw_splits, list) else [])
+        if isinstance(s, dict) and not s.get("deleted")
+    ]
+    return Transaction(
+        id=_text(item, "id"),
+        date=_text(item, "date"),
+        amount=_milli(item, "amount"),
+        category_id=_opt_text(item, "category_id"),
+        category_name=_opt_text(item, "category_name"),
+        deleted=bool(item.get("deleted")),
+        splits=splits,
     )
