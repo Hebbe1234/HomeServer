@@ -3045,3 +3045,38 @@ button.gap-cell {
 .ay-table th:first-child, .ay-table thead th { text-align: left; font-weight: normal; }
 .ay-table thead th { color: var(--muted); font-size: 0.8em; }
 .ay-note { color: var(--muted); font-size: 0.8em; margin-top: 0.6em; }
+
+/* Guest mode: a quiet chip and the calm plan list */
+.guest-chip-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.8em;
+  margin: 0.3em 0;
+}
+
+.guest-chip {
+  min-height: 44px; /* easy to hit */
+  padding: 0 1em;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75em;
+  opacity: 0.7;
+}
+
+.guest-chip[data-active="true"] {
+  opacity: 1;
+  color: inherit;
+}
+
+.guest-chip-failed {
+  color: var(--muted);
+  font-size: 0.75em;
+}
+
+.guest-item {
+  font-size: 1.2em;
+}
