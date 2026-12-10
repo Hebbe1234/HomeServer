@@ -45,6 +45,7 @@ TABLE_SOURCES = {
     "wish_event": "wish_log",
     "taste_decision": "taste",
     "cooling_item": "cooling_off",
+    "purchase_verdict": "worth_it",
     "climate_daily": "climate",
     "gap_read_feedback": "gap_reads",
 }

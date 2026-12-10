@@ -638,6 +638,20 @@ class CoolingItemRow(Base):
     snoozed_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class PurchaseVerdictRow(Base):
+    """The owner's "was it worth it?" answer for one YNAB transaction (see homeserver.worth_it)."""
+
+    __tablename__ = "purchase_verdict"
+
+    transaction_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    verdict: Mapped[str] = mapped_column(String(4))  # yes | meh | no
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("verdict IN ('yes', 'meh', 'no')", name="ck_purchase_verdict_verdict"),
+    )
+
+
 class ClimateDailyRow(Base):
     """One day of the climate base years: daily mean temperature and precipitation sum."""
 

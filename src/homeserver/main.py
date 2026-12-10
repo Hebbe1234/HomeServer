@@ -100,6 +100,7 @@ from homeserver.api.welfare import router as welfare_router
 from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
 from homeserver.api.wish_log import router as wish_log_router
+from homeserver.api.worth_it import router as worth_it_router
 from homeserver.capture_archive import make_capture_archiver
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
@@ -947,6 +948,7 @@ def create_app(
     app.include_router(papercuts_router)
     app.include_router(pruning_router)
     app.include_router(retyped_router)
+    app.include_router(worth_it_router)
     app.include_router(pencilled_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)

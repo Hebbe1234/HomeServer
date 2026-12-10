@@ -233,6 +233,11 @@ class Settings(BaseSettings):
     # Comma list of YNAB category names (case-insensitive) that count as discretionary spending
     # for the event price tags.
     ynab_discretionary_categories: str = "Eating out,Fun,Entertainment,Restaurants,Hobbies"
+    # "Worth it?" cards (#1086): a past purchase at or above the amount (kroner), in one of the
+    # comma-listed YNAB categories (case-insensitive) and at least this many days old.
+    worthit_min_amount: int = Field(default=300, gt=0)
+    worthit_categories: str = "Shopping,Electronics,Hobbies"
+    worthit_delay_days: int = Field(default=21, ge=0)
     # Local network devices via the router's web UI (i4882). Enabled only when URL, user and
     # password are all set; use a read-only router user if the router has one.
     router_url: str | None = None
