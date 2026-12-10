@@ -122,6 +122,8 @@ async def test_health_is_public() -> None:
         ("write:destructive", "DELETE", "/rm", 200),
         ("write:destructive", "POST", "/admin/undo", 200),
         ("admin", "DELETE", "/rm", 200),
+        ("write:destructive", "GET", "/admin/retyped", 403),
+        ("write:destructive", "POST", "/admin/retyped/3/dismiss", 403),
     ],
 )
 async def test_scopes_gate_by_method(scope: str, method: str, path: str, status: int) -> None:
@@ -327,6 +329,10 @@ async def test_mcp_tool_calls_map_to_scopes_and_the_body_still_reaches_the_app()
         ("POST", "/papercuts/7/dismiss", AuthScope.ADMIN),
         ("GET", "/admin/pruning", AuthScope.ADMIN),
         ("POST", "/admin/pruning/source:weather", AuthScope.ADMIN),
+        ("GET", "/admin/retyped", AuthScope.ADMIN),
+        ("POST", "/admin/retyped/3/accept", AuthScope.ADMIN),
+        ("POST", "/admin/retyped/3/edit", AuthScope.ADMIN),
+        ("POST", "/admin/retyped/3/dismiss", AuthScope.ADMIN),
     ],
 )
 def test_required_scope(method: str, path: str, scope: AuthScope) -> None:
