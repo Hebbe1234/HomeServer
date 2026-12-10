@@ -3120,3 +3120,43 @@ button.gap-cell {
   padding: 0 1.2em;
   font: inherit;
 }
+
+.pocket {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.pocket-title {
+  margin: 0 0 0.3em;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.pocket-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pocket-item {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3em 0;
+  border-top: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.pocket-item:first-child {
+  border-top: 0;
+}
+
+.pocket-text {
+  overflow-wrap: anywhere;
+}
+
+.pocket-reason {
+  color: var(--muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
