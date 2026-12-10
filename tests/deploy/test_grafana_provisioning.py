@@ -245,6 +245,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Shipped log: PRs merged per week",
         "Shipped log: sentences shown per week",
         "Guest mode: days per month by reason",
+        "YNAB: transactions per day",
+        "YNAB: transactions last sync",
     }
 
 
@@ -307,6 +309,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
+                    or (
+                        panel["title"] == "YNAB: transactions per day"
+                        and "$__timeFilter(day)" in sql
+                    )
                     or (
                         panel["title"].startswith("Library events:")
                         and "$__timeFilter(start)" in sql
@@ -390,6 +396,12 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "source = 'ynab'" in ynab
     assert "kind = 'daily_total'" in ynab
     assert "payload->>'left_to_spend'" in ynab
+    per_day = by_title["YNAB: transactions per day"]
+    assert "source = 'ynab'" in per_day and "kind = 'transaction'" in per_day
+    assert "payload->>'date'" in per_day and "amount" not in per_day
+    last_sync = by_title["YNAB: transactions last sync"]
+    assert "kind = 'transaction'" in last_sync and "max(observed_at)" in last_sync
+    assert "amount" not in last_sync and "category" not in last_sync
     whats_on = by_title["What's on: source health"]
     assert "source = 'whats_on'" in whats_on
     assert "payload" not in whats_on  # health only

@@ -696,7 +696,9 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         week is `squeezed` (below 75% of it; null with under 4 weeks of calendar history). Also
         the `blockers` that eat the margin, the most overloaded day and up to 3 `candidates`
         that are cheapest to drop or move (tasks you keep postponing, recurring events you keep
-        skipping); candidates are empty when there is no graveyard or rhythm data."""
+        skipping); candidates are empty when there is no graveyard or rhythm data. `plans_line`
+        (null when no upcoming event has a price tag) compares the usual cost of the week's events
+        with the money left in the discretionary budget categories."""
 
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:

@@ -7,6 +7,8 @@ CREATE OR REPLACE VIEW grafana_records AS
          CASE WHEN source = 'checkin' THEN payload - 'note'
               WHEN source = 'letterboxd' THEN payload - 'review_text'
               WHEN source = 'github' AND kind = 'merged_pr' THEN payload - 'title'
+              WHEN source = 'ynab' AND kind = 'transaction'
+                THEN payload - 'amount' - 'category_id' - 'category_name' - 'splits'
               ELSE payload END AS payload,
          observed_at
   FROM records

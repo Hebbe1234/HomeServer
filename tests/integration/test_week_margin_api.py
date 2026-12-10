@@ -12,6 +12,7 @@ from homeserver.main import create_app
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
+from tests.price_seed import seed_price_plans
 
 NOW = datetime(2026, 12, 6, 18, 0, tzinfo=UTC)  # a Sunday evening
 
@@ -78,3 +79,23 @@ async def test_candidates_from_graveyard_and_skipped_rhythm(app: FastAPI, sessio
     assert body["candidates"][0]["day"] == "2026-12-08"
     assert next(b["title"] for b in body["blockers"]) == "Haircut"
     assert body["total_minutes"] == 7 * 14 * 60 - 5 * 180 - 120
+
+
+async def test_plans_line_only_when_an_upcoming_event_has_a_price_tag(
+    app: FastAPI, session: Session
+) -> None:
+    assert (await _get(app)).json()["plans_line"] is None
+
+    seed_price_plans(Repository(session), NOW)
+    session.flush()
+
+    assert (await _get(app)).json()["plans_line"] == "Plans ~300 kr, Eating out has 600 left"
+
+
+async def test_plans_line_is_null_without_the_upcoming_event(
+    app: FastAPI, session: Session
+) -> None:
+    seed_price_plans(Repository(session), NOW, with_events=False)
+    session.flush()
+
+    assert (await _get(app)).json()["plans_line"] is None
