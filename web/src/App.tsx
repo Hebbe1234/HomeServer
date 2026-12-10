@@ -45,6 +45,7 @@ import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
 import { MeterNote, meterVisible } from "./components/MeterNote";
 import { UnusualNote, unusualFor } from "./components/UnusualNote";
+import { ShippedCard, hasShipped, shippedDue } from "./components/ShippedCard";
 import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
 import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
@@ -87,6 +88,7 @@ import { useWelfare } from "./hooks/useWelfare";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useArrShelf } from "./hooks/useArrShelf";
+import { useShipped } from "./hooks/useShipped";
 import { useFilmNight } from "./hooks/useFilmNight";
 import { useStreamingNow } from "./hooks/useStreamingNow";
 import { useFreshAir } from "./hooks/useFreshAir";
@@ -153,6 +155,7 @@ function DayScreen() {
   const filmNight = useFilmNight();
   const streamingNow = useStreamingNow();
   const arrShelf = useArrShelf();
+  const { shipped, dismiss: dismissShipped } = useShipped();
   const freshAir = useFreshAir();
   const light = useLight();
   const sunPatch = useSunPatch();
@@ -290,6 +293,7 @@ function DayScreen() {
         offset === 0 && (!!arrShelfText(arrShelf) || !!arrDiskText(arrShelf)),
       urgent: !!arrDiskText(arrShelf),
     },
+    { id: "shipped", present: offset === 0 && shippedDue(now) && hasShipped(shipped) },
     { id: "fresh-air", present: !!freshAir?.text },
     { id: "light", present: light?.status === "slot" },
     { id: "sun-patch", present: offset === 0 && !!sunPatch?.text },
@@ -384,6 +388,13 @@ function DayScreen() {
             <div className="slot" data-slot="arr-shelf">
               <TrackedCard id="arr-shelf">
                 <ArrShelfNote shelf={arrShelf} />
+              </TrackedCard>
+            </div>
+          )}
+          {offset === 0 && shippedDue(now) && hasShipped(shipped) && budget.show("shipped") && (
+            <div className="slot" data-slot="shipped">
+              <TrackedCard id="shipped">
+                <ShippedCard shipped={shipped} now={now} onDismiss={dismissShipped} />
               </TrackedCard>
             </div>
           )}
