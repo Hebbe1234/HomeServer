@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { formatAge } from "../age";
+import { fetchLine, type LineQuality } from "../api/line";
 import { fetchNetworkDevices, patchNetworkDevice, type NetworkDevice } from "../api/network";
+import { LineCard } from "../components/LineCard";
 import { SourcePage } from "../components/SourcePage";
 import { useNow } from "../hooks/useNow";
 
@@ -111,10 +113,21 @@ function Group({
   );
 }
 
-export function NetworkView({ devices, now, onChange }: { devices: NetworkDevice[]; now: Date; onChange: (d: NetworkDevice) => void }) {
+export function NetworkView({
+  devices,
+  now,
+  onChange,
+  line = null,
+}: {
+  devices: NetworkDevice[];
+  now: Date;
+  onChange: (d: NetworkDevice) => void;
+  line?: LineQuality | null;
+}) {
   // The hub already sorts unknown first; keep that order inside each group.
   return (
     <SourcePage label="Network" now={now} empty={devices.length === 0} emptyText="No devices seen yet.">
+      <LineCard line={line} />
       <Group heading="Online" devices={devices.filter((d) => d.online)} now={now} onChange={onChange} />
       <Group heading="Offline" devices={devices.filter((d) => !d.online)} now={now} onChange={onChange} />
     </SourcePage>
@@ -125,6 +138,7 @@ export default function NetworkPage() {
   const now = useNow();
   const [devices, setDevices] = useState<NetworkDevice[] | null>(null);
   const [error, setError] = useState(false);
+  const [line, setLine] = useState<LineQuality | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,9 +154,16 @@ export default function NetworkPage() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    // The card is optional: a failing or disabled line report just hides it.
+    fetchLine(controller.signal).then(setLine, () => undefined);
+    return () => controller.abort();
+  }, []);
+
   const replace = (updated: NetworkDevice) =>
     setDevices((list) => list && list.map((d) => (d.mac === updated.mac ? updated : d)));
 
-  if (devices && !error) return <NetworkView devices={devices} now={now} onChange={replace} />;
+  if (devices && !error) return <NetworkView devices={devices} now={now} onChange={replace} line={line} />;
   return <SourcePage label="Network" now={now} error={error} empty={false} />;
 }

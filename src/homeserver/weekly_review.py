@@ -23,6 +23,7 @@ from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.inflation import inflation_sentence
 from homeserver.light import weekly_outdoor_minutes
+from homeserver.line_report import line_review_line
 from homeserver.nature import nature_line
 from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
@@ -133,6 +134,7 @@ class WeeklyReview:
     circle: list[CircleRow] = field(default_factory=list)  # top 3 overdue people with free slots
     yield_line: str | None = None  # 'autopilot 4.1M tokens, 3 PRs; ...'; None without agent runs
     shipped: list[str] = field(default_factory=list)  # shipped-log sentences; empty: no section
+    line_line: str | None = None  # 'Line: Mon-Fri 19:00-22:00 your latency doubled ...'
 
 
 def last_full_week_start(today: date) -> date:
@@ -768,4 +770,5 @@ def get_weekly_review(
         circle,
         yield_review_line(repo, settings, clock, end),
         shipped_review_lines(repo, week_start),
+        line_review_line(repo, settings, week_start),
     )

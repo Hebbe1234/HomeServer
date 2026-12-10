@@ -1541,6 +1541,22 @@ body {
   margin: 1.4em 0 0.4em;
 }
 
+.line-verdict {
+  margin: 0 0 0.5em;
+}
+
+.line-chart {
+  display: block;
+  width: 100%;
+  height: 3rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rule);
+}
+
+.line-fail {
+  fill: var(--accent);
+}
+
 .net-list {
   margin: 0;
   padding: 0;
