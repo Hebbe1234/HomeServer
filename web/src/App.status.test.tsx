@@ -51,6 +51,10 @@ beforeEach(() => {
       if (url === "/ui-engagement") return Promise.reject(new TypeError("no engagement in this test"));
       if (url === "/horizon") return Promise.reject(new TypeError("no horizon in this test"));
       if (url === "/quest") return Promise.reject(new TypeError("no quest in this test"));
+      if (url === "/worth-it/next") return Promise.reject(new TypeError("no worth it in this test"));
+      if (url === "/cooling-off") return Promise.reject(new TypeError("no cooling-off in this test"));
+      if (url === "/pocket") return Promise.reject(new TypeError("no pocket in this test"));
+      if (url === "/shipped") return Promise.reject(new TypeError("no shipped in this test"));
       if (url.startsWith("/night-shift")) return Promise.reject(new TypeError("no night shift in this test"));
       if (url === "/calendar/bridge-days") return Promise.reject(new TypeError("no bridge days in this test"));
       if (url === "/novelty") return Promise.reject(new TypeError("no novelty in this test"));

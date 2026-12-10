@@ -9,6 +9,7 @@ import { guestPlan, isPrivateCard } from "./sensitivity";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
 import { QuestCard } from "./components/QuestCard";
+import { WorthItCard } from "./components/WorthItCard";
 import { NightShiftCard } from "./components/NightShiftCard";
 import { ReentryCard } from "./components/ReentryCard";
 import { CircleNote } from "./components/CircleNote";
@@ -114,6 +115,7 @@ import { useServerHealth } from "./hooks/useServerHealth";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
 import { useQuest } from "./hooks/useQuest";
+import { useWorthIt } from "./hooks/useWorthIt";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
@@ -177,6 +179,7 @@ function DayScreen() {
   const graveyard = useGraveyard();
   const triage = useTriage();
   const quest = useQuest();
+  const worthIt = useWorthIt();
   const reentry = useReentry();
   const horizon = useHorizon();
   const engagement = useEngagement();
@@ -627,6 +630,11 @@ function DayScreen() {
           {offset === 0 && (
             <TrackedCard id="quest">
               <QuestCard state={quest} />
+            </TrackedCard>
+          )}
+          {offset === 0 && shown("worth-it") && (
+            <TrackedCard id="worth-it">
+              <WorthItCard card={worthIt} />
             </TrackedCard>
           )}
           {offset === 0 && shown("rhythms") && budget.show("rhythms") && (
