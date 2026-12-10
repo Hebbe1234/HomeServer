@@ -6,10 +6,14 @@ import pytest
 
 from homeserver.meter import (
     MIN_HISTORY_DAYS,
+    Baseline,
     HistoryDay,
     MeterForecast,
     forecast_month,
     heating_degrees,
+    meter_line,
+    month_cost,
+    pick_baseline,
 )
 
 TODAY = date(2026, 3, 10)
@@ -206,3 +210,68 @@ def test_dst_days_with_23_and_25_hours_count_their_actual_kwh() -> None:
     # the daily totals are unchanged, so the fit is too
     assert r.slope_kwh_per_degree == pytest.approx(SLOPE, abs=1e-6)
     assert r.month_to_date_kwh == pytest.approx(sum(sum(d.kwh) for d in days if d.day.month == 3))
+
+
+def flat_days(year: int, month: int, kwh: float, skip: int = 0) -> list[HistoryDay]:
+    first = date(year, month, 1)
+    n = 31 if month in (1, 3, 5, 7, 8, 10, 12) else 30
+    return [HistoryDay(first + timedelta(days=i), [kwh / 24] * 24, 5.0) for i in range(n - skip)]
+
+
+def ok_forecast(month: float, weak: bool = False, cold: float = 0.0) -> MeterForecast:
+    return MeterForecast(
+        "ok", weak_fit=weak, forecast_month_dkk=month, cold_adds_dkk=cold, fit_r2=0.9
+    )
+
+
+def test_month_cost_prices_the_days() -> None:
+    days = flat_days(2025, 3, 10.0)
+    cost = month_cost(days, 2025, 3, TODAY, prices(date(2026, 1, 1), TODAY, 1.0), 0.5, 0.0)
+    assert cost == pytest.approx(31 * 10.0 * 1.5)
+
+
+def test_month_cost_needs_nearly_the_whole_month() -> None:
+    days = flat_days(2025, 3, 10.0, skip=5)
+    assert month_cost(days, 2025, 3, TODAY, {TODAY: 1.0}, None, 0.0) is None
+    assert month_cost([], 2025, 3, TODAY, {TODAY: 1.0}, None, 0.0) is None
+
+
+def test_baseline_prefers_last_year_then_last_month() -> None:
+    p = {TODAY: 1.0}
+    both = flat_days(2025, 3, 10.0) + flat_days(2026, 2, 8.0)
+    b = pick_baseline(both, TODAY, p, None, 0.0)
+    assert b is not None and b.label == "last March"
+    b = pick_baseline(flat_days(2026, 2, 8.0), TODAY, p, None, 0.0)
+    assert b is not None and b.label == "last month"
+    assert pick_baseline([], TODAY, p, None, 0.0) is None
+
+
+def test_baseline_in_january_looks_at_december() -> None:
+    b = pick_baseline(flat_days(2025, 12, 8.0), date(2026, 1, 15), {TODAY: 1.0}, None, 0.0)
+    assert b is not None and b.label == "last month"
+
+
+def test_line_shows_when_forecast_is_far_from_the_baseline() -> None:
+    line = meter_line(ok_forecast(1243.0), Baseline("last January", 1150.0))
+    assert line is None  # 8% is within the threshold
+    line = meter_line(ok_forecast(1243.0), Baseline("last January", 1100.0))
+    assert line == "Electricity: month ends about 1,240 kr, 140 kr over last January"
+
+
+def test_line_says_under_for_a_cheaper_month() -> None:
+    line = meter_line(ok_forecast(800.0), Baseline("last month", 1000.0))
+    assert line == "Electricity: month ends about 800 kr, 200 kr under last month"
+
+
+def test_line_hidden_for_weak_fit_missing_baseline_or_no_forecast() -> None:
+    base = Baseline("last month", 1000.0)
+    assert meter_line(ok_forecast(1500.0, weak=True), base) is None
+    assert meter_line(ok_forecast(1500.0), None) is None
+    assert meter_line(MeterForecast("insufficient_data", "no meter data"), base) is None
+
+
+def test_line_mentions_a_cold_snap_above_five_percent() -> None:
+    base = Baseline("last January", 1000.0)
+    assert "cold snap" not in (meter_line(ok_forecast(1500.0, cold=70.0), base) or "")
+    line = meter_line(ok_forecast(1500.0, cold=80.0), base)
+    assert line is not None and line.endswith(", a cold snap adds about 80 kr")

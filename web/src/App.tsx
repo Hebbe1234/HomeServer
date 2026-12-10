@@ -43,6 +43,7 @@ import { LightNote } from "./components/LightNote";
 import { SunPatchNote } from "./components/SunPatchNote";
 import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
+import { MeterNote, meterVisible } from "./components/MeterNote";
 import { UnusualNote, unusualFor } from "./components/UnusualNote";
 import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
 import { NoveltyNote } from "./components/NoveltyNote";
@@ -94,6 +95,7 @@ import { useLight } from "./hooks/useLight";
 import { useSunPatch } from "./hooks/useSunPatch";
 import { useNature } from "./hooks/useNature";
 import { useFjord } from "./hooks/useFjord";
+import { useMeter } from "./hooks/useMeter";
 import { useWeatherUnusual } from "./hooks/useWeatherUnusual";
 import { useWeekMargin } from "./hooks/useWeekMargin";
 import { useNovelty } from "./hooks/useNovelty";
@@ -158,6 +160,7 @@ function DayScreen() {
   const nature = useNature();
   const novelty = useNovelty();
   const fjord = useFjord();
+  const meter = useMeter();
   const unusualDays = useWeatherUnusual();
   const unusual = offset === 0 ? unusualFor(unusualDays, data?.date) : null;
   const { edition } = useEdition();
@@ -295,6 +298,7 @@ function DayScreen() {
     { id: "novelty", present: !!novelty?.note },
     { id: "unusual", present: !!unusual },
     { id: "fjord", present: !!fjord?.unusual && fjord.status === "ok" && !!fjord.line },
+    { id: "meter", present: offset === 0 && meterVisible(meter) },
     { id: "week-margin", present: offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
@@ -436,6 +440,13 @@ function DayScreen() {
             <div className="slot" data-slot="fjord">
               <TrackedCard id="fjord">
                 <FjordNote fjord={fjord} />
+              </TrackedCard>
+            </div>
+          )}
+          {offset === 0 && meterVisible(meter) && budget.show("meter") && (
+            <div className="slot" data-slot="meter">
+              <TrackedCard id="meter">
+                <MeterNote meter={meter} />
               </TrackedCard>
             </div>
           )}

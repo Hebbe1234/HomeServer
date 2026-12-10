@@ -57,6 +57,7 @@ beforeEach(() => {
       if (url === "/week-margin") return Promise.reject(new TypeError("no week margin in this test"));
       if (url === "/weather/unusual") return Promise.reject(new TypeError("no unusual in this test"));
       if (url === "/fjord") return Promise.reject(new TypeError("no fjord in this test"));
+      if (url === "/meter") return Promise.reject(new TypeError("no meter in this test"));
       if (url === "/edition") return Promise.reject(new TypeError("no edition in this test"));
       if (url === "/nature") return Promise.reject(new TypeError("no nature in this test"));
       if (url === "/sun-patch") return Promise.reject(new TypeError("no sun patch in this test"));

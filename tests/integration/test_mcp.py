@@ -115,6 +115,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_shipped",
         "get_agent_yield",
         "get_fjord",
+        "get_meter",
         "get_ark_link",
         "get_night_shift",
         "get_quest",
@@ -1183,6 +1184,18 @@ async def test_get_fjord_returns_rest_shape(app: FastAPI) -> None:
     assert body is not None
     assert body["status"] == "unknown"
     assert set(body) >= {"status", "level_cm", "unusual", "basis", "threshold_cm", "month", "line"}
+
+
+async def test_get_meter_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_meter", {})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/meter")).json()
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert rest["status"] == "insufficient_data"
 
 
 async def test_mcp_log_papercut(app: FastAPI) -> None:

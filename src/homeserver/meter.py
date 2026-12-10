@@ -7,6 +7,7 @@ horizon), spot prices (stored, else the mean of the 14 latest) plus tariff and f
 daily means, so the bill is an estimate, not the invoice.
 """
 
+import calendar
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -48,6 +49,12 @@ class MeterForecast:
     high_dkk: float | None = None
     next7_kwh: list[tuple[date, float]] | None = None
     cold_adds_dkk: float | None = None
+
+
+def _fallback_price(prices: Mapping[date, float], today: date) -> float:
+    stored = sorted(d for d in prices if d <= today) or sorted(prices)
+    latest = stored[-PRICE_FALLBACK_DAYS:]
+    return sum(prices[d] for d in latest) / len(latest)
 
 
 def _insufficient(reason: str, data_to: date | None = None) -> MeterForecast:
@@ -100,10 +107,7 @@ def forecast_month(
         [(heating_degrees(d.mean_temp or 0.0), sum(d.kwh)) for d in usable]
     )
     mean_temp = sum(d.mean_temp or 0.0 for d in usable) / len(usable)
-    stored = sorted(d for d in prices if d <= today) or sorted(prices)
-    fallback_price = sum(prices[d] for d in stored[-PRICE_FALLBACK_DAYS:]) / len(
-        stored[-PRICE_FALLBACK_DAYS:]
-    )
+    fallback_price = _fallback_price(prices, today)
     tariff_included = tariff_dkk_per_kwh is not None
     add_on = tariff_dkk_per_kwh if tariff_dkk_per_kwh is not None else extra_dkk_per_kwh
 
@@ -156,3 +160,83 @@ def forecast_month(
         next7_kwh=next7,
         cold_adds_dkk=cold_adds,
     )
+
+
+@dataclass(frozen=True)
+class Baseline:
+    label: str  # "last January" or "last month"
+    month_dkk: float
+
+
+LINE_THRESHOLD = 0.10  # the forecast must differ this much from the baseline month
+COLD_LINE_SHARE = 0.05  # mention the cold snap when it adds more than this share of the month
+MIN_MONTH_COVERAGE = 0.9
+
+
+def month_cost(
+    history: list[HistoryDay],
+    year: int,
+    month: int,
+    today: date,
+    prices: Mapping[date, float],
+    tariff_dkk_per_kwh: float | None,
+    extra_dkk_per_kwh: float,
+) -> float | None:
+    """Cost of a past month at the stored daily prices (days without a price use the mean of the
+    latest stored ones, as in the forecast); None unless 90% of the month's days have data."""
+    in_month = [d for d in history if d.kwh and (d.day.year, d.day.month) == (year, month)]
+    if not in_month or not prices:
+        return None
+    if len(in_month) < MIN_MONTH_COVERAGE * calendar.monthrange(year, month)[1]:
+        return None
+    fallback = _fallback_price(prices, today)
+    add_on = tariff_dkk_per_kwh if tariff_dkk_per_kwh is not None else extra_dkk_per_kwh
+    return sum(sum(d.kwh) * (prices.get(d.day, fallback) + add_on) for d in in_month)
+
+
+def pick_baseline(
+    history: list[HistoryDay],
+    today: date,
+    prices: Mapping[date, float],
+    tariff_dkk_per_kwh: float | None,
+    extra_dkk_per_kwh: float,
+) -> Baseline | None:
+    """Same month last year when the meter history covers it, else last month, else None."""
+    last_year = month_cost(
+        history, today.year - 1, today.month, today, prices, tariff_dkk_per_kwh, extra_dkk_per_kwh
+    )
+    if last_year is not None:
+        return Baseline(f"last {calendar.month_name[today.month]}", last_year)
+    prev_year, prev_month = (
+        (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+    )
+    prev = month_cost(
+        history, prev_year, prev_month, today, prices, tariff_dkk_per_kwh, extra_dkk_per_kwh
+    )
+    return None if prev is None else Baseline("last month", prev)
+
+
+def _round10(value: float) -> int:
+    return round(value / 10.0) * 10
+
+
+def meter_line(forecast: MeterForecast, baseline: Baseline | None) -> str | None:
+    """The Day-screen line, or None when it should stay hidden: no forecast, a weak fit, no
+    baseline, or a forecast within 10% of the baseline month."""
+    if forecast.status != "ok" or forecast.weak_fit is not False or baseline is None:
+        return None
+    month = forecast.forecast_month_dkk
+    if month is None or baseline.month_dkk <= 0:
+        return None
+    diff = month - baseline.month_dkk
+    if abs(diff) / baseline.month_dkk <= LINE_THRESHOLD or _round10(abs(diff)) == 0:
+        return None
+    direction = "over" if diff > 0 else "under"
+    line = (
+        f"Electricity: month ends about {_round10(month):,} kr, "
+        f"{_round10(abs(diff)):,} kr {direction} {baseline.label}"
+    )
+    cold = forecast.cold_adds_dkk
+    if cold is not None and cold > COLD_LINE_SHARE * month and _round10(cold) > 0:
+        line += f", a cold snap adds about {_round10(cold):,} kr"
+    return line
