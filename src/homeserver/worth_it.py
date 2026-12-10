@@ -12,6 +12,7 @@ from datetime import date, datetime
 from typing import Any
 
 VERDICTS = ("yes", "meh", "no")
+MIRROR_MIN_VERDICTS = 5  # the monthly mirror stays silent below this many answers
 
 
 @dataclass(frozen=True)
@@ -99,3 +100,44 @@ def next_worth_it_card(
     if best is None or best.category is None:
         return None
     return WorthItCard(best.id, best.day, -best.amount, best.category, (today - best.day).days)
+
+
+@dataclass(frozen=True)
+class CategoryTally:
+    category: str
+    yes: int
+    meh: int
+    no: int
+
+    @property
+    def total(self) -> int:
+        return self.yes + self.meh + self.no
+
+
+def category_tallies(
+    verdicts: Mapping[str, str], purchases: Iterable[Purchase]
+) -> list[CategoryTally]:
+    """Yes / meh / no counts per category, most answered first (ties by name).
+
+    A split purchase counts under the category it spent most in. Verdicts whose transaction is
+    gone or has no category are left out.
+    """
+    main: dict[str, tuple[float, str]] = {}  # transaction id -> (amount, category)
+    for p in purchases:
+        if p.category is None or p.id not in verdicts:
+            continue
+        if p.id not in main or p.amount < main[p.id][0]:
+            main[p.id] = (p.amount, p.category)
+    counts: dict[str, dict[str, int]] = {}
+    for tid, (_, category) in main.items():
+        counts.setdefault(category, dict.fromkeys(VERDICTS, 0))[verdicts[tid]] += 1
+    rows = [CategoryTally(c, n["yes"], n["meh"], n["no"]) for c, n in counts.items()]
+    return sorted(rows, key=lambda t: (-t.total, t.category))
+
+
+def mirror_lines(verdicts: Mapping[str, str], purchases: Iterable[Purchase]) -> list[str]:
+    """One line per category ("Electronics: 1 of 4 worth it"); empty under 5 answered verdicts."""
+    tallies = category_tallies(verdicts, purchases)
+    if sum(t.total for t in tallies) < MIRROR_MIN_VERDICTS:
+        return []
+    return [f"{t.category}: {t.yes} of {t.total} worth it" for t in tallies]

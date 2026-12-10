@@ -250,6 +250,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Line: latency per target",
         "Line: failure rate per target",
         "Line: nightly download speed",
+        "Worth it?: verdicts per category",
     }
 
 
@@ -288,6 +289,7 @@ READABLE = {
     "grafana_slow_drive",
     "grafana_retyped_pattern",
     "grafana_shipped",
+    "grafana_purchase_verdict",
 }
 
 
@@ -1226,3 +1228,18 @@ def test_shipped_view_and_panels_expose_counts_only() -> None:
         assert "FROM grafana_shipped" in target["rawSql"]
         assert f"kind = '{kind}'" in target["rawSql"]
         assert "$__timeFilter(observed_at)" in target["rawSql"]
+
+
+def test_purchase_verdict_view_and_panel_expose_counts_per_category_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_purchase_verdict") :].split(";")[0]
+    assert "FROM purchase_verdict" in view and "SELECT *" not in view
+    select_list = view.split("FROM purchase_verdict")[0]
+    for banned in ("amount", "payee", "memo", "transaction_id", "date"):
+        assert banned not in select_list
+    assert "GRANT SELECT ON grafana_purchase_verdict TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Worth it?: verdicts per category"]["targets"][
+        0
+    ]
+    assert "FROM grafana_purchase_verdict" in target["rawSql"]
+    assert "$__timeFilter(answered_at)" in target["rawSql"]

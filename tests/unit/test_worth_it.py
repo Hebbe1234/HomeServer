@@ -4,6 +4,8 @@ import pytest
 
 from homeserver.worth_it import (
     Purchase,
+    category_tallies,
+    mirror_lines,
     next_worth_it_card,
     parse_purchases,
     validate_verdict,
@@ -114,3 +116,37 @@ def test_validate_verdict() -> None:
     assert validate_verdict("meh") == "meh"
     with pytest.raises(ValueError):
         validate_verdict("maybe")
+
+
+def _answers(*rows: tuple[str, str, str]) -> tuple[dict[str, str], list[Purchase]]:
+    verdicts = {tid: v for tid, _, v in rows}
+    return verdicts, [buy(tid, "2026-10-01", category=c) for tid, c, _ in rows]
+
+
+def test_mirror_is_silent_under_five_verdicts() -> None:
+    verdicts, purchases = _answers(
+        ("a", "Electronics", "yes"), ("b", "Electronics", "no"),
+        ("c", "Hobbies", "meh"), ("d", "Hobbies", "yes"),
+    )  # fmt: skip
+    assert mirror_lines(verdicts, purchases) == []
+
+
+def test_mirror_has_one_line_per_category_most_answered_first() -> None:
+    verdicts, purchases = _answers(
+        ("a", "Electronics", "yes"), ("b", "Electronics", "no"), ("c", "Electronics", "meh"),
+        ("d", "Electronics", "no"), ("e", "Hobbies", "yes"),
+    )  # fmt: skip
+    assert mirror_lines(verdicts, purchases) == [
+        "Electronics: 1 of 4 worth it",
+        "Hobbies: 1 of 1 worth it",
+    ]
+
+
+def test_tallies_skip_unknown_or_uncategorised_and_use_the_biggest_split() -> None:
+    purchases = [
+        Purchase("s", date(2026, 10, 1), -100.0, "Shopping"),
+        Purchase("s", date(2026, 10, 1), -900.0, "Electronics"),
+        Purchase("n", date(2026, 10, 1), -500.0, None),
+    ]
+    tallies = category_tallies({"s": "yes", "n": "no", "gone": "meh"}, purchases)
+    assert [(t.category, t.yes, t.meh, t.no) for t in tallies] == [("Electronics", 1, 0, 0)]

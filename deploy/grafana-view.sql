@@ -273,3 +273,18 @@ BEGIN
     GRANT SELECT ON grafana_shipped TO grafana_ro;
   END IF;
 END $$;
+
+-- Worth it? (#1268): the owner's yes / meh / no per budget category and when. The category comes
+-- from the stored YNAB transaction; the transaction id, amount, date and payee are left out.
+CREATE OR REPLACE VIEW grafana_purchase_verdict AS
+  SELECT v.verdict, v.answered_at,
+         coalesce(r.payload->>'category_name', r.payload->'splits'->0->>'category_name') AS category
+  FROM purchase_verdict v
+  LEFT JOIN records r
+    ON r.source = 'ynab' AND r.kind = 'transaction' AND r.external_id = v.transaction_id;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_purchase_verdict TO grafana_ro;
+  END IF;
+END $$;

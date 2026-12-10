@@ -50,6 +50,7 @@ from homeserver.week_margin import review_margin_line, stored_history
 from homeserver.week_plans import week_plans_line
 from homeserver.wish_log import load_wish_log
 from homeserver.wish_log import review_line as wish_review_line
+from homeserver.worth_it import MIRROR_MIN_VERDICTS, mirror_lines, parse_purchases
 
 # WMO weather codes (Open-Meteo): drizzle, rain, showers, thunderstorm / snow, snow showers.
 logger = logging.getLogger(__name__)
@@ -137,6 +138,7 @@ class WeeklyReview:
     shipped: list[str] = field(default_factory=list)  # shipped-log sentences; empty: no section
     line_line: str | None = None  # 'Line: Mon-Fri 19:00-22:00 your latency doubled ...'
     plans_line: str | None = None  # 'Plans ~1 100 kr, Eating out has 600 left'; None w/o tags
+    worth_it_lines: list[str] = field(default_factory=list)  # 'Electronics: 1 of 4 worth it'
 
 
 def last_full_week_start(today: date) -> date:
@@ -559,6 +561,18 @@ def forecast_line(skill: ForecastSkill) -> str | None:
     return f"Forecast report card ({skill.days} verified days): " + "; ".join(parts)
 
 
+def worth_it_review_lines(repo: Repository, week_start: date, today: date) -> list[str]:
+    """Worth it? mirror per category: first review of a month only, and only from 5 verdicts."""
+    week_end = week_start + timedelta(days=6)
+    if week_end.day > 7 or week_end > today:
+        return []
+    verdicts = {tid: v for tid, (v, _) in repo.list_purchase_verdicts().items()}
+    if len(verdicts) < MIRROR_MIN_VERDICTS:
+        return []
+    purchases = parse_purchases(r.payload for r in repo.list_records("ynab", "transaction"))
+    return mirror_lines(verdicts, purchases)
+
+
 def get_weekly_review(
     repo: Repository, settings: Settings, clock: Clock, week_start: date | None = None
 ) -> WeeklyReview:
@@ -774,4 +788,5 @@ def get_weekly_review(
         shipped_review_lines(repo, week_start),
         line_review_line(repo, settings, week_start),
         week_plans_line(repo, settings, clock),
+        worth_it_review_lines(repo, week_start, today),
     )
