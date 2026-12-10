@@ -123,6 +123,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_data_gaps",
         "get_pencilled",
         "get_sky_tonight",
+        "get_commute_causes",
         "search",
     } <= names
     writes = {

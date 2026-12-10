@@ -24,7 +24,7 @@ from homeserver.api.budget import Budget
 from homeserver.api.checkin import Checkins
 from homeserver.api.circle import circle_body
 from homeserver.api.claude_usage import ClaudeUsage
-from homeserver.api.commute import Commute
+from homeserver.api.commute import CauseOut, Commute, commute_causes
 from homeserver.api.cooling_off import UnknownWish, WishIn, build_wishes_out
 from homeserver.api.cooling_off import add_wish as add_cooling_wish
 from homeserver.api.cooling_off import answer_wish as answer_cooling_wish
@@ -137,6 +137,7 @@ from homeserver.queries import (
 from homeserver.rhythms import get_overdue_rhythms as compute_overdue_rhythms
 from homeserver.rhythms import rhythm_notes as compute_rhythm_notes
 from homeserver.runway import runway
+from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
 from homeserver.tripwires import PredicateError, create_tripwire, vocabulary
@@ -1228,26 +1229,45 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         (typical_slots), and the slowest sample, plus typical_now, delta_seconds, age_minutes,
         live (latest sample under 20 minutes old), verdict (learning, normal, slower,
         much_slower, lighter; null when not live) and next_typical (what the next commute window
-        usually takes and its worst half hour), with as_of and a stale flag."""
+        usually takes and its worst half hour), with as_of and a stale flag. Each direction also
+        has `cause` (why a slow drive is slow, "no known cause" when nothing matches, null when
+        the drive is not slow) and `minutes_lost`."""
         if not 1 <= days <= 90:
             raise ValueError("days must be between 1 and 90")
 
-        def load() -> tuple[Any, str | None]:
+        def load() -> tuple[Any, dict[str, Any], str | None]:
             with deps.open_repo() as repo:
                 status = repo.get_status("commute")
                 error = status.last_error if status else None
-                return get_commute(repo, deps.settings, deps.clock, days), error
+                found = get_commute(repo, deps.settings, deps.clock, days)
+                causes = commute_causes(repo, deps.settings, found) if found else {}
+                return found, causes, error
 
-        result, last_error = await asyncio.to_thread(load)
+        result, causes, last_error = await asyncio.to_thread(load)
         if result is None:
             unavailable: dict[str, Any] = {"available": False, "reason": "no commute data yet"}
             if last_error:
                 unavailable["last_error"] = last_error
             return unavailable
-        data = Commute.from_result(result).model_dump(mode="json")
+        data = Commute.from_result(result, causes).model_dump(mode="json")
         if last_error:
             data["last_error"] = last_error
         return data
+
+    @mcp.tool(annotations=READ_ONLY, name="get_commute_causes")
+    async def get_commute_causes_tool(weeks: int = 8) -> list[dict[str, Any]]:
+        """Why drives were slow: explained slow drives of the last `weeks` weeks (1-52, default 8)
+        grouped by cause, most frequent first. Each has `cause` (venue such as Gigantium, or
+        weather, day_kind, none for "no known cause"), `kind`, `count`, `avg_minutes_lost`,
+        `last_seen` and `repeat` (true from 3 occurrences). Empty list when there is no history."""
+        if not 1 <= weeks <= 52:
+            raise ValueError("weeks must be between 1 and 52")
+
+        def load() -> list[CauseOut]:
+            with deps.open_repo() as repo:
+                return [CauseOut(**vars(c)) for c in get_commute_causes(repo, deps.clock, weeks)]
+
+        return [c.model_dump(mode="json") for c in await asyncio.to_thread(load)]
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_server_health_status() -> dict[str, Any]:
