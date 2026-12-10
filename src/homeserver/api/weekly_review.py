@@ -45,6 +45,8 @@ GUIDANCE = (
     "when present, so the owner knows what not to trust. "
     "Add `novelty_line` (how new the last 30 days were and the stalest area) as one line "
     "when present. "
+    "Add `line_line` (a verdict on the home internet line: evening slowdowns and outages, only "
+    'present when the line was bad) as one row "Line" when present. '
     "Add `fjord_line` (last month's highest and lowest fjord level and water temperature) as one "
     "line when present; it appears only in the first review of a month. "
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
@@ -149,6 +151,7 @@ class WeeklyReviewOut(BaseModel):
     circle: list[CircleRowOut] = []
     yield_line: str | None = None
     shipped: list[str] = []
+    line_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -188,6 +191,7 @@ class WeeklyReviewOut(BaseModel):
             circle=[CircleRowOut(**vars(r)) for r in result.circle],
             yield_line=result.yield_line,
             shipped=result.shipped,
+            line_line=result.line_line,
         )
 
 

@@ -944,3 +944,29 @@ def test_shipped_section_lists_the_review_weeks_sentences() -> None:
 def test_shipped_section_omitted_when_empty_or_missing() -> None:
     assert _review([]).shipped == []
     assert _review([_shipped_week("2026-W47", [])]).shipped == []
+
+
+def _line_probe(target: str, at: datetime, latency: float | None) -> Record:
+    payload = {"target": target, "ok": latency is not None, "latency_ms": latency}
+    return Record("line", "probe", f"{target}@{at.isoformat()}", payload, at)
+
+
+def test_line_line_names_an_outage_in_the_review_week() -> None:
+    start = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
+    records = []
+    for i in range(20):
+        down = 5 <= i < 10
+        at = start + timedelta(minutes=i)
+        records.append(_line_probe("router", at, 1.0))
+        records.append(_line_probe("https", at, None if down else 30.0))
+    line = _review(records).line_line
+    assert line is not None and line.startswith("Line: 1 ISP outage")
+
+
+def test_line_line_is_omitted_when_the_line_was_fine_or_the_outage_is_outside_the_week() -> None:
+    start = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
+    fine = [_line_probe("https", start + timedelta(minutes=i), 30.0) for i in range(20)]
+    assert _review(fine).line_line is None
+    other = datetime(2026, 11, 10, 10, 0, tzinfo=UTC)
+    down = [_line_probe("https", other + timedelta(minutes=i), None) for i in range(10)]
+    assert _review(down).line_line is None

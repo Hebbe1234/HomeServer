@@ -43,6 +43,7 @@ from homeserver.api.horizon import build_horizon_body
 from homeserver.api.inflation import Inflation
 from homeserver.api.library import LibraryStatus
 from homeserver.api.light import LightOut, build_light
+from homeserver.api.line import LineOut, build_line
 from homeserver.api.meter import MeterOut, build_meter
 from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
@@ -627,6 +628,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> FjordOut:
             with deps.open_repo() as repo:
                 return build_fjord(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_line_quality() -> LineOut:
+        """How good the home internet line is, from probes every minute to the router, a public
+        DNS name and an HTTPS endpoint. `verdict` is one line for the week (evening slowdowns,
+        outages) and null when the line is fine; `outages` lists 3+ minute failures with their
+        `kind` (`isp` when the router stayed reachable, `local` when it failed too);
+        `congestion` the hours of day where latency at least doubled on 5+ days; `series` the last
+        24 hours as 15-minute latency points per target. `status` is `ok`, `no_data` or
+        `disabled`."""
+
+        def load() -> LineOut:
+            with deps.open_repo() as repo:
+                return build_line(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 

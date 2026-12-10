@@ -121,6 +121,46 @@ describe("NetworkPage", () => {
   });
 });
 
+describe("Line card", () => {
+  const line = (over: Record<string, unknown>) => ({
+    status: "ok",
+    verdict: "1 ISP outage (5 min)",
+    outages: [],
+    series: [
+      { at: "2026-12-10T10:00:00Z", target: "https", median_ms: 30, failures: 0, count: 15 },
+      { at: "2026-12-10T10:15:00Z", target: "https", median_ms: null, failures: 15, count: 15 },
+    ],
+    ...over,
+  });
+  const serveLine = (body: unknown, status = 200) =>
+    serve((url) => (url === "/line" ? json(body, status) : json(LIST)));
+
+  it("shows the verdict and a latency chart", async () => {
+    serveLine(line({}));
+    render(<NetworkPage />);
+    const card = await screen.findByRole("region", { name: "Internet line" });
+    expect(card).toHaveTextContent("1 ISP outage (5 min)");
+    expect(within(card).getByRole("img")).toHaveAccessibleName(/Latency over the last 24 hours/);
+  });
+
+  it("says the line looks fine when there is no verdict", async () => {
+    serveLine(line({ verdict: null }));
+    render(<NetworkPage />);
+    expect(await screen.findByText("The line looks fine this week.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["disabled", line({ status: "disabled", verdict: null, series: [] }), 200],
+    ["without data", line({ status: "no_data", verdict: null, series: [] }), 200],
+    ["failing", {}, 500],
+  ])("hides the card when the line is %s", async (_name, body, status) => {
+    serveLine(body, status);
+    render(<NetworkPage />);
+    await screen.findByText("stranger");
+    expect(screen.queryByRole("region", { name: "Internet line" })).toBeNull();
+  });
+});
+
 describe("Network badge", () => {
   const badge = (over: Partial<SourceBadge>): SourceBadge => ({
     id: "network",
