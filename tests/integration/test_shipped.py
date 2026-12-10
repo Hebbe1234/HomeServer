@@ -105,7 +105,7 @@ def test_pr_titles_of_skipped_prs_never_reach_the_record(session: Session) -> No
 async def test_endpoint_is_200_and_empty_before_first_run(app: FastAPI) -> None:
     response = await get(app)
     assert response.status_code == 200
-    assert response.json() == {"week": None, "items": [], "generated_at": None}
+    assert response.json() == {"week": None, "items": [], "generated_at": None, "dismissed": False}
 
 
 async def test_endpoint_latest_and_by_week(app: FastAPI, session: Session) -> None:
@@ -116,8 +116,32 @@ async def test_endpoint_latest_and_by_week(app: FastAPI, session: Session) -> No
     assert body["items"] == [{"area": "Day", "sentence": "Day: shows bin day", "link": "#/"}]
     assert (await get(app, f"/shipped?week={WEEK}")).json() == body
     other = (await get(app, "/shipped?week=2026-W01")).json()
-    assert other == {"week": "2026-W01", "items": [], "generated_at": None}
+    assert other == {"week": "2026-W01", "items": [], "generated_at": None, "dismissed": False}
     assert (await get(app, "/shipped?week=nope")).status_code == 422
+
+
+async def post(app: FastAPI, path: str) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1))
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as c:
+        return await c.post(path)
+
+
+async def test_dismiss_hides_the_week_until_the_next_log(app: FastAPI, session: Session) -> None:
+    seed(session, pr_record(1, "Day: shows bin day"))
+    run_shipped(Repository(session), FixedClock(SUNDAY), "UTC")
+    assert (await get(app)).json()["dismissed"] is False
+    assert (await post(app, "/shipped/dismiss")).status_code == 204
+    assert (await post(app, "/shipped/dismiss")).status_code == 204  # idempotent
+    assert (await get(app)).json()["dismissed"] is True
+    next_sunday = SUNDAY + timedelta(days=7)
+    run_shipped(Repository(session), FixedClock(next_sunday), "UTC")
+    body = (await get(app)).json()
+    assert (body["week"], body["dismissed"]) == ("2026-W50", False)
+    assert (await get(app, f"/shipped?week={WEEK}")).json()["dismissed"] is True
+
+
+async def test_dismiss_without_a_log_is_404(app: FastAPI) -> None:
+    assert (await post(app, "/shipped/dismiss")).status_code == 404
 
 
 @asynccontextmanager

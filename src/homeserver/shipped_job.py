@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "shipped"
 KIND = "shipped_week"
+DISMISS_KIND = "shipped_dismissed"
 
 
 @dataclass(frozen=True)
@@ -114,3 +115,12 @@ def make_shipped_job(
             logger.exception("shipped log failed")
 
     return job
+
+
+def is_dismissed(repo: Repository, week: str) -> bool:
+    return any(r.external_id == week for r in repo.list_records(SOURCE, DISMISS_KIND))
+
+
+def dismiss_shipped(repo: Repository, week: str, now: datetime) -> None:
+    """Remember that the card for `week` was dismissed. Idempotent. Caller commits."""
+    repo.upsert_record(Record(SOURCE, DISMISS_KIND, week, {"week": week}, now))

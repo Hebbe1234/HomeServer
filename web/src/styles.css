@@ -3090,3 +3090,31 @@ button.gap-cell {
 .guest-item {
   font-size: 1.2em;
 }
+
+.shipped-card {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+}
+
+.shipped-title {
+  margin: 0 0 0.3em;
+  font-size: 1em;
+}
+
+.shipped-list {
+  margin: 0 0 0.5em;
+  padding-left: 1.2em;
+}
+
+.shipped-list a {
+  display: inline-block;
+  min-height: var(--touch);
+  line-height: var(--touch);
+}
+
+.shipped-dismiss {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 1.2em;
+  font: inherit;
+}
