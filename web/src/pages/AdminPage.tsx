@@ -22,6 +22,7 @@ import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
 import CirclePeople from "../components/CirclePeople";
 import PruningReview from "../components/PruningReview";
+import Retyped from "../components/Retyped";
 import ShipClockPanel from "../components/ShipClockPanel";
 import ShipWhatIfMarker from "../components/ShipWhatIfMarker";
 import TasteLedger from "../components/TasteLedger";
@@ -374,6 +375,7 @@ export default function AdminPage() {
       <WishGaps />
       <Papercuts />
       <PruningReview />
+      <Retyped />
       <CirclePeople />
       <ShipClockPanel />
       <TasteLedger />

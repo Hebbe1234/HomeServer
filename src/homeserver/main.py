@@ -68,6 +68,7 @@ from homeserver.api.pruning import router as pruning_router
 from homeserver.api.quest import router as quest_router
 from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
+from homeserver.api.retyped import router as retyped_router
 from homeserver.api.rhythms import router as rhythms_router
 from homeserver.api.search import router as search_router
 from homeserver.api.server_health import router as server_health_router
@@ -911,6 +912,7 @@ def create_app(
     app.include_router(tripwires_router)
     app.include_router(papercuts_router)
     app.include_router(pruning_router)
+    app.include_router(retyped_router)
     app.include_router(pencilled_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
