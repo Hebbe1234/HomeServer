@@ -40,6 +40,7 @@ from homeserver.queries import (
     get_task_drift,
 )
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
+from homeserver.shipped_job import load_shipped, week_key
 from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Record
 from homeserver.sources.commute.windows import parse_windows
@@ -131,6 +132,7 @@ class WeeklyReview:
     slow_drive_line: str | None = None  # 'Repeat slow drives: ...'; None without repeat causes
     circle: list[CircleRow] = field(default_factory=list)  # top 3 overdue people with free slots
     yield_line: str | None = None  # 'autopilot 4.1M tokens, 3 PRs; ...'; None without agent runs
+    shipped: list[str] = field(default_factory=list)  # shipped-log sentences; empty: no section
 
 
 def last_full_week_start(today: date) -> date:
@@ -449,6 +451,11 @@ def yield_review_line(
     return yield_review_text(get_agent_yield(repo, settings, clock, 7, until=week_end))
 
 
+def shipped_review_lines(repo: Repository, week_start: date) -> list[str]:
+    """The sentences of the review week's shipped log; empty (section omitted) when none."""
+    return [i.sentence for i in load_shipped(repo, week_key(week_start)).items]
+
+
 def inflation_review_line(repo: Repository, settings: Settings, clock: Clock) -> str | None:
     """The personal-inflation sentence; None until prices and spending both exist."""
     return inflation_sentence(get_personal_inflation(repo, settings, clock).inflation)
@@ -760,4 +767,5 @@ def get_weekly_review(
         slow_drive_review_line(repo, clock),
         circle,
         yield_review_line(repo, settings, clock, end),
+        shipped_review_lines(repo, week_start),
     )

@@ -59,6 +59,7 @@ from homeserver.api.rhythms import overdue_body
 from homeserver.api.search import build_search
 from homeserver.api.server_health import DataDietOut, RunwayItemOut, ServerHealth
 from homeserver.api.ship_clock import ShipClockOut
+from homeserver.api.shipped import WEEK_PATTERN, ShippedOut
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.streaming import StreamingNow
@@ -137,6 +138,7 @@ from homeserver.queries import (
 from homeserver.rhythms import get_overdue_rhythms as compute_overdue_rhythms
 from homeserver.rhythms import rhythm_notes as compute_rhythm_notes
 from homeserver.runway import runway
+from homeserver.shipped_job import load_shipped
 from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Source
 from homeserver.store.repo import Person, Repository
@@ -1076,6 +1078,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return ShipClockOut.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_shipped")
+    async def get_shipped_tool(week: str | None = None) -> dict[str, Any]:
+        """What the hub's builders shipped, as up to 8 plain sentences each with the page where
+        it lives (link, may be null). Defaults to the latest week; pass an ISO week such as
+        2026-W49 for an earlier one. Built every Sunday morning from the week's merged pull
+        requests (chores, tests, docs and dependency bumps are left out). Returns week,
+        items (area, sentence, link) and generated_at; the list is empty, not an error, before
+        the first run or in a quiet week."""
+        if week is not None and not re.match(WEEK_PATTERN, week):
+            raise ValueError("week must look like 2026-W49")
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return load_shipped(repo, week)
+
+        result = await asyncio.to_thread(load)
+        return ShippedOut.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_agent_yield")
     async def get_agent_yield_tool(days: int = 28) -> dict[str, Any]:

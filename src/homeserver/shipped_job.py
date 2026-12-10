@@ -1,0 +1,116 @@
+"""Shipped log: the Sunday job, the stored weekly record and the read side.
+
+The job turns the stored `merged_pr` records (written by the GitHub source) into a
+`shipped_week` record keyed by ISO week (`2026-W49`), so re-running in the same week overwrites
+it. An empty week stores an empty list. Only the finished sentences are kept, never PR titles
+of skipped PRs and never PR bodies.
+"""
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.shipped import WINDOW_DAYS, ShippedItem, build_shipped
+from homeserver.sources.base import Record
+from homeserver.sources.github.client import ShippedPr
+from homeserver.store.db import OpenRepo
+from homeserver.store.repo import Repository
+
+logger = logging.getLogger(__name__)
+
+SOURCE = "shipped"
+KIND = "shipped_week"
+
+
+@dataclass(frozen=True)
+class ShippedWeek:
+    week: str | None  # ISO week such as 2026-W49; None before the first run
+    items: list[ShippedItem]
+    generated_at: datetime | None
+
+
+def week_key(day: date) -> str:
+    iso = day.isocalendar()
+    return f"{iso.year}-W{iso.week:02d}"
+
+
+def _pr(record: Record) -> ShippedPr | None:
+    p = record.payload
+    try:
+        return ShippedPr(
+            number=int(p["number"]),
+            title=str(p["title"]),
+            merged_at=datetime.fromisoformat(str(p["merged_at"])),
+            author=str(p.get("author", "")),
+            labels=[str(x) for x in p.get("labels", [])],
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def run_shipped(repo: Repository, clock: Clock, timezone: str) -> bool:
+    """Store this ISO week's log when the local day is Sunday. Caller commits."""
+    now = clock.now()
+    today = now.astimezone(ZoneInfo(timezone)).date()
+    if today.weekday() != 6:
+        return False
+    since = now - timedelta(days=WINDOW_DAYS + 1)
+    prs = [p for r in repo.list_records("github", "merged_pr", since) if (p := _pr(r)) is not None]
+    items = build_shipped(prs, now)
+    repo.upsert_record(
+        Record(
+            SOURCE,
+            KIND,
+            week_key(today),
+            {
+                "week": week_key(today),
+                "generated_at": now.isoformat(),
+                "items": [{"area": i.area, "sentence": i.sentence, "link": i.link} for i in items],
+            },
+            now,
+        )
+    )
+    return True
+
+
+def load_shipped(repo: Repository, week: str | None) -> ShippedWeek:
+    """The stored week (the latest when `week` is None); empty, not an error, when none exists."""
+    records = repo.list_records(SOURCE, KIND)
+    if week is not None:
+        records = [r for r in records if r.external_id == week]
+    if not records:
+        return ShippedWeek(week, [], None)
+    record = max(records, key=lambda r: r.external_id)
+    payload = record.payload
+    return ShippedWeek(
+        week=record.external_id,
+        items=[
+            ShippedItem(str(i["area"]), str(i["sentence"]), i.get("link"))
+            for i in payload.get("items", [])
+        ],
+        generated_at=record.observed_at,
+    )
+
+
+def make_shipped_job(
+    settings: Settings, open_repo: OpenRepo, clock: Clock
+) -> Callable[[], Awaitable[None]]:
+    """Runs daily at 08:00 local and acts only on Sundays."""
+
+    def run_once() -> None:
+        with open_repo() as repo:
+            if run_shipped(repo, clock, settings.timezone):
+                repo.session.commit()
+
+    async def job() -> None:
+        try:
+            await asyncio.to_thread(run_once)
+        except Exception:
+            logger.exception("shipped log failed")
+
+    return job

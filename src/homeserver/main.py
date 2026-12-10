@@ -73,6 +73,7 @@ from homeserver.api.rhythms import router as rhythms_router
 from homeserver.api.search import router as search_router
 from homeserver.api.server_health import router as server_health_router
 from homeserver.api.ship_clock import router as ship_clock_router
+from homeserver.api.shipped import router as shipped_router
 from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
@@ -117,6 +118,7 @@ from homeserver.pruning_admin import make_pruning_job
 from homeserver.retyped_job import make_retyped_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
+from homeserver.shipped_job import make_shipped_job
 from homeserver.slow_drives_job import make_slow_drives_job
 from homeserver.source_pages import default_badges
 from homeserver.sources.agent_runs.source import AgentRunsSource
@@ -777,6 +779,7 @@ def create_app(
             local_daily.append(
                 ("ship_clock", make_ship_clock_job(resolved, open_repo, app_clock), 4, 0)
             )
+            local_daily.append(("shipped", make_shipped_job(resolved, open_repo, app_clock), 8, 0))
             local_daily.append(
                 (
                     "agent_ship_events",
@@ -899,6 +902,7 @@ def create_app(
 
     app.include_router(dev_activity_router)
     app.include_router(ship_clock_router)
+    app.include_router(shipped_router)
     app.include_router(agent_yield_router)
     app.include_router(taste_router)
     app.include_router(claude_usage_router)
