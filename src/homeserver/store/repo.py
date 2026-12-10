@@ -37,6 +37,7 @@ from homeserver.store.models import (
     PapercutClusterRow,
     PapercutRow,
     PersonRow,
+    PurchaseVerdictRow,
     QuestRow,
     RecordRow,
     RetypedPatternRow,
@@ -1257,6 +1258,31 @@ class Repository:
         else:
             stmt = stmt.on_conflict_do_nothing(index_elements=["item_id"])
         self._session.execute(stmt)
+
+    def set_purchase_verdict(self, transaction_id: str, verdict: str, at: datetime) -> None:
+        """Store (or overwrite) the yes/meh/no answer for a transaction."""
+        if verdict not in ("yes", "meh", "no"):
+            raise ValueError("verdict must be yes, meh or no")
+        stmt = insert(PurchaseVerdictRow).values(
+            transaction_id=transaction_id, verdict=verdict, answered_at=at
+        )
+        self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["transaction_id"],
+                set_={"verdict": verdict, "answered_at": at},
+            )
+        )
+
+    def list_purchase_verdicts(self) -> dict[str, tuple[str, datetime]]:
+        """Every answer: transaction id -> (verdict, answered_at)."""
+        rows = self._session.execute(
+            select(
+                PurchaseVerdictRow.transaction_id,
+                PurchaseVerdictRow.verdict,
+                PurchaseVerdictRow.answered_at,
+            )
+        )
+        return {r[0]: (r[1], r[2]) for r in rows}
 
     def gap_read_hidden(self, now: datetime) -> set[str]:
         """Article ids not to offer: read ones, and skipped ones for 30 days from the skip."""

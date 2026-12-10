@@ -78,6 +78,7 @@ from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
 from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.api.wish_log import build_wish_log_out
+from homeserver.api.worth_it import build_worth_it
 from homeserver.circle import circle_notes as compute_circle_notes
 from homeserver.circle import get_circle as compute_circle
 from homeserver.cooling_off import AlreadyDecided
@@ -1490,6 +1491,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                     raise ToolError(str(exc)) from None
 
         return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_worth_it() -> dict[str, Any]:
+        """ "Worth it?": the next past purchase to ask about (transaction id, date, amount in
+        kroner, category, days ago; `card` is null when nothing is due) and how many purchases
+        you answered yes, meh and no. At most one card per week, and only for purchases at
+        least three weeks old above the configured amount in the configured categories."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_worth_it(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def list_wishes() -> dict[str, Any]:
