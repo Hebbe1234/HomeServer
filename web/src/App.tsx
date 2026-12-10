@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { completeTask } from "./api/complete";
+import { setGuestMode, type Guest } from "./api/guestMode";
 import type { DayItem } from "./api/today";
+import { GuestChip } from "./components/GuestChip";
+import { GuestFace } from "./components/GuestFace";
+import { guestPlan, isPrivateCard } from "./sensitivity";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
 import { QuestCard } from "./components/QuestCard";
@@ -224,6 +228,21 @@ function DayScreen() {
     }
   }
 
+  // Guest mode: remembered across day changes, so private cards do not flash back while a day loads.
+  const [guest, setGuest] = useState<Guest | null>(null);
+  const [seenGuest, setSeenGuest] = useState<Guest | undefined>(undefined);
+  if (data?.guest !== seenGuest) {
+    setSeenGuest(data?.guest);
+    if (data?.guest) setGuest(data.guest);
+  }
+  const guestOn = guest?.active ?? false;
+  const shown = (id: string) => !(guestOn && isPrivateCard(id));
+  const toggleGuest = async (on: boolean) => {
+    setGuest(await setGuestMode(on));
+    setOpened(null);
+    refetch();
+  };
+
   const complete = (item: DayItem) => {
     const key = `${item.kind}-${item.id}`;
     setFailure(null);
@@ -279,10 +298,10 @@ function DayScreen() {
     { id: "week-margin", present: offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) },
     { id: "sky", present: !!sky },
     { id: "library", present: !!library },
-    { id: "garmin", present: !!garmin },
+    { id: "garmin", present: !!garmin && shown("garmin") },
     {
       id: "birthday",
-      present: !!birthdays && birthdays.length > 0,
+      present: !!birthdays && birthdays.length > 0 && shown("birthday"),
       urgent: !!birthdays?.some((b) => b.days_until <= 1),
     },
     {
@@ -293,15 +312,16 @@ function DayScreen() {
       id: "reentry",
       present:
         offset === 0 &&
+        shown("reentry") &&
         (reentry?.state === "before" || reentry?.state === "back"),
       urgent: true,
     },
     {
       id: "graveyard",
-      present: offset === 0 && !!graveyard && graveyard.tasks.length > 0,
+      present: offset === 0 && shown("graveyard") && !!graveyard && graveyard.tasks.length > 0,
     },
-    { id: "rhythms", present: offset === 0 && !!rhythms && rhythms.length > 0 },
-    { id: "circle", present: offset === 0 && now.getDay() === 0 && !!circle },
+    { id: "rhythms", present: offset === 0 && shown("rhythms") && !!rhythms && rhythms.length > 0 },
+    { id: "circle", present: offset === 0 && shown("circle") && now.getDay() === 0 && !!circle },
   ];
   const budget = useNoteBudget(budgetNotes, engagement);
 
@@ -448,13 +468,14 @@ function DayScreen() {
             )}
           </div>
           <div className="slot" data-slot="garmin">
-            {garmin && budget.show("garmin") && (
+            {shown("garmin") && garmin && budget.show("garmin") && (
               <TrackedCard id="garmin">
                 <GarminNote garmin={garmin} now={now} />
               </TrackedCard>
             )}
           </div>
-          {welfare &&
+          {shown("welfare") &&
+            welfare &&
             welfare.enabled &&
             welfare.state === "nudge" &&
             isToday &&
@@ -465,19 +486,19 @@ function DayScreen() {
                 </TrackedCard>
               </div>
             )}
-          {checkins && isToday && offset === 0 && (
+          {shown("checkin") && checkins && isToday && offset === 0 && (
             <div className="slot" data-slot="checkin">
               <TrackedCard id="checkin">
                 <CheckinNote today={checkins.today} save={saveCheckin} />
               </TrackedCard>
             </div>
           )}
-          {wishes && isToday && offset === 0 && (
+          {shown("wish") && wishes && isToday && offset === 0 && (
             <div className="slot" data-slot="wish">
               <WishNote wishes={wishes} add={addWish} answer={answerWish} refresh={refreshWishes} />
             </div>
           )}
-          {birthdays && birthdays.length > 0 && budget.show("birthday") && (
+          {shown("birthday") && birthdays && birthdays.length > 0 && budget.show("birthday") && (
             <div className="slot" data-slot="birthdays">
               <TrackedCard id="birthday">
                 <BirthdayNote birthdays={birthdays} />
@@ -504,15 +525,15 @@ function DayScreen() {
             swipe.current = null;
           }}
         >
-          <SearchBox />
+          {shown("search") && <SearchBox />}
           <div className="slot brief-slot" data-slot="brief">
-            {offset === 0 && (
+            {offset === 0 && shown("brief") && (
               <TrackedCard id="brief">
                 <BriefCard brief={brief} />
               </TrackedCard>
             )}
           </div>
-          {offset === 0 && (
+          {offset === 0 && shown("tripwires") && (
             <TrackedCard id="tripwires">
               <TripwireNote tripwires={data?.tripwires} />
             </TrackedCard>
@@ -523,13 +544,17 @@ function DayScreen() {
             </TrackedCard>
           )}
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
+          <GuestChip active={guestOn} toggle={toggleGuest} />
           {failure && (
             <p className="failure" role="alert">
               {failure}
             </p>
           )}
           <div className="slot" data-slot="timeline">
-            {data && (isToday || items.length > 0) && (
+            {guestOn && data && (
+              <GuestFace plan={guestPlan(items)} />
+            )}
+            {!guestOn && data && (isToday || items.length > 0) && (
               <Timeline
                 items={items}
                 now={now}
@@ -542,26 +567,26 @@ function DayScreen() {
                 )}
               />
             )}
-            {data && items.length === 0 && !data.in_window && (
+            {!guestOn && data && items.length === 0 && !data.in_window && (
               <p className="empty">No data for this day</p>
             )}
-            {data && items.length === 0 && data.in_window && !noFeed && (
+            {!guestOn && data && items.length === 0 && data.in_window && !noFeed && (
               <p className="empty">Nothing planned</p>
             )}
           </div>
-          {data && <TomorrowPreview items={data.tomorrow_preview} />}
-          {offset === 0 && (
+          {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
+          {offset === 0 && shown("night-shift") && (
             <TrackedCard id="night-shift">
               <NightShiftCard data={nightShift} />
             </TrackedCard>
           )}
-          {offset === 0 && budget.show("reentry") && (
+          {offset === 0 && shown("reentry") && budget.show("reentry") && (
             <TrackedCard id="reentry">
               <ReentryCard reentry={reentry} />
             </TrackedCard>
           )}
-          {offset === 0 && <TriageLink triage={triage} />}
-          {offset === 0 && budget.show("graveyard") && (
+          {offset === 0 && shown("triage") && <TriageLink triage={triage} />}
+          {offset === 0 && shown("graveyard") && budget.show("graveyard") && (
             <TrackedCard id="graveyard">
               <GraveyardCard graveyard={graveyard} />
             </TrackedCard>
@@ -571,19 +596,19 @@ function DayScreen() {
               <QuestCard state={quest} />
             </TrackedCard>
           )}
-          {offset === 0 && budget.show("rhythms") && (
+          {offset === 0 && shown("rhythms") && budget.show("rhythms") && (
             <TrackedCard id="rhythms">
               <RhythmNote rhythms={rhythms} now={now} />
             </TrackedCard>
           )}
-          {offset === 0 && budget.show("circle") && (
+          {offset === 0 && shown("circle") && budget.show("circle") && (
             <TrackedCard id="circle">
               <CircleNote line={circle} now={now} />
             </TrackedCard>
           )}
           <NoteBudget budget={budget} />
-          <SourcesRow badges={badges} fresh={newSources} />
-          <AdminLink />
+          {shown("sources") && <SourcesRow badges={badges} fresh={newSources} />}
+          {shown("admin") && <AdminLink />}
           {data && (
             <TrackedCard id="source-notes">
               <SourceNotes sources={data.sources} now={now} />

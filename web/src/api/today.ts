@@ -1,3 +1,4 @@
+import type { Guest } from "./guestMode";
 import type { FiredTripwire } from "./tripwires";
 
 // Types mirror the hub's GET /today (src/homeserver/api/today.py). Times are ISO strings: timed
@@ -51,6 +52,7 @@ export interface Today {
   sources: Record<SourceName, SourceInfo>;
   tripwires?: FiredTripwire[]; // fired, not yet shown (today only)
   pencilled?: PencilledBlock[]; // suggested blocks starting that day
+  guest?: Guest; // guest mode right now (hides private cards)
 }
 
 export type TodayErrorKind = "network" | "http" | "parse" | "timeout" | "aborted";
