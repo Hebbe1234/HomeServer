@@ -82,6 +82,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_day_kinds": ToolTag("public", ()),
     "get_bridge_days": ToolTag("public", ()),
     "get_commute": ToolTag("personal", ("commute",)),
+    "get_commute_causes": ToolTag("personal", ("commute",)),
     "get_server_health_status": ToolTag("public", ("server",)),
     "get_runway": ToolTag("public", ("runway",)),
     "get_data_diet": ToolTag("public", ("data_diet",)),

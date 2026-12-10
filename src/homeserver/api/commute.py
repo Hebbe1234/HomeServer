@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import CommuteResult, get_commute
+from homeserver.slow_drives_job import DriveCause, drive_cause, get_commute_causes
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -55,6 +56,18 @@ class DirectionOut(BaseModel):
     # learning (< 5 samples), normal, slower, much_slower, lighter; null when not live
     verdict: str | None
     next_typical: NextTypical | None
+    # Short cause of a slow drive; "no known cause" when nothing matches, null when not slow.
+    cause: str | None = None
+    minutes_lost: float | None = None
+
+
+class CauseOut(BaseModel):
+    cause: str  # venue, or the cause kind (weather, day_kind, none) when there is no venue
+    kind: str
+    count: int
+    avg_minutes_lost: float
+    last_seen: datetime
+    repeat: bool  # 3 or more slow drives
 
 
 class Commute(BaseModel):
@@ -63,7 +76,10 @@ class Commute(BaseModel):
     stale: bool
 
     @classmethod
-    def from_result(cls, result: CommuteResult) -> "Commute":
+    def from_result(
+        cls, result: CommuteResult, causes: dict[str, DriveCause] | None = None
+    ) -> "Commute":
+        causes = causes or {}
         return cls(
             directions=[
                 DirectionOut(
@@ -81,12 +97,30 @@ class Commute(BaseModel):
                     next_typical=(
                         NextTypical(**vars(d.next_typical)) if d.next_typical is not None else None
                     ),
+                    cause=causes[d.direction].cause if d.direction in causes else None,
+                    minutes_lost=(
+                        causes[d.direction].minutes_lost if d.direction in causes else None
+                    ),
                 )
                 for d in result.directions
             ],
             as_of=result.as_of,
             stale=result.stale,
         )
+
+
+def commute_causes(
+    repo: Repository, settings: Settings, result: CommuteResult
+) -> dict[str, DriveCause]:
+    """The cause of each direction's latest drive, for the directions where it is slow."""
+    found = {}
+    for d in result.directions:
+        cause = drive_cause(
+            repo, settings, d.direction, d.latest.observed_at, d.verdict, d.delta_seconds
+        )
+        if cause is not None:
+            found[d.direction] = cause
+    return found
 
 
 def get_repo(request: Request) -> Iterator[Repository]:
@@ -105,4 +139,14 @@ def commute(
     result = get_commute(repo, settings, clock, days)
     if result is None:
         raise HTTPException(status_code=404, detail="no commute data yet")
-    return Commute.from_result(result)
+    return Commute.from_result(result, commute_causes(repo, settings, result))
+
+
+@router.get("/commute/causes")
+def commute_causes_route(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    weeks: Annotated[int, Query(ge=1, le=52)] = 8,
+) -> list[CauseOut]:
+    clock: Clock = request.app.state.clock
+    return [CauseOut(**vars(c)) for c in get_commute_causes(repo, clock, weeks)]

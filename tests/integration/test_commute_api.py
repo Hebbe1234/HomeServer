@@ -238,3 +238,88 @@ def test_slots_and_next_typical(settings: Settings, session: Session, clock: Fix
     # The morning direction's next window is tomorrow (Wednesday) 06:30, with a Wednesday 09:xx
     # sample outside it, so nothing typical yet.
     assert result.directions[0].next_typical is None
+
+
+def _slow_drive(
+    session: Session,
+    at: datetime,
+    lost: float,
+    kind: str,
+    label: str,
+    venue: str | None,
+    direction: str = "work_to_home",
+) -> None:
+    Repository(session).upsert_record(
+        Record(
+            "commute",
+            "slow_drive",
+            f"{direction}|{at.isoformat()}",
+            {
+                "direction": direction,
+                "minutes_lost": lost,
+                "cause_kind": kind,
+                "cause_label": label,
+                "venue": venue,
+            },
+            at,
+        )
+    )
+
+
+async def test_rest_cause_null_when_not_slow(app: FastAPI, session: Session) -> None:
+    _verdict_session(session, 6, 1200)
+    w2h = (await get(app, "/commute?days=60")).json()["directions"][0]
+    assert w2h["verdict"] == "normal"
+    assert w2h["cause"] is None and w2h["minutes_lost"] is None
+
+
+async def test_rest_cause_no_known_cause_when_slow(app: FastAPI, session: Session) -> None:
+    _verdict_session(session, 6, 1800)
+    w2h = (await get(app, "/commute?days=60")).json()["directions"][0]
+    assert w2h["verdict"] == "much_slower"
+    assert (w2h["cause"], w2h["minutes_lost"]) == ("no known cause", 10.0)
+
+
+async def test_rest_cause_from_stored_record_and_mcp_same(app: FastAPI, session: Session) -> None:
+    _verdict_session(session, 6, 1800)
+    at = NOW - timedelta(minutes=5)
+    _slow_drive(session, at, 10.0, "event", "Ice hockey at Gigantium 17:30", "Gigantium")
+    session.flush()
+    rest = (await get(app, "/commute?days=60")).json()
+    assert rest["directions"][0]["cause"] == "Ice hockey at Gigantium 17:30"
+    async with connect(app) as client:
+        result = await client.call_tool("get_commute", {})
+    assert result.structured_content == rest
+
+
+async def test_causes_empty_history(app: FastAPI) -> None:
+    response = await get(app, "/commute/causes")
+    assert response.status_code == 200 and response.json() == []
+    async with connect(app) as client:
+        result = await client.call_tool("get_commute_causes", {})
+    assert result.is_error is False
+
+
+async def test_causes_aggregation_and_repeat_flag(app: FastAPI, session: Session) -> None:
+    for i, lost in enumerate((10.0, 12.0, 8.0)):
+        at = NOW - timedelta(days=i + 1)
+        _slow_drive(session, at, lost, "event", "x", "Gigantium")
+    for i in range(2):
+        _slow_drive(session, NOW - timedelta(days=10 + i), 6.0, "weather", "rain", None)
+    _slow_drive(session, NOW - timedelta(weeks=20), 9.0, "event", "old", "Gigantium")
+    session.flush()
+
+    body = (await get(app, "/commute/causes?weeks=8")).json()
+
+    assert [(c["cause"], c["count"], c["avg_minutes_lost"], c["repeat"]) for c in body] == [
+        ("Gigantium", 3, 10.0, True),
+        ("weather", 2, 6.0, False),
+    ]
+    assert body[0]["last_seen"].startswith((NOW - timedelta(days=1)).strftime("%Y-%m-%d"))
+    async with connect(app) as client:
+        result = await client.call_tool("get_commute_causes", {"weeks": 8})
+    assert result.structured_content == {"result": body}
+
+
+async def test_causes_rejects_bad_weeks(app: FastAPI) -> None:
+    assert (await get(app, "/commute/causes?weeks=0")).status_code == 422
