@@ -44,7 +44,7 @@ def rollup_hours(probes: list[Record]) -> list[Record]:
         hour = r.observed_at.replace(minute=0, second=0, microsecond=0)
         groups[(target, hour.isoformat())].append(r)
     out = []
-    for (target, hour), rows in sorted(groups.items()):
+    for (target, hour_iso), rows in sorted(groups.items()):
         latencies = [
             float(r.payload["latency_ms"])
             for r in rows
@@ -52,7 +52,7 @@ def rollup_hours(probes: list[Record]) -> list[Record]:
         ]
         payload = {
             "target": target,
-            "hour": hour,
+            "hour": hour_iso,
             "count": len(rows),
             "failures": sum(1 for r in rows if not r.payload.get("ok")),
             "median_ms": round(statistics.median(latencies), 2) if latencies else None,
@@ -62,7 +62,7 @@ def rollup_hours(probes: list[Record]) -> list[Record]:
             Record(
                 SOURCE,
                 KIND_HOURLY,
-                f"{target}@{hour}",
+                f"{target}@{hour_iso}",
                 payload,
                 rows[0].observed_at.replace(minute=0, second=0, microsecond=0),
             )
