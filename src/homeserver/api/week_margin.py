@@ -20,6 +20,7 @@ from homeserver.week_margin import (
     rank_candidates,
     stored_history,
 )
+from homeserver.week_plans import week_plans_line
 
 router = APIRouter()
 
@@ -54,6 +55,7 @@ class WeekMarginOut(BaseModel):
     overloaded_day: date | None
     blockers: list[BlockerOut]
     candidates: list[CandidateOut]
+    plans_line: str | None = None  # 'Plans ~1 100 kr, Eating out has 600 left'; None w/o tags
 
 
 def _candidates(
@@ -125,6 +127,7 @@ def build_week_margin(repo: Repository, settings: Settings, clock: Clock) -> dic
         overloaded_day=margin.overloaded_day,
         blockers=[BlockerOut(title=b.title, minutes=b.minutes, day=b.day) for b in margin.blockers],
         candidates=_candidates(repo, settings, clock, margin, events, tz),
+        plans_line=week_plans_line(repo, settings, clock),
     ).model_dump(mode="json")
 
 

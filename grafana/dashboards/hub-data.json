@@ -4447,6 +4447,111 @@
           "rawSql": "SELECT date_trunc('week', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       sum(n) AS sentences\nFROM grafana_shipped\nWHERE kind = 'shipped_week' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 102,
+      "type": "timeseries",
+      "title": "YNAB: transactions per day",
+      "description": "Stored YNAB transaction rows per day (deleted ones left out). The view keeps only the id, date and deleted flag: no amount, category, payee or memo.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 471
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "showPoints": "never"
+          },
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT day AS time, count(*) AS transactions\nFROM (\n  SELECT (payload->>'date')::timestamp AT TIME ZONE 'Europe/Copenhagen' AS day\n  FROM grafana_records\n  WHERE source = 'ynab' AND kind = 'transaction' AND payload->>'deleted' IS DISTINCT FROM 'true'\n) t\nWHERE $__timeFilter(day)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "type": "stat",
+      "title": "YNAB: transactions last sync",
+      "description": "When the YNAB transactions were last fetched, and how many rows are stored (the first run back-fills two years).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 471
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^last_sync$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT max(observed_at) AS last_sync, count(*) AS rows\nFROM grafana_records\nWHERE source = 'ynab' AND kind = 'transaction'"
+        }
+      ]
     }
   ]
 }

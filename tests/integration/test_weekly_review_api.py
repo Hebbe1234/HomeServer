@@ -14,6 +14,7 @@ from homeserver.sources.base import Record
 from homeserver.store.models import ClaimRow, NoveltySnapshotRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
+from tests.price_seed import seed_price_plans
 
 NOW = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)  # Wednesday; last full week starts 2026-11-16
 
@@ -231,3 +232,12 @@ async def test_review_saved_line_counts_drops_and_hides_at_zero(
     assert (await get(app)).json()["saved_line"] == (
         "Saved by waiting: 1.099 kr this week, 2.400 kr in total"
     )
+
+
+async def test_review_plans_line_needs_a_price_tag(app: FastAPI, session: Session) -> None:
+    assert (await get(app)).json()["plans_line"] is None
+
+    seed_price_plans(Repository(session), NOW)
+    session.flush()
+
+    assert (await get(app)).json()["plans_line"] == "Plans ~300 kr, Eating out has 600 left"

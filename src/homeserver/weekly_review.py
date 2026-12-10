@@ -47,6 +47,7 @@ from homeserver.sources.base import Record
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.store.repo import Repository
 from homeserver.week_margin import review_margin_line, stored_history
+from homeserver.week_plans import week_plans_line
 from homeserver.wish_log import load_wish_log
 from homeserver.wish_log import review_line as wish_review_line
 
@@ -135,6 +136,7 @@ class WeeklyReview:
     yield_line: str | None = None  # 'autopilot 4.1M tokens, 3 PRs; ...'; None without agent runs
     shipped: list[str] = field(default_factory=list)  # shipped-log sentences; empty: no section
     line_line: str | None = None  # 'Line: Mon-Fri 19:00-22:00 your latency doubled ...'
+    plans_line: str | None = None  # 'Plans ~1 100 kr, Eating out has 600 left'; None w/o tags
 
 
 def last_full_week_start(today: date) -> date:
@@ -771,4 +773,5 @@ def get_weekly_review(
         yield_review_line(repo, settings, clock, end),
         shipped_review_lines(repo, week_start),
         line_review_line(repo, settings, week_start),
+        week_plans_line(repo, settings, clock),
     )

@@ -49,6 +49,8 @@ GUIDANCE = (
     'present when the line was bad) as one row "Line" when present. '
     "Add `fjord_line` (last month's highest and lowest fjord level and water temperature) as one "
     "line when present; it appears only in the first review of a month. "
+    "Add `plans_line` (the price tags of the coming week's events against the money left in the "
+    "discretionary budget categories) as one line under Spending when present. "
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
     "line when present. "
     "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
@@ -152,6 +154,7 @@ class WeeklyReviewOut(BaseModel):
     yield_line: str | None = None
     shipped: list[str] = []
     line_line: str | None = None
+    plans_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -192,6 +195,7 @@ class WeeklyReviewOut(BaseModel):
             yield_line=result.yield_line,
             shipped=result.shipped,
             line_line=result.line_line,
+            plans_line=result.plans_line,
         )
 
 

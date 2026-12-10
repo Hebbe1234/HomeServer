@@ -486,15 +486,9 @@ def _related_hits(
     return tuple(hits[:RELATED_MAX])
 
 
-def get_event_dossier(
-    repo: Repository, settings: Settings, clock: Clock, event_id: str
-) -> "Dossier | None":
-    """The dossier for a calendar event, or None when no stored event has that id."""
-    from homeserver.dossier import build_dossier
-
-    snapshot = list_events(repo, settings, clock)
-    current = snapshot.events if snapshot else []
-    history = [
+def gcal_history(repo: Repository) -> list[EventResult]:
+    """Calendar events kept by the gcal history backfill."""
+    return [
         EventResult(
             id=str(p["id"]),
             summary=str(p["summary"]),
@@ -505,6 +499,17 @@ def get_event_dossier(
         for p in (r.payload for r in repo.list_records("gcal", "event_history"))
         if all(k in p for k in ("id", "summary", "start", "end", "all_day"))
     ]
+
+
+def get_event_dossier(
+    repo: Repository, settings: Settings, clock: Clock, event_id: str
+) -> "Dossier | None":
+    """The dossier for a calendar event, or None when no stored event has that id."""
+    from homeserver.dossier import build_dossier
+
+    snapshot = list_events(repo, settings, clock)
+    current = snapshot.events if snapshot else []
+    history = gcal_history(repo)
     event = next((e for e in current if e.id == event_id), None) or next(
         (e for e in history if e.id == event_id), None
     )
