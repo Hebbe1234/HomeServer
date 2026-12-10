@@ -385,6 +385,10 @@ class Settings(BaseSettings):
     reentry_back_days: int = Field(default=2, ge=1)
     # Light budget note and GET /light only on days with less daylight than this many hours.
     light_max_daylight_hours: float = Field(default=9, gt=0)
+    # Pocket check: things to always carry (comma separated), and the Todoist label that marks an
+    # errand task (case insensitive).
+    pocket_always: str = ""
+    pocket_errand_label: str = "errand"
     # Day screen note budget: when on, the web app shows at most ui_note_budget unsolicited notes
     # (protected and urgent ones always) ranked by action rate and folds the rest behind "More".
     ui_collapse_enabled: bool = False
@@ -557,6 +561,10 @@ class Settings(BaseSettings):
     @property
     def horizon_keyword_list(self) -> list[str]:
         return [p.strip() for p in self.horizon_keywords.split(",") if p.strip()]
+
+    @property
+    def pocket_always_list(self) -> list[str]:
+        return [p.strip() for p in self.pocket_always.split(",") if p.strip()]
 
     @property
     def away_keyword_list(self) -> list[str]:
