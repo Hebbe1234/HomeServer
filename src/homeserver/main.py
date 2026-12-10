@@ -164,6 +164,7 @@ from homeserver.sources.letterboxd.import_csv import WatchlistEntry
 from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
+from homeserver.sources.line.download import make_line_download_job
 from homeserver.sources.line.probe import Prober
 from homeserver.sources.line.rollup import make_line_rollup_job
 from homeserver.sources.line.source import LineSource
@@ -819,6 +820,10 @@ def create_app(
                     4,
                     15,
                 )
+            )
+        if resolved.line_enabled and resolved.line_download_url:
+            local_daily.append(
+                ("line_download", make_line_download_job(resolved, open_repo, app_clock), 3, 30)
             )
         local_daily.append(
             ("slow_drives", make_slow_drives_job(resolved, open_repo, app_clock), 4, 30)

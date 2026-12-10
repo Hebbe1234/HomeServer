@@ -78,22 +78,29 @@ def series_points(probes: list[Record]) -> list[SeriesPoint]:
     return out
 
 
-def _load(repo: Repository, start: datetime, end: datetime) -> tuple[list[Record], list[Record]]:
+def _load(
+    repo: Repository, start: datetime, end: datetime
+) -> tuple[list[Record], list[Record], list[Record]]:
     probes = repo.list_records_between(SOURCE, "probe", start, end)
     hourly = repo.list_records_between(SOURCE, "hourly", start, end)
-    return probes, hourly
+    downloads = repo.list_records_between(SOURCE, "download", start, end)
+    return probes, hourly, downloads
 
 
 def get_line(repo: Repository, settings: Settings, clock: Clock) -> LineReport:
     if not settings.line_enabled:
         return LineReport("disabled", None, [], [], [])
     now = clock.now()
-    probes, hourly = _load(repo, now - timedelta(days=WINDOW_DAYS), now + timedelta(minutes=1))
+    probes, hourly, downloads = _load(
+        repo, now - timedelta(days=WINDOW_DAYS), now + timedelta(minutes=1)
+    )
     since = now - timedelta(hours=SERIES_HOURS)
     recent = [r for r in probes if r.observed_at >= since]
     if not recent:
         return LineReport("no_data", None, [], [], [])
-    found: Assessment = assess(probes, hourly, ZoneInfo(settings.timezone))
+    found: Assessment = assess(
+        probes, hourly, ZoneInfo(settings.timezone), downloads, settings.line_paid_mbit
+    )
     return LineReport("ok", found.verdict, found.outages, found.congestion, series_points(recent))
 
 
@@ -101,8 +108,8 @@ def line_review_line(repo: Repository, settings: Settings, week_start: date) -> 
     """The verdict for the review week (Monday to Sunday); None when the line was fine."""
     tz = ZoneInfo(settings.timezone)
     start = datetime.combine(week_start, time.min, tzinfo=tz).astimezone(UTC)
-    probes, hourly = _load(repo, start, start + timedelta(days=7))
-    verdict = assess(probes, hourly, tz).verdict
+    probes, hourly, downloads = _load(repo, start, start + timedelta(days=7))
+    verdict = assess(probes, hourly, tz, downloads, settings.line_paid_mbit).verdict
     return f"Line: {verdict}" if verdict else None
 
 
@@ -125,8 +132,8 @@ def export_markdown(
     first, nxt = _month_bounds(month, settings, clock.now())
     start = datetime.combine(first, time.min, tzinfo=tz).astimezone(UTC)
     end = datetime.combine(nxt, time.min, tzinfo=tz).astimezone(UTC)
-    probes, hourly = _load(repo, start, end)
-    found = assess(probes, hourly, tz)
+    probes, hourly, downloads = _load(repo, start, end)
+    found = assess(probes, hourly, tz, downloads, settings.line_paid_mbit)
     lines = [
         f"# Internet line quality, {first:%B %Y}",
         "",
@@ -174,4 +181,13 @@ def export_markdown(
         ]
     else:
         lines.append("None.")
+    speeds = sorted((r for r in downloads if r.payload.get("ok")), key=lambda r: r.observed_at)
+    if speeds:
+        paid = f" (paid: {settings.line_paid_mbit:g} Mbit/s)" if settings.line_paid_mbit else ""
+        lines += ["", f"## Nightly download test{paid}", ""]
+        lines += [
+            f"- {_local(r.observed_at, tz)}: {r.payload['mbit_per_s']} Mbit/s "
+            f"({r.payload['seconds']} s)"
+            for r in speeds
+        ]
     return "\n".join(lines) + "\n"

@@ -247,6 +247,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Guest mode: days per month by reason",
         "YNAB: transactions per day",
         "YNAB: transactions last sync",
+        "Line: latency per target",
+        "Line: failure rate per target",
+        "Line: nightly download speed",
     }
 
 
@@ -1189,6 +1192,19 @@ def test_meter_panels_use_the_whitelisted_source_and_no_identifiers() -> None:
     assert "source = 'meter' AND kind = 'meter_charges'" in charges
     for text in (sql, charges):
         assert "metering_point" not in text and "refresh_token" not in text
+
+
+def test_line_panels_use_the_whitelisted_source_and_the_time_filter() -> None:
+    assert "line" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels() if p["title"].startswith("Line: ")}
+    assert len(panels) == 3
+    for panel in panels.values():
+        sql = panel["targets"][0]["rawSql"]
+        assert panel["targets"][0]["format"] == "time_series"
+        assert "FROM grafana_records" in sql and "source = 'line'" in sql
+        assert "$__timeFilter(observed_at)" in sql
+    assert "'latency_ms'" in panels["Line: latency per target"]["targets"][0]["rawSql"]
+    assert "kind = 'download'" in panels["Line: nightly download speed"]["targets"][0]["rawSql"]
 
 
 def test_shipped_view_and_panels_expose_counts_only() -> None:

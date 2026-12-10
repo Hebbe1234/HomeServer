@@ -141,3 +141,13 @@ async def test_export_lists_outages_with_timestamps(app: FastAPI, session: Sessi
 
 async def test_export_rejects_a_bad_month(app: FastAPI) -> None:
     assert (await _get(app, "/line/export", {"month": "2026-13"})).status_code == 422
+
+
+async def test_export_lists_the_nightly_downloads(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    at = NOW - timedelta(days=1)
+    payload = {"ok": True, "seconds": 3.2, "bytes": 8_000_000, "mbit_per_s": 20.0}
+    repo.upsert_record(Record("line", "download", "2026-12-09", payload, at))
+    session.flush()
+    text = (await _get(app, "/line/export", {"month": "2026-12"})).text
+    assert "## Nightly download test" in text and "20.0 Mbit/s (3.2 s)" in text

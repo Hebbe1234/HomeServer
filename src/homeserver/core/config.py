@@ -255,6 +255,11 @@ class Settings(BaseSettings):
     line_https_url: str = "https://example.com/"
     line_interval_minutes: int = Field(default=1, gt=0)
     line_max_age_minutes: int = Field(default=10, gt=0)
+    # Optional nightly download test at 03:30 local: one GET of a fixed 5-10 MB file, stored as a
+    # `download` record (seconds, Mbit/s). Empty: off. line_paid_mbit is the speed you pay for;
+    # when set, the verdict says so if the nights' median stays under 70% of it.
+    line_download_url: str | None = None
+    line_paid_mbit: float | None = Field(default=None, gt=0)
     # What's on in Aalborg (public event feeds, no credentials). Set false to switch it off.
     whats_on_enabled: bool = True
     whats_on_interval_minutes: int = Field(default=360, gt=0)

@@ -24,6 +24,8 @@ KIND_PROBE = "probe"
 KIND_HOURLY = "hourly"
 RAW_RETENTION_DAYS = 7
 HOURLY_RETENTION_DAYS = 90
+KIND_DOWNLOAD = "download"
+DOWNLOAD_RETENTION_DAYS = 365  # one small record a night
 
 
 def p95(values: list[float]) -> float | None:
@@ -78,6 +80,7 @@ def run_rollup(repo: Repository, clock: Clock) -> None:
         repo.upsert_record(record)
     repo.delete_records_before(SOURCE, KIND_PROBE, cutoff)
     repo.delete_records_before(SOURCE, KIND_HOURLY, now - timedelta(days=HOURLY_RETENTION_DAYS))
+    repo.delete_records_before(SOURCE, KIND_DOWNLOAD, now - timedelta(days=DOWNLOAD_RETENTION_DAYS))
 
 
 def make_line_rollup_job(open_repo: OpenRepo, clock: Clock) -> Callable[[], Awaitable[None]]:
