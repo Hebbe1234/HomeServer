@@ -60,6 +60,7 @@ NON_REPLAYABLE_REASONS = {
     "weather": "observes only the current conditions",
     "fuel": "the price feed has no history",
     "network": "observes only the current state of the network",
+    "line": "measures only the line as it is right now",
     "server": "observes only the current health of the server",
     "commute": "observes only the current travel time",
     "space_weather": "observes only the current conditions",
