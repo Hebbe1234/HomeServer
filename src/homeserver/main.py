@@ -163,6 +163,7 @@ from homeserver.sources.letterboxd.source import LetterboxdSource
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.line.probe import Prober
+from homeserver.sources.line.rollup import make_line_rollup_job
 from homeserver.sources.line.source import LineSource
 from homeserver.sources.meter.client import MeterClient
 from homeserver.sources.meter.source import MeterSource
@@ -780,6 +781,8 @@ def create_app(
             ("gap_healer", make_gap_healer_job(resolved, open_repo, app_clock, sources.all), 4)
         )
         nightly.append(("source_run_prune", make_run_prune_job(open_repo, app_clock), 3))
+        if resolved.line_enabled:
+            nightly.append(("line_rollup", make_line_rollup_job(open_repo, app_clock), 3))
         nightly.append(("exposure_rollup", make_exposure_job(open_repo, app_clock), 3))
         nightly.append(("novelty", make_novelty_job(resolved, open_repo, app_clock), 5))
         nightly.append(("errata_grading", make_grading_job(resolved, open_repo, app_clock), 5))

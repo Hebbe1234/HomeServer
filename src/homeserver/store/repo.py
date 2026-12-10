@@ -470,6 +470,28 @@ class Repository:
         rows = self._session.scalars(stmt.order_by(RecordRow.observed_at, RecordRow.id))
         return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
 
+    def list_records_before(self, source: str, kind: str, before: datetime) -> list[Record]:
+        """Records of a source and kind observed before `before`, oldest first."""
+        rows = self._session.scalars(
+            select(RecordRow)
+            .where(
+                RecordRow.source == source, RecordRow.kind == kind, RecordRow.observed_at < before
+            )
+            .order_by(RecordRow.observed_at, RecordRow.id)
+        )
+        return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
+
+    def delete_records_before(self, source: str, kind: str, before: datetime) -> int:
+        """Delete the records of a source and kind observed before `before`."""
+        result = self._session.execute(
+            delete(RecordRow).where(
+                RecordRow.source == source,
+                RecordRow.kind == kind,
+                RecordRow.observed_at < before,
+            )
+        )
+        return int(getattr(result, "rowcount", 0) or 0)
+
     def list_records_between(
         self, source: str, kind: str, start: datetime, end: datetime
     ) -> list[Record]:
