@@ -145,3 +145,67 @@ def test_related_search_failure_degrades(
     )
 
     assert dossier is not None and dossier.related == ()
+
+
+def _dinner(id_: str, day: str) -> dict[str, object]:
+    return {
+        "id": id_,
+        "summary": "Dinner out",
+        "start": f"{day}T18:00:00+01:00",
+        "end": f"{day}T21:00:00+01:00",
+        "all_day": False,
+    }
+
+
+def seed_price_history(repo: Repository, with_spend: bool = True) -> None:
+    repo.upsert_record(
+        Record("gcal", "event_snapshot", "s", {"events": [_dinner("e9", "2026-12-04")]}, NOW)
+    )
+    for i, day in enumerate(["2026-09-05", "2026-10-03", "2026-11-07"]):
+        repo.upsert_record(Record("gcal", "event_history", f"h{i}@x", _dinner(f"h{i}", day), NOW))
+    if not with_spend:
+        return
+    rows = [
+        ("t1", "2026-09-05", -200.0, "Eating out", False),
+        ("t2", "2026-10-03", -300.0, "Eating out", False),
+        ("t3", "2026-11-08", -480.0, "Fun", False),
+        ("t4", "2026-11-07", -900.0, "Eating out", True),  # deleted
+        ("t5", "2026-11-07", -50.0, "Rent", False),  # not discretionary
+    ]
+    for tid, day, amount, cat, deleted in rows:
+        payload = {
+            "id": tid,
+            "date": day,
+            "amount": amount,
+            "category_id": "c",
+            "category_name": cat,
+            "deleted": deleted,
+            "splits": [],
+        }
+        repo.upsert_record(Record("ynab", "transaction", tid, payload, NOW))
+
+
+def test_dossier_has_a_price_tag_from_earlier_occurrences(
+    database_url: str, session: Session
+) -> None:
+    settings = Settings(database_url=database_url, home_lat=57.05, home_lon=9.92)
+    repo = Repository(session)
+    seed_price_history(repo)
+    session.flush()
+
+    dossier = get_event_dossier(repo, settings, FixedClock(NOW), "e9")
+
+    assert dossier is not None and dossier.price is not None
+    assert (dossier.price.median, dossier.price.low, dossier.price.high) == (300.0, 200.0, 480.0)
+    assert dossier.price.samples == 3
+
+
+def test_dossier_has_no_price_without_spend(database_url: str, session: Session) -> None:
+    settings = Settings(database_url=database_url, home_lat=57.05, home_lon=9.92)
+    repo = Repository(session)
+    seed_price_history(repo, with_spend=False)
+    session.flush()
+
+    dossier = get_event_dossier(repo, settings, FixedClock(NOW), "e9")
+
+    assert dossier is not None and dossier.price is None

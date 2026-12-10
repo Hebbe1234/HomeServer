@@ -114,3 +114,12 @@ def test_past_event_has_no_weather_but_keeps_previous() -> None:
 def test_later_occurrences_are_not_previous() -> None:
     event = timed("e", "Dinner Jonas", "2026-12-03T18:00:00+01:00")
     assert build(event, [timed("a", "Dinner Jonas", "2026-12-10T18:00:00+01:00")]).previous is None
+
+
+def test_a_price_tag_alone_makes_the_dossier_non_empty() -> None:
+    from dataclasses import replace
+
+    from homeserver.price_tags import PriceTag
+
+    event = timed("e", "Dentist", "2027-03-01T10:00:00+01:00")
+    assert replace(build(event), price=PriceTag(340.0, 210.0, 480.0, 3)).empty is False
