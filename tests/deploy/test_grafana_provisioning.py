@@ -242,6 +242,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Retyped: new patterns over time",
         "Meter: kWh per day against mean temperature",
         "Meter: latest charges snapshot",
+        "Shipped log: PRs merged per week",
+        "Shipped log: sentences shown per week",
         "Guest mode: days per month by reason",
     }
 
@@ -280,6 +282,7 @@ READABLE = {
     "grafana_agent_ship_event",
     "grafana_slow_drive",
     "grafana_retyped_pattern",
+    "grafana_shipped",
 }
 
 
@@ -1174,3 +1177,24 @@ def test_meter_panels_use_the_whitelisted_source_and_no_identifiers() -> None:
     assert "source = 'meter' AND kind = 'meter_charges'" in charges
     for text in (sql, charges):
         assert "metering_point" not in text and "refresh_token" not in text
+
+
+def test_shipped_view_and_panels_expose_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_shipped") :].split(";")[0]
+    assert "merged_pr" in view and "shipped_week" in view and "SELECT *" not in view
+    for banned in ("title", "author", "labels", "sentence", "link"):
+        assert banned not in view.replace("sentences", "")
+    assert "GRANT SELECT ON grafana_shipped TO grafana_ro" in sql
+    # the general view keeps merged PR titles out too
+    assert "kind = 'merged_pr' THEN payload - 'title'" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title, kind in (
+        ("Shipped log: PRs merged per week", "merged_pr"),
+        ("Shipped log: sentences shown per week", "shipped_week"),
+    ):
+        target = panels[title]["targets"][0]
+        assert target["format"] == "time_series"
+        assert "FROM grafana_shipped" in target["rawSql"]
+        assert f"kind = '{kind}'" in target["rawSql"]
+        assert "$__timeFilter(observed_at)" in target["rawSql"]

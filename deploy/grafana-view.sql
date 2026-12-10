@@ -6,6 +6,7 @@ CREATE OR REPLACE VIEW grafana_records AS
   SELECT id, source, kind, external_id,
          CASE WHEN source = 'checkin' THEN payload - 'note'
               WHEN source = 'letterboxd' THEN payload - 'review_text'
+              WHEN source = 'github' AND kind = 'merged_pr' THEN payload - 'title'
               ELSE payload END AS payload,
          observed_at
   FROM records
@@ -253,5 +254,20 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
     GRANT SELECT ON grafana_retyped_pattern TO grafana_ro;
+  END IF;
+END $$;
+
+-- Shipped log (#1232): PRs merged and sentences shown, as counts only. One row per merged PR
+-- (github / merged_pr, n = 1) and one per weekly log (shipped / shipped_week, n = number of
+-- sentences). Never the PR titles, authors, labels, sentences or links.
+CREATE OR REPLACE VIEW grafana_shipped AS
+  SELECT kind, observed_at,
+         CASE WHEN kind = 'shipped_week' THEN jsonb_array_length(payload->'items') ELSE 1 END AS n
+  FROM records
+  WHERE (source = 'github' AND kind = 'merged_pr') OR (source = 'shipped' AND kind = 'shipped_week');
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_shipped TO grafana_ro;
   END IF;
 END $$;

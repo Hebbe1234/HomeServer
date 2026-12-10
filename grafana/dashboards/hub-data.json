@@ -4379,6 +4379,74 @@
           "rawSql": "SELECT observed_at AS snapshot,\n       jsonb_array_length(payload->'tariffs') AS tariffs,\n       jsonb_path_query_array(payload, '$.subscriptions[*].dkk')::text AS \"subscriptions (DKK)\",\n       jsonb_path_query_array(payload, '$.fees[*].dkk')::text AS \"fees (DKK)\"\nFROM grafana_records\nWHERE source = 'meter' AND kind = 'meter_charges'\nORDER BY observed_at DESC\nLIMIT 1"
         }
       ]
+    },
+    {
+      "id": 100,
+      "type": "timeseries",
+      "title": "Shipped log: PRs merged per week",
+      "description": "Pull requests merged per week, counted from the stored merged_pr records (no titles). See the Shipped log wiki page.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 463
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) AS merged_prs\nFROM grafana_shipped\nWHERE kind = 'merged_pr' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "type": "timeseries",
+      "title": "Shipped log: sentences shown per week",
+      "description": "Sentences in the weekly Shipped log after the skip rules and grouping (at most 8).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 463
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       sum(n) AS sentences\nFROM grafana_shipped\nWHERE kind = 'shipped_week' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
