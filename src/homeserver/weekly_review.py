@@ -40,6 +40,7 @@ from homeserver.queries import (
     get_task_drift,
 )
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
+from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Record
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.store.repo import Repository
@@ -127,6 +128,7 @@ class WeeklyReview:
     )
     inflation_line: str | None = None  # 'Your prices rose X% ...'; None without data
     papercut_line: str | None = None  # '3 papercuts, 1 recurring'; None when none were logged
+    slow_drive_line: str | None = None  # 'Repeat slow drives: ...'; None without repeat causes
     circle: list[CircleRow] = field(default_factory=list)  # top 3 overdue people with free slots
     yield_line: str | None = None  # 'autopilot 4.1M tokens, 3 PRs; ...'; None without agent runs
 
@@ -460,6 +462,23 @@ def papercut_review_line(
     return cluster_review_line(cuts, week_start, tz)
 
 
+SLOW_DRIVE_TOP = 3
+SLOW_DRIVE_WEEKS = 8
+
+
+def slow_drive_review_line(repo: Repository, clock: Clock) -> str | None:
+    """The top 3 repeat slow-drive causes with average minutes lost; None when none repeat."""
+    top = [
+        c
+        for c in get_commute_causes(repo, clock, SLOW_DRIVE_WEEKS)
+        if c.repeat and c.kind != "none"
+    ][:SLOW_DRIVE_TOP]
+    if not top:
+        return None
+    parts = [f"{c.cause} {c.count}x, avg {round(c.avg_minutes_lost)} min" for c in top]
+    return "Repeat slow drives: " + "; ".join(parts)
+
+
 def horizon_review_line(
     snapshots: list[Record], repo: Repository, settings: Settings, week_start: date
 ) -> str | None:
@@ -738,6 +757,7 @@ def get_weekly_review(
         ship_line(repo, clock),
         inflation_review_line(repo, settings, clock),
         papercut_review_line(repo, week_start, tz, now),
+        slow_drive_review_line(repo, clock),
         circle,
         yield_review_line(repo, settings, clock, end),
     )

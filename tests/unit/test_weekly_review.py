@@ -20,6 +20,7 @@ class FakeRepo:
         self._success = success
         self.quests: list[Any] = []
         self.papercuts: list[Any] = []
+        self.slow_drives: list[Any] = []
         self.climate: list[Any] = []
         self.people: list[Any] = []
         self.session = SimpleNamespace(
@@ -59,6 +60,9 @@ class FakeRepo:
 
     def wish_events_since(self, since: datetime) -> list[Any]:
         return []
+
+    def list_slow_drives(self, since: datetime) -> list[Any]:
+        return [d for d in self.slow_drives if d.observed_at >= since]
 
     def papercuts_since(self, since: datetime) -> list[Any]:
         return [p for p in self.papercuts if p.created_at >= since]
@@ -132,6 +136,7 @@ def _review(
     people: list[Any] | None = None,
     climate: list[Any] | None = None,
     papercuts: list[Any] | None = None,
+    slow_drives: list[Any] | None = None,
 ):
     success = (
         dict.fromkeys(
@@ -145,6 +150,7 @@ def _review(
     repo.people = people or []
     repo.climate = climate or []
     repo.papercuts = papercuts or []
+    repo.slow_drives = slow_drives or []
     return get_weekly_review(repo, settings, FixedClock(now), week)  # type: ignore[arg-type]
 
 
@@ -887,3 +893,35 @@ def test_yield_line_omitted_without_runs_in_the_week() -> None:
     other_week = datetime(2026, 11, 10, 4, 0, tzinfo=UTC)
     assert _review([]).yield_line is None
     assert _review([_agent_run("autopilot", other_week)]).yield_line is None
+
+
+def _slow(days_ago: int, venue: str | None, lost: float, kind: str = "event") -> Any:
+    return SimpleNamespace(
+        observed_at=NOW - timedelta(days=days_ago),
+        direction="home_to_work",
+        minutes_lost=lost,
+        cause_kind=kind if venue else "none",
+        cause_label=venue or "no known cause",
+        venue=venue,
+    )
+
+
+def test_slow_drive_line_lists_top_three_repeat_offenders_with_average_minutes() -> None:
+    drives = [_slow(d, "Gigantium", 10) for d in (1, 8, 15)]
+    drives += [_slow(d, "Messecenter", 6) for d in (2, 9, 16, 23)]
+    drives += [_slow(d, "Arena", 4) for d in (3, 10, 17)]
+    drives += [_slow(d, "Hall", 3) for d in (4, 11, 18)]
+    drives += [_slow(5, "Once", 20)]
+    line = _review([], slow_drives=drives).slow_drive_line
+    assert (
+        line == "Repeat slow drives: Messecenter 4x, avg 6 min; "
+        "Gigantium 3x, avg 10 min; Arena 3x, avg 4 min"
+    )
+
+
+def test_slow_drive_line_omitted_without_repeat_causes() -> None:
+    assert _review([]).slow_drive_line is None
+    drives = [_slow(1, "Gigantium", 10), _slow(8, "Gigantium", 10)]
+    assert _review([], slow_drives=drives).slow_drive_line is None
+    unknown = [_slow(d, None, 5) for d in (1, 8, 15)]
+    assert _review([], slow_drives=unknown).slow_drive_line is None
