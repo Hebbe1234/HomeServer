@@ -4311,6 +4311,74 @@
           "rawSql": "SELECT date_trunc('month', observed_at) AS time,\n       payload->>'reason' AS metric,\n       count(DISTINCT external_id) AS days\nFROM grafana_records\nWHERE source = 'guest_mode' AND kind = 'guest_day' AND $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 98,
+      "type": "timeseries",
+      "title": "Meter: kWh per day against mean temperature",
+      "description": "Daily electricity use from the smart meter (Eloverblik) next to the day's mean outdoor temperature. The forecast model fits exactly this relationship; see the Meter wiki page.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 455
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT (m.payload->>'day')::timestamp AT TIME ZONE 'Europe/Copenhagen' AS time,\n       (m.payload->>'total_kwh')::float AS \"kWh per day\",\n       (SELECT round(avg((w.payload->>'temperature_c')::float)::numeric, 1)\n        FROM grafana_records w\n        WHERE w.source = 'weather'\n          AND (w.observed_at AT TIME ZONE 'Europe/Copenhagen')::date = (m.payload->>'day')::date) AS \"Mean temperature (C)\"\nFROM grafana_records m\nWHERE m.source = 'meter' AND m.kind = 'meter_day' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 99,
+      "type": "table",
+      "title": "Meter: latest charges snapshot",
+      "description": "Latest tariff, subscription and fee snapshot the bill forecast prices with (counts and DKK sums; the forecast itself is computed on request by GET /meter, not stored).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 455
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS snapshot,\n       jsonb_array_length(payload->'tariffs') AS tariffs,\n       jsonb_path_query_array(payload, '$.subscriptions[*].dkk')::text AS \"subscriptions (DKK)\",\n       jsonb_path_query_array(payload, '$.fees[*].dkk')::text AS \"fees (DKK)\"\nFROM grafana_records\nWHERE source = 'meter' AND kind = 'meter_charges'\nORDER BY observed_at DESC\nLIMIT 1"
+        }
+      ]
     }
   ]
 }
