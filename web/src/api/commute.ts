@@ -19,6 +19,8 @@ export interface CommuteDirection {
   live: boolean;
   verdict: CommuteVerdict | null;
   next_typical: NextTypical | null;
+  cause?: string | null; // short cause of a slow drive, "no known cause", null when not slow
+  minutes_lost?: number | null;
 }
 
 export interface Commute {

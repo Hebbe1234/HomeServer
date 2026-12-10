@@ -16,6 +16,8 @@ export function isRushHours(now: Date): boolean {
   return (minutes >= 6 * 60 && minutes < 9 * 60) || (minutes >= 14 * 60 + 30 && minutes < 18 * 60);
 }
 
+const NO_CAUSE = "no known cause";
+
 const minutesOf = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 
 function directionLabel(direction: string): string {
@@ -78,7 +80,16 @@ export function CommuteNote({ commute, now }: Props) {
         <span className="commute-value">{minutes}</span> <span className="commute-unit">min</span>
       </div>
       {d.live && rush ? (
-        d.verdict && <div className="commute-verdict">{verdictText(d)}</div>
+        d.verdict && (
+          <>
+            <div className="commute-verdict">{verdictText(d)}</div>
+            {d.cause && (
+              <div className={`commute-cause${d.cause === NO_CAUSE ? " commute-cause-none" : ""}`}>
+                {d.cause}
+              </div>
+            )}
+          </>
+        )
       ) : (
         <div className="commute-age">
           {d.live ? "just now" : `${formatAge(d.latest.observed_at, now)} ago`}

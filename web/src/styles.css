@@ -1865,6 +1865,16 @@ body {
   margin-top: 0.1em;
 }
 
+.commute-cause {
+  margin-top: 0.1em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.commute-cause-none {
+  color: var(--muted);
+}
+
 .commute-next {
   margin-top: 0.2em;
   font-size: 0.85em;

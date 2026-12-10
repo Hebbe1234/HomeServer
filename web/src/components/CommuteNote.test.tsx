@@ -69,6 +69,24 @@ describe("CommuteNote in the rush hours", () => {
     expect(screen.getByText("+12 min · leave a bit earlier")).toBeInTheDocument();
   });
 
+  it("slow with a cause: the cause follows the extra minutes", () => {
+    const d = direction({ verdict: "slower", delta_seconds: 540, cause: "ice hockey at Gigantium 19:30", minutes_lost: 9 });
+    render(<CommuteNote commute={commute(d)} now={MORNING} />);
+    expect(screen.getByText("ice hockey at Gigantium 19:30")).toHaveClass("commute-cause");
+    expect(screen.queryByText(/^no known cause/)).toBeNull();
+  });
+
+  it("slow without a cause: shows no known cause quietly", () => {
+    const d = direction({ verdict: "much_slower", delta_seconds: 720, cause: "no known cause", minutes_lost: 12 });
+    render(<CommuteNote commute={commute(d)} now={MORNING} />);
+    expect(screen.getByText("no known cause")).toHaveClass("commute-cause", "commute-cause-none");
+  });
+
+  it("normal drive: no cause line", () => {
+    const { container } = render(<CommuteNote commute={commute(direction({ cause: null }))} now={MORNING} />);
+    expect(container.querySelector(".commute-cause")).toBeNull();
+  });
+
   it("learning: plain time, never a comparison", () => {
     render(<CommuteNote commute={commute(direction({ verdict: "learning", delta_seconds: null }))} now={MORNING} />);
     expect(screen.getByText("learning typical times")).toBeInTheDocument();
