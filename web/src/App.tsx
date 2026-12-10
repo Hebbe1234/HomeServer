@@ -39,6 +39,9 @@ import {
 } from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
+import { PocketCard } from "./components/PocketCard";
+import { inPocketWindow } from "./pocket";
+import { usePocket } from "./hooks/usePocket";
 import { LightNote } from "./components/LightNote";
 import { SunPatchNote } from "./components/SunPatchNote";
 import { NatureNote } from "./components/NatureNote";
@@ -152,6 +155,7 @@ function DayScreen() {
   const prices = usePrices();
   const fuel = useFuel();
   const commute = useCommute();
+  const pocket = usePocket();
   const filmNight = useFilmNight();
   const streamingNow = useStreamingNow();
   const arrShelf = useArrShelf();
@@ -361,6 +365,13 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
+          {offset === 0 && shown("pocket") && inPocketWindow(pocket, now) && (
+            <div className="slot" data-slot="pocket">
+              <TrackedCard id="pocket">
+                <PocketCard pocket={pocket} now={now} />
+              </TrackedCard>
+            </div>
+          )}
           {(prices || fuel) && budget.show("price") && (
             <div className="slot" data-slot="prices">
               <TrackedCard id="price">
