@@ -4687,6 +4687,51 @@
           "rawSql": "SELECT observed_at AS time,\n       (payload->>'mbit_per_s')::float AS \"Mbit/s\"\nFROM grafana_records\nWHERE source = 'line' AND kind = 'download' AND (payload->>'ok')::boolean AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 107,
+      "type": "barchart",
+      "title": "Worth it?: verdicts per category",
+      "description": "How many past purchases per budget category the owner answered yes, meh or no on the Day card. Counts only: no amounts, dates or transaction ids.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 495
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "stacking": "normal",
+        "xField": "category",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(category, 'Uncategorised') AS category,\n       count(*) FILTER (WHERE verdict = 'yes') AS yes,\n       count(*) FILTER (WHERE verdict = 'meh') AS meh,\n       count(*) FILTER (WHERE verdict = 'no') AS no\nFROM grafana_purchase_verdict\nWHERE $__timeFilter(answered_at)\nGROUP BY 1\nORDER BY count(*) DESC"
+        }
+      ]
     }
   ]
 }

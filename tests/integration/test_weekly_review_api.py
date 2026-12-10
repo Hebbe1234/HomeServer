@@ -241,3 +241,41 @@ async def test_review_plans_line_needs_a_price_tag(app: FastAPI, session: Sessio
     session.flush()
 
     assert (await get(app)).json()["plans_line"] == "Plans ~300 kr, Eating out has 600 left"
+
+
+def _answer_purchases(session: Session, answers: list[tuple[str, str, str]]) -> None:
+    repo = Repository(session)
+    for tid, category, verdict in answers:
+        repo.upsert_record(
+            Record(
+                "ynab",
+                "transaction",
+                tid,
+                {"id": tid, "date": "2026-09-01", "amount": -800.0, "category_name": category},
+                NOW,
+            )
+        )
+        repo.set_purchase_verdict(tid, verdict, NOW)
+    session.flush()
+
+
+async def test_review_worth_it_mirror_needs_five_verdicts_and_the_first_review_of_a_month(
+    app: FastAPI, session: Session
+) -> None:
+    first = {"week_start": "2026-10-26"}  # its Sunday is 1 November
+    answers = [
+        ("a", "Electronics", "yes"),
+        ("b", "Electronics", "no"),
+        ("c", "Electronics", "meh"),
+        ("d", "Electronics", "no"),
+    ]
+    _answer_purchases(session, answers)
+    assert (await get(app, first)).json()["worth_it_lines"] == []
+
+    _answer_purchases(session, [("e", "Hobbies", "yes")])
+
+    assert (await get(app, first)).json()["worth_it_lines"] == [
+        "Electronics: 1 of 4 worth it",
+        "Hobbies: 1 of 1 worth it",
+    ]
+    assert (await get(app, {"week_start": "2026-11-16"})).json()["worth_it_lines"] == []
