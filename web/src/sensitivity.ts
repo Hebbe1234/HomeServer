@@ -25,6 +25,7 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   search: "private", // search reaches everything
   admin: "private",
   sources: "private",
+  "worth-it": "private", // purchases and amounts
   pocket: "private", // errand tasks and gift ideas
   "tomorrow-preview": "private", // may list tasks
   // public: everything else on the screen
