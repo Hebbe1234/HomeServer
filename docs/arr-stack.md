@@ -14,6 +14,10 @@ Then deploy as usual. All three UIs listen on loopback only: Sonarr 8989, Radarr
 
 The overlay also runs qBittorrent (web UI on loopback 8080, peer port 6881). Sonarr, Radarr and qBittorrent all mount `${MEDIA_DIR}` (set it in `/opt/homeserver/.env`, e.g. `/srv/media`) as `/data`, so imports are hardlinks: `/data/downloads`, `/data/movies`, `/data/tv`. Jellyfin (`compose.media.yaml`) mounts the same `MEDIA_DIR` read-only. The prowlarr container uses public DNS because some Danish ISP resolvers block indexer hosts.
 
+## VPN (PIA via gluetun)
+
+qBittorrent runs inside gluetun's network (kill switch). In `/opt/homeserver/.env` set `PIA_OPENVPN_USER` and `PIA_OPENVPN_PASSWORD` (the OpenVPN username, starts with `p`, and its password from the PIA control panel; not the account login) and optionally `PIA_SERVER_REGIONS` (default Netherlands, a port-forwarding region). Sonarr/Radarr reach qBittorrent at host `gluetun`, port 8080. The forwarded port is pushed into qBittorrent automatically. Check: `docker exec homeserver-gluetun-1 wget -qO- https://ipinfo.io`. Without the credentials the overlay does not start.
+
 ## API keys
 
 Each app generates its own key on first start. It is under Settings > General > Security in the UI, and in `/config/config.xml` inside the container (volumes `sonarrconfig`, `radarrconfig`, `prowlarrconfig`). The hub reads them from `/opt/homeserver/.env`; never commit them:

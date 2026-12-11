@@ -69,8 +69,46 @@ services:
         max-file: "3"
     restart: unless-stopped
 
+  # All torrent traffic leaves through the PIA tunnel. qBittorrent shares gluetun's network
+  # namespace, so if the tunnel drops it has no connection at all (kill switch).
+  # Needs PIA_OPENVPN_USER / PIA_OPENVPN_PASSWORD in .env (the OpenVPN credentials from the
+  # PIA control panel, not the account login). See docs/arr-stack.md.
+  gluetun:
+    image: qmcgaw/gluetun:v3.40.0
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - VPN_SERVICE_PROVIDER=private internet access
+      - VPN_TYPE=openvpn
+      - OPENVPN_USER=${PIA_OPENVPN_USER:?set PIA_OPENVPN_USER in .env}
+      - OPENVPN_PASSWORD=${PIA_OPENVPN_PASSWORD:?set PIA_OPENVPN_PASSWORD in .env}
+      # Port forwarding only exists on some regions.
+      - SERVER_REGIONS=${PIA_SERVER_REGIONS:-Netherlands}
+      - VPN_PORT_FORWARDING=on
+      - VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -O- --retry-connrefused --post-data "json={\"listen_port\":{{PORTS}}}" http://127.0.0.1:8080/api/v2/app/setPreferences'
+      # Let Sonarr/Radarr (docker network) reach the qBittorrent web UI through gluetun.
+      - FIREWALL_INPUT_PORTS=8080
+      - FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12
+      - TZ=${TZ:-Europe/Copenhagen}
+    ports:
+      # qBittorrent web UI, loopback only.
+      - "127.0.0.1:8080:8080"
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
   qbittorrent:
     image: lscr.io/linuxserver/qbittorrent:5.0.4
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
     environment:
       - PUID=1000
       - PGID=1000
@@ -79,11 +117,6 @@ services:
     volumes:
       - qbittorrentconfig:/config
       - ${MEDIA_DIR:-./media}:/data
-    ports:
-      # Web UI on loopback only; the peer port is published for incoming connections.
-      - "127.0.0.1:8080:8080"
-      - "6881:6881"
-      - "6881:6881/udp"
     mem_limit: 512m
     logging:
       driver: json-file
