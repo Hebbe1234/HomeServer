@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetSession } from "./api/awaySession";
 import App from "./App";
 import { clearSourcePages, registerSourcePage } from "./pages/registry";
 
@@ -32,6 +33,27 @@ describe("App routing", () => {
     expect(screen.getByText("Page not found")).toBeInTheDocument();
     go("#/");
     expect(screen.getByLabelText("Timeline")).toBeInTheDocument();
+  });
+
+  it("keeps the in-use heartbeat running on a topic page, not just on the Day screen", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-11T10:00:00Z"));
+      resetSession();
+      localStorage.clear();
+      window.location.hash = "#/t/me";
+      render(<App />);
+      expect(screen.queryByLabelText("Timeline")).toBeNull();
+      expect(localStorage.getItem("night-shift-last-active")).toBe("2026-12-11T10:00:00.000Z");
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(localStorage.getItem("night-shift-last-active")).toBe("2026-12-11T10:01:00.000Z");
+    } finally {
+      vi.useRealTimers();
+      resetSession();
+      localStorage.clear();
+    }
   });
 
   it("stores seenAt when a source page opens, but not for an unknown page", () => {

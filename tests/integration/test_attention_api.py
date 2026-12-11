@@ -127,6 +127,31 @@ async def test_attention_arr_disk_warning(app: FastAPI, session: Session) -> Non
     assert "90%" in body["items"][0]["text"]
 
 
+async def disk_text(app: FastAPI, session: Session, used: int) -> str:
+    repo = Repository(session)
+    repo.upsert_record(Record("arr", "queue", "radarr", {"service": "radarr", "items": []}, NOW))
+    repo.upsert_record(
+        Record(
+            "server",
+            "metrics",
+            "m",
+            {"disks": [{"path": "/data", "used_bytes": used, "total_bytes": 1000}]},
+            NOW,
+        )
+    )
+    session.flush()
+    return (await get(app)).json()["items"][0]["text"]
+
+
+async def test_attention_arr_disk_rounds_half_up(app: FastAPI, session: Session) -> None:
+    # Same as Math.round in the web's arrDiskText: 86.5 -> 87, not banker's 86.
+    assert "87%" in await disk_text(app, session, 865)
+
+
+async def test_attention_arr_disk_rounds_down_below_half(app: FastAPI, session: Session) -> None:
+    assert "86%" in await disk_text(app, session, 864)
+
+
 async def test_attention_welfare_nudge(app: FastAPI, session: Session) -> None:
     welfare_nudge(session, app)
     body = (await get(app)).json()
