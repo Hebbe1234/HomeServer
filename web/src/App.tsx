@@ -8,6 +8,9 @@ import { GuestFace } from "./components/GuestFace";
 import { guestPlan, isPrivateCard } from "./sensitivity";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
+import { AlmanacCard, ALMANAC_URGENT_DAYS, almanacCards } from "./components/AlmanacCard";
+import { dismissAlmanac, snoozeAlmanac } from "./api/almanac";
+import { useAlmanac } from "./hooks/useAlmanac";
 import { StillTrueCard } from "./components/StillTrueCard";
 import { confirmFact } from "./api/facts";
 import { useFacts } from "./hooks/useFacts";
@@ -181,6 +184,7 @@ function DayScreen() {
   const brief = useBrief();
   const graveyard = useGraveyard();
   const facts = useFacts();
+  const almanac = useAlmanac();
   const triage = useTriage();
   const quest = useQuest();
   const worthIt = useWorthIt();
@@ -338,6 +342,11 @@ function DayScreen() {
     {
       id: "graveyard",
       present: offset === 0 && shown("graveyard") && !!graveyard && graveyard.tasks.length > 0,
+    },
+    {
+      id: "almanac",
+      present: offset === 0 && almanacCards(almanac).length > 0,
+      urgent: almanacCards(almanac).some((i) => i.days_until <= ALMANAC_URGENT_DAYS),
     },
     { id: "facts", present: offset === 0 && shown("facts") && !!facts && facts.due_count > 0 },
     { id: "rhythms", present: offset === 0 && shown("rhythms") && !!rhythms && rhythms.length > 0 },
@@ -627,6 +636,15 @@ function DayScreen() {
             </TrackedCard>
           )}
           {offset === 0 && shown("triage") && <TriageLink triage={triage} />}
+          {offset === 0 && budget.show("almanac") && (
+            <TrackedCard id="almanac">
+              <AlmanacCard
+                items={almanac}
+                onDismiss={dismissAlmanac}
+                onSnooze={(id, days) => snoozeAlmanac(id, addDays(isoDate(now), days))}
+              />
+            </TrackedCard>
+          )}
           {offset === 0 && shown("facts") && budget.show("facts") && (
             <TrackedCard id="facts">
               <StillTrueCard facts={facts} onConfirm={(key) => confirmFact(key)} />

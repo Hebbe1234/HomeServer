@@ -122,6 +122,27 @@ def visible_entries(
     return sorted(out, key=lambda p: (p[1], p[0].id))
 
 
+REVIEW_DAYS = 30
+
+
+def review_lines(
+    entries: Iterable[Entry],
+    today: date,
+    dismissals: Iterable[Dismissal],
+    horizon_days: int = REVIEW_DAYS,
+) -> list[str]:
+    """Weekly-review rows for the dates due within `horizon_days`, soonest first, leaving out
+    what the owner dismissed or snoozed: '31 Dec (in 20 days): title'."""
+    lines: list[str] = []
+    for entry, found in visible_entries(entries, today, horizon_days, dismissals):
+        n = (found - today).days
+        when = "today" if n == 0 else f"in {n} day" + ("" if n == 1 else "s")
+        if entry.approx:
+            when += ", approx"
+        lines.append(f"{found.day} {found:%b} ({when}): {entry.title}")
+    return lines
+
+
 def _int(value: object, what: str, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise AlmanacError(f"almanac: {what} must be a whole number {low}..{high}")
