@@ -8,6 +8,9 @@ import { GuestFace } from "./components/GuestFace";
 import { guestPlan, isPrivateCard } from "./sensitivity";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
+import { StillTrueCard } from "./components/StillTrueCard";
+import { confirmFact } from "./api/facts";
+import { useFacts } from "./hooks/useFacts";
 import { QuestCard } from "./components/QuestCard";
 import { WorthItCard } from "./components/WorthItCard";
 import { NightShiftCard } from "./components/NightShiftCard";
@@ -177,6 +180,7 @@ function DayScreen() {
   const sky = useSky();
   const brief = useBrief();
   const graveyard = useGraveyard();
+  const facts = useFacts();
   const triage = useTriage();
   const quest = useQuest();
   const worthIt = useWorthIt();
@@ -335,6 +339,7 @@ function DayScreen() {
       id: "graveyard",
       present: offset === 0 && shown("graveyard") && !!graveyard && graveyard.tasks.length > 0,
     },
+    { id: "facts", present: offset === 0 && shown("facts") && !!facts && facts.due_count > 0 },
     { id: "rhythms", present: offset === 0 && shown("rhythms") && !!rhythms && rhythms.length > 0 },
     { id: "circle", present: offset === 0 && shown("circle") && now.getDay() === 0 && !!circle },
   ];
@@ -622,6 +627,11 @@ function DayScreen() {
             </TrackedCard>
           )}
           {offset === 0 && shown("triage") && <TriageLink triage={triage} />}
+          {offset === 0 && shown("facts") && budget.show("facts") && (
+            <TrackedCard id="facts">
+              <StillTrueCard facts={facts} onConfirm={(key) => confirmFact(key)} />
+            </TrackedCard>
+          )}
           {offset === 0 && shown("graveyard") && budget.show("graveyard") && (
             <TrackedCard id="graveyard">
               <GraveyardCard graveyard={graveyard} />

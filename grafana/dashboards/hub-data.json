@@ -4732,6 +4732,39 @@
           "rawSql": "SELECT coalesce(category, 'Uncategorised') AS category,\n       count(*) FILTER (WHERE verdict = 'yes') AS yes,\n       count(*) FILTER (WHERE verdict = 'meh') AS meh,\n       count(*) FILTER (WHERE verdict = 'no') AS no\nFROM grafana_purchase_verdict\nWHERE $__timeFilter(answered_at)\nGROUP BY 1\nORDER BY count(*) DESC"
         }
       ]
+    },
+    {
+      "id": 108,
+      "type": "table",
+      "title": "Facts ledger: days since last confirmed",
+      "description": "Age in days of each assumption's last confirmation (registry key only, never the value). Oldest first.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 503
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT key AS fact,\n       confirmed_at,\n       date_part('day', now() - confirmed_at)::int AS days_since\nFROM grafana_fact_confirmation\nORDER BY confirmed_at"
+        }
+      ]
     }
   ]
 }

@@ -18,6 +18,7 @@ import {
 } from "../api/admin";
 import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
 import DeadCards from "../components/DeadCards";
+import FactsLedger from "../components/FactsLedger";
 import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
 import CirclePeople from "../components/CirclePeople";
@@ -371,6 +372,7 @@ export default function AdminPage() {
       {error && <p className="net-error" role="alert">{error}</p>}
       <AddForm onDone={refresh} onError={setError} />
       <FieldWarnings />
+      <FactsLedger />
       <DeadCards />
       <WishGaps />
       <Papercuts />

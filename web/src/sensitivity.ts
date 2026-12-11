@@ -17,6 +17,7 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   brief: "private", // summarises tasks, sleep and money
   tripwires: "private", // price and budget alerts
   graveyard: "private", // tasks
+  facts: "private", // home and work assumptions
   triage: "private", // tasks
   rhythms: "private", // habits and tasks
   circle: "private", // people

@@ -230,6 +230,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Ship clock: closed per day and queue length",
         "Ship clock: hours from issue to merge",
         "Pruning review: answers",
+        "Facts ledger: days since last confirmed",
         "Papercuts: logged per week by card",
         "Papercuts: clusters filed as issues",
         "Ark: zim size and age per book",
@@ -290,6 +291,7 @@ READABLE = {
     "grafana_retyped_pattern",
     "grafana_shipped",
     "grafana_purchase_verdict",
+    "grafana_fact_confirmation",
 }
 
 
@@ -1243,3 +1245,14 @@ def test_purchase_verdict_view_and_panel_expose_counts_per_category_only() -> No
     ]
     assert "FROM grafana_purchase_verdict" in target["rawSql"]
     assert "$__timeFilter(answered_at)" in target["rawSql"]
+
+
+def test_facts_ledger_view_and_panel_show_keys_and_times_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_fact_confirmation") :].split(";")[0]
+    assert "FROM fact_confirmation" in view and "SELECT *" not in view
+    assert "GRANT SELECT ON grafana_fact_confirmation TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Facts ledger: days since last confirmed"][
+        "targets"
+    ][0]
+    assert "FROM grafana_fact_confirmation" in target["rawSql"]
