@@ -27,6 +27,21 @@ class JellyfinMovie:
     last_played: datetime | None
 
 
+@dataclass(frozen=True)
+class JellyfinMedia:
+    item_id: str
+    kind: str  # "movie" | "series"
+    title: str
+    year: int | None
+    genres: list[str]
+    overview: str | None
+    runtime_min: int | None
+    rating: float | None
+    official_rating: str | None
+    has_poster: bool
+    added: datetime | None
+
+
 def _dt(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -94,3 +109,44 @@ async def fetch_movies(
                 last_played=last,
             )
     return list(movies.values())
+
+
+async def fetch_media(
+    client: httpx.AsyncClient, base_url: str, api_key: str
+) -> list[JellyfinMedia]:
+    """Movies and series with rich metadata; one pass with the first user (contents are shared)."""
+    base = base_url.rstrip("/")
+    client.headers["X-Emby-Token"] = api_key
+    users = await _get(client, f"{base}/Users")
+    if not users:
+        return []
+    data = await _get(
+        client,
+        f"{base}/Items",
+        {
+            "UserId": str(users[0]["Id"]),
+            "IncludeItemTypes": "Movie,Series",
+            "Recursive": "true",
+            "Fields": "Genres,Overview,DateCreated,ProductionYear,CommunityRating,OfficialRating",
+        },
+    )
+    out: list[JellyfinMedia] = []
+    for item in data.get("Items", []):
+        ticks = item.get("RunTimeTicks")
+        rating = item.get("CommunityRating")
+        out.append(
+            JellyfinMedia(
+                item_id=str(item["Id"]),
+                kind="series" if item.get("Type") == "Series" else "movie",
+                title=str(item["Name"]),
+                year=item.get("ProductionYear"),
+                genres=[str(g) for g in item.get("Genres") or []],
+                overview=item.get("Overview") or None,
+                runtime_min=round(ticks / 600_000_000) if isinstance(ticks, int) else None,
+                rating=float(rating) if isinstance(rating, int | float) else None,
+                official_rating=item.get("OfficialRating") or None,
+                has_poster=bool((item.get("ImageTags") or {}).get("Primary")),
+                added=_dt(item.get("DateCreated")),
+            )
+        )
+    return out

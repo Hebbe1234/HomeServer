@@ -1,0 +1,35 @@
+{
+  "Items": [
+    {
+      "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "Name": "Perfect Days",
+      "Type": "Movie",
+      "ProductionYear": 2023,
+      "Genres": ["Drama"],
+      "Overview": "A Tokyo toilet cleaner finds beauty in routine.",
+      "RunTimeTicks": 74400000000,
+      "CommunityRating": 7.9,
+      "OfficialRating": "PG",
+      "DateCreated": "2026-11-01T10:00:00.0000000Z",
+      "ImageTags": {"Primary": "tag1"}
+    },
+    {
+      "Id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "Name": "The Bridge",
+      "Type": "Series",
+      "ProductionYear": 2011,
+      "Genres": ["Crime", "Drama"],
+      "Overview": "A body is found on the Oresund bridge.",
+      "RunTimeTicks": 36000000000,
+      "CommunityRating": 8.6,
+      "OfficialRating": "TV-MA",
+      "DateCreated": "2026-11-05T08:30:00.0000000Z",
+      "ImageTags": {"Primary": "tag2"}
+    },
+    {
+      "Id": "ffffffffffffffffffffffffffffffff",
+      "Name": "Bare Item",
+      "Type": "Movie"
+    }
+  ]
+}
