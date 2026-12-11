@@ -7,12 +7,16 @@ import { GuestChip } from "./components/GuestChip";
 import { GuestFace } from "./components/GuestFace";
 import { guestPlan, isPrivateCard } from "./sensitivity";
 import { AttentionLine } from "./components/AttentionLine";
+import { saveCheckin } from "./api/checkin";
 import { BriefCard } from "./components/BriefCard";
+import { CheckinNote } from "./components/CheckinNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { SearchBox } from "./components/SearchBox";
+import { LibraryNote } from "./components/LibraryNote";
+import { PriceCard } from "./components/PriceCard";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
 import { SourcesRow } from "./components/SourcesRow";
@@ -46,6 +50,10 @@ import { markSeen } from "./sourceSeen";
 import { TRIAGE_HREF, useEscapeToDay, useRoute, type Route } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useAttention } from "./hooks/useAttention";
+import { useCheckins } from "./hooks/useCheckins";
+import { useFuel } from "./hooks/useFuel";
+import { useLibrary } from "./hooks/useLibrary";
+import { usePrices } from "./hooks/usePrices";
 import { useBrief } from "./hooks/useBrief";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
@@ -69,6 +77,10 @@ function DayScreen() {
   );
   const serverHealth = useServerHealth();
   const brief = useBrief();
+  const library = useLibrary();
+  const checkins = useCheckins();
+  const prices = usePrices();
+  const fuel = useFuel();
   const { items: attention, refetch: refetchAttention } = useAttention();
   const triage = useTriage();
   const badges = useSourceBadges();
@@ -264,6 +276,27 @@ function DayScreen() {
             )}
           </div>
           {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
+          {(prices || fuel) && (
+            <div className="slot" data-slot="prices">
+              <TrackedCard id="price">
+                <PriceCard prices={prices} fuel={fuel} now={now} />
+              </TrackedCard>
+            </div>
+          )}
+          {library && (
+            <div className="slot" data-slot="library">
+              <TrackedCard id="library">
+                <LibraryNote library={library} now={now} />
+              </TrackedCard>
+            </div>
+          )}
+          {shown("checkin") && checkins && (
+            <div className="slot" data-slot="checkin">
+              <TrackedCard id="checkin">
+                <CheckinNote today={checkins.today} save={saveCheckin} />
+              </TrackedCard>
+            </div>
+          )}
           <TopicLinks />
           {shown("sources") && <SourcesRow badges={badges} fresh={newSources} />}
           {shown("admin") && <AdminLink />}

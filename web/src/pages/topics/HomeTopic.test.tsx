@@ -105,7 +105,7 @@ async function open(hash: string) {
   });
 }
 
-const HOME_PATHS = ["/pocket", "/prices", "/fuel", "/commute", "/film-night", "/streaming/now", "/arr", "/shelf-trim", "/shipped"];
+const HOME_PATHS = ["/pocket", "/commute", "/film-night", "/streaming/now", "/arr", "/shelf-trim", "/shipped"];
 
 describe("Today & home topic page", () => {
   it("shows its cards when data is present", async () => {
@@ -113,12 +113,11 @@ describe("Today & home topic page", () => {
     expect(await screen.findByRole("heading", { name: "Today & home" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Take with you" })).toBeInTheDocument();
     expect(screen.getByText("Umbrella")).toBeInTheDocument();
-    expect(screen.getByText("123")).toBeInTheDocument(); // electricity price
     expect(screen.getByRole("region", { name: "Commute" })).toBeInTheDocument();
     expect(screen.getByText(/New on your shelf: Heat/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "New this week" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pet"]')).toBeNull(); // the pet lives on the Hub page only
-    expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="prices"]')).toBeNull(); // the prices live on the first page
   });
 
   it("shows the film night card on a Friday", async () => {
