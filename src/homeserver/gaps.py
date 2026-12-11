@@ -7,6 +7,7 @@ the first logged run (we cannot tell). For a source whose past cannot be fetched
 """
 
 import math
+from bisect import bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -78,6 +79,9 @@ def coverage(
     """
     run_list = sorted(runs, key=lambda r: r.started_at)
     first = run_list[0].started_at if run_list else None
+    # Only successful runs count; sorted by time, so a day's runs are a bisected slice.
+    ok_runs = [r for r in run_list if r.ok]
+    ok_times = [r.started_at for r in ok_runs]
     today = now.astimezone(tz).date()
     result: list[DayCoverage] = []
     for offset in range(days - 1, -1, -1):
@@ -88,19 +92,19 @@ def coverage(
         covered = max(0.0, (hi - lo).total_seconds())
         known = first is not None and first < end
         expected = expected_runs_per_day * covered / 86400 if known else 0.0
-        in_day = [r for r in run_list if r.ok and start <= r.started_at < end]
+        in_day = ok_runs[bisect_left(ok_times, start) : bisect_left(ok_times, end)]
         healed = any(r.backfill for r in in_day)
         ok = sum(1 for r in in_day if not r.backfill)
         if healed:  # a backfilled day counts as fully collected
             ok = max(ok, math.ceil(expected_runs_per_day * (end - start).total_seconds() / 86400))
         state = _classify(ok, expected, known, replayable)
-        hours = _hours(run_list, start, end, first, now, replayable, healed) if dense else None
+        hours = _hours(ok_times, start, end, first, now, replayable, healed) if dense else None
         result.append(DayCoverage(day, state, ok, round(expected), hours))
     return result
 
 
 def _hours(
-    runs: list[Run],
+    ok_times: list[datetime],  # start times of the successful runs, sorted
     start: datetime,
     end: datetime,
     first: datetime | None,
@@ -114,7 +118,7 @@ def _hours(
         hour_end = hour_start + timedelta(hours=1)
         if first is None or first >= hour_end or hour_start >= now:
             states.append("unknown")
-        elif healed or any(r.ok and hour_start <= r.started_at < hour_end for r in runs):
+        elif healed or bisect_left(ok_times, hour_start) < bisect_left(ok_times, hour_end):
             states.append("complete")
         else:
             states.append("missing" if replayable else "permanent")
