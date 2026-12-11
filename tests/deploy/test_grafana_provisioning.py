@@ -200,6 +200,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Plain-text life: files written per night",
         "Plain-text life: last run and last error",
         "Drop box: captures per week",
+        "Mail capture: items per week",
         "Nature radar: sightings and species per week",
         "Nature radar: last run",
         "Light budget: estimated outdoor daylight minutes per week",
@@ -347,7 +348,9 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(started_at)" in sql
                     )
                     or (
-                        panel["title"].startswith(("Tripwires:", "Drop box:", "Taste ledger:"))
+                        panel["title"].startswith(
+                            ("Tripwires:", "Drop box:", "Mail capture:", "Taste ledger:")
+                        )
                         and "$__timeFilter(created_at)" in sql
                     )
                     or (
@@ -761,9 +764,12 @@ def test_capture_view_exposes_no_content_columns() -> None:
     view = sql[sql.index("VIEW grafana_capture") :].split(";")[0]
     assert "FROM capture" in view
     assert "SELECT *" not in view
+    # The one use of `app` is the boolean flag; the value itself is never selected.
+    assert "(app = 'mail') AS via_mail" in view
+    exposed = view.replace("(app = 'mail') AS via_mail", "")
     for hidden in ("text", "url", "app", "archive"):
-        assert hidden not in view
-    for column in ("kind", "created_at", "status"):
+        assert hidden not in exposed
+    for column in ("kind", "created_at", "status", "via_mail"):
         assert column in view
     assert "GRANT SELECT ON grafana_capture TO grafana_ro" in sql
 
@@ -774,6 +780,13 @@ def test_drop_box_panel_charts_captures_per_week_and_status() -> None:
     assert "FROM grafana_capture" in sql
     assert "date_trunc('week', created_at)" in sql and "status" in sql
     assert "$__timeFilter(created_at)" in sql
+
+
+def test_mail_capture_panel_counts_mail_captures_per_week() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Mail capture: items per week"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_capture" in sql and "WHERE via_mail" in sql
+    assert "date_trunc('week', created_at)" in sql and "$__timeFilter(created_at)" in sql
 
 
 def test_pencilled_panel_reads_the_whitelisted_weekly_record() -> None:

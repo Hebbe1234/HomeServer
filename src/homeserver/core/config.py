@@ -194,6 +194,14 @@ class Settings(BaseSettings):
     # Retyped (#1080): off unless true. Reads only the owner's own typed prompts from the
     # claude-usage transcript copy, locally, to spot instructions that keep coming back.
     retyped_enabled: bool = False
+    # Mail capture: poll a dedicated IMAP mailbox and turn mail from the allow-listed senders
+    # (comma separated) into captures. Off unless enabled and fully configured.
+    mail_capture_enabled: bool = False
+    mail_imap_host: str | None = None
+    mail_imap_port: int = Field(default=993, gt=0)
+    mail_imap_user: str | None = None
+    mail_imap_password: str | None = None
+    mail_allowed_senders: str = ""
     # Directory of the scheduled agents' run logs (read-only mount); the agent_runs source is
     # registered when set and stays idle while the directory is missing.
     agent_log_dir: str | None = None
@@ -477,6 +485,10 @@ class Settings(BaseSettings):
         )
 
     @property
+    def mail_allowed_sender_list(self) -> list[str]:
+        return [a.strip().lower() for a in self.mail_allowed_senders.split(",") if a.strip()]
+
+    @property
     def trusted_network_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
         return parse_networks(self.trusted_networks)
 
@@ -488,6 +500,9 @@ class Settings(BaseSettings):
         "garmin_email",
         "garmin_password",
         "claude_usage_dir",
+        "mail_imap_host",
+        "mail_imap_user",
+        "mail_imap_password",
         "agent_log_dir",
         "instapaper_access_token",
         "ynab_access_token",

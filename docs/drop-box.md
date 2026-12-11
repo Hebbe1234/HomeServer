@@ -86,6 +86,35 @@ It needs the same `write:additive` access as `/capture` and can only add capture
 
 Share target only works for the installed app, not for a plain browser tab.
 
+## Mail: send things to the hub by email
+
+For phones where neither the Shortcut nor the share target works. The hub polls a dedicated IMAP
+mailbox every 5 minutes (`HOMESERVER_MAIL_CAPTURE_ENABLED=true`). It is off by default and does
+nothing until the host, user, password and sender list are all set.
+
+```sh
+HOMESERVER_MAIL_CAPTURE_ENABLED=true
+HOMESERVER_MAIL_IMAP_HOST=imap.mail.me.com   # iCloud; any IMAP provider works
+HOMESERVER_MAIL_IMAP_USER=<the mailbox address>
+HOMESERVER_MAIL_ALLOWED_SENDERS=you@example.com,you@work.example   # comma separated
+sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_MAIL_IMAP_PASSWORD   # an app-specific password
+```
+
+- Only mail whose From address is in the sender list is read. Everything else stays unread and is
+  never stored or answered.
+- The first web address in the mail becomes a link capture (archived like any link); the subject
+  and the rest of the text become the note. A mail with only a subject is a note. HTML-only mail is
+  reduced to its text and links. Attachments are ignored.
+- Handled mail is marked read and moved to the `Done` folder (created if missing); mail is only
+  deleted from the inbox after the copy succeeded. The same link within 24 hours is not captured
+  twice. A wrong password is retried every 5 minutes, so fix it quickly: some providers lock the
+  account after repeated failures.
+- The sender check reads the From address only. A mail whose From header the parser had to repair,
+  or that lists several addresses, is ignored. A forged but well-formed From address is only as
+  safe as the provider's spam and DMARC filtering, so keep the mailbox address private.
+- Every run is logged as `mail_capture` in the run log (the Completeness panels on the Hub data dashboard show it); the panel "Mail capture: items per
+  week" counts them without any content.
+
 ## Weekly review and the Hub data panel
 The weekly review has a "From your inbox" section (`inbox` and `inbox_total` in `GET /weekly-review`):
 the oldest five items still unprocessed after more than a day, and how many there are. It is absent
