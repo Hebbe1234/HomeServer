@@ -37,6 +37,10 @@ export function sourceHref(id: string): string {
   return `#/s/${encodeURIComponent(id)}`;
 }
 
+export function topicHref(id: string): string {
+  return `#/t/${encodeURIComponent(id)}`;
+}
+
 /** The current route, following `hashchange` (browser back and the Android back gesture). */
 export function useRoute(): Route {
   const [hash, setHash] = useState(() => window.location.hash);

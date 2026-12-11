@@ -6,6 +6,7 @@ import type { DayItem } from "./api/today";
 import { GuestChip } from "./components/GuestChip";
 import { GuestFace } from "./components/GuestFace";
 import { guestPlan, isPrivateCard } from "./sensitivity";
+import { AttentionLine } from "./components/AttentionLine";
 import { BriefCard } from "./components/BriefCard";
 import { GraveyardCard } from "./components/GraveyardCard";
 import { AlmanacCard, ALMANAC_URGENT_DAYS, almanacCards } from "./components/AlmanacCard";
@@ -96,6 +97,7 @@ import { NotFoundPage } from "./components/SourcePage";
 import { useCheckins } from "./hooks/useCheckins";
 import { useWishes } from "./hooks/useWishes";
 import { useWelfare } from "./hooks/useWelfare";
+import { useAttention } from "./hooks/useAttention";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useArrShelf } from "./hooks/useArrShelf";
@@ -185,6 +187,7 @@ function DayScreen() {
   const weekMargin = useWeekMargin();
   const sky = useSky();
   const brief = useBrief();
+  const attention = useAttention();
   const graveyard = useGraveyard();
   const facts = useFacts();
   const almanac = useAlmanac();
@@ -586,6 +589,7 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
+          {offset === 0 && <AttentionLine items={attention} />}
           {offset === 0 && shown("tripwires") && (
             <TrackedCard id="tripwires">
               <TripwireNote tripwires={data?.tripwires} />

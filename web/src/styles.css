@@ -3321,3 +3321,18 @@ button.gap-cell {
     transform-origin: 50% 90%;
   }
 }
+
+/* Attention line: one quiet line under the brief; renders nothing when there is nothing urgent. */
+.attention-line {
+  margin: 0.4rem 0;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.attention-line a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+}
+.attention-more {
+  white-space: nowrap;
+}
