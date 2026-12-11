@@ -98,7 +98,7 @@ def _almanac(repo: Repository, clock: Clock) -> AttentionItem | None:
 
 
 def _round_half_up(value: float) -> int:
-    """Like JavaScript's Math.round for non-negative values (Python's round() rounds half to even)."""
+    """Math.round for non-negative values (Python round() rounds half to even)."""
     return int(value + 0.5)
 
 
