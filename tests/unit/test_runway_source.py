@@ -77,3 +77,28 @@ def test_registry_has_runway_only_with_a_repository() -> None:
 def _noop() -> Iterator[Repository]:
     raise RuntimeError("not opened")
     yield  # pragma: no cover
+
+
+async def test_source_never_snapshots_subscription_charges() -> None:
+    settings = Settings(database_url="postgresql://x/test", home_lat=55.68, home_lon=12.57)
+    sub = Record(
+        "ynab", "subscription", "netflix", {"payee": "Netflix", "next_charge": "2026-12-01"}, NOW
+    )
+
+    class FakeRepo:
+        def latest_record(self, source: str, kind: str) -> None:
+            return None
+
+        def list_records(self, source: str, kind: str, *a: Any, **k: Any) -> list[Record]:
+            return [sub] if kind == "subscription" else []
+
+        def get_oauth_token(self, provider: str) -> None:
+            return None
+
+    @contextmanager
+    def open_repo() -> Iterator[Any]:
+        yield FakeRepo()
+
+    records = await RunwaySource(settings, open_repo, FixedClock(NOW), 60, 180).fetch()
+
+    assert "Netflix" not in repr([r.payload for r in records])
