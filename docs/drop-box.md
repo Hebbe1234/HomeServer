@@ -100,6 +100,9 @@ HOMESERVER_MAIL_ALLOWED_SENDERS=you@example.com,you@work.example   # comma separ
 sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_MAIL_IMAP_PASSWORD   # an app-specific password
 ```
 
+- Everything in the inbox and in the Junk folder counts as unprocessed, read or not (a new
+  mailbox's first mails often land in Junk). Only mail whose From address is in the sender list is
+  read; for any other mail only the headers are ever downloaded.
 - Only mail whose From address is in the sender list is read. Everything else stays unread and is
   never stored or answered.
 - The first web address in the mail becomes a link capture (archived like any link); the subject

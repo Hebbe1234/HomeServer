@@ -33,7 +33,7 @@ Unblocks #886 (phone capture).
   `share_to_capture` (first http(s) link in the text, subject and rest as note, app `mail`).
   The plain-text part is used; HTML-only mail is stripped to text; body capped at MAX_TEXT.
 - A job (every 5 minutes, no-op unless enabled and configured): connect with imaplib over SSL,
-  select INBOX, fetch UNSEEN, for each message check the From address against the allow-list,
+  select INBOX and Junk, search ALL (handled mail moves to Done, so read mail is still unprocessed), fetch headers first, for each message check the From address against the allow-list,
   skip duplicates by URL within 24 h (existing rule), add the capture, reindex, archive links,
   then mark seen and move to a `Done` folder. Mail from other senders is left unread and
   untouched, never stored. One bad message never stops the others; failures log without
