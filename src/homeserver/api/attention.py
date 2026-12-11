@@ -97,6 +97,11 @@ def _almanac(repo: Repository, clock: Clock) -> AttentionItem | None:
     return AttentionItem(id="almanac", text=f"{first.title} is due {when}", topic="upkeep")
 
 
+def _round_half_up(value: float) -> int:
+    """Like JavaScript's Math.round for non-negative values (Python's round() rounds half to even)."""
+    return int(value + 0.5)
+
+
 def _arr_disk(repo: Repository, settings: Settings, clock: Clock) -> AttentionItem | None:
     result = get_arr_shelf(repo, settings, clock)
     disk = ArrShelf.from_result(result).disk if result else None
@@ -105,10 +110,10 @@ def _arr_disk(repo: Repository, settings: Settings, clock: Clock) -> AttentionIt
     # Same wording as arrDiskText in web/src/components/ArrShelfNote.tsx.
     left = ""
     if disk.days_left is not None:
-        days = round(disk.days_left)
+        days = _round_half_up(disk.days_left)
         left = f", about {days} {'day' if days == 1 else 'days'} left"
     text = (
-        f"Media disk {disk.path} {round(disk.percent)}% full (limit {round(disk.threshold)}%){left}"
+        f"Media disk {disk.path} {_round_half_up(disk.percent)}% full (limit {_round_half_up(disk.threshold)}%){left}"
     )
     return AttentionItem(id="arr-disk", text=text, topic="home")
 
