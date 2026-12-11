@@ -2596,6 +2596,7 @@ body {
   display: block;
   color: var(--muted);
   font-size: 0.9em;
+}
 
 /* Side quest card and Quests page: paper look, same rules as the graveyard card. */
 .quest {
@@ -3300,15 +3301,15 @@ button.gap-cell {
 .boxpet-meters li[data-ok="false"] {
   color: var(--accent);
 }
+@keyframes boxpet-bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .boxpet-art .boxpet-body {
     animation: boxpet-bob 4s ease-in-out infinite;
     transform-origin: 50% 90%;
-  }
-}
-@keyframes boxpet-bob {
-  50% {
-    transform: translateY(-2px);
   }
 }
 /* The Day screen pet is for tablets and laptops only. */
