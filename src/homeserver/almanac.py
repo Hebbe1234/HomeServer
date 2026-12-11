@@ -81,6 +81,47 @@ def due_entries(
     return sorted(((e, d) for e, d in due if d <= end), key=lambda p: (p[1], p[0].id))
 
 
+@dataclass(frozen=True)
+class Dismissal:
+    """The owner's answer for one entry in one year: dismissed, or snoozed until a date."""
+
+    entry_key: str
+    year: int
+    dismissed: bool
+    snoozed_until: date | None
+
+
+def is_hidden(d: Dismissal | None, today: date) -> bool:
+    """Dismissed hides for the whole year; a snooze hides until (not on) its date."""
+    if d is None:
+        return False
+    return d.dismissed or (d.snoozed_until is not None and today < d.snoozed_until)
+
+
+def visible_entries(
+    entries: Iterable[Entry],
+    today: date,
+    horizon_days: int,
+    dismissals: Iterable[Dismissal],
+) -> list[tuple[Entry, date]]:
+    """Like due_entries, but an occurrence the owner dismissed or snoozed is skipped, so a
+    dismissed entry returns with next year's date (once that is within the horizon)."""
+    by_key = {(d.entry_key, d.year): d for d in dismissals}
+    end = today + timedelta(days=horizon_days)
+    out: list[tuple[Entry, date]] = []
+    for entry in entries:
+        for year in range(today.year, today.year + _SEARCH_YEARS):
+            found = occurrence_in_year(entry, year)
+            if found is None or found < today:
+                continue
+            if found > end:
+                break
+            if not is_hidden(by_key.get((entry.id, found.year)), today):
+                out.append((entry, found))
+                break
+    return sorted(out, key=lambda p: (p[1], p[0].id))
+
+
 def _int(value: object, what: str, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise AlmanacError(f"almanac: {what} must be a whole number {low}..{high}")

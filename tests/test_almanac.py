@@ -116,3 +116,22 @@ def test_shipped_file_schema() -> None:
     by_id = {e.id: e for e in entries}
     assert next_occurrence(by_id["correction-deadline"], date(2026, 4, 1)) == date(2026, 5, 20)
     assert next_occurrence(by_id["correction-deadline"], date(2027, 4, 1)) == date(2027, 5, 1)
+
+
+def test_visible_entries_skips_dismissed_year_and_returns_next() -> None:
+    from homeserver.almanac import Dismissal, visible_entries
+
+    e = Entry("k", "K", "https://x.dk", date(2026, 1, 1), {"month": 12, "day": 31}, {}, False)
+    today = date(2026, 12, 11)
+    gone = [Dismissal("k", 2026, True, None)]
+    assert visible_entries([e], today, 60, gone) == []
+    assert visible_entries([e], today, 400, gone) == [(e, date(2027, 12, 31))]
+
+
+def test_snooze_hides_until_its_date() -> None:
+    from homeserver.almanac import Dismissal, visible_entries
+
+    e = Entry("k", "K", "https://x.dk", date(2026, 1, 1), {"month": 12, "day": 31}, {}, False)
+    snooze = [Dismissal("k", 2026, False, date(2026, 12, 20))]
+    assert visible_entries([e], date(2026, 12, 19), 60, snooze) == []
+    assert visible_entries([e], date(2026, 12, 20), 60, snooze) == [(e, date(2026, 12, 31))]

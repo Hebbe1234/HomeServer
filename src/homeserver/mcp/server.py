@@ -15,7 +15,10 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, InputRequiredResult, ToolAnnotations
 from starlette.applications import Starlette
 
+from homeserver.almanac import load_almanac
 from homeserver.api.agent_yield import AgentYieldResponse
+from homeserver.api.almanac import MAX_DAYS as ALMANAC_MAX_DAYS
+from homeserver.api.almanac import AlmanacOut, build_almanac
 from homeserver.api.ark import ArkLinkOut, build_ark_link
 from homeserver.api.arr import ArrShelf
 from homeserver.api.bridge_days import build_bridge_days
@@ -551,6 +554,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> ErrataOut:
             with deps.open_repo() as repo:
                 return build_errata(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_almanac(days: int = 60) -> AlmanacOut:
+        """Admin almanac: recurring Danish administrative dates (tax and similar deadlines)
+        due within `days` (1-400, default 60), soonest first, each with its source URL, days
+        until and whether the date is only approximate. Dates the owner dismissed for the year
+        or snoozed are left out; dismiss and snooze are done through the REST API."""
+        if not 1 <= days <= ALMANAC_MAX_DAYS:
+            raise ToolError(f"days must be 1..{ALMANAC_MAX_DAYS}")
+
+        def load() -> AlmanacOut:
+            with deps.open_repo() as repo:
+                return build_almanac(repo, load_almanac(), deps.clock, days)
 
         return await asyncio.to_thread(load)
 
