@@ -13,6 +13,11 @@ NOW = datetime(2026, 11, 23, 11, 0, tzinfo=UTC)  # 12:00 in Copenhagen
 FRESH = NOW - timedelta(minutes=5)
 
 
+class _NoHolidayCache:
+    def get(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
 class Repo:
     """Stub repository: records are (source, kind) -> list of (observed_at, payload)."""
 
@@ -23,6 +28,7 @@ class Repo:
         broken: set[str] | None = None,
     ) -> None:
         self._records = records
+        self.session = _NoHolidayCache()  # holiday lookups fall back to the Easter rules
         self._people = people or []
         self._broken = broken or set()
 
