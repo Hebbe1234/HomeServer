@@ -49,6 +49,7 @@ from homeserver.store.models import (
     RhythmMuteRow,
     SearchIndexRow,
     SeriesAnswerRow,
+    ShelfTrimDecisionRow,
     ShipSampleRow,
     SourceRunRow,
     SourceStatusRow,
@@ -1347,6 +1348,42 @@ class Repository:
             )
         )
         return {r[0]: (r[1], r[2], r[3]) for r in rows}
+
+    def add_shelf_decision(
+        self,
+        key: str,
+        title: str,
+        decision: str,
+        at: datetime,
+        *,
+        until: datetime | None = None,
+        freed_bytes: int | None = None,
+    ) -> None:
+        """Log a keep / remove / remind decision on a shelf title."""
+        self._session.add(
+            ShelfTrimDecisionRow(
+                key=key, title=title, decision=decision, until=until, freed_bytes=freed_bytes, at=at
+            )
+        )
+
+    def shelf_hidden_keys(self, now: datetime) -> set[str]:
+        """Shelf titles not to propose: kept ones, removed ones and reminders still snoozed."""
+        rows = self._session.execute(
+            select(ShelfTrimDecisionRow.key).where(
+                ShelfTrimDecisionRow.decision.in_(("keep", "remove"))
+                | (ShelfTrimDecisionRow.until > now)
+            )
+        )
+        return {r[0] for r in rows}
+
+    def list_shelf_removals(self) -> list[ShelfTrimDecisionRow]:
+        """The removal log, oldest first."""
+        stmt = (
+            select(ShelfTrimDecisionRow)
+            .where(ShelfTrimDecisionRow.decision == "remove")
+            .order_by(ShelfTrimDecisionRow.at, ShelfTrimDecisionRow.id)
+        )
+        return list(self._session.scalars(stmt))
 
     def series_silenced_until(self) -> dict[str, datetime]:
         """Series id -> when its answer stops silencing it."""

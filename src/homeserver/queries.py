@@ -3090,7 +3090,10 @@ def get_shelf_trim(
         for r in repo.list_records("letterboxd", "film_watchlist")
     }
     titles: list[ShelfTitle] = []
+    decided = repo.shelf_hidden_keys(now)
     for r in inventory:
+        if r.external_id in decided:
+            continue
         p = r.payload
         norm = normalize_title(p["title"])
         tmdb = p.get("tmdb_id")
