@@ -84,6 +84,8 @@ class Settings(BaseSettings):
     google_oauth_testing: bool = False
     gcal_interval_minutes: int = Field(default=15, gt=0)
     gcal_max_age_minutes: int = Field(default=45, gt=0)
+    # How far back the daily `series_instance` fetch looks (cancelled/moved recurring instances).
+    gcal_series_window_days: int = Field(default=56, gt=0)
     # Library loans/reservations (card number or CPR plus PIN). Both are needed; blank means unset.
     library_card: SecretStr | None = None
     library_pin: SecretStr | None = None

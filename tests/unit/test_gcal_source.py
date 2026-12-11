@@ -115,3 +115,40 @@ async def test_backfill_stores_event_history_for_the_window_idempotently() -> No
 async def test_backfill_without_a_refresh_token_fails() -> None:
     with pytest.raises(GcalFetchError):
         await _source(token=None).backfill(NOW, NOW)
+
+
+async def test_series_instances_are_emitted_at_most_daily() -> None:
+    from datetime import timedelta
+
+    from tests.unit.test_gcal_client import SERIES_BODY
+
+    clock = [NOW]
+    source = GcalSource("cid", "secret", lambda: "r", 15, 45, now=lambda: clock[0])
+    with respx.mock:
+        respx.post(TOKEN_URL).respond(json={"access_token": "at"})
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.params.get("showDeleted") == "true":
+                return httpx.Response(200, json=SERIES_BODY)
+            return httpx.Response(200, json={"items": []})
+
+        route = respx.get(EVENTS_URL).mock(side_effect=answer)
+        first = await source.fetch()
+        clock[0] = NOW + timedelta(minutes=15)
+        second = await source.fetch()
+        clock[0] = NOW + timedelta(days=1)
+        third = await source.fetch()
+    series = [r for r in first if r.kind == "series_instance"]
+    assert [(r.external_id, r.payload["status"]) for r in series] == [
+        ("s1_20261101T090000Z", "cancelled"),
+        ("s1_20261108T090000Z", "moved"),
+        ("s1_20261115T090000Z", "confirmed"),
+    ]
+    assert series[0].observed_at == datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
+    assert [r.kind for r in second] == [SNAPSHOT_KIND]
+    assert len([r for r in third if r.kind == "series_instance"]) == 3
+    assert len(route.calls) == 5  # snapshot+series, snapshot, snapshot+series
+
+
+def test_series_window_setting_defaults_to_56_days() -> None:
+    assert _settings().gcal_series_window_days == 56

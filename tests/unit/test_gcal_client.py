@@ -207,3 +207,57 @@ async def test_default_page_limit_is_unchanged_and_overridable() -> None:
             with pytest.raises(GcalFetchError, match="did not terminate"):
                 await fetch_events(client, ACCESS, NOW, 7, max_pages=30)
             assert route.call_count == 50
+
+
+SERIES_BODY = {
+    "items": [
+        {
+            "id": "s1_20261101T090000Z",
+            "recurringEventId": "s1",
+            "status": "cancelled",
+            "originalStartTime": {"dateTime": "2026-11-01T09:00:00Z"},
+        },
+        {
+            "id": "s1_20261108T090000Z",
+            "recurringEventId": "s1",
+            "status": "confirmed",
+            "originalStartTime": {"dateTime": "2026-11-08T09:00:00Z"},
+            "start": {"dateTime": "2026-11-08T11:00:00Z"},
+            "end": {"dateTime": "2026-11-08T12:00:00Z"},
+        },
+        {
+            "id": "s1_20261115T090000Z",
+            "recurringEventId": "s1",
+            "status": "confirmed",
+            "originalStartTime": {"dateTime": "2026-11-15T09:00:00Z"},
+            "start": {"dateTime": "2026-11-15T09:00:00Z"},
+            "end": {"dateTime": "2026-11-15T10:00:00Z"},
+        },
+        {
+            "id": "plain",
+            "status": "confirmed",
+            "start": {"dateTime": "2026-11-10T09:00:00Z"},
+            "end": {"dateTime": "2026-11-10T10:00:00Z"},
+        },
+    ]
+}
+
+
+async def test_series_instances_report_cancelled_and_moved_and_skip_plain_events() -> None:
+    from homeserver.sources.gcal.client import fetch_series_instances
+
+    with respx.mock:
+        route = respx.get(EVENTS_URL).respond(json=SERIES_BODY)
+        async with httpx.AsyncClient() as client:
+            found = await fetch_series_instances(client, ACCESS, NOW, 56)
+    params = route.calls[0].request.url.params
+    assert params["showDeleted"] == "true"
+    assert params["singleEvents"] == "true"
+    assert params["timeMin"] == "2026-09-28T08:00:00Z"
+    assert [(i.id, i.status, i.start) for i in found] == [
+        ("s1_20261101T090000Z", "cancelled", None),
+        ("s1_20261108T090000Z", "moved", "2026-11-08T11:00:00Z"),
+        ("s1_20261115T090000Z", "confirmed", "2026-11-15T09:00:00Z"),
+    ]
+    assert found[0].series_id == "s1"
+    assert found[0].original_start == "2026-11-01T09:00:00Z"
