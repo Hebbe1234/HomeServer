@@ -1,3 +1,6 @@
+import math
+import random
+import time
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -125,3 +128,69 @@ def test_incomplete_days_and_note() -> None:
     assert incomplete_note("garmin", 0) is None
     assert incomplete_note("garmin", 1) == "1 day of garmin data is incomplete and left out"
     assert incomplete_note("garmin", 3) == "3 days of garmin data are incomplete and left out"
+
+
+def test_coverage_scales_with_runs() -> None:
+    """400 days of a 15-minute source (38,400 runs) must not be a days x runs scan."""
+    now = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    # Rows from Postgres carry a zoneinfo tzinfo, not datetime.UTC: comparing those is slower.
+    first = (now - timedelta(days=400)).astimezone(ZoneInfo("Etc/UTC"))
+    runs = [Run(first + timedelta(minutes=15 * i), i % 7 != 0) for i in range(400 * 96)]
+    started = time.perf_counter()
+    result = coverage(runs, 96, 400, TZ, now)
+    elapsed = time.perf_counter() - started
+    assert len(result) == 400
+    assert elapsed < 1.0, f"{elapsed:.2f}s"
+
+
+def _oracle(runs: list[Run], per_day: float, days: int, now: datetime, dense: bool):
+    """The straightforward days x runs scan, as the function was first written."""
+    from homeserver.gaps import _classify, _day_bounds
+
+    run_list = sorted(runs, key=lambda r: r.started_at)
+    first = run_list[0].started_at if run_list else None
+    today = now.astimezone(TZ).date()
+    out = []
+    for offset in range(days - 1, -1, -1):
+        day = today - timedelta(days=offset)
+        start, end = _day_bounds(day, TZ)
+        lo = max(start, first) if first is not None else end
+        covered = max(0.0, (min(end, now) - lo).total_seconds())
+        known = first is not None and first < end
+        expected = per_day * covered / 86400 if known else 0.0
+        in_day = [r for r in run_list if r.ok and start <= r.started_at < end]
+        healed = any(r.backfill for r in in_day)
+        ok = sum(1 for r in in_day if not r.backfill)
+        if healed:
+            ok = max(ok, math.ceil(per_day * (end - start).total_seconds() / 86400))
+        hours = None
+        if dense:
+            hours = []
+            for h in range(round((end - start).total_seconds() / 3600)):
+                h0, h1 = start + timedelta(hours=h), start + timedelta(hours=h + 1)
+                if first is None or first >= h1 or h0 >= now:
+                    hours.append("unknown")
+                elif healed or any(r.ok and h0 <= r.started_at < h1 for r in run_list):
+                    hours.append("complete")
+                else:
+                    hours.append("missing")
+        out.append((day, _classify(ok, expected, known, True), ok, round(expected), hours))
+    return out
+
+
+def test_coverage_matches_oracle_on_random_runs() -> None:
+    for seed in range(30):
+        rng = random.Random(seed)  # noqa: S311
+        now = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+        runs = [
+            Run(
+                now - timedelta(minutes=rng.randrange(0, 60 * 24 * 12)),
+                rng.random() < 0.8,
+                rng.random() < 0.03,
+            )
+            for _ in range(rng.randrange(0, 500))
+        ]
+        for dense in (False, True):
+            got = coverage(runs, 24, 10, TZ, now, dense=dense)
+            want = _oracle(runs, 24, 10, now, dense)
+            assert [(c.day, c.state, c.ok_runs, c.expected_runs, c.hours) for c in got] == want

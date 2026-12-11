@@ -86,3 +86,33 @@ async def test_mute_hides_the_rhythm_everywhere_and_unmute_restores_it(
 async def test_mute_rejects_a_too_long_key(app: FastAPI) -> None:
     response = await _call(app, "POST", f"/rhythms/{'a' * 201}/mute")
     assert response.status_code == 422
+
+
+async def test_overdue_is_cached_and_mute_unmute_invalidate(
+    app: FastAPI, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeserver.api import rhythms as api
+
+    calls = []
+    real = api.get_overdue_rhythms
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(api, "get_overdue_rhythms", counting)
+    _store_haircuts(session)
+    first = (await _call(app, "GET", "/rhythms/overdue")).json()
+    assert (await _call(app, "GET", "/rhythms/overdue")).json() == first
+    assert len(calls) == 1  # the second request was served from the cache
+
+    await _call(app, "POST", "/rhythms/haircut/mute")
+    assert (await _call(app, "GET", "/rhythms/overdue")).json()["rhythms"] == []
+    assert len(calls) == 2
+    await _call(app, "DELETE", "/rhythms/haircut/mute")
+    assert len((await _call(app, "GET", "/rhythms/overdue")).json()["rhythms"]) == 1
+    assert len(calls) == 3
+
+    app.state.clock.advance(timedelta(minutes=6))
+    await _call(app, "GET", "/rhythms/overdue")
+    assert len(calls) == 4  # expired
