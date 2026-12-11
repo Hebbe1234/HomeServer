@@ -38,6 +38,7 @@ from homeserver.queries import (
     get_completion_history,
     get_personal_inflation,
     get_ship_clock,
+    get_subscriptions,
     get_task_drift,
 )
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
@@ -139,6 +140,7 @@ class WeeklyReview:
     line_line: str | None = None  # 'Line: Mon-Fri 19:00-22:00 your latency doubled ...'
     plans_line: str | None = None  # 'Plans ~1 100 kr, Eating out has 600 left'; None w/o tags
     worth_it_lines: list[str] = field(default_factory=list)  # 'Electronics: 1 of 4 worth it'
+    subscription_lines: list[str] = field(default_factory=list)  # price rises, unused; 1st review
 
 
 def last_full_week_start(today: date) -> date:
@@ -573,6 +575,26 @@ def worth_it_review_lines(repo: Repository, week_start: date, today: date) -> li
     return mirror_lines(verdicts, purchases)
 
 
+def subscription_review_lines(
+    repo: Repository, settings: Settings, clock: Clock, week_start: date, today: date
+) -> list[str]:
+    """Price changes and subscriptions not used in 60 days: first review of a month only."""
+    week_end = week_start + timedelta(days=6)
+    if week_end.day > 7 or week_end > today:
+        return []
+    lines: list[str] = []
+    items = get_subscriptions(repo, settings, clock).items
+    for i in items:
+        if i.price_changed and i.previous_amount is not None:
+            lines.append(f"{i.payee}: {i.previous_amount:g} -> {i.amount:g} kr {i.cadence}")
+    for i in items:
+        if i.unused_days is not None:
+            lines.append(
+                f"{i.payee}: {i.amount:g} kr {i.cadence}, not used in {i.unused_days} days"
+            )
+    return lines
+
+
 def get_weekly_review(
     repo: Repository, settings: Settings, clock: Clock, week_start: date | None = None
 ) -> WeeklyReview:
@@ -789,4 +811,5 @@ def get_weekly_review(
         line_review_line(repo, settings, week_start),
         week_plans_line(repo, settings, clock),
         worth_it_review_lines(repo, week_start, today),
+        subscription_review_lines(repo, settings, clock, week_start, today),
     )

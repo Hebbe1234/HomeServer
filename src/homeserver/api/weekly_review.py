@@ -51,6 +51,9 @@ GUIDANCE = (
     "line when present; it appears only in the first review of a month. "
     "Add `plans_line` (the price tags of the coming week's events against the money left in the "
     "discretionary budget categories) as one line under Spending when present. "
+    "Add `subscription_lines` (subscriptions whose price changed and ones not used in 60 days, "
+    'first review of a month only) as rows under Spending, headed "Subscriptions", facts only, '
+    "no advice, when present. "
     "Add `worth_it_lines` (per spending category, how many past purchases the owner answered "
     '"worth it", shown from five answers and only in the first review of a month) as one row '
     'each under Spending, headed "Worth it?", when present. '
@@ -159,6 +162,7 @@ class WeeklyReviewOut(BaseModel):
     line_line: str | None = None
     plans_line: str | None = None
     worth_it_lines: list[str] = []
+    subscription_lines: list[str] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -201,6 +205,7 @@ class WeeklyReviewOut(BaseModel):
             line_line=result.line_line,
             plans_line=result.plans_line,
             worth_it_lines=result.worth_it_lines,
+            subscription_lines=result.subscription_lines,
         )
 
 

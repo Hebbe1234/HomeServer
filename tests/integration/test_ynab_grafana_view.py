@@ -46,16 +46,26 @@ def test_view_keeps_only_id_date_and_deleted_of_ynab_transactions(session: Sessi
     assert "Eating out" in category  # other ynab kinds are untouched
 
 
-def test_view_hides_ynab_subscription_records(session: Session) -> None:
+def test_view_keeps_only_payee_amount_and_cadence_of_ynab_subscriptions(session: Session) -> None:
     sql = (ROOT / "deploy" / "grafana-view.sql").read_text()
     match = re.search(r"CREATE OR REPLACE VIEW grafana_records AS.*?;", sql, flags=re.DOTALL)
     assert match
-    repo = Repository(session)
-    repo.upsert_record(Record("ynab", "subscription", "netflix", {"payee": "Netflix"}, NOW))
-    repo.upsert_record(Record("ynab", "category", "m:c1", {"name": "Eating out"}, NOW))
+    payload = {
+        "payee": "Netflix",
+        "cadence": "monthly",
+        "amount": 149.0,
+        "last_charge": "2026-10-28",
+        "next_charge": "2026-11-28",
+        "price_history": [{"since": "2026-01-01", "amount": 129.0, "previous": None}],
+    }
+    Repository(session).upsert_record(Record("ynab", "subscription", "netflix", payload, NOW))
     session.flush()
 
     session.execute(text(match.group(0).replace("grafana_records", "grafana_records_test2")))
-    kinds = session.execute(text("SELECT kind FROM grafana_records_test2")).scalars().all()
+    row = session.execute(
+        text("SELECT payload::text FROM grafana_records_test2 WHERE kind = 'subscription'")
+    ).scalar_one()
 
-    assert "subscription" not in kinds and "category" in kinds
+    assert "Netflix" in row and "149" in row and "monthly" in row
+    for banned in ("last_charge", "next_charge", "price_history", "129", "2026"):
+        assert banned not in row

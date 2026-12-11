@@ -248,6 +248,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Guest mode: days per month by reason",
         "YNAB: transactions per day",
         "YNAB: transactions last sync",
+        "Subscriptions: detected series",
+        "Subscriptions: monthly cost and last detection",
         "Line: latency per target",
         "Line: failure rate per target",
         "Line: nightly download speed",
@@ -409,6 +411,9 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     last_sync = by_title["YNAB: transactions last sync"]
     assert "kind = 'transaction'" in last_sync and "max(observed_at)" in last_sync
     assert "amount" not in last_sync and "category" not in last_sync
+    subs = by_title["Subscriptions: detected series"]
+    assert "source = 'ynab'" in subs and "kind = 'subscription'" in subs
+    assert "next_charge" not in subs and "price_history" not in subs
     whats_on = by_title["What's on: source health"]
     assert "source = 'whats_on'" in whats_on
     assert "payload" not in whats_on  # health only

@@ -3223,3 +3223,15 @@ button.gap-cell {
   align-items: center;
   min-height: 2.75rem;
 }
+
+.ynab-badge {
+  color: var(--accent);
+  font-size: 0.85em;
+}
+
+.ynab-sub-meta {
+  display: block;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.85em;
+}

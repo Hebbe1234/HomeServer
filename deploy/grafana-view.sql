@@ -9,11 +9,13 @@ CREATE OR REPLACE VIEW grafana_records AS
               WHEN source = 'github' AND kind = 'merged_pr' THEN payload - 'title'
               WHEN source = 'ynab' AND kind = 'transaction'
                 THEN payload - 'amount' - 'category_id' - 'category_name' - 'splits'
+              WHEN source = 'ynab' AND kind = 'subscription'
+                THEN jsonb_build_object('payee', payload->'payee', 'amount', payload->'amount',
+                                        'cadence', payload->'cadence')
               ELSE payload END AS payload,
          observed_at
   FROM records
-  WHERE NOT (source = 'ynab' AND kind = 'subscription')  -- payee names stay out of Grafana
-    AND source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'ark', 'agent_runs', 'guest_mode', 'meter', 'line');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'ark', 'agent_runs', 'guest_mode', 'meter', 'line');
 
 -- Auth monitoring (#549). Metadata only: never token hashes, session ids, subjects or emails.
 -- The tables come from migrations 0007-0009, which have run by the time this file is applied.

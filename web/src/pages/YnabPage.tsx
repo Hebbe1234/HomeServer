@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { addWish } from "../api/coolingOff";
 import { fetchInflationLine } from "../api/inflation";
+import { fetchSubscriptions, type Subscriptions } from "../api/subscriptions";
 import { fetchBudget, formatMoney, type Budget, type BudgetCategory } from "../api/budget";
 import { SourcePage } from "../components/SourcePage";
 import { WishDrawer } from "../components/WishDrawer";
@@ -40,6 +41,7 @@ export default function YnabPage() {
   const [data, setData] = useState<Budget | null>(null);
   const [failed, setFailed] = useState(false);
   const [inflation, setInflation] = useState<string | null>(null);
+  const [subs, setSubs] = useState<Subscriptions | null>(null);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -54,6 +56,9 @@ export default function YnabPage() {
     // The line is optional: a failure just leaves it out.
     fetchInflationLine(ctl.signal)
       .then(setInflation)
+      .catch(() => undefined);
+    fetchSubscriptions(ctl.signal)
+      .then(setSubs)
       .catch(() => undefined);
     return () => ctl.abort();
   }, []);
@@ -163,6 +168,39 @@ export default function YnabPage() {
           </div>
 
           <div className="ynab-grid">
+            <section className="ynab-group ynab-card" aria-label="Subscriptions">
+              <h2>
+                <span>Subscriptions</span>
+                {subs && subs.items.length > 0 && <span className="ynab-amount">{money(subs.monthly_total)} / month</span>}
+              </h2>
+              {!subs || subs.items.length === 0 ? (
+                <p className="ynab-none">No subscriptions found</p>
+              ) : (
+                <ul>
+                  {subs.items.map((i) => (
+                    <li key={i.payee}>
+                      <span className="ynab-row">
+                        <span>
+                          {i.payee}
+                          {i.price_changed && i.previous_amount !== null && (
+                            <span className="ynab-badge"> price up from {money(i.previous_amount)}</span>
+                          )}
+                        </span>
+                        <span className="ynab-amount">{money(i.amount)}</span>
+                      </span>
+                      <span className="ynab-sub-meta">
+                        next {formatDayMonth(i.next_charge)} · {i.cadence} ·{" "}
+                        {i.last_used === "unknown"
+                          ? "last used unknown"
+                          : i.not_used_in_60_days
+                            ? `not used in ${i.unused_days} days`
+                            : `last used ${formatDayMonth(i.last_used)}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
             <WishDrawer wishes={wishes} today={isoDate(now)} add={addWish} refresh={refreshWishes} />
           </div>
         </>
