@@ -9,3 +9,41 @@
 	# (compose.https.yaml does that).
 	reverse_proxy app:8000
 }
+
+# Media apps on sub-domains of the same host (DuckDNS resolves *.<host> to the same address).
+# One wildcard certificate via the DNS challenge. Each app has its own login: Jellyfin and Jellyseerr
+# (Jellyfin accounts), Sonarr/Radarr/Prowlarr (forms login), qBittorrent (password). Apps that are not
+# running just answer 502. Unknown sub-domains get nothing.
+*.{$HOMESERVER_PUBLIC_HOST} {
+	tls {
+		dns duckdns {env.CADDY_DNS_API_TOKEN}
+	}
+	@requests host requests.{$HOMESERVER_PUBLIC_HOST}
+	handle @requests {
+		reverse_proxy jellyseerr:5055
+	}
+	@jellyfin host jellyfin.{$HOMESERVER_PUBLIC_HOST}
+	handle @jellyfin {
+		reverse_proxy jellyfin:8096
+	}
+	@sonarr host sonarr.{$HOMESERVER_PUBLIC_HOST}
+	handle @sonarr {
+		reverse_proxy sonarr:8989
+	}
+	@radarr host radarr.{$HOMESERVER_PUBLIC_HOST}
+	handle @radarr {
+		reverse_proxy radarr:7878
+	}
+	@prowlarr host prowlarr.{$HOMESERVER_PUBLIC_HOST}
+	handle @prowlarr {
+		reverse_proxy prowlarr:9696
+	}
+	@qbit host qbit.{$HOMESERVER_PUBLIC_HOST}
+	handle @qbit {
+		# qBittorrent shares gluetun's network namespace, so it is reached through gluetun.
+		reverse_proxy gluetun:8080
+	}
+	handle {
+		abort
+	}
+}

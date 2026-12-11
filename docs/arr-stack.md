@@ -51,3 +51,7 @@ Prowlarr is only used to feed indexers to the other two.
 `mem_limit` totals 1 GB: Sonarr 384m, Radarr 384m, Prowlarr 256m. Jellyfin (`compose.media.yaml`) adds up to 1536m on top, so enabling both needs about 2.5 GB headroom; check `docker stats` after enabling.
 
 Gluetun's built-in PIA server list was stale (connections failed with `Host is unreachable`). The `gluetundata` volume holds a refreshed `servers.json` and `UPDATER_PERIOD=24h` keeps it fresh. To seed it on a new host: `docker run --rm -v homeserver_gluetundata:/gluetun qmcgaw/gluetun:v3.40.0 update -enduser -providers "private internet access"`.
+
+## Reaching the UIs (Caddy sub-domains)
+
+With `compose.https.yaml` enabled, Caddy serves the apps on sub-domains of `HOMESERVER_PUBLIC_HOST`: `requests.` (Jellyseerr), `jellyfin.`, `sonarr.`, `radarr.`, `prowlarr.`, `qbit.`, over HTTPS with one wildcard certificate. Every app must have its own login before this is used (Sonarr and Radarr: Settings > General > Authentication = Forms; qBittorrent: no subnet bypass, so Sonarr/Radarr store its credentials in their download client). The loopback ports stay available for SSH tunnels.
