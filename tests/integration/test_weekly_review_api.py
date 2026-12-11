@@ -526,3 +526,31 @@ async def test_review_folketing_line_names_two_of_three(app: FastAPI, session: S
     assert line.startswith("Folketinget: 3 sager rører dine emner, Forslag 3 er i Fremsat")
     assert "Forslag 2" in line and "Forslag 1" not in line
     assert line.endswith("(+1 flere)")
+
+
+async def test_review_subscription_lines_first_review_of_a_month_only(
+    app: FastAPI, session: Session
+) -> None:
+    first = {"week_start": "2026-10-26"}  # its Sunday is 1 November
+    assert (await get(app, first)).json()["subscription_lines"] == []
+
+    repo = Repository(session)
+    base = {"cadence": "monthly", "last_charge": "2026-10-28", "next_charge": "2026-11-28"}
+    rise = [
+        {"since": "2026-01-01", "amount": 129.0, "previous": None},
+        {"since": "2026-10-20", "amount": 149.0, "previous": 129.0},
+    ]
+    flat = [{"since": "2026-01-01", "amount": 99.0, "previous": None}]
+    for payee, amount, hist in [("Netflix", 149.0, rise), ("Letterboxd Pro", 99.0, flat)]:
+        payload = {**base, "payee": payee, "amount": amount, "price_history": hist}
+        repo.upsert_record(Record("ynab", "subscription", payee.casefold(), payload, NOW))
+    repo.upsert_record(
+        Record("letterboxd", "film_watch", "w1", {"title": "X"}, NOW - timedelta(days=90))
+    )
+    session.flush()
+
+    assert (await get(app, first)).json()["subscription_lines"] == [
+        "Netflix: 129 -> 149 kr monthly",
+        "Letterboxd Pro: 99 kr monthly, not used in 90 days",
+    ]
+    assert (await get(app, {"week_start": "2026-11-16"})).json()["subscription_lines"] == []
