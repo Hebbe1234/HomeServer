@@ -43,6 +43,12 @@ from homeserver.sources.inflation.client import ATTRIBUTION as INFLATION_ATTRIBU
 from homeserver.sources.inflation.client import parse_category_map
 from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
 from homeserver.store.repo import Repository
+from homeserver.subscription_pulse import (
+    SubscriptionsResult,
+    build_view,
+    cost_line,
+    last_used_dates,
+)
 
 if TYPE_CHECKING:  # dossier imports sky, which imports this module
     from homeserver.dossier import Dossier, ForecastHour, RelatedHit
@@ -3069,7 +3075,10 @@ def get_shelf_trim(
         jelly_title[normalize_title(p["title"])] = p
     rated_tmdb: dict[int, float] = {}
     rated_title: dict[str, float] = {}
-    for w in sorted(repo.list_records("letterboxd", "film_watch"), key=lambda r: r.observed_at):
+    for w in sorted(
+        repo.list_records("letterboxd", "film_watch", since=now - USAGE_WINDOW),
+        key=lambda r: r.observed_at,
+    ):
         rating = w.payload.get("rating")
         if rating is None:
             continue
@@ -3721,4 +3730,36 @@ def get_claude_usage(
         by_project=breakdown(projects),
         by_token_kind=[UsageKindBreakdown(k, totals.tokens[k], kind_cost[k]) for k in TOKEN_KINDS],
         headlines=UsageHeadlines(headline("hour"), headline("week"), headline("month")),
+    )
+
+
+USAGE_WINDOW = timedelta(days=400)
+SUBSCRIPTION_FRESH = timedelta(days=2)  # subscription records from older runs are ended series
+
+
+def get_subscriptions(repo: Repository, settings: Settings, clock: Clock) -> SubscriptionsResult:
+    """Detected subscriptions with price-change flag and last use, soonest charge first.
+
+    The one query that returns payee names (only for series the detector marked as recurring).
+    """
+    now = clock.now()
+    today = now.astimezone(ZoneInfo(settings.timezone)).date()
+    status = repo.get_status("ynab")
+    as_of = status.last_success.astimezone(UTC) if status and status.last_success else None
+    stale = as_of is None or now - as_of > timedelta(minutes=settings.ynab_max_age_minutes)
+    newest: dict[str, Record] = {}
+    for r in repo.list_records("ynab", "subscription", since=now - SUBSCRIPTION_FRESH):
+        newest[r.external_id] = r  # oldest first: the latest run wins
+    used = last_used_dates(
+        repo.list_records("jellyfin", "film"),
+        repo.list_records("letterboxd", "film_watch", since=now - USAGE_WINDOW),
+        repo.list_records("instapaper", "bookmark"),
+        repo.list_records("library", "library_snapshot", since=now - USAGE_WINDOW),
+    )
+    items = sorted(
+        (build_view(r.payload, today, used) for r in newest.values()),
+        key=lambda v: (v.next_charge, v.payee.casefold()),
+    )
+    return SubscriptionsResult(
+        items, round(sum(i.monthly_amount for i in items), 2), cost_line(items), as_of, stale
     )
