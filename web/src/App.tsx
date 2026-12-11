@@ -67,10 +67,9 @@ function DayScreen() {
   const { data, error, lastGoodAt, refetch } = useToday(
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
-  useAwayHeartbeat();
   const serverHealth = useServerHealth();
   const brief = useBrief();
-  const attention = useAttention();
+  const { items: attention, refetch: refetchAttention } = useAttention();
   const triage = useTriage();
   const badges = useSourceBadges();
   const newSources = useNewSources(
@@ -136,10 +135,13 @@ function DayScreen() {
   }
   const guestOn = guest?.active ?? false;
   const shown = (id: string) => !(guestOn && isPrivateCard(id));
+  // The attention line is polled slowly, so guest mode filters it here instead of waiting for a poll.
+  const attentionShown = attention && attention.filter((item) => shown(item.id));
   const toggleGuest = async (on: boolean) => {
     setGuest(await setGuestMode(on));
     setOpened(null);
     refetch();
+    refetchAttention();
   };
 
   const complete = (item: DayItem) => {
@@ -229,7 +231,7 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
-          {offset === 0 && <AttentionLine items={attention} />}
+          {offset === 0 && <AttentionLine items={attentionShown} />}
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
           <GuestChip active={guestOn} toggle={toggleGuest} />
           {failure && (
@@ -280,6 +282,7 @@ function DayScreen() {
 export default function App() {
   const route = useRoute();
   useAutoReload();
+  useAwayHeartbeat(); // every route counts as the browser being in use
   useEscapeToDay(route.kind !== "day");
   return (
     <>

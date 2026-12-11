@@ -77,3 +77,48 @@ describe("guest mode on the Day screen", () => {
     expect(posts).toEqual([{ on: true }]);
   });
 });
+
+describe("attention line in guest mode", () => {
+  const ATTENTION = {
+    items: [
+      { id: "birthday", text: "Mia turns 7 tomorrow", topic: "me" },
+      { id: "almanac", text: "VAT is due in 3 days", topic: "upkeep" },
+    ],
+  };
+
+  function stubWithAttention(today: Today, attentionCalls: string[] = []) {
+    stub(today);
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/attention") {
+          attentionCalls.push(url);
+          return new Response(JSON.stringify(ATTENTION));
+        }
+        return base(url, init);
+      }),
+    );
+  }
+
+  it("hides private attention items at once when the chip turns guest mode on, and keeps public ones", async () => {
+    const calls: string[] = [];
+    stubWithAttention({ ...DAY, guest: { active: false, reason: null, until: null } }, calls);
+    render(<App />);
+    expect(await screen.findByRole("link", { name: "Mia turns 7 tomorrow" })).toBeInTheDocument();
+    const before = calls.length;
+    await userEvent.click(screen.getByRole("button", { name: "Guests" }));
+    await waitFor(() => expect(screen.queryByText("Mia turns 7 tomorrow")).toBeNull());
+    expect(screen.getByRole("link", { name: "VAT is due in 3 days" })).toBeInTheDocument();
+    expect(screen.queryByText(/more/)).toBeNull();
+    // The answer to the toggle also refetches the line, so the server's own filtering shows up.
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+  });
+
+  it("hides private attention items when guest mode comes from a calendar window", async () => {
+    stubWithAttention(DAY);
+    render(<App />);
+    expect(await screen.findByRole("link", { name: "VAT is due in 3 days" })).toBeInTheDocument();
+    expect(screen.queryByText("Mia turns 7 tomorrow")).toBeNull();
+  });
+});
