@@ -15,13 +15,23 @@ function plural(count: number, word: string): string {
   return count === 1 ? word : `${word}s`;
 }
 
-/** "3 merged, 2 new showings" */
+/** Total new records, and per source (several kinds of one source add up). */
+function newBySource(data: NightShift): Map<string, number> {
+  const bySource = new Map<string, number>();
+  for (const n of data.newRecords) bySource.set(n.page, (bySource.get(n.page) ?? 0) + n.count);
+  return bySource;
+}
+
+/** "3 merged, 1,200 new records in 4 sources, 1 hiccup": totals only, never a list of kinds. */
 export function summary(data: NightShift): string {
   const parts: string[] = [];
   if (data.shipped.length > 0) parts.push(`${data.shipped.length} merged`);
-  const byKind = new Map<string, number>();
-  for (const n of data.newRecords) byKind.set(n.kind, (byKind.get(n.kind) ?? 0) + n.count);
-  for (const [kind, count] of byKind) parts.push(`${count} new ${plural(count, kind)}`);
+  const bySource = newBySource(data);
+  const total = [...bySource.values()].reduce((a, b) => a + b, 0);
+  if (total > 0) {
+    const where = bySource.size > 1 ? ` in ${bySource.size} sources` : "";
+    parts.push(`${total.toLocaleString("en-US")} new ${plural(total, "record")}${where}`);
+  }
   const hiccups = data.hiccups.length + data.fieldWarnings.length;
   if (hiccups > 0) parts.push(`${hiccups} ${plural(hiccups, "hiccup")}`);
   return parts.join(", ");
@@ -78,12 +88,14 @@ export function NightShiftCard({ data: all, storage }: Props) {
             <div className="night-shift-group">
               <h3 className="night-shift-group-title">New</h3>
               <ul className="night-shift-list">
-                {data.newRecords.map((n) => (
-                  <li key={`${n.page}-${n.kind}`}>
-                    <PageLink page={n.page} />: {n.count} new {plural(n.count, n.kind)}
-                  </li>
-                ))}
-              </ul>
+                {[...newBySource(data)]
+                  .sort((x, y) => y[1] - x[1])
+                  .map(([page, count]) => (
+                    <li key={page}>
+                      <PageLink page={page} />: {count.toLocaleString("en-US")} new {plural(count, "record")}
+                    </li>
+                  ))}
+                </ul>
             </div>
           )}
           {(data.hiccups.length > 0 || data.fieldWarnings.length > 0) && (

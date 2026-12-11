@@ -100,7 +100,7 @@ for (const shape of SHAPES) {
     test("collapsed line, expands and remembers last seen", async ({ page, browserName }) => {
       await page.route("**/night-shift*", (route) => route.fulfill({ json: NIGHT }));
       await open(page);
-      const toggle = page.getByRole("button", { name: "While you were away: 1 merged, 2 new showings" });
+      const toggle = page.getByRole("button", { name: "While you were away: 1 merged, 2 new records" });
       await expect(toggle).toBeVisible();
       await page.screenshot({ path: `e2e-results/night-shift-closed-${shape.name}-${browserName}.png`, fullPage: true });
       await toggle.click();
