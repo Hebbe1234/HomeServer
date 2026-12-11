@@ -74,6 +74,7 @@ beforeEach(() => {
       if (url === "/shelf-trim") return Promise.reject(new TypeError("no shelf trim in this test"));
       if (url === "/sources/badges") return Promise.reject(new TypeError("no badges in this test"));
       if (url.startsWith("/checkins")) return Promise.reject(new TypeError("no check-ins in this test"));
+      if (url === "/attention") return Promise.reject(new TypeError("no attention in this test"));
       if (url.startsWith("/welfare")) return Promise.reject(new TypeError("no welfare in this test"));
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(new Response(JSON.stringify(next)));
@@ -137,6 +138,28 @@ describe("Day screen states", () => {
     expect(screen.getByText("Dentist")).toBeInTheDocument();
     expect(screen.getByText("Calendar: 2 h old")).toBeInTheDocument();
     expect(screen.queryByText("Nothing planned")).toBeNull();
+  });
+
+  it("attention request failing leaves the timeline visible", async () => {
+    answers = [day({ items: [item("a", "Padel")] })];
+    render(<App />);
+    await advance(0);
+    expect(screen.getByText("Padel")).toBeInTheDocument();
+    expect(document.querySelector(".attention-line")).toBeNull();
+  });
+
+  it("shows the attention line under the brief when /attention answers", async () => {
+    const base = globalThis.fetch as unknown as (url: string) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn((url: string) =>
+      url === "/attention"
+        ? Promise.resolve(new Response(JSON.stringify({ items: [{ id: "birthday", text: "Mia turns 7 tomorrow", topic: "me" }] })))
+        : base(url),
+    ));
+    answers = [day({ items: [item("a", "Padel")] })];
+    render(<App />);
+    await advance(0);
+    expect(screen.getByRole("link", { name: "Mia turns 7 tomorrow" })).toHaveAttribute("href", "#/t/me");
+    expect(screen.getByText("Padel")).toBeInTheDocument();
   });
 
   it("shows only the banner when the very first load fails", async () => {
