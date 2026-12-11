@@ -157,27 +157,23 @@ describe("day navigation", () => {
     expect(await screen.findByText("Call mum")).toBeInTheDocument();
   });
 
-  it("keeps today's weather and prices in the sidebar on every day", async () => {
+  it("keeps today's weather in the sidebar on every day", async () => {
     await loaded();
     const side = screen.getByRole("complementary", { name: "Date and weather" });
     expect(await within(side).findByText("7°")).toBeInTheDocument();
-    expect(await within(side).findByText("123")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "ArrowRight" });
     await screen.findByText("Item on 2026-11-24");
     expect(within(side).getByText("7°")).toBeInTheDocument();
-    expect(within(side).getByText("123")).toBeInTheDocument();
   });
 
   it("does not blink the sidebar while the next day is loading", async () => {
     await loaded();
     const side = screen.getByRole("complementary", { name: "Date and weather" });
     await within(side).findByText("7°");
-    await within(side).findByText("123");
     holdDates = true;
     fireEvent.keyDown(document, { key: "ArrowRight" });
     // Straight away, with the new day still pending: nothing in the sidebar may disappear.
     expect(within(side).getByText("7°")).toBeInTheDocument();
-    expect(within(side).getByText("123")).toBeInTheDocument();
     expect(within(side).getByText("23")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "ArrowLeft" });
     expect(within(side).getByText("7°")).toBeInTheDocument();

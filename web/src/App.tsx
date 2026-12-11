@@ -29,34 +29,18 @@ import { sayImFine } from "./api/welfare";
 import { CheckinNote } from "./components/CheckinNote";
 import { WishNote } from "./components/WishNote";
 import { WelfareNote } from "./components/WelfareNote";
-import {
-  ArrShelfNote,
-  arrDiskText,
-  arrShelfText,
-} from "./components/ArrShelfNote";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
-import { PriceCard } from "./components/PriceCard";
 import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
-import { CommuteNote } from "./components/CommuteNote";
-import {
-  FilmNightCard,
-  visibleFilmNightText,
-  visibleStreamingText,
-} from "./components/FilmNightCard";
 import { FreshAirNote } from "./components/FreshAirNote";
 import { BridgeDayNote } from "./components/BridgeDayNote";
-import { PocketCard } from "./components/PocketCard";
-import { inPocketWindow } from "./pocket";
-import { usePocket } from "./hooks/usePocket";
 import { LightNote } from "./components/LightNote";
 import { SunPatchNote } from "./components/SunPatchNote";
 import { NatureNote } from "./components/NatureNote";
 import { FjordNote } from "./components/FjordNote";
 import { MeterNote, meterVisible } from "./components/MeterNote";
 import { UnusualNote, unusualFor } from "./components/UnusualNote";
-import { ShippedCard, hasShipped, shippedDue } from "./components/ShippedCard";
 import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
 import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
@@ -101,12 +85,6 @@ import { useWishes } from "./hooks/useWishes";
 import { useWelfare } from "./hooks/useWelfare";
 import { useAttention } from "./hooks/useAttention";
 import { useBrief } from "./hooks/useBrief";
-import { useCommute } from "./hooks/useCommute";
-import { useArrShelf } from "./hooks/useArrShelf";
-import { useShelfTrim } from "./hooks/useShelfTrim";
-import { useShipped } from "./hooks/useShipped";
-import { useFilmNight } from "./hooks/useFilmNight";
-import { useStreamingNow } from "./hooks/useStreamingNow";
 import { useFreshAir } from "./hooks/useFreshAir";
 import { useBridgeDays } from "./hooks/useBridgeDays";
 import { useLight } from "./hooks/useLight";
@@ -118,13 +96,11 @@ import { useWeatherUnusual } from "./hooks/useWeatherUnusual";
 import { useWeekMargin } from "./hooks/useWeekMargin";
 import { useNovelty } from "./hooks/useNovelty";
 import { useSky } from "./hooks/useSky";
-import { useFuel } from "./hooks/useFuel";
 import { useBirthdays } from "./hooks/useBirthdays";
 import { useGarmin } from "./hooks/useGarmin";
 import { useLibrary } from "./hooks/useLibrary";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
-import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
 import { useQuest } from "./hooks/useQuest";
 import { useWorthIt } from "./hooks/useWorthIt";
@@ -166,15 +142,6 @@ function DayScreen() {
   const welfare = useWelfare();
   const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
-  const prices = usePrices();
-  const fuel = useFuel();
-  const commute = useCommute();
-  const pocket = usePocket();
-  const filmNight = useFilmNight();
-  const streamingNow = useStreamingNow();
-  const arrShelf = useArrShelf();
-  const shelfTrim = useShelfTrim();
-  const { shipped, dismiss: dismissShipped } = useShipped();
   const freshAir = useFreshAir();
   const light = useLight();
   const sunPatch = useSunPatch();
@@ -303,20 +270,7 @@ function DayScreen() {
   const noFeed =
     data && !data.sources.gcal.available && !data.sources.todoist.available;
 
-  const hasFilmNight =
-    visibleFilmNightText(filmNight, now) !== null ||
-    visibleStreamingText(streamingNow, now) !== null;
   const budgetNotes: BudgetNote[] = [
-    { id: "price", present: !!(prices || fuel) },
-    { id: "commute", present: !!commute && commute.directions.length > 0 },
-    { id: "film-night", present: hasFilmNight },
-    {
-      id: "arr-shelf",
-      present:
-        offset === 0 && (!!arrShelfText(arrShelf) || !!arrDiskText(arrShelf)),
-      urgent: !!arrDiskText(arrShelf),
-    },
-    { id: "shipped", present: offset === 0 && shippedDue(now) && hasShipped(shipped) },
     { id: "fresh-air", present: !!freshAir?.text },
     { id: "light", present: light?.status === "slot" },
     { id: "sun-patch", present: offset === 0 && !!sunPatch?.text },
@@ -390,50 +344,6 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
-          {offset === 0 && shown("pocket") && inPocketWindow(pocket, now) && (
-            <div className="slot" data-slot="pocket">
-              <TrackedCard id="pocket">
-                <PocketCard pocket={pocket} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          {(prices || fuel) && budget.show("price") && (
-            <div className="slot" data-slot="prices">
-              <TrackedCard id="price">
-                <PriceCard prices={prices} fuel={fuel} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          {commute &&
-            commute.directions.length > 0 &&
-            budget.show("commute") && (
-              <div className="slot" data-slot="commute">
-                <TrackedCard id="commute">
-                  <CommuteNote commute={commute} now={now} />
-                </TrackedCard>
-              </div>
-            )}
-          {hasFilmNight && budget.show("film-night") && (
-            <div className="slot" data-slot="film-night">
-              <TrackedCard id="film-night">
-                <FilmNightCard filmNight={filmNight} streaming={streamingNow} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          {offset === 0 && budget.show("arr-shelf") && (
-            <div className="slot" data-slot="arr-shelf">
-              <TrackedCard id="arr-shelf">
-                <ArrShelfNote shelf={arrShelf} trim={shelfTrim} />
-              </TrackedCard>
-            </div>
-          )}
-          {offset === 0 && shippedDue(now) && hasShipped(shipped) && budget.show("shipped") && (
-            <div className="slot" data-slot="shipped">
-              <TrackedCard id="shipped">
-                <ShippedCard shipped={shipped} now={now} onDismiss={dismissShipped} />
-              </TrackedCard>
-            </div>
-          )}
           {freshAir?.text && budget.show("fresh-air") && (
             <div className="slot" data-slot="fresh-air">
               <TrackedCard id="fresh-air">
