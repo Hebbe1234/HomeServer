@@ -23,6 +23,7 @@ async def test_run_stores_records_and_status(session: Session) -> None:
         assert await run_source(source, repo, FixedClock(NOW)) is True
     assert len(repo.list_records("arr", "calendar")) == 5
     assert len(repo.list_records("arr", "health")) == 2
+    assert len(repo.list_records("arr", "inventory")) == 4
     status = repo.get_status("arr")
     assert status is not None and status.last_error is None
 

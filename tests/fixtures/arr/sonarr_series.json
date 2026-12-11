@@ -1,0 +1,4 @@
+[
+  {"id": 11, "title": "Show A", "added": "2026-10-01T08:00:00Z", "tags": [2], "tvdbId": 9001, "tmdbId": 7001, "imdbId": "tt0000011", "path": "/data/tv/Show A", "statistics": {"sizeOnDisk": 1073741824}},
+  {"id": 12, "title": "Show B", "added": null, "tags": [], "tvdbId": 9002, "statistics": {}}
+]

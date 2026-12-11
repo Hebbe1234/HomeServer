@@ -1,0 +1,4 @@
+[
+  {"id": 201, "title": "Film One", "sizeOnDisk": 4294967296, "added": "2026-11-01T10:00:00Z", "tags": [1, 3], "tmdbId": 5551, "imdbId": "tt0000201", "path": "/data/movies/Film One"},
+  {"id": 202, "title": "Film Two", "sizeOnDisk": 0, "added": "2026-12-01T10:00:00Z", "tags": [], "tmdbId": 5552}
+]

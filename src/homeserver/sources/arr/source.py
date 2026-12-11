@@ -7,12 +7,14 @@ from homeserver.sources.arr.client import (
     ArrService,
     fetch_calendar,
     fetch_health,
+    fetch_inventory,
     fetch_queue,
 )
 from homeserver.sources.base import Record, error_text
 
 PAST_DAYS = 7  # arrived items kept in view
 AHEAD_DAYS = 14
+INVENTORY_EVERY = timedelta(hours=24)
 _LEVELS = {"notice": 1, "warning": 2, "error": 3}
 
 
@@ -21,7 +23,10 @@ class ArrSource:
 
     Records: `calendar` per item (`sonarr:<id>`), one `queue` and one `health` snapshot per service.
     An unreachable service never raises: it gets a `health` record with state `unreachable` and its
-    error goes to `partial_error`. Without any configured service the status reads `unconfigured`.
+    error goes to `partial_error`. Once a day (and on the first run) each service also yields one
+    `inventory` record per movie/series (`radarr:<id>`): size in bytes, added date, tag ids and
+    TMDB/IMDb/TVDB ids for joining. An inventory failure is reported but keeps the other records.
+    Without any configured service the status reads `unconfigured`.
     """
 
     name = "arr"
@@ -38,6 +43,7 @@ class ArrSource:
         self.max_age_minutes = max_age_minutes
         self._now = now
         self.partial_error: str | None = None
+        self._inventory_at: dict[str, datetime] = {}
 
     async def _fetch_service(self, client: httpx.AsyncClient, svc: ArrService) -> list[Record]:
         now = self._now()
@@ -101,7 +107,36 @@ class ArrSource:
                 observed_at=now,
             )
         )
+        records.extend(await self._inventory(client, svc, now))
         return records
+
+    async def _inventory(
+        self, client: httpx.AsyncClient, svc: ArrService, now: datetime
+    ) -> list[Record]:
+        last = self._inventory_at.get(svc.kind)
+        if last is not None and now - last < INVENTORY_EVERY:
+            return []
+        items = await fetch_inventory(client, svc)
+        self._inventory_at[svc.kind] = now
+        return [
+            Record(
+                source=self.name,
+                kind="inventory",
+                external_id=f"{svc.kind}:{i.item_id}",
+                payload={
+                    "service": svc.kind,
+                    "title": i.title,
+                    "size_bytes": i.size_bytes,
+                    "added": i.added.isoformat() if i.added else None,
+                    "tags": list(i.tags),
+                    "tmdb_id": i.tmdb_id,
+                    "imdb_id": i.imdb_id,
+                    "tvdb_id": i.tvdb_id,
+                },
+                observed_at=now,
+            )
+            for i in items
+        ]
 
     async def fetch(self) -> list[Record]:
         if not self._services:
