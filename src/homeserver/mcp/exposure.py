@@ -42,6 +42,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_nature": ToolTag("public", ("nature",)),
     "get_errata": ToolTag("personal", ()),
     "get_almanac": ToolTag("personal", ()),
+    "get_dead_series": ToolTag("personal", ("gcal",)),
     "get_novelty": ToolTag("personal", ()),
     "get_edition": ToolTag("public", ("edition",)),
     "add_wish": ToolTag("financial", ()),

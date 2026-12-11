@@ -91,6 +91,7 @@ from homeserver.cooling_off import AlreadyDecided
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.data_diet import get_data_diet as load_data_diet
+from homeserver.dead_series_admin import pending as pending_dead_series
 from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
 from homeserver.gapreads import get_gap_reads as _get_gap_reads
@@ -628,6 +629,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_pruning_review(repo, deps.clock.now().date())
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_dead_series() -> dict[str, Any]:
+        """Recurring calendar series that are dying quietly: at most two candidates from the
+        weekly check (3 of the last 5 instances cancelled or moved, or none held for 5 weeks),
+        each with `series_id`, `name`, `bad` of `window`, `last_held` and an `evidence` line.
+        Series the owner already answered (keep, fortnightly, end) are left out. Answering is
+        done through the REST API."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return {"candidates": pending_dead_series(repo, deps.clock.now())}
 
         return await asyncio.to_thread(load)
 

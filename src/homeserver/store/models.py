@@ -736,6 +736,16 @@ class PruningSnapshotRow(Base):
     review: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
+class DeadSeriesSnapshotRow(Base):
+    """A weekly snapshot of the dying-series candidates; the newest one is what the review shows."""
+
+    __tablename__ = "dead_series_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
 class SeriesAnswerRow(Base):
     """The owner's answer for a dying recurring series (see homeserver.dead_series)."""
 

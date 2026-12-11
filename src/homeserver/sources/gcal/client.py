@@ -37,6 +37,7 @@ class GcalSeriesInstance:
     original_start: str  # where the series scheduled it (ISO datetime or date)
     start: str | None  # where it actually is; None for a cancelled instance without a time
     status: str  # "cancelled", "moved" or "confirmed"
+    summary: str | None = None  # the series title, when Google sends one
 
 
 def _error_code(response: httpx.Response) -> str:
@@ -219,6 +220,7 @@ def _parse_series_instance(item: object) -> GcalSeriesInstance | None:
         return None
     start = _when(item.get("start"))
     start_value = start[0] if start is not None else None
+    summary = item.get("summary")
     if item.get("status") == "cancelled":
         status = "cancelled"
     elif start_value is not None and start_value != original[0]:
@@ -231,4 +233,5 @@ def _parse_series_instance(item: object) -> GcalSeriesInstance | None:
         original_start=original[0],
         start=start_value,
         status=status,
+        summary=summary if isinstance(summary, str) and summary else None,
     )

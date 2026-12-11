@@ -35,6 +35,7 @@ from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.cooling_off import router as cooling_off_router
 from homeserver.api.day_kinds import router as day_kinds_router
+from homeserver.api.dead_series import router as dead_series_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.edition import router as edition_router
 from homeserver.api.errata import router as errata_router
@@ -114,6 +115,7 @@ from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
 from homeserver.core.ratelimit import FailureLimiter, RateLimiter
 from homeserver.core.scheduler import build_scheduler
+from homeserver.dead_series_admin import make_dead_series_job
 from homeserver.edition_job import make_edition_job
 from homeserver.errata_grading import make_grading_job
 from homeserver.field_fill_job import make_field_fill_job
@@ -832,6 +834,7 @@ def create_app(
         local_daily.append(
             ("slow_drives", make_slow_drives_job(resolved, open_repo, app_clock), 4, 30)
         )
+        local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(
             (
                 "pruning",
@@ -985,6 +988,7 @@ def create_app(
     app.include_router(nature_router)
     app.include_router(errata_router)
     app.include_router(almanac_router)
+    app.include_router(dead_series_router)
     app.include_router(novelty_router)
     app.include_router(edition_router)
     app.include_router(wish_log_router)
