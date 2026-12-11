@@ -647,6 +647,17 @@ class FactConfirmationRow(Base):
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AlmanacDismissalRow(Base):
+    """The owner's dismiss or snooze for one almanac entry in one year (homeserver.almanac)."""
+
+    __tablename__ = "almanac_dismissal"
+
+    entry_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+    snoozed_until: Mapped[date | None] = mapped_column(Date)
+
+
 class PurchaseVerdictRow(Base):
     """The owner's "was it worth it?" answer for one YNAB transaction (see homeserver.worth_it)."""
 

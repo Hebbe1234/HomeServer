@@ -17,6 +17,7 @@ from homeserver.agent_ship_event_job import make_agent_ship_event_job
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
 from homeserver.api.agent_yield import router as agent_yield_router
+from homeserver.api.almanac import router as almanac_router
 from homeserver.api.ark import router as ark_router
 from homeserver.api.arr import router as arr_router
 from homeserver.api.auth import router as auth_router
@@ -981,6 +982,7 @@ def create_app(
     app.include_router(sun_patch_router)
     app.include_router(nature_router)
     app.include_router(errata_router)
+    app.include_router(almanac_router)
     app.include_router(novelty_router)
     app.include_router(edition_router)
     app.include_router(wish_log_router)

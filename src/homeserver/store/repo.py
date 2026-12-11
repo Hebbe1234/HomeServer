@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from homeserver.almanac import Dismissal
 from homeserver.cooling_off import OUTCOMES, answer_update, decide_on, validate_item
 from homeserver.dead_series import ANSWERS as SERIES_ANSWERS
 from homeserver.dead_series import SILENCE_DAYS as SERIES_SILENCE_DAYS
@@ -18,6 +19,7 @@ from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
     AdminAuditRow,
     AgentShipEventRow,
+    AlmanacDismissalRow,
     ApiTokenRow,
     ArchiveItemRow,
     AuthEventRow,
@@ -720,6 +722,23 @@ class Repository:
         """Delete a person and, via the foreign key, their gift ideas."""
         result = self._session.execute(delete(PersonRow).where(PersonRow.id == person_id))
         return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def list_almanac_dismissals(self) -> list[Dismissal]:
+        rows = self._session.scalars(select(AlmanacDismissalRow))
+        return [Dismissal(r.entry_key, r.year, r.dismissed, r.snoozed_until) for r in rows]
+
+    def set_almanac_dismissal(
+        self, entry_key: str, year: int, *, dismissed: bool, snoozed_until: date | None
+    ) -> Dismissal:
+        """Upsert the answer for (entry, year); a later answer replaces the earlier one."""
+        row = self._session.get(AlmanacDismissalRow, (entry_key, year))
+        if row is None:
+            row = AlmanacDismissalRow(entry_key=entry_key, year=year)
+            self._session.add(row)
+        row.dismissed = dismissed
+        row.snoozed_until = snoozed_until
+        self._session.flush()
+        return Dismissal(row.entry_key, row.year, row.dismissed, row.snoozed_until)
 
     def add_cooling_item(
         self, name: str, price_dkk: int, link: str | None, at: datetime, days: int
