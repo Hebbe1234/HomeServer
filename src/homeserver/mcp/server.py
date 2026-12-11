@@ -33,6 +33,7 @@ from homeserver.api.dev_activity import DevActivity
 from homeserver.api.edition import build_edition_out
 from homeserver.api.errata import ErrataOut, build_errata
 from homeserver.api.events import EventList, EventOut, build_dossier_body
+from homeserver.api.facts import build_facts
 from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.fjord import FjordOut, build_fjord
@@ -1510,6 +1511,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                     raise ToolError(str(exc)) from None
 
         return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_facts() -> dict[str, Any]:
+        """Facts ledger ("what the hub believes"): every personal assumption the hub runs on
+        (home, timezone, work hours, commute, bin schedule, thresholds, ...) with where it
+        lives, what depends on it, when it was last confirmed, when it is due for review and a
+        `due` flag. A fact never confirmed counts as due. Confirming is done in the web app."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_facts(repo, deps.clock.now())
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_worth_it() -> dict[str, Any]:

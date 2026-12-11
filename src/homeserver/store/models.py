@@ -638,6 +638,15 @@ class CoolingItemRow(Base):
     snoozed_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class FactConfirmationRow(Base):
+    """When the owner last confirmed a fact in the registry (see homeserver.facts)."""
+
+    __tablename__ = "fact_confirmation"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PurchaseVerdictRow(Base):
     """The owner's "was it worth it?" answer for one YNAB transaction (see homeserver.worth_it)."""
 
