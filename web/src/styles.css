@@ -3321,9 +3321,3 @@ button.gap-cell {
     transform-origin: 50% 90%;
   }
 }
-/* The Day screen pet is for tablets and laptops only. */
-@media (max-width: 700px), (orientation: portrait) {
-  .slot[data-slot="pet"] {
-    display: none;
-  }
-}
