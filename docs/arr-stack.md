@@ -10,6 +10,10 @@ In `/opt/homeserver/.env` add:
 
 Then deploy as usual. All three UIs listen on loopback only: Sonarr 8989, Radarr 7878, Prowlarr 9696. No indexers, lists or API keys are included; adding them is a manual step (issue #953).
 
+## Download client and shared media tree
+
+The overlay also runs qBittorrent (web UI on loopback 8080, peer port 6881). Sonarr, Radarr and qBittorrent all mount `${MEDIA_DIR}` (set it in `/opt/homeserver/.env`, e.g. `/srv/media`) as `/data`, so imports are hardlinks: `/data/downloads`, `/data/movies`, `/data/tv`. Jellyfin (`compose.media.yaml`) mounts the same `MEDIA_DIR` read-only. The prowlarr container uses public DNS because some Danish ISP resolvers block indexer hosts.
+
 ## API keys
 
 Each app generates its own key on first start. It is under Settings > General > Security in the UI, and in `/config/config.xml` inside the container (volumes `sonarrconfig`, `radarrconfig`, `prowlarrconfig`). The hub reads them from `/opt/homeserver/.env`; never commit them:
