@@ -218,3 +218,22 @@ async def fetch_inventory(client: httpx.AsyncClient, service: ArrService) -> lis
         return [_inventory_item(r) for r in raw]
     except (KeyError, TypeError, ValueError):
         raise ArrFetchError(f"{service.kind} returned an unexpected inventory") from None
+
+
+async def delete_item(client: httpx.AsyncClient, service: ArrService, item_id: int) -> None:
+    """Remove a movie (Radarr) or series (Sonarr) with its files."""
+    path = "series" if service.kind == "sonarr" else "movie"
+    try:
+        response = await client.delete(
+            f"{service.url.rstrip('/')}/api/v3/{path}/{item_id}",
+            params={"deleteFiles": "true", "addImportExclusion": "false"},
+            headers={"X-Api-Key": service.api_key},
+            timeout=TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise ArrFetchError(
+            f"{service.kind} delete failed: HTTP {exc.response.status_code}"
+        ) from None
+    except httpx.HTTPError as exc:
+        raise ArrFetchError(f"{service.kind} delete failed: {type(exc).__name__}") from None

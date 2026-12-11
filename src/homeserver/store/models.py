@@ -759,3 +759,23 @@ class SeriesAnswerRow(Base):
     __table_args__ = (
         CheckConstraint("answer IN ('keep', 'fortnightly', 'end')", name="ck_series_answer_answer"),
     )
+
+
+class ShelfTrimDecisionRow(Base):
+    """One keep / remove / remind decision on a shelf title (see homeserver.shelf_trim)."""
+
+    __tablename__ = "shelf_trim_decision"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(64), index=True)  # arr inventory id, "radarr:12"
+    title: Mapped[str] = mapped_column(Text)
+    decision: Mapped[str] = mapped_column(String(8))  # keep | remove | remind
+    until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # remind only
+    freed_bytes: Mapped[int | None] = mapped_column(BigInteger)  # remove only
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('keep', 'remove', 'remind')", name="ck_shelf_trim_decision_decision"
+        ),
+    )
