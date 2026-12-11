@@ -102,66 +102,7 @@ describe("App clock", () => {
   });
 });
 
-describe("Birthday note", () => {
-  const row = { name: "Mette", date: "2026-12-01", days_until: 7, turning: 36, notes: null, gift_ideas: [] };
-
-  it("shows upcoming birthdays in the sidebar", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        new Response(JSON.stringify(url.startsWith("/birthdays") ? [row] : DAY)),
-      ),
-    );
-    render(<App />);
-    expect(await screen.findByRole("region", { name: "Birthdays" })).toHaveTextContent("Mette");
-  });
-
-  it("stays hidden when the list is empty or the request fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        url.startsWith("/birthdays") ? new Response("[]") : new Response(JSON.stringify(DAY)),
-      ),
-    );
-    render(<App />);
-    await screen.findByRole("main", { name: "Timeline" });
-    expect(screen.queryByRole("region", { name: "Birthdays" })).toBeNull();
-  });
-});
-
-describe("Library card", () => {
-  it("shows the library under the weather once it has loaded", async () => {
-    const library = {
-      loans: [{ id: "1", title: "City of dragons", due: "2026-12-01", overdue: false }],
-      reservations: [],
-      next_due: "2026-12-01",
-      overdue_count: 0,
-      ready_count: 0,
-      reservations_total: 0,
-      as_of: "2026-11-23T11:50:00Z",
-      stale: false,
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => new Response(JSON.stringify(url === "/library" ? library : DAY))),
-    );
-    render(<App />);
-    expect(await screen.findByText("City of dragons")).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="library"]')).not.toBeNull();
-  });
-
-  it("stays hidden when the library cannot be loaded", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        url === "/library" ? new Response("no", { status: 503 }) : new Response(JSON.stringify(DAY)),
-      ),
-    );
-    render(<App />);
-    await screen.findByRole("main", { name: "Timeline" });
-    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
-  });
-
+describe("Server health", () => {
   it("shows server problems from the hub, and nothing when the request fails", async () => {
     const health = {
       status: "warn",

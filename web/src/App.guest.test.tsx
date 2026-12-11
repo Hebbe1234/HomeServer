@@ -19,7 +19,6 @@ const DAY: Today = {
   sources: { weather: FRESH, todoist: FRESH, gcal: FRESH },
   guest: { active: true, reason: "calendar", until: "2026-12-12T14:00:00Z" },
 };
-const BIRTHDAY = { name: "Mette", date: "2026-12-20", days_until: 7, turning: 36, notes: null, gift_ideas: ["scarf"] };
 
 function stub(today: Today, posts: unknown[] = []) {
   let guest = today.guest;
@@ -32,7 +31,6 @@ function stub(today: Today, posts: unknown[] = []) {
         guest = { active: on, reason: on ? "manual" : null, until: null };
         return new Response(JSON.stringify(guest));
       }
-      if (url.startsWith("/birthdays")) return new Response(JSON.stringify([BIRTHDAY]));
       if (url.startsWith("/today")) return new Response(JSON.stringify({ ...today, guest }));
       return new Response("{}", { status: 404 });
     }),
@@ -46,8 +44,6 @@ describe("guest mode on the Day screen", () => {
     stub(DAY);
     render(<App />);
     expect(await screen.findByText("Fødselsdagsfrokost")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Birthdays" })).toBeNull();
-    expect(screen.queryByText(/gift idea/)).toBeNull();
     expect(screen.queryByText("Pay the secret bill")).toBeNull();
     expect(screen.queryByText(/Tandlæge/)).toBeNull();
     expect(screen.queryByLabelText("Search the hub")).toBeNull();
@@ -57,8 +53,7 @@ describe("guest mode on the Day screen", () => {
   it("shows everything when guest mode is off", async () => {
     stub({ ...DAY, guest: { active: false, reason: null, until: null } });
     render(<App />);
-    expect(await screen.findByRole("region", { name: "Birthdays" })).toBeInTheDocument();
-    expect(screen.getByText("Pay the secret bill")).toBeInTheDocument();
+    expect(await screen.findByText("Pay the secret bill")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guests" })).toBeInTheDocument();
   });
 
@@ -68,7 +63,7 @@ describe("guest mode on the Day screen", () => {
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Guests: off" }));
     await waitFor(() => expect(posts).toEqual([{ on: false }]));
-    expect(await screen.findByRole("region", { name: "Birthdays" })).toBeInTheDocument();
+    expect(await screen.findByText("Pay the secret bill")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guests" })).toBeInTheDocument();
   });
 
@@ -76,9 +71,9 @@ describe("guest mode on the Day screen", () => {
     const posts: unknown[] = [];
     stub({ ...DAY, guest: { active: false, reason: null, until: null } }, posts);
     render(<App />);
-    expect(await screen.findByRole("region", { name: "Birthdays" })).toBeInTheDocument();
+    expect(await screen.findByText("Pay the secret bill")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Guests" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Birthdays" })).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Pay the secret bill")).toBeNull());
     expect(posts).toEqual([{ on: true }]);
   });
 });

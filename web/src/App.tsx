@@ -15,27 +15,13 @@ import { useAlmanac } from "./hooks/useAlmanac";
 import { StillTrueCard } from "./components/StillTrueCard";
 import { confirmFact } from "./api/facts";
 import { useFacts } from "./hooks/useFacts";
-import { QuestCard } from "./components/QuestCard";
-import { WorthItCard } from "./components/WorthItCard";
 import { NightShiftCard } from "./components/NightShiftCard";
 import { ReentryCard } from "./components/ReentryCard";
-import { CircleNote } from "./components/CircleNote";
-import { RhythmNote } from "./components/RhythmNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
-import { saveCheckin } from "./api/checkin";
-import { addWish, answerWish } from "./api/coolingOff";
-import { sayImFine } from "./api/welfare";
-import { CheckinNote } from "./components/CheckinNote";
-import { WishNote } from "./components/WishNote";
-import { WelfareNote } from "./components/WelfareNote";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
-import { BirthdayNote } from "./components/BirthdayNote";
-import { GarminNote } from "./components/GarminNote";
-import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
 import { SearchBox } from "./components/SearchBox";
-import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
 import { SourcesRow } from "./components/SourcesRow";
@@ -70,20 +56,11 @@ import { getSourcePage } from "./pages/registry";
 import { markSeen } from "./sourceSeen";
 import { TRIAGE_HREF, useEscapeToDay, useRoute, type Route } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
-import { useCheckins } from "./hooks/useCheckins";
-import { useWishes } from "./hooks/useWishes";
-import { useWelfare } from "./hooks/useWelfare";
 import { useAttention } from "./hooks/useAttention";
 import { useBrief } from "./hooks/useBrief";
-import { useWeekMargin } from "./hooks/useWeekMargin";
-import { useBirthdays } from "./hooks/useBirthdays";
-import { useGarmin } from "./hooks/useGarmin";
-import { useLibrary } from "./hooks/useLibrary";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { useGraveyard } from "./hooks/useGraveyard";
-import { useQuest } from "./hooks/useQuest";
-import { useWorthIt } from "./hooks/useWorthIt";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNightShift } from "./hooks/useNightShift";
 import { useReentry } from "./hooks/useReentry";
@@ -93,11 +70,6 @@ import {
   type BudgetNote,
 } from "./components/NoteBudget";
 import { useEngagement } from "./hooks/useEngagement";
-import { useHorizon } from "./hooks/useHorizon";
-import { TripwireNote } from "./components/TripwireNote";
-import { HorizonNote } from "./components/HorizonNote";
-import { useCircle } from "./hooks/useCircle";
-import { useRhythms } from "./hooks/useRhythms";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 import { useWeather } from "./hooks/useWeather";
@@ -115,29 +87,17 @@ function DayScreen() {
   const { data, error, lastGoodAt, refetch } = useToday(
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
-  const library = useLibrary();
-  const garmin = useGarmin();
-  const checkins = useCheckins();
-  const { wishes, refresh: refreshWishes } = useWishes();
-  const welfare = useWelfare();
-  const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
   const { edition } = useEdition();
-  const weekMargin = useWeekMargin();
   const brief = useBrief();
   const attention = useAttention();
   const graveyard = useGraveyard();
   const facts = useFacts();
   const almanac = useAlmanac();
   const triage = useTriage();
-  const quest = useQuest();
-  const worthIt = useWorthIt();
   const reentry = useReentry();
-  const horizon = useHorizon();
   const engagement = useEngagement();
   const nightShift = useNightShift();
-  const rhythms = useRhythms();
-  const circle = useCircle(now.getDay() === 0);
   const badges = useSourceBadges();
   const newSources = useNewSources(
     (badges ?? [])
@@ -240,18 +200,6 @@ function DayScreen() {
     data && !data.sources.gcal.available && !data.sources.todoist.available;
 
   const budgetNotes: BudgetNote[] = [
-    { id: "week-margin", present: offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) },
-    { id: "library", present: !!library },
-    { id: "garmin", present: !!garmin && shown("garmin") },
-    {
-      id: "birthday",
-      present: !!birthdays && birthdays.length > 0 && shown("birthday"),
-      urgent: !!birthdays?.some((b) => b.days_until <= 1),
-    },
-    {
-      id: "horizon",
-      present: offset === 0 && !!horizon && !horizon.calendar_stale,
-    },
     {
       id: "reentry",
       present:
@@ -270,8 +218,6 @@ function DayScreen() {
       urgent: almanacCards(almanac).some((i) => i.days_until <= ALMANAC_URGENT_DAYS),
     },
     { id: "facts", present: offset === 0 && shown("facts") && !!facts && facts.due_count > 0 },
-    { id: "rhythms", present: offset === 0 && shown("rhythms") && !!rhythms && rhythms.length > 0 },
-    { id: "circle", present: offset === 0 && shown("circle") && now.getDay() === 0 && !!circle },
   ];
   const budget = useNoteBudget(budgetNotes, engagement);
 
@@ -310,58 +256,6 @@ function DayScreen() {
               </TrackedCard>
             </div>
           )}
-          {offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) && budget.show("week-margin") && (
-            <div className="slot" data-slot="week-margin">
-              <TrackedCard id="week-margin">
-                <WeekMarginCard margin={weekMargin} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          <div className="slot" data-slot="library">
-            {library && budget.show("library") && (
-              <TrackedCard id="library">
-                <LibraryNote library={library} now={now} />
-              </TrackedCard>
-            )}
-          </div>
-          <div className="slot" data-slot="garmin">
-            {shown("garmin") && garmin && budget.show("garmin") && (
-              <TrackedCard id="garmin">
-                <GarminNote garmin={garmin} now={now} />
-              </TrackedCard>
-            )}
-          </div>
-          {shown("welfare") &&
-            welfare &&
-            welfare.enabled &&
-            welfare.state === "nudge" &&
-            isToday &&
-            offset === 0 && (
-              <div className="slot" data-slot="welfare">
-                <TrackedCard id="welfare">
-                  <WelfareNote welfare={welfare} confirm={sayImFine} />
-                </TrackedCard>
-              </div>
-            )}
-          {shown("checkin") && checkins && isToday && offset === 0 && (
-            <div className="slot" data-slot="checkin">
-              <TrackedCard id="checkin">
-                <CheckinNote today={checkins.today} save={saveCheckin} />
-              </TrackedCard>
-            </div>
-          )}
-          {shown("wish") && wishes && isToday && offset === 0 && (
-            <div className="slot" data-slot="wish">
-              <WishNote wishes={wishes} add={addWish} answer={answerWish} refresh={refreshWishes} />
-            </div>
-          )}
-          {shown("birthday") && birthdays && birthdays.length > 0 && budget.show("birthday") && (
-            <div className="slot" data-slot="birthdays">
-              <TrackedCard id="birthday">
-                <BirthdayNote birthdays={birthdays} />
-              </TrackedCard>
-            </div>
-          )}
         </aside>
         <main
           className="timeline"
@@ -391,16 +285,6 @@ function DayScreen() {
             )}
           </div>
           {offset === 0 && <AttentionLine items={attention} />}
-          {offset === 0 && shown("tripwires") && (
-            <TrackedCard id="tripwires">
-              <TripwireNote tripwires={data?.tripwires} />
-            </TrackedCard>
-          )}
-          {offset === 0 && budget.show("horizon") && (
-            <TrackedCard id="horizon">
-              <HorizonNote horizon={horizon} today={isoDate(now)} />
-            </TrackedCard>
-          )}
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
           <GuestChip active={guestOn} toggle={toggleGuest} />
           {failure && (
@@ -461,26 +345,6 @@ function DayScreen() {
           {offset === 0 && shown("graveyard") && budget.show("graveyard") && (
             <TrackedCard id="graveyard">
               <GraveyardCard graveyard={graveyard} />
-            </TrackedCard>
-          )}
-          {offset === 0 && (
-            <TrackedCard id="quest">
-              <QuestCard state={quest} />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("worth-it") && (
-            <TrackedCard id="worth-it">
-              <WorthItCard card={worthIt} />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("rhythms") && budget.show("rhythms") && (
-            <TrackedCard id="rhythms">
-              <RhythmNote rhythms={rhythms} now={now} />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("circle") && budget.show("circle") && (
-            <TrackedCard id="circle">
-              <CircleNote line={circle} now={now} />
             </TrackedCard>
           )}
           <NoteBudget budget={budget} />
