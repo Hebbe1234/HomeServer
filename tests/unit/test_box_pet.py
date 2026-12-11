@@ -1,6 +1,8 @@
+from datetime import date, timedelta
+
 import pytest
 
-from homeserver.box_pet import Signals, box_pet
+from homeserver.box_pet import Signals, box_pet, streak_and_accessories
 
 HEALTHY = Signals(
     have_metrics=True,
@@ -89,3 +91,60 @@ def test_missing_inputs_are_unknown_meters_not_low() -> None:
         "clean": None,
         "well": True,
     }
+
+
+def days(start: date, flags: str) -> list[tuple[date, bool]]:
+    """'HHS' -> healthy, healthy, sick on consecutive days from start."""
+    return [(start + timedelta(days=i), f == "H") for i, f in enumerate(flags)]
+
+
+def test_no_days_is_zero() -> None:
+    r = streak_and_accessories([], date(2026, 12, 11))
+    assert (r.streak, r.longest, r.accessories) == (0, 0, [])
+
+
+@pytest.mark.parametrize(
+    ("n", "accessories"),
+    [
+        (2, []),
+        (3, ["scarf"]),
+        (6, ["scarf"]),
+        (7, ["scarf", "hat"]),
+        (14, ["scarf", "hat", "glasses"]),
+        (29, ["scarf", "hat", "glasses"]),
+        (30, ["scarf", "hat", "glasses", "crown"]),
+    ],
+)
+def test_accessories_at_thresholds(n: int, accessories: list[str]) -> None:
+    start = date(2026, 11, 1)
+    r = streak_and_accessories(days(start, "H" * n), start + timedelta(days=n))
+    assert r.streak == n and r.longest == n and r.accessories == accessories
+
+
+def test_sick_day_resets_streak_but_keeps_longest() -> None:
+    start = date(2026, 12, 1)
+    r = streak_and_accessories(days(start, "HHHHHSHH"), start + timedelta(days=8))
+    assert (r.streak, r.longest, r.accessories) == (2, 5, [])
+
+
+def test_streak_across_month_boundary() -> None:
+    start = date(2026, 11, 28)
+    r = streak_and_accessories(days(start, "HHHHH"), date(2026, 12, 3))
+    assert (r.streak, r.longest, r.accessories) == (5, 5, ["scarf"])
+
+
+def test_todays_row_counts_when_present_and_gap_breaks_streak() -> None:
+    start = date(2026, 12, 1)
+    assert streak_and_accessories(days(start, "HHH"), start + timedelta(days=2)).streak == 3
+    # last stored day is older than yesterday: the streak is over
+    assert streak_and_accessories(days(start, "HHH"), start + timedelta(days=5)).streak == 0
+    # a missing day in the middle splits runs
+    split = [(start, True), (start + timedelta(days=2), True), (start + timedelta(days=3), True)]
+    r = streak_and_accessories(split, start + timedelta(days=4))
+    assert (r.streak, r.longest) == (2, 2)
+
+
+def test_sick_today_resets_the_streak() -> None:
+    start = date(2026, 12, 1)
+    r = streak_and_accessories(days(start, "HHHS"), start + timedelta(days=3))
+    assert (r.streak, r.longest) == (0, 3)

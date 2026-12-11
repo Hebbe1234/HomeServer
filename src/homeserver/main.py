@@ -108,6 +108,7 @@ from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
 from homeserver.api.wish_log import router as wish_log_router
 from homeserver.api.worth_it import router as worth_it_router
+from homeserver.box_pet_job import make_box_pet_job
 from homeserver.capture_archive import make_capture_archiver
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
@@ -835,6 +836,10 @@ def create_app(
             )
         local_daily.append(
             ("slow_drives", make_slow_drives_job(resolved, open_repo, app_clock), 4, 30)
+        )
+        # end of the local day: the pet's final mood feeds the streak
+        local_daily.append(
+            ("box_pet", make_box_pet_job(resolved, open_repo, app_clock, sources.all), 23, 55)
         )
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(

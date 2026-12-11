@@ -15,7 +15,9 @@ unknown (neutral, not an error). A meter whose input is missing is unknown and n
 low. The pet never dies; the worst state is unwell.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Literal
 
 FED_MAX_BACKUP_HOURS = 26.0
@@ -143,3 +145,41 @@ def box_pet(signals: Signals) -> BoxPet:
         others = ", ".join(f"{MOOD_OF[m.name]} ({m.reason})" for m in low[1:])
         cause += f"; also {others}"
     return BoxPet(mood, cause, meters)
+
+
+# streak length -> accessory unlocked at that many healthy days in a row
+ACCESSORIES: tuple[tuple[int, str], ...] = (
+    (3, "scarf"),
+    (7, "hat"),
+    (14, "glasses"),
+    (30, "crown"),
+)
+
+
+@dataclass(frozen=True)
+class StreakInfo:
+    streak: int
+    longest: int
+    accessories: list[str]
+
+
+def streak_and_accessories(days: Iterable[tuple[date, bool]], today: date) -> StreakInfo:
+    """Current and longest run of healthy days, and the accessories the current run has earned.
+
+    The current run ends at today if today has a row, else at yesterday (the day job stores a
+    day at its end); an older last row means the run is over. A day without a row or a day that
+    was not healthy breaks a run. A sick day resets the streak, never the longest.
+    """
+    rows = list(days)
+    healthy = {d for d, ok in rows if ok}
+    longest = run = 0
+    previous: date | None = None
+    for d in sorted(healthy):
+        run = run + 1 if previous is not None and d - previous == timedelta(days=1) else 1
+        longest = max(longest, run)
+        previous = d
+    end = today if any(d == today for d, _ in rows) else today - timedelta(days=1)
+    streak = 0
+    while end - timedelta(days=streak) in healthy:
+        streak += 1
+    return StreakInfo(streak, longest, [name for need, name in ACCESSORIES if streak >= need])

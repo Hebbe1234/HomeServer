@@ -541,6 +541,17 @@ class NoveltySnapshotRow(Base):
     distinct: Mapped[int] = mapped_column(Integer)
 
 
+class BoxPetDayRow(Base):
+    """The box pet's final mood of one local day; unknown days are stored but never healthy."""
+
+    __tablename__ = "box_pet_day"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    mood: Mapped[str] = mapped_column(String(16))
+    cause: Mapped[str | None] = mapped_column(Text, nullable=True)
+    healthy: Mapped[bool] = mapped_column(Boolean)
+
+
 class EditionSnapshotRow(Base):
     """The Edition as built at 06:30 for one local date; never rewritten during the day."""
 

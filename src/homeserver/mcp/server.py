@@ -56,6 +56,7 @@ from homeserver.api.novelty import NoveltyOut, build_novelty_out
 from homeserver.api.papercuts import PapercutIn, PapercutOut
 from homeserver.api.papercuts import log_papercut as log_papercut_row
 from homeserver.api.pencilled import PencilledOut
+from homeserver.api.pet import PetOut, build_pet_out
 from homeserver.api.pocket import PocketOut, build_pocket
 from homeserver.api.presence import IndoorStreakOut
 from homeserver.api.prices import Prices
@@ -590,6 +591,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> NoveltyOut:
             with deps.open_repo() as repo:
                 return build_novelty_out(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_box_pet() -> PetOut:
+        """How is the box? The home server's health as a small creature: `mood` (happy, sleepy,
+        hungry, dirty, unwell, or unknown without metrics), `cause` (one line saying why, null
+        when happy), the four `meters` (fed = backup fresh, rested = CPU and RAM headroom, clean =
+        no failed units and disk under 70 %, well = no stale source), the `streak` of happy days
+        in a row, the `longest_streak` and the `accessories` it has earned (scarf 3, hat 7,
+        glasses 14, crown 30 days)."""
+
+        def load() -> PetOut:
+            with deps.open_repo() as repo:
+                return build_pet_out(repo, deps.settings, deps.clock, deps.sources())
 
         return await asyncio.to_thread(load)
 
