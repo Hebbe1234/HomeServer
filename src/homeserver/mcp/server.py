@@ -65,6 +65,7 @@ from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
 from homeserver.api.search import build_search
 from homeserver.api.server_health import DataDietOut, RunwayItemOut, ServerHealth
+from homeserver.api.shelf_trim import ShelfTrimOut
 from homeserver.api.ship_clock import ShipClockOut
 from homeserver.api.shipped import WEEK_PATTERN, ShippedOut
 from homeserver.api.sky import build_sky_tonight
@@ -136,6 +137,9 @@ from homeserver.queries import (
 )
 from homeserver.queries import (
     get_reading_list as _get_reading_list,
+)
+from homeserver.queries import (
+    get_shelf_trim as _get_shelf_trim,
 )
 from homeserver.queries import (
     get_streaming_now as _get_streaming_now,
@@ -1000,6 +1004,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if result is None:
             return {"available": False, "reason": "no arr data yet"}
         return ArrShelf.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_shelf_trim() -> dict[str, Any]:
+        """Which films and series on the Radarr/Sonarr shelf to remove first to free disk, from
+        your own taste: `candidates` (at most 10, lowest keep score first; each with key, title,
+        service, size_gb, score 0-100 where higher means keep, and a one-line reason) and
+        `freed_gb` (what removing all of them frees). Titles with the never-trim tag, recent
+        plays, high Letterboxd ratings and watchlist films are left out. Only proposes: nothing is
+        removed. Includes as_of and a stale flag."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return _get_shelf_trim(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no arr inventory yet"}
+        return ShelfTrimOut.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_network_overview() -> dict[str, Any]:

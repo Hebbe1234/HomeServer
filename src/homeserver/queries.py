@@ -2,7 +2,7 @@ import calendar
 import itertools
 import logging
 import statistics
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -33,6 +33,7 @@ from homeserver.inflation import (
 from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
+from homeserver.shelf_trim import ShelfTitle, ShelfTrim, shelf_trim
 from homeserver.ship_clock import THROUGHPUT_DAYS, DayPoint, ShipClockProjection, WhatIf
 from homeserver.ship_clock import project as project_ship
 from homeserver.ship_clock import what_if as what_if_ship
@@ -3027,6 +3028,95 @@ def get_arr_shelf(repo: Repository, settings: Settings, clock: Clock) -> ArrShel
         upcoming=upcoming,
         downloading=sum(len(r.payload.get("items") or []) for r in queues),
         disk=_arr_disk_guard(repo, settings, now),
+        as_of=as_of,
+        stale=now - as_of > timedelta(minutes=settings.arr_max_age_minutes),
+    )
+
+
+@dataclass(frozen=True)
+class ShelfTrimResult:
+    trim: ShelfTrim
+    as_of: datetime
+    stale: bool
+
+
+def get_shelf_trim(
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    *,
+    progress: Mapping[str, float] | None = None,
+    duel_ranks: Mapping[str, int] | None = None,
+) -> ShelfTrimResult | None:
+    """The titles on the arr shelf worth removing first, scored from your own taste.
+
+    Joins the arr `inventory` records with Jellyfin plays (by TMDB id, else normalised title),
+    Letterboxd diary ratings (latest rated entry) and the Letterboxd watchlist (by normalised
+    title). `progress` (0..1 per inventory key such as `radarr:12`) and `duel_ranks` (rank per
+    inventory key, 1 is best) have no source in the hub yet: callers may pass them and they are
+    ignored when absent. None when the arr source never stored an inventory.
+    """
+    inventory = repo.list_records("arr", "inventory")
+    if not inventory:
+        return None
+    now = clock.now()
+    jelly_tmdb: dict[int, dict[str, Any]] = {}
+    jelly_title: dict[str, dict[str, Any]] = {}
+    for r in repo.list_records("jellyfin", "film"):
+        p = r.payload
+        if isinstance(p.get("tmdb_id"), int):
+            jelly_tmdb[p["tmdb_id"]] = p
+        jelly_title[normalize_title(p["title"])] = p
+    rated_tmdb: dict[int, float] = {}
+    rated_title: dict[str, float] = {}
+    for w in sorted(repo.list_records("letterboxd", "film_watch"), key=lambda r: r.observed_at):
+        rating = w.payload.get("rating")
+        if rating is None:
+            continue
+        if isinstance(w.payload.get("tmdb_id"), int):
+            rated_tmdb[w.payload["tmdb_id"]] = float(rating)
+        rated_title[normalize_title(w.payload["title"])] = float(rating)
+    watchlist = {
+        normalize_title(r.payload["title"])
+        for r in repo.list_records("letterboxd", "film_watchlist")
+    }
+    titles: list[ShelfTitle] = []
+    for r in inventory:
+        p = r.payload
+        norm = normalize_title(p["title"])
+        tmdb = p.get("tmdb_id")
+        film = jelly_tmdb.get(tmdb) if isinstance(tmdb, int) else None
+        film = film or jelly_title.get(norm)
+        last_played = (
+            datetime.fromisoformat(film["last_played"])
+            if film and film.get("last_played")
+            else None
+        )
+        titles.append(
+            ShelfTitle(
+                key=r.external_id,
+                title=p["title"],
+                service=p["service"],
+                size_bytes=int(p.get("size_bytes") or 0),
+                added=datetime.fromisoformat(p["added"]) if p.get("added") else None,
+                last_played=last_played,
+                played=bool(film.get("played")) if film else None,
+                tags=frozenset(t for t in p.get("tags") or [] if isinstance(t, int)),
+                progress=(progress or {}).get(r.external_id),
+                rating=(rated_tmdb.get(tmdb) if isinstance(tmdb, int) else None)
+                or rated_title.get(norm),
+                on_watchlist=norm in watchlist,
+                duel_rank=(duel_ranks or {}).get(r.external_id),
+            )
+        )
+    status = repo.get_status("arr")
+    as_of = (
+        status.last_success
+        if status is not None and status.last_success is not None
+        else max(r.observed_at for r in inventory)
+    ).astimezone(UTC)
+    return ShelfTrimResult(
+        trim=shelf_trim(titles, now, settings.shelf_trim_protected_tags()),
         as_of=as_of,
         stale=now - as_of > timedelta(minutes=settings.arr_max_age_minutes),
     )

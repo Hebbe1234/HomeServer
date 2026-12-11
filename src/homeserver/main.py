@@ -79,6 +79,7 @@ from homeserver.api.retyped import router as retyped_router
 from homeserver.api.rhythms import router as rhythms_router
 from homeserver.api.search import router as search_router
 from homeserver.api.server_health import router as server_health_router
+from homeserver.api.shelf_trim import router as shelf_trim_router
 from homeserver.api.ship_clock import router as ship_clock_router
 from homeserver.api.shipped import router as shipped_router
 from homeserver.api.sky import router as sky_router
@@ -933,6 +934,7 @@ def create_app(
     app.include_router(film_night_router)
     app.include_router(streaming_router)
     app.include_router(arr_router)
+    app.include_router(shelf_trim_router)
     app.include_router(whats_on_router)
     app.include_router(network_router)
     app.include_router(presence_router)

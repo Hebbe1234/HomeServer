@@ -159,6 +159,9 @@ class Settings(BaseSettings):
     # percent used from which the Day screen and get_arr_shelf warn.
     arr_media_path: str = "/data"
     arr_disk_warn_percent: float = Field(default=85, gt=0, le=100)
+    # Comma separated Radarr/Sonarr tag ids (the id of the `never-trim` tag) whose titles shelf trim
+    # never proposes. The arr inventory stores tag ids, not names.
+    shelf_trim_protect_tag_ids: str = ""
     # The Edition: morning headlines (title, link, outlet, time; no bodies) from public RSS feeds.
     # Off unless enabled. One request per feed per day; terms in docs/news-sources.md.
     edition_enabled: bool = False
@@ -431,6 +434,11 @@ class Settings(BaseSettings):
     web_dist: str | None = None
     # Comma separated Host header names accepted by REST and MCP (DNS-rebinding protection).
     allowed_hosts: str = "localhost,127.0.0.1"
+
+    def shelf_trim_protected_tags(self) -> frozenset[int]:
+        return frozenset(
+            int(p) for p in self.shelf_trim_protect_tag_ids.split(",") if p.strip().isdigit()
+        )
 
     def cast_device_hosts(self) -> dict[str, str]:
         pairs = (part.split("=", 1) for part in self.cast_devices.split(",") if "=" in part)
