@@ -4941,6 +4941,40 @@
           "rawSql": "SELECT day::timestamp AS time,\n       CASE WHEN healthy THEN row_number() OVER (PARTITION BY healthy, grp ORDER BY day) ELSE 0 END AS \"streak (days)\"\nFROM (SELECT day, healthy,\n             day - (row_number() OVER (PARTITION BY healthy ORDER BY day))::int AS grp\n      FROM grafana_box_pet_day) AS runs\nWHERE $__timeFilter(day)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 112,
+      "type": "timeseries",
+      "title": "Mail capture: items per week",
+      "description": "Links and notes that arrived by mail to the hub's mailbox per week, by what became of them. Counts only, never the content.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 521
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       status AS metric,\n       count(*) AS captures\nFROM grafana_capture\nWHERE via_mail\n  AND $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

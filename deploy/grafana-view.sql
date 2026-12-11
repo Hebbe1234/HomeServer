@@ -70,9 +70,10 @@ BEGIN
 END $$;
 
 -- Drop box (#885): when things were shared and what became of them; never the text, URL, app or
--- archive path of a capture. The table comes from migrations 0021 and 0023.
+-- archive path of a capture. The only trace of the app is whether it came in by mail. The table
+-- comes from migrations 0021 and 0023.
 CREATE OR REPLACE VIEW grafana_capture AS
-  SELECT id, kind, created_at, status FROM capture;
+  SELECT id, kind, created_at, status, (app = 'mail') AS via_mail FROM capture;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
