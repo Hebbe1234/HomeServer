@@ -68,6 +68,10 @@ beforeEach(() => {
       if (url === "/light") return Promise.reject(new TypeError("no light in this test"));
       if (url === "/sky-tonight") return Promise.reject(new TypeError("no sky in this test"));
       if (url === "/server/health") return Promise.reject(new TypeError("no health in this test"));
+      if (url === "/pet") return Promise.reject(new TypeError("no pet in this test"));
+      if (url.startsWith("/almanac")) return Promise.reject(new TypeError("no almanac in this test"));
+      if (url === "/facts") return Promise.reject(new TypeError("no facts in this test"));
+      if (url === "/shelf-trim") return Promise.reject(new TypeError("no shelf trim in this test"));
       if (url === "/sources/badges") return Promise.reject(new TypeError("no badges in this test"));
       if (url.startsWith("/checkins")) return Promise.reject(new TypeError("no check-ins in this test"));
       if (url.startsWith("/welfare")) return Promise.reject(new TypeError("no welfare in this test"));

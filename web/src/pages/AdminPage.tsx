@@ -17,6 +17,7 @@ import {
   type IdeaAction,
 } from "../api/admin";
 import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
+import { BoxPetHubCard } from "../components/BoxPet";
 import DeadCards from "../components/DeadCards";
 import FactsLedger from "../components/FactsLedger";
 import FieldWarnings from "../components/FieldWarnings";
@@ -371,6 +372,7 @@ export default function AdminPage() {
       </div>
       {error && <p className="net-error" role="alert">{error}</p>}
       <AddForm onDone={refresh} onError={setError} />
+      <BoxPetHubCard />
       <FieldWarnings />
       <FactsLedger />
       <DeadCards />
