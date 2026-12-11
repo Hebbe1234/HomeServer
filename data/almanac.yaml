@@ -1,0 +1,77 @@
+# Admin almanac: recurring Danish administrative dates. Add your own entries (insurance, car MOT,
+# union, holiday) below the generic ones.
+#
+# rule: either {month, day} or {month, nth, weekday} (nth 1-5, or -1 for the last; weekday 0=Monday).
+#   A 29 Feb rule falls on 28 Feb in years without a leap day.
+# overrides: {year: YYYY-MM-DD} replaces the rule's date for that year only (moved deadlines).
+# approx: true when the exact day varies from year to year and the rule is only a good guess.
+# verified_on: when the date was last checked against url (a yearly job flags old ones).
+entries:
+  - id: forskud-check
+    title: Last chance to adjust next year's forskudsopgoerelse
+    url: https://skat.dk/borger/forskudsopgoerelse
+    verified_on: 2026-12-11
+    rule: {month: 12, day: 31}
+
+  - id: forskud-opens
+    title: Forskudsopgoerelse for next year opens in TastSelv
+    url: https://skat.dk/borger/forskudsopgoerelse
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 11, day: 24}
+    overrides: {2026: 2026-11-24}
+
+  - id: aarsopgoerelse-opens
+    title: Aarsopgoerelse opens in TastSelv
+    url: https://skat.dk/borger/aarsopgoerelse/aarsopgoerelsen-hvornaar-sker-hvad
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 3, day: 15}
+
+  - id: correction-deadline
+    title: Deadline to correct the aarsopgoerelse
+    url: https://skat.dk/borger/aarsopgoerelse/aarsopgoerelsen-hvornaar-sker-hvad
+    verified_on: 2026-12-11
+    rule: {month: 5, day: 1}
+    overrides: {2026: 2026-05-20}
+
+  - id: extended-return
+    title: Deadline for the extended return (udvidet selvangivelse)
+    url: https://skat.dk/borger/aarsopgoerelse/aarsopgoerelsen-hvornaar-sker-hvad
+    verified_on: 2026-12-11
+    rule: {month: 7, day: 1}
+
+  - id: restskat-payment
+    title: Pay any restskat to avoid the higher interest rate
+    url: https://skat.dk/borger/restskat-og-overskydende-skat
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 7, day: 1}
+
+  - id: charity-registration
+    title: Give your CPR number to charities so donations count for the deduction
+    url: https://skat.dk/borger/fradrag/gaver-til-foreninger
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 12, day: 31}
+
+  - id: pension-deposit
+    title: Last day to deposit into a pension scheme for this year's deduction
+    url: https://skat.dk/borger/pension/indbetalinger-paa-pensionsordninger
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 12, day: 31}
+
+  - id: holiday-year-end
+    title: Holiday year ends, use or transfer your remaining days
+    url: https://www.borger.dk/arbejde-dagpenge-ferie-og-barsel/ferie
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 8, day: 31}
+
+  - id: midyear-forskud
+    title: Mid-year check of the forskudsopgoerelse after a raise or job change
+    url: https://skat.dk/borger/forskudsopgoerelse
+    verified_on: 2026-12-11
+    approx: true
+    rule: {month: 6, day: 30}

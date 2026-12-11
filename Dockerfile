@@ -39,6 +39,7 @@ RUN uv sync --locked --no-dev --extra garmin --no-install-project
 
 COPY alembic.ini ./
 COPY src ./src
+COPY data ./data
 RUN uv sync --locked --no-dev --extra garmin
 
 COPY --from=piper /opt/python /opt/python
