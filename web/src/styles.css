@@ -716,13 +716,6 @@ body {
   margin: 0 0 0.3em;
 }
 
-@media (max-width: 700px), (orientation: portrait) {
-  .side [data-slot="library"] {
-    order: 1;
-    flex-basis: 100%;
-  }
-}
-
 .garmin {
   border-top: 2px solid var(--ink);
   padding-top: 0.7em;
@@ -768,13 +761,6 @@ body {
   opacity: 0.55;
 }
 
-@media (max-width: 700px), (orientation: portrait) {
-  .side [data-slot="garmin"] {
-    order: 1;
-    flex-basis: 100%;
-  }
-}
-
 .birthdays {
   border-top: 2px solid var(--ink);
   padding-top: 0.7em;
@@ -808,13 +794,6 @@ body {
 .birthday-age,
 .birthday-gift {
   color: var(--muted);
-}
-
-@media (max-width: 700px), (orientation: portrait) {
-  .side [data-slot="birthdays"] {
-    order: 1;
-    flex-basis: 100%;
-  }
 }
 
 /* Server health: shown only when something is wrong; critical is bold with a symbol, not just red */
@@ -1729,13 +1708,6 @@ body {
   color: var(--accent);
 }
 
-@media (max-width: 700px), (orientation: portrait) {
-  .side [data-slot="checkin"] {
-    order: 1;
-    flex-basis: 100%;
-  }
-}
-
 /* Cooling-off drawer: due cards and the one-line add on the Day screen */
 .wish {
   display: flex;
@@ -1829,13 +1801,6 @@ body {
   flex-basis: 100%;
   margin: 0;
   color: var(--accent);
-}
-
-@media (max-width: 700px), (orientation: portrait) {
-  .side [data-slot="wish"] {
-    order: 1;
-    flex-basis: 100%;
-  }
 }
 
 /* Loans due within 7 days: subtle orange */
