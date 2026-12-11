@@ -1,6 +1,6 @@
 # Lean home page with topic subpages (design)
 
-Date: 2026-12-11. Status: awaiting owner approval.
+Date: 2026-12-11. Status: implemented (epic #1361, 2026-12-11).
 
 ## Intent and why
 
