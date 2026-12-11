@@ -1,0 +1,56 @@
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "./App";
+import "./pages/FilmsPage"; // registers a source page, so the Sources row asks for new records
+
+// Lock-in for the lean first page (epic #1361): the Day screen asks the hub for these, and only these.
+// A card that moved to a topic page must not leave its data hook behind on `#/`.
+const ALLOWED = new Set([
+  "/today", // the day's items (also carries guest mode and source notes)
+  "/brief", // the daily brief card
+  "/attention", // the attention line under the brief
+  "/weather/current", // the sidebar's live weather
+  "/server/health", // the health note
+  "/sources/badges", // the Sources row
+  "/night-shift", // the Sources row's "new" dots (useNewSources), not the Night shift card
+  "/tasks/triage", // the evening triage auto-open (Day screen behaviour, not the card)
+]);
+const MAX_DISTINCT = 9;
+
+let requested: string[];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
+  requested = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      requested.push(url);
+      if (init?.method && init.method !== "GET") throw new Error(`unexpected ${init.method} ${url}`);
+      if (url.split("?")[0] === "/sources/badges")
+        return new Response(JSON.stringify([{ id: "letterboxd", label: "Films", count: null, stale: false, error: null, enabled: true }]));
+      return new Response("{}", { status: 404 });
+    }),
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
+
+describe("the first page", () => {
+  it("requests only the lean set of endpoints", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    const paths = [...new Set(requested.map((u) => u.split("?")[0] ?? u))].sort();
+    expect(paths).toContain("/night-shift"); // the badge row really did ask, so the allowlist is exercised
+    expect(paths.filter((p) => !ALLOWED.has(p))).toEqual([]);
+    expect(paths.length).toBeLessThanOrEqual(MAX_DISTINCT);
+  });
+});
