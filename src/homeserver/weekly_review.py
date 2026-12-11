@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from homeserver.agent_yield import yield_review_text
+from homeserver.almanac import AlmanacError, load_almanac, review_lines
 from homeserver.bridgedays import review_line, upcoming_bridge_days
 from homeserver.circle import CircleRow, get_circle, review_rows, week_slots
 from homeserver.cooling_off import saved_line
@@ -139,6 +140,7 @@ class WeeklyReview:
     line_line: str | None = None  # 'Line: Mon-Fri 19:00-22:00 your latency doubled ...'
     plans_line: str | None = None  # 'Plans ~1 100 kr, Eating out has 600 left'; None w/o tags
     worth_it_lines: list[str] = field(default_factory=list)  # 'Electronics: 1 of 4 worth it'
+    almanac_lines: list[str] = field(default_factory=list)  # admin dates within 30 days
 
 
 def last_full_week_start(today: date) -> date:
@@ -561,6 +563,15 @@ def forecast_line(skill: ForecastSkill) -> str | None:
     return f"Forecast report card ({skill.days} verified days): " + "; ".join(parts)
 
 
+def almanac_review_lines(repo: Repository, today: date) -> list[str]:
+    """Admin almanac dates within 30 days that were not dismissed; empty when the file is bad."""
+    try:
+        entries = load_almanac()
+    except (AlmanacError, OSError):
+        return []
+    return review_lines(entries, today, repo.list_almanac_dismissals())
+
+
 def worth_it_review_lines(repo: Repository, week_start: date, today: date) -> list[str]:
     """Worth it? mirror per category: first review of a month only, and only from 5 verdicts."""
     week_end = week_start + timedelta(days=6)
@@ -789,4 +800,5 @@ def get_weekly_review(
         line_review_line(repo, settings, week_start),
         week_plans_line(repo, settings, clock),
         worth_it_review_lines(repo, week_start, today),
+        almanac_review_lines(repo, today),
     )

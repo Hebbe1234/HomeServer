@@ -135,3 +135,21 @@ def test_snooze_hides_until_its_date() -> None:
     snooze = [Dismissal("k", 2026, False, date(2026, 12, 20))]
     assert visible_entries([e], date(2026, 12, 19), 60, snooze) == []
     assert visible_entries([e], date(2026, 12, 20), 60, snooze) == [(e, date(2026, 12, 31))]
+
+
+def test_review_lines_cover_the_next_30_days_and_skip_dismissed() -> None:
+    from homeserver.almanac import Dismissal, review_lines
+
+    a = replace(_entry({"month": 12, "day": 31}), id="a", title="Adjust forskud")
+    b = replace(_entry({"month": 1, "day": 20}), id="b", title="Far away")
+    c = replace(_entry({"month": 12, "day": 20}), id="c", title="Hidden one")
+    today = date(2026, 12, 11)
+    lines = review_lines([b, a, c], today, [Dismissal("c", 2026, True, None)])
+    assert lines == ["31 Dec (in 20 days): Adjust forskud"]
+
+
+def test_review_lines_say_today_and_mark_approximate_dates() -> None:
+    from homeserver.almanac import review_lines
+
+    e = replace(_entry({"month": 12, "day": 11}), title="Opens", approx=True)
+    assert review_lines([e], date(2026, 12, 11), []) == ["11 Dec (today, approx): Opens"]

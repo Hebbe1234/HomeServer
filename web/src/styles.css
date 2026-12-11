@@ -3223,3 +3223,32 @@ button.gap-cell {
   align-items: center;
   min-height: 2.75rem;
 }
+
+/* Admin almanac card: one quiet line per date, bold once it is within a week. */
+.almanac {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.4rem 0;
+}
+
+.almanac-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.almanac-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.almanac-item[data-urgent="true"] {
+  font-weight: 600;
+}
+
+.almanac-actions {
+  display: flex;
+  gap: 0.5rem;
+}

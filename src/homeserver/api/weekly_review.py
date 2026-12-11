@@ -54,6 +54,8 @@ GUIDANCE = (
     "Add `worth_it_lines` (per spending category, how many past purchases the owner answered "
     '"worth it", shown from five answers and only in the first review of a month) as one row '
     'each under Spending, headed "Worth it?", when present. '
+    "Add `almanac_lines` (Danish admin dates, such as tax deadlines, due within 30 days and not "
+    'dismissed) as rows under "Coming up" when present. '
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
     "line when present. "
     "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
@@ -159,6 +161,7 @@ class WeeklyReviewOut(BaseModel):
     line_line: str | None = None
     plans_line: str | None = None
     worth_it_lines: list[str] = []
+    almanac_lines: list[str] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -201,6 +204,7 @@ class WeeklyReviewOut(BaseModel):
             line_line=result.line_line,
             plans_line=result.plans_line,
             worth_it_lines=result.worth_it_lines,
+            almanac_lines=result.almanac_lines,
         )
 
 

@@ -279,3 +279,8 @@ async def test_review_worth_it_mirror_needs_five_verdicts_and_the_first_review_o
         "Hobbies: 1 of 1 worth it",
     ]
     assert (await get(app, {"week_start": "2026-11-16"})).json()["worth_it_lines"] == []
+
+
+async def test_review_has_almanac_lines_as_a_list(app: FastAPI) -> None:
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+    assert isinstance(body["almanac_lines"], list)
