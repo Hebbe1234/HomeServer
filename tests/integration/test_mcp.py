@@ -111,6 +111,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_almanac",
         "get_dead_series",
         "get_novelty",
+        "get_box_pet",
         "get_edition",
         "get_wish_log",
         "get_pruning_review",
@@ -1255,3 +1256,17 @@ async def test_data_diet_endpoint_without_samples_says_not_enough(app: FastAPI) 
 
     assert body["enough_data"] is False
     assert body["message"] == "not enough data"
+
+
+async def test_get_box_pet_matches_rest(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/pet")).json()
+    async with connect(app) as client:
+        result = await client.call_tool("get_box_pet", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert set(body) >= {"mood", "cause", "meters", "streak", "longest_streak", "accessories"}
+    assert body == rest
