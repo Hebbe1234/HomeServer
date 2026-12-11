@@ -19,7 +19,7 @@ const fmt = (n: number): string => n.toLocaleString("en-US");
 /** Everything that changed since the owner was last here, grouped; the Day card only links here. */
 export default function NightShiftDetailsPage() {
   // `since` is read once by the hook, so marking seen below does not empty what is on screen.
-  const data = useNightShift();
+  const data = useNightShift({ always: true });
   useEffect(() => {
     if (data) writeLastSeen(data.until);
   }, [data]);

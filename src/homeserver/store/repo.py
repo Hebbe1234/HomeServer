@@ -452,6 +452,7 @@ class Repository:
             external_id=r.external_id,
             payload=r.payload,
             observed_at=r.observed_at,
+            first_seen_at=r.observed_at,
         )
         stmt = stmt.on_conflict_do_update(
             constraint="uq_records_key",
@@ -630,10 +631,10 @@ class Repository:
     def count_records_by_kind(
         self, since: datetime, until: datetime, exclude_sources: Collection[str] = ()
     ) -> list[tuple[str, str, int]]:
-        """(source, kind, count) of records observed in (since, until], sorted."""
+        """(source, kind, count) of records first stored in (since, until], sorted."""
         stmt = (
             select(RecordRow.source, RecordRow.kind, func.count())
-            .where(RecordRow.observed_at > since, RecordRow.observed_at <= until)
+            .where(RecordRow.first_seen_at > since, RecordRow.first_seen_at <= until)
             .group_by(RecordRow.source, RecordRow.kind)
             .order_by(RecordRow.source, RecordRow.kind)
         )

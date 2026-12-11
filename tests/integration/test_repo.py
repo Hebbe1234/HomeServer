@@ -161,3 +161,18 @@ def test_device_labels_start_empty_and_upsert_by_lower_case_mac(session: Session
     labels = repo.list_device_labels()
     assert list(labels) == ["02:00:00:aa:00:01"]
     assert labels["02:00:00:aa:00:01"].name is None and labels["02:00:00:aa:00:01"].known is False
+
+
+def test_re_saving_a_record_keeps_when_it_was_first_seen(session: Session) -> None:
+    repo = Repository(session)
+    later = T0 + timedelta(days=2)
+    repo.upsert_record(make_record({"temp": 1}, T0))
+    repo.upsert_record(make_record({"temp": 2}, later))
+    session.flush()
+
+    row = session.scalars(select(RecordRow).where(RecordRow.source == "weather")).one()
+    assert row.observed_at == later
+    assert row.first_seen_at == T0
+    # Only the first sighting counts as new, however often it is re-saved.
+    assert repo.count_records_by_kind(T0 - timedelta(hours=1), later) == [("weather", "current", 1)]
+    assert repo.count_records_by_kind(T0 + timedelta(hours=1), later) == []

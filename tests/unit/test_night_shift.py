@@ -45,13 +45,13 @@ def test_groups_and_ordering() -> None:
         SINCE,
         NOW,
         [pr(2, 1, [5]), pr(1, 3), pr(9, 20)],  # #9 is before the window
-        [("todoist", "task_snapshot", 2), ("weather", "forecast", 0)],
+        [("ynab", "transaction", 2), ("weather", "forecast", 0)],
         [Recovery("garmin", "boom", NOW - timedelta(hours=6), NOW - timedelta(hours=5))],
         [SourceStatus("ynab", None, "HTTP 500", NOW - timedelta(hours=1))],
     )
     assert [s.number for s in result.shipped] == [1, 2]
     assert result.shipped[1].closes == [5] and result.shipped[0].page == "github"
-    assert [(n.page, n.count) for n in result.new_records] == [("todoist", 2)]
+    assert [(n.page, n.count) for n in result.new_records] == [("ynab", 2)]
     assert [r.page for r in result.recovered] == ["garmin"]
     assert [f.page for f in result.failing] == ["ynab"]
 
@@ -78,3 +78,20 @@ def test_first_touches_in_the_window_are_listed_in_order() -> None:
     result = build_night_shift(SINCE, NOW, [], [], [], [], first_touches=[inside, earlier, outside])
     assert result.exposure == [earlier, inside]
     assert inside.text == "claude first used get_budget_summary (financial data)"
+
+
+def test_housekeeping_records_are_not_news() -> None:
+    counts = [
+        ("todoist", "task_snapshot", 104),
+        ("data_diet", "db_size_sample", 55),
+        ("agent_runs", "agent_run", 41),
+        ("commute", "drive_time", 175),
+        ("github", "merged_pr", 25),
+        ("ynab", "transaction", 3),
+        ("storygraph", "book", 1),
+    ]
+    result = build_night_shift(SINCE, NOW, [], counts, [], [])
+    assert [(n.page, n.kind) for n in result.new_records] == [
+        ("ynab", "transaction"),
+        ("storygraph", "book"),
+    ]

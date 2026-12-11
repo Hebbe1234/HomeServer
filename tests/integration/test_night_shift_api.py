@@ -29,10 +29,8 @@ def seeded(session: Session) -> Session:
     t = NOW - timedelta(hours=3)
     pr = {"number": 7, "title": "Add night shift", "merged_at": t.isoformat(), "closes": [706]}
     repo.upsert_record(Record("github", "pull_request", "7", pr, t))
-    repo.upsert_record(Record("todoist", "task_snapshot", "s", {"tasks": []}, t))
-    repo.upsert_record(
-        Record("todoist", "task_snapshot", "old", {"tasks": []}, NOW - timedelta(days=3))
-    )
+    repo.upsert_record(Record("ynab", "transaction", "s", {"amount": 1}, t))
+    repo.upsert_record(Record("ynab", "transaction", "old", {"amount": 2}, NOW - timedelta(days=3)))
     repo.mark_error("garmin", NOW - timedelta(hours=6), "HTTP 500")
     repo.mark_success("garmin", NOW - timedelta(hours=5))
     repo.mark_error("ynab", NOW - timedelta(hours=1), "down")
@@ -63,7 +61,7 @@ async def test_groups(database_url: str, seeded: Session) -> None:
         }
     ]
     counts = {(n["page"], n["kind"]): n["count"] for n in body["new_records"]}
-    assert counts == {("github", "pull_request"): 1, ("todoist", "task_snapshot"): 1}
+    assert counts == {("github", "pull_request"): 1, ("ynab", "transaction"): 1}
     assert [r["page"] for r in body["recovered"]] == ["garmin"]
     assert body["recovered"][0]["error"] == "HTTP 500"
     assert [f["page"] for f in body["failing"]] == ["ynab"]

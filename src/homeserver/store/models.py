@@ -36,6 +36,8 @@ class RecordRow(Base):
     external_id: Mapped[str] = mapped_column(String(255))
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # Set on insert and kept by later upserts, unlike `observed_at`.
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class SourceStatusRow(Base):
