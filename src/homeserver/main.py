@@ -86,6 +86,7 @@ from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.streaming import router as streaming_router
+from homeserver.api.subscriptions import router as subscriptions_router
 from homeserver.api.sun_patch import router as sun_patch_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.taste import router as taste_router
@@ -950,6 +951,7 @@ def create_app(
     app.include_router(claude_usage_router)
     app.include_router(budget_router)
     app.include_router(inflation_router)
+    app.include_router(subscriptions_router)
     app.include_router(activities_router)
     app.include_router(garmin_sleep_router)
     app.include_router(birthdays_router)

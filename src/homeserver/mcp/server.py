@@ -71,6 +71,7 @@ from homeserver.api.shipped import WEEK_PATTERN, ShippedOut
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.streaming import StreamingNow
+from homeserver.api.subscriptions import Subscriptions
 from homeserver.api.sun_patch import SunPatchOut, build_sun_patch
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
 from homeserver.api.taste import get_taste
@@ -121,6 +122,7 @@ from homeserver.queries import (
     get_server_health,
     get_ship_clock,
     get_sleep,
+    get_subscriptions,
     get_task_drift,
     get_tasks,
     get_taste_profile,
@@ -1309,6 +1311,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return Inflation.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_subscriptions")
+    async def get_subscriptions_tool() -> dict[str, Any]:
+        """Recurring charges found in the budget (monthly or yearly): amount, cadence, next
+        charge, whether the price changed recently (with the previous price) and when the service
+        was last used (`last_used`, `unknown` for a service the hub cannot observe; `unused_days`
+        and `not_used_in_60_days` when 60+ days). Includes a monthly total line. Payee names are
+        included here only: no other budget tool returns them. Facts only, no advice."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_subscriptions(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        return Subscriptions.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_day_kinds(
