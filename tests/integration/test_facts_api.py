@@ -110,7 +110,7 @@ def test_migration_creates_and_drops_fact_confirmation(engine: Engine, database_
     cols = {c["name"] for c in inspect(engine).get_columns("fact_confirmation")}
     assert {"key", "confirmed_at"} <= cols
     try:
-        command.downgrade(config, "0046")
+        command.downgrade(config, "0047")
         assert "fact_confirmation" not in inspect(engine).get_table_names()
     finally:
         command.upgrade(config, "head")
