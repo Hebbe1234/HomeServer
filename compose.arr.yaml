@@ -85,7 +85,7 @@ services:
       - OPENVPN_USER=${PIA_OPENVPN_USER:?set PIA_OPENVPN_USER in .env}
       - OPENVPN_PASSWORD=${PIA_OPENVPN_PASSWORD:?set PIA_OPENVPN_PASSWORD in .env}
       # Port forwarding only exists on some regions.
-      - SERVER_REGIONS=${PIA_SERVER_REGIONS:-Austria,France}
+      - SERVER_REGIONS=${PIA_SERVER_REGIONS:-Austria,UK London}
       # Gluetun's built-in server list goes stale (dead addresses); refresh it daily.
       - UPDATER_PERIOD=24h
       - VPN_PORT_FORWARDING=on

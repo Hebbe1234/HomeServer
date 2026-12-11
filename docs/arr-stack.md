@@ -16,7 +16,7 @@ The overlay also runs qBittorrent (web UI on loopback 8080, peer port 6881). Son
 
 ## VPN (PIA via gluetun)
 
-qBittorrent runs inside gluetun's network (kill switch). In `/opt/homeserver/.env` set `PIA_OPENVPN_USER` and `PIA_OPENVPN_PASSWORD` (the OpenVPN username, starts with `p`, and its password from the PIA control panel; not the account login) and optionally `PIA_SERVER_REGIONS` (default Austria,France: port-forwarding regions reachable from the home network; the Netherlands was not). Sonarr/Radarr reach qBittorrent at host `gluetun`, port 8080. The forwarded port is pushed into qBittorrent automatically. Check: `docker exec homeserver-gluetun-1 wget -qO- https://ipinfo.io`. Without the credentials the overlay does not start.
+qBittorrent runs inside gluetun's network (kill switch). In `/opt/homeserver/.env` set `PIA_OPENVPN_USER` and `PIA_OPENVPN_PASSWORD` (the OpenVPN username, starts with `p`, and its password from the PIA control panel; not the account login) and optionally `PIA_SERVER_REGIONS` (default `Austria,UK London`: port-forwarding regions whose servers are all reachable from the home network (the Netherlands and most of France were not)). Sonarr/Radarr reach qBittorrent at host `gluetun`, port 8080. The forwarded port is pushed into qBittorrent automatically. Check: `docker exec homeserver-gluetun-1 wget -qO- https://ipinfo.io`. Without the credentials the overlay does not start.
 
 ## API keys
 
