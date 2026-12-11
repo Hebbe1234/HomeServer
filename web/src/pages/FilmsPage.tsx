@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
+import { decideShelfTrim } from "../api/shelfTrim";
 import { fetchFilms, type Film, type Films } from "../api/films";
 import { fetchStreamingNow, type StreamingNow } from "../api/streaming";
+import { ShelfTrimCard } from "../components/ShelfTrimCard";
+import { useShelfTrim } from "../hooks/useShelfTrim";
 import { ReadLocally } from "../components/ReadLocally";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, formatDayMonth } from "../format";
@@ -25,13 +28,24 @@ export function dedupeFilms(films: Film[]): Film[] {
   });
 }
 
-export function FilmsView({ films, now, streaming }: { films: Films; now: Date; streaming?: StreamingNow | null }) {
+export function FilmsView({
+  films,
+  now,
+  streaming,
+  trim,
+}: {
+  films: Films;
+  now: Date;
+  streaming?: StreamingNow | null;
+  trim?: ReactNode;
+}) {
   const entries = dedupeFilms(films.films);
   const counts = new Map(films.monthly_counts.map((m) => [m.month, m.count]));
   const max = Math.max(1, ...counts.values());
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
   return (
     <SourcePage label="Films" updatedAt={films.as_of} now={now} stale={films.stale} empty={entries.length === 0}>
+      {trim}
       <p className="lib-summary">
         {total} film{total === 1 ? "" : "s"} in {films.year}
         {films.average_rating != null ? `, average ${films.average_rating.toFixed(2)} of 5` : ""}
@@ -106,6 +120,7 @@ export function FilmsPage() {
   const [failed, setFailed] = useState(false);
   const [streaming, setStreaming] = useState<StreamingNow | null>(null);
   const [now] = useState(() => new Date());
+  const shelfTrim = useShelfTrim();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,7 +138,12 @@ export function FilmsPage() {
     return () => controller.abort();
   }, []);
 
-  if (films && !failed) return <FilmsView films={films} now={now} streaming={streaming} />;
+  if (films && !failed) {
+    const trim = (
+      <ShelfTrimCard trim={shelfTrim} onDecide={(key, decision, confirm) => decideShelfTrim(key, decision, confirm)} />
+    );
+    return <FilmsView films={films} now={now} streaming={streaming} trim={trim} />;
+  }
   return <SourcePage label="Films" now={now} error={failed} empty={false} />;
 }
 

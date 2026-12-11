@@ -3252,3 +3252,17 @@ button.gap-cell {
   display: flex;
   gap: 0.5rem;
 }
+
+/* Shelf trim: "Leaving soon" card on the Films page and the Day disk line. */
+.shelf-trim-actions,
+.shelf-trim-confirm {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.shelf-trim-actions button,
+.shelf-trim-confirm button {
+  min-height: 2.75rem;
+}

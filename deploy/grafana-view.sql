@@ -301,3 +301,15 @@ BEGIN
     GRANT SELECT ON grafana_fact_confirmation TO grafana_ro;
   END IF;
 END $$;
+
+-- Shelf trim (#1195): when a title was removed and how much space it freed. Not the key or the title.
+CREATE OR REPLACE VIEW grafana_shelf_trim_removal AS
+  SELECT at, freed_bytes
+  FROM shelf_trim_decision
+  WHERE decision = 'remove';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_shelf_trim_removal TO grafana_ro;
+  END IF;
+END $$;
