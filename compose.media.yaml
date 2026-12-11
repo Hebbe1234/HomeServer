@@ -24,6 +24,25 @@ services:
         max-file: "3"
     restart: unless-stopped
 
+  # Request UI (issue #1387 context): browse and request titles, forwards to Sonarr/Radarr.
+  # Needs the arr overlay too: COMPOSE_FILE=...:compose.arr.yaml:compose.media.yaml
+  jellyseerr:
+    image: fallenbagel/jellyseerr:2.5.2
+    environment:
+      - TZ=${TZ:-Europe/Copenhagen}
+    volumes:
+      - jellyseerrconfig:/app/config
+    ports:
+      - "127.0.0.1:5055:5055"
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
 volumes:
   jellyfinconfig:
   jellyfincache:
+  jellyseerrconfig:
