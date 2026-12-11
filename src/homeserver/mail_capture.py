@@ -1,4 +1,7 @@
-"""Turn a mail sent to the hub's mailbox into a capture (see docs/superpowers/specs/2026-12-11-mail-capture-design.md)."""
+"""Turn a mail sent to the hub's mailbox into a capture.
+
+See docs/superpowers/specs/2026-12-11-mail-capture-design.md.
+"""
 
 from email import message_from_bytes, policy
 from email.message import EmailMessage

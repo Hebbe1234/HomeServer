@@ -123,6 +123,7 @@ from homeserver.edition_job import make_edition_job
 from homeserver.errata_grading import make_grading_job
 from homeserver.field_fill_job import make_field_fill_job
 from homeserver.gap_healer import make_gap_healer_job
+from homeserver.mail_capture_job import MAIL_CAPTURE_MINUTES, make_mail_capture_job
 from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
 from homeserver.novelty_job import make_novelty_job
@@ -866,6 +867,19 @@ def create_app(
                     "welfare",
                     make_welfare_job(resolved, open_repo, app_clock),
                     resolved.welfare_check_minutes,
+                )
+            )
+        if resolved.mail_capture_enabled:
+            every.append(
+                (
+                    "mail_capture",
+                    make_mail_capture_job(
+                        resolved,
+                        open_repo,
+                        app_clock,
+                        make_capture_archiver(resolved, open_repo, app_clock),
+                    ),
+                    MAIL_CAPTURE_MINUTES,
                 )
             )
         tripwire_hook = make_tripwire_hook(resolved, open_repo, app_clock)
