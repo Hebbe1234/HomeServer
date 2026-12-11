@@ -467,7 +467,7 @@ unless you enable it; no port forwarding is needed or wanted, the hub stays off 
   internet, so the record may point to a private address.
 - Secrets: `sudo bash /opt/homeserver/deploy/set-secret.sh CADDY_DNS_API_TOKEN`. Set
   `HOMESERVER_PUBLIC_HOST=hub.<domain>` in `.env`, and `HOMESERVER_HOST=10.0.0.183` so Caddy listens on
-  the LAN IP only (80 redirects to 443). The default DNS plugin is Cloudflare; for another provider
+  the LAN IP only (80 redirects to 443). The default DNS plugin is DuckDNS (a free `<name>.duckdns.org` name whose record points to 10.0.0.183; the token is the one shown on duckdns.org); for another provider
   change `CADDY_DNS_PLUGIN` in `deploy/caddy/Dockerfile` and the `dns` line in `deploy/caddy/Caddyfile`.
 - Enable: add `COMPOSE_FILE=compose.yaml:compose.https.yaml` to `.env`, then `docker compose up -d --build`.
   The overlay also adds the name to `HOMESERVER_ALLOWED_HOSTS`. Check `https://hub.<domain>/health`.

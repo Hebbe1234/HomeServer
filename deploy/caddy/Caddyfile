@@ -3,7 +3,7 @@
 # Plain HTTP on port 80 is redirected to HTTPS automatically by Caddy.
 {$HOMESERVER_PUBLIC_HOST} {
 	tls {
-		dns cloudflare {env.CADDY_DNS_API_TOKEN}
+		dns duckdns {env.CADDY_DNS_API_TOKEN}
 	}
 	# The original Host header is passed on, so the hub must list the name in HOMESERVER_ALLOWED_HOSTS
 	# (compose.https.yaml does that).
