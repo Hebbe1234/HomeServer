@@ -37,25 +37,36 @@ def _mail(sender: str, subject: str, body: str) -> bytes:
 
 
 class FakeImap:
-    """Just enough of imaplib's UID API. UIDs are the strings "1", "2", ..."""
+    """Just enough of imaplib's UID API. UIDs are unique strings: INBOX "1".., Junk "101"..."""
 
     def __init__(
         self,
         messages: list[bytes],
+        junk: list[bytes] | None = None,
         fail_login: bool = False,
         copy_ok: bool = True,
         fail_fetch: frozenset[str] = frozenset(),
         fail_expunge: bool = False,
     ) -> None:
-        self.messages = {str(i + 1): m for i, m in enumerate(messages)}
+        self.boxes = {
+            "INBOX": {str(i + 1): m for i, m in enumerate(messages)},
+            "Junk": {str(i + 101): m for i, m in enumerate(junk or [])},
+        }
+        self.box = "INBOX"
         self.fail_login, self.copy_ok = fail_login, copy_ok
         self.fail_fetch, self.fail_expunge = fail_fetch, fail_expunge
         self.calls: list[tuple] = []
+        self.searches: list[str] = []
+        self.fetches: list[tuple[str, str]] = []
         self.moved: list[str] = []
         self.seen: list[str] = []
         self.deleted: list[str] = []
         self.expunged: list[str] = []
         self.log: list[str] = []  # order of server-side changes
+
+    @property
+    def messages(self) -> dict[str, bytes]:
+        return self.boxes[self.box]
 
     def login(self, user, password):
         self.calls.append(("login",))
@@ -63,7 +74,11 @@ class FakeImap:
             raise imaplib.IMAP4.error("LOGIN failed")
         return "OK", []
 
-    def select(self, mailbox="INBOX"):
+    def select(self, mailbox="INBOX", readonly=False):
+        name = mailbox.strip('"')
+        if name not in self.boxes:
+            return "NO", [b"no such mailbox"]
+        self.box = name
         return "OK", [b"1"]
 
     def create(self, name):
@@ -72,12 +87,17 @@ class FakeImap:
     def uid(self, command, *args):
         command = command.upper()
         if command == "SEARCH":
+            self.searches.append(args[-1])
             return "OK", [" ".join(self.messages).encode()]
         if command == "FETCH":
-            uid = args[0]
+            uid, spec = args
+            self.fetches.append((uid, spec))
             if uid in self.fail_fetch:
                 raise imaplib.IMAP4.abort("connection dropped")
-            return "OK", [(b"1 (UID " + uid.encode() + b" BODY[] {1}", self.messages[uid]), b")"]
+            raw = self.messages[uid]
+            if "HEADER" in spec:
+                raw = raw.split(b"\n\n", 1)[0].replace(b"\r\n\r\n", b"") + b"\r\n\r\n"
+            return "OK", [(b"1 (UID " + uid.encode() + b" BODY[] {1}", raw), b")"]
         if command == "STORE":
             uid, _op, flags = args
             (self.deleted if "Deleted" in flags else self.seen).append(uid)
@@ -286,3 +306,34 @@ async def test_job_failure_rolls_back_and_records_only_the_error_type(monkeypatc
     assert repo.rollbacks == 1 and archived == []
     assert repo.runs == [("mail_capture", False, 0, "error")]
     assert "s3cret-pw" not in caplog.text and "LOGIN failed" not in caplog.text
+
+
+def test_mail_already_read_in_the_inbox_is_still_captured():
+    _repo, imap, created = _poll([_mail("rhb@kmd.dk", "n", "https://example.com/read")])
+    assert len(created) == 1
+    assert imap.searches and all(criteria == "ALL" for criteria in imap.searches)
+
+
+def test_allowed_mail_in_junk_is_captured_and_moved_to_done():
+    imap = FakeImap([], junk=[_mail("rhb@kmd.dk", "j", "https://example.com/junk")])
+    repo, imap, _created = _poll([], imap=imap)
+    assert [r.url for r in repo.rows] == ["https://example.com/junk"]
+    assert imap.moved == ["101"] and imap.expunged == ["101"]
+
+
+def test_non_allowed_mail_never_has_its_body_downloaded():
+    imap = FakeImap(
+        [_mail("evil@example.org", "spam", "https://evil.example")],
+        junk=[_mail("evil@example.org", "spam2", "x")],
+    )
+    repo, imap, _created = _poll([], imap=imap)
+    assert imap.fetches  # headers were looked at
+    assert all("HEADER" in spec for _uid, spec in imap.fetches)
+    assert repo.rows == []
+
+
+def test_missing_junk_folder_is_skipped_without_error():
+    imap = FakeImap([_mail("rhb@kmd.dk", "n", "https://example.com/a")])
+    del imap.boxes["Junk"]
+    _repo, _imap, created = _poll([], imap=imap)
+    assert len(created) == 1
