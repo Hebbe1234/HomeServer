@@ -338,3 +338,32 @@ describe("AdminPage", () => {
     );
   });
 });
+
+describe("AdminPage box pet", () => {
+  it("shows the large pet card with meters and streak", async () => {
+    setAdminToken("tok");
+    install();
+    const base = fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) =>
+        url === "/pet"
+          ? new Response(
+              JSON.stringify({
+                mood: "happy",
+                cause: null,
+                meters: [{ name: "fed", ok: true, reason: null }],
+                as_of: "2026-12-11T10:00:00Z",
+                streak: 8,
+                longest_streak: 12,
+                accessories: ["scarf", "hat"],
+              }),
+            )
+          : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    expect(await screen.findByText(/Streak: 8 days \(longest 12\), wearing scarf, hat/)).toBeInTheDocument();
+    expect(screen.getByText("Fed: ok")).toBeInTheDocument();
+  });
+});
