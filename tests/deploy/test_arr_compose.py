@@ -26,6 +26,8 @@ BASE_ENV = {
     "POSTGRES_DB": "d",
     "HOMESERVER_HOME_LAT": "1",
     "HOMESERVER_HOME_LON": "2",
+    "PIA_OPENVPN_USER": "u",
+    "PIA_OPENVPN_PASSWORD": "p",
 }
 
 

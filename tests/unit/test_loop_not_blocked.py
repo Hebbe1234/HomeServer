@@ -33,6 +33,13 @@ class SlowRepo:
     def latest_record(self, *args: Any, **kwargs: Any) -> None:
         time.sleep(0.3)
 
+    def record_mcp_call(self, *args: Any, **kwargs: Any) -> None:
+        time.sleep(0.3)
+
+    def list_field_fill(self, *args: Any, **kwargs: Any) -> list[Any]:
+        time.sleep(0.3)
+        return []
+
 
 class OneSource:
     name = "one"

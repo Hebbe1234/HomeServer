@@ -28,6 +28,8 @@ class FakeRepo:
         )  # no cached holiday years
 
         self.list_runs = lambda source, since: []
+        self.list_almanac_dismissals = lambda: []
+        self.list_purchase_verdicts = lambda: {}
 
     def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
         return sorted(
