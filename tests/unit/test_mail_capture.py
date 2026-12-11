@@ -65,3 +65,29 @@ def test_message_parts_strips_html_only_mail():
     _, _, body = message_parts(msg.as_bytes())
     assert "https://example.com/x" in body
     assert "<p>" not in body
+
+
+def _raw_from(from_line: str) -> bytes:
+    return f"From: {from_line}\r\nSubject: x\r\n\r\nbody\r\n".encode()
+
+
+def test_message_parts_forged_from_forms_never_yield_an_allowed_sender():
+    for forged in (
+        "r.hebsgaard@gmail.com <x@evil.io>",
+        "r.hebsgaard@gmail.com(comment)<x@evil.io>",
+        "<r.hebsgaard@gmail.com>@evil.io",
+        "r.hebsgaard@gmail.com, x@evil.io",
+    ):
+        sender, _, _ = message_parts(_raw_from(forged))
+        assert not sender_allowed(sender, ALLOWED), forged
+
+
+def test_message_parts_rejects_two_from_headers():
+    raw = b"From: x@evil.io\r\nFrom: rhb@kmd.dk\r\nSubject: x\r\n\r\nbody\r\n"
+    sender, _, _ = message_parts(raw)
+    assert not sender_allowed(sender, ALLOWED)
+
+
+def test_message_parts_plain_and_named_from_still_work():
+    assert message_parts(_raw_from("rhb@kmd.dk"))[0] == "rhb@kmd.dk"
+    assert message_parts(_raw_from('"Rasmus H" <RHB@kmd.dk>'))[0] == "rhb@kmd.dk"

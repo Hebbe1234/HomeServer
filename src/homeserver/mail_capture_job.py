@@ -37,16 +37,34 @@ def _configured(settings: Settings) -> bool:
     )
 
 
+IMAP_TIMEOUT_SECONDS = 30
+
+
 def _connect(settings: Settings) -> imaplib.IMAP4:
-    return imaplib.IMAP4_SSL(settings.mail_imap_host or "", settings.mail_imap_port)
+    return imaplib.IMAP4_SSL(
+        settings.mail_imap_host or "", settings.mail_imap_port, timeout=IMAP_TIMEOUT_SECONDS
+    )
 
 
-def _raw_message(imap: imaplib.IMAP4, num: str) -> bytes | None:
-    _, data = imap.fetch(num, "(BODY.PEEK[])")
+def _raw_message(imap: imaplib.IMAP4, uid: str) -> bytes | None:
+    _, data = imap.uid("FETCH", uid, "(BODY.PEEK[])")
     for part in data:
         if isinstance(part, tuple) and isinstance(part[1], bytes):
             return part[1]
     return None
+
+
+def _file_away(imap: imaplib.IMAP4, handled: list[str]) -> None:
+    """Mark handled mail read and move it to Done; delete only what was copied there."""
+    copied: list[str] = []
+    for uid in handled:
+        imap.uid("STORE", uid, "+FLAGS", "\\Seen")
+        typ, _ = imap.uid("COPY", uid, DONE_FOLDER)
+        if typ == "OK":  # a refused copy must never lead to a delete
+            imap.uid("STORE", uid, "+FLAGS", "\\Deleted")
+            copied.append(uid)
+    if copied:
+        imap.uid("EXPUNGE", ",".join(copied))  # only our messages, never another client's
 
 
 def poll_mailbox(
@@ -54,28 +72,33 @@ def poll_mailbox(
     settings: Settings,
     clock: Clock,
     imap_factory: Callable[[], imaplib.IMAP4] | None = None,
+    before_commit: Callable[[list[tuple[int, str | None]]], None] | None = None,
 ) -> list[tuple[int, str | None]]:
     """Capture new mail from allowed senders; return (capture id, url) for each new capture.
 
-    Handled mail (captured, duplicate or empty) is marked read and moved to `Done`; mail from
-    other senders is not touched. A login or connection error propagates to the caller.
+    Two phases so no mail is lost: first read the mail and store the captures and commit
+    (`before_commit` runs just before, for the search index); only then mark the mail read and
+    move it to `Done`. A failure in the second phase is logged and leaves the committed captures
+    alone; the mail is picked up again next time (a link is not captured twice, within 24 hours).
+    Mail from other senders is never touched. A login or connection error in the first phase
+    propagates to the caller.
     """
     if not _configured(settings):
         return []
     imap = (imap_factory or (lambda: _connect(settings)))()
     created: list[tuple[int, str | None]] = []
+    handled: list[str] = []
     try:
         imap.login(settings.mail_imap_user or "", settings.mail_imap_password or "")
         imap.select("INBOX")
         imap.create(DONE_FOLDER)  # harmless when it already exists
-        _, found = imap.search(None, "UNSEEN")
-        numbers = (found[0] or b"").decode().split()
+        _, found = imap.uid("SEARCH", "UNSEEN")
+        uids = (found[0] or b"").decode().split()
         allowed = settings.mail_allowed_sender_list
         now = clock.now()
-        moved = False
-        for num in numbers:
+        for uid in uids:
             try:
-                raw = _raw_message(imap, num)
+                raw = _raw_message(imap, uid)
                 if raw is None:
                     continue
                 sender, subject, body = message_parts(raw)
@@ -97,14 +120,16 @@ def poll_mailbox(
                             at=now,
                         )
                         created.append((row.id, row.url))
-                imap.store(num, "+FLAGS", "\\Seen")
-                imap.copy(num, DONE_FOLDER)
-                imap.store(num, "+FLAGS", "\\Deleted")
-                moved = True
+                handled.append(uid)
             except Exception as exc:
                 logger.warning("mail capture: message skipped (%s)", type(exc).__name__)
-        if moved:
-            imap.expunge()
+        if created and before_commit is not None:
+            before_commit(created)
+        repo.session.commit()
+        try:
+            _file_away(imap, handled)
+        except Exception as exc:
+            logger.warning("mail capture: could not file mail away (%s)", type(exc).__name__)
     finally:
         with contextlib.suppress(Exception):  # the connection may already be gone
             imap.logout()
@@ -121,16 +146,18 @@ def make_mail_capture_job(
     def run_once() -> list[tuple[int, str | None]]:
         started = clock.now()
         with open_repo() as repo:
+
+            def index_captures(_created: list[tuple[int, str | None]]) -> None:
+                reindex(repo, ["capture"], ZoneInfo(settings.timezone))
+
             try:
-                created = poll_mailbox(repo, settings, clock, imap_factory)
+                created = poll_mailbox(repo, settings, clock, imap_factory, index_captures)
             except Exception as exc:
                 repo.session.rollback()
                 logger.error("mail capture failed (%s)", type(exc).__name__)
                 repo.add_run(SOURCE, started, False, 0, type(exc).__name__)
                 repo.session.commit()
                 return []
-            if created:
-                reindex(repo, ["capture"], ZoneInfo(settings.timezone))
             repo.add_run(SOURCE, started, True, len(created), None)
             repo.session.commit()
             return created

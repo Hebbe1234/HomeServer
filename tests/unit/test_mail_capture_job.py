@@ -37,18 +37,28 @@ def _mail(sender: str, subject: str, body: str) -> bytes:
 
 
 class FakeImap:
-    def __init__(self, messages: list[bytes], fail_login: bool = False) -> None:
+    """Just enough of imaplib's UID API. UIDs are the strings "1", "2", ..."""
+
+    def __init__(
+        self,
+        messages: list[bytes],
+        fail_login: bool = False,
+        copy_ok: bool = True,
+        fail_fetch: frozenset[str] = frozenset(),
+        fail_expunge: bool = False,
+    ) -> None:
         self.messages = {str(i + 1): m for i, m in enumerate(messages)}
-        self.fail_login = fail_login
+        self.fail_login, self.copy_ok = fail_login, copy_ok
+        self.fail_fetch, self.fail_expunge = fail_fetch, fail_expunge
         self.calls: list[tuple] = []
-        self.logged_in = False
         self.moved: list[str] = []
         self.seen: list[str] = []
         self.deleted: list[str] = []
+        self.expunged: list[str] = []
+        self.log: list[str] = []  # order of server-side changes
 
     def login(self, user, password):
         self.calls.append(("login",))
-        self.logged_in = True
         if self.fail_login:
             raise imaplib.IMAP4.error("LOGIN failed")
         return "OK", []
@@ -56,36 +66,61 @@ class FakeImap:
     def select(self, mailbox="INBOX"):
         return "OK", [b"1"]
 
-    def search(self, charset, *criteria):
-        return "OK", [" ".join(self.messages).encode()]
-
-    def fetch(self, num, spec):
-        raw = self.messages[num.decode() if isinstance(num, bytes) else num]
-        return "OK", [(b"1 (BODY[] {1}", raw), b")"]
-
     def create(self, name):
         return "OK", []
 
-    def store(self, num, op, flags):
-        num = num.decode() if isinstance(num, bytes) else num
-        (self.deleted if "Deleted" in flags else self.seen).append(num)
-        return "OK", []
-
-    def copy(self, num, name):
-        self.moved.append(num.decode() if isinstance(num, bytes) else num)
-        return "OK", []
-
-    def expunge(self):
-        return "OK", []
+    def uid(self, command, *args):
+        command = command.upper()
+        if command == "SEARCH":
+            return "OK", [" ".join(self.messages).encode()]
+        if command == "FETCH":
+            uid = args[0]
+            if uid in self.fail_fetch:
+                raise imaplib.IMAP4.abort("connection dropped")
+            return "OK", [(b"1 (UID " + uid.encode() + b" BODY[] {1}", self.messages[uid]), b")"]
+        if command == "STORE":
+            uid, _op, flags = args
+            (self.deleted if "Deleted" in flags else self.seen).append(uid)
+            self.log.append(f"store {uid} {flags}")
+            return "OK", []
+        if command == "COPY":
+            if not self.copy_ok:
+                return "NO", [b"quota"]
+            self.moved.append(args[0])
+            self.log.append(f"copy {args[0]}")
+            return "OK", []
+        if command == "EXPUNGE":
+            if self.fail_expunge:
+                raise imaplib.IMAP4.abort("connection dropped")
+            self.expunged.extend(args[0].split(","))
+            self.log.append("expunge")
+            return "OK", []
+        raise AssertionError(command)
 
     def logout(self):
         return "BYE", []
 
 
 class FakeRepo:
-    def __init__(self) -> None:
+    def __init__(self, imap: "FakeImap | None" = None) -> None:
         self.rows: list[SimpleNamespace] = []
-        self.session = SimpleNamespace(commit=lambda: None)
+        self.runs: list[tuple] = []
+        self.commits = 0
+        self.rollbacks = 0
+        self.imap = imap
+        self.log_at_commit: list[str] | None = None
+        self.session = SimpleNamespace(commit=self._commit, rollback=self._rollback)
+
+    def _commit(self) -> None:
+        self.commits += 1
+        if self.imap is not None and self.log_at_commit is None:
+            self.log_at_commit = list(self.imap.log)
+
+    def _rollback(self) -> None:
+        self.rollbacks += 1
+
+    def add_run(self, source, started_at, ok, records, error, backfill=False):
+        self.runs.append((source, ok, records, error))
 
     def find_recent_capture_by_url(self, url, since):
         return next((r for r in self.rows if r.url == url), None)
@@ -97,8 +132,8 @@ class FakeRepo:
 
 
 def _poll(messages, repo=None, imap=None, **settings_kw):
-    repo = repo or FakeRepo()
     imap = imap or FakeImap(messages)
+    repo = repo or FakeRepo(imap)
     created = poll_mailbox(repo, _settings(**settings_kw), FixedClock(NOW), lambda: imap)
     return repo, imap, created
 
@@ -152,5 +187,102 @@ def test_login_failure_propagates_without_leaking_password(caplog):
 
 def test_one_bad_message_does_not_stop_others():
     good = _mail("rhb@kmd.dk", "ok", "https://example.com/ok")
-    repo, _imap, _created = _poll([b"\xff\xfe not a mail", good])
-    assert [r.url for r in repo.rows if r.url] == ["https://example.com/ok"]
+    bad = _mail("rhb@kmd.dk", "boom", "https://example.com/boom")
+    imap = FakeImap([bad, good], fail_fetch=frozenset({"1"}))
+    repo, imap, _created = _poll([], imap=imap)
+    assert [r.url for r in repo.rows] == ["https://example.com/ok"]
+    assert imap.moved == ["2"]  # the failed message is left alone to retry next tick
+
+
+def test_forged_display_name_sender_is_not_captured_or_touched():
+    forged = _mail("r.hebsgaard@gmail.com <x@evil.io>", "pwn", "http://192.168.1.1/reboot")
+    repo, imap, created = _poll([forged])
+    assert repo.rows == [] and created == []
+    assert imap.seen == [] and imap.moved == [] and imap.deleted == []
+
+
+def test_database_is_committed_before_mail_is_moved_on_the_server():
+    repo, imap, created = _poll([_mail("rhb@kmd.dk", "n", "https://example.com/a")])
+    assert created and repo.log_at_commit == []  # nothing had changed on the server yet
+    assert imap.moved == ["1"]
+
+
+def test_failure_while_marking_mail_keeps_the_committed_captures():
+    imap = FakeImap([_mail("rhb@kmd.dk", "n", "https://example.com/a")], fail_expunge=True)
+    repo, _imap, created = _poll([], imap=imap)
+    assert [r.url for r in repo.rows] == ["https://example.com/a"]
+    assert len(created) == 1 and repo.commits == 1 and repo.rollbacks == 0
+
+
+def test_copy_refused_never_deletes_the_mail():
+    imap = FakeImap([_mail("rhb@kmd.dk", "n", "https://example.com/a")], copy_ok=False)
+    _repo, imap, _created = _poll([], imap=imap)
+    assert imap.deleted == [] and imap.expunged == []
+    assert imap.seen == ["1"]  # marked read so it is not fetched again every tick
+
+
+def test_expunge_only_removes_the_messages_this_run_handled():
+    msgs = [_mail("rhb@kmd.dk", "a", "https://example.com/a"), _mail("x@evil.io", "b", "c")]
+    _repo, imap, _created = _poll(msgs)
+    assert imap.expunged == ["1"]
+
+
+def test_connection_uses_a_timeout(monkeypatch):
+    seen = {}
+
+    def fake_ssl(host, port, **kwargs):
+        seen.update(host=host, port=port, **kwargs)
+        raise OSError("stop")
+
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", fake_ssl)
+    with contextlib.suppress(OSError):
+        poll_mailbox(FakeRepo(), _settings(), FixedClock(NOW))
+    assert seen["host"] == "imap.example.com" and 0 < seen["timeout"] <= 60
+
+
+# --- the job wrapper -----------------------------------------------------------------------
+
+
+def _job(monkeypatch, imap, repo=None):
+    import homeserver.mail_capture_job as mod
+
+    repo = repo or FakeRepo(imap)
+    reindexed = []
+    monkeypatch.setattr(mod, "reindex", lambda r, sources, tz: reindexed.append(sources))
+    archived = []
+
+    async def archiver(cid, url):
+        archived.append((cid, url))
+
+    @contextlib.contextmanager
+    def open_repo():
+        yield repo
+
+    job = mod.make_mail_capture_job(_settings(), open_repo, FixedClock(NOW), archiver, lambda: imap)
+    return job, repo, reindexed, archived
+
+
+async def test_job_records_a_run_reindexes_and_archives_only_links(monkeypatch):
+    imap = FakeImap(
+        [_mail("rhb@kmd.dk", "a", "https://example.com/a"), _mail("rhb@kmd.dk", "note only", "")]
+    )
+    job, repo, reindexed, archived = _job(monkeypatch, imap)
+    await job()
+    assert repo.runs == [("mail_capture", True, 2, None)]
+    assert reindexed == [["capture"]]
+    assert archived == [(1, "https://example.com/a")]
+
+
+async def test_job_does_not_reindex_when_nothing_arrived(monkeypatch):
+    job, repo, reindexed, archived = _job(monkeypatch, FakeImap([]))
+    await job()
+    assert reindexed == [] and archived == []
+    assert repo.runs == [("mail_capture", True, 0, None)]
+
+
+async def test_job_failure_rolls_back_and_records_only_the_error_type(monkeypatch, caplog):
+    job, repo, _reindexed, archived = _job(monkeypatch, FakeImap([], fail_login=True))
+    await job()
+    assert repo.rollbacks == 1 and archived == []
+    assert repo.runs == [("mail_capture", False, 0, "error")]
+    assert "s3cret-pw" not in caplog.text and "LOGIN failed" not in caplog.text

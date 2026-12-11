@@ -38,7 +38,7 @@ Unblocks #886 (phone capture).
   then mark seen and move to a `Done` folder. Mail from other senders is left unread and
   untouched, never stored. One bad message never stops the others; failures log without
   message content.
-- Reports into `source_status` (last success, items captured, last error) and the Hub data
+- Logs each run in the run log (`source_run`: ok, items captured, error type only) and the Hub data
   dashboard gets a "Mail capture: items per week" panel from the existing `grafana_capture`
   view (a `mail` app filter). A wiki page documents setup. `docs/drop-box.md` gets a Mail section.
 

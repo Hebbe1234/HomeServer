@@ -105,9 +105,14 @@ sudo bash /opt/homeserver/deploy/set-secret.sh HOMESERVER_MAIL_IMAP_PASSWORD   #
 - The first web address in the mail becomes a link capture (archived like any link); the subject
   and the rest of the text become the note. A mail with only a subject is a note. HTML-only mail is
   reduced to its text and links. Attachments are ignored.
-- Handled mail is marked read and moved to the `Done` folder (created if missing). The same link
-  within 24 hours is not captured twice.
-- Runs show up in `source_status` as `mail_capture`; the Hub data panel "Mail capture: items per
+- Handled mail is marked read and moved to the `Done` folder (created if missing); mail is only
+  deleted from the inbox after the copy succeeded. The same link within 24 hours is not captured
+  twice. A wrong password is retried every 5 minutes, so fix it quickly: some providers lock the
+  account after repeated failures.
+- The sender check reads the From address only. A mail whose From header the parser had to repair,
+  or that lists several addresses, is ignored. A forged but well-formed From address is only as
+  safe as the provider's spam and DMARC filtering, so keep the mailbox address private.
+- Every run is logged as `mail_capture` in the run log (the Completeness panels on the Hub data dashboard show it); the panel "Mail capture: items per
   week" counts them without any content.
 
 ## Weekly review and the Hub data panel
