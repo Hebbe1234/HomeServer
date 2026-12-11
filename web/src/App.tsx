@@ -33,18 +33,8 @@ import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
 import { BirthdayNote } from "./components/BirthdayNote";
 import { GarminNote } from "./components/GarminNote";
-import { FreshAirNote } from "./components/FreshAirNote";
-import { BridgeDayNote } from "./components/BridgeDayNote";
-import { LightNote } from "./components/LightNote";
-import { SunPatchNote } from "./components/SunPatchNote";
-import { NatureNote } from "./components/NatureNote";
-import { FjordNote } from "./components/FjordNote";
-import { MeterNote, meterVisible } from "./components/MeterNote";
-import { UnusualNote, unusualFor } from "./components/UnusualNote";
 import { WeekMarginCard, hasWeekMargin, weekMarginDue } from "./components/WeekMarginCard";
-import { NoveltyNote } from "./components/NoveltyNote";
 import { SearchBox } from "./components/SearchBox";
-import { SkyNote } from "./components/SkyNote";
 import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -85,17 +75,7 @@ import { useWishes } from "./hooks/useWishes";
 import { useWelfare } from "./hooks/useWelfare";
 import { useAttention } from "./hooks/useAttention";
 import { useBrief } from "./hooks/useBrief";
-import { useFreshAir } from "./hooks/useFreshAir";
-import { useBridgeDays } from "./hooks/useBridgeDays";
-import { useLight } from "./hooks/useLight";
-import { useSunPatch } from "./hooks/useSunPatch";
-import { useNature } from "./hooks/useNature";
-import { useFjord } from "./hooks/useFjord";
-import { useMeter } from "./hooks/useMeter";
-import { useWeatherUnusual } from "./hooks/useWeatherUnusual";
 import { useWeekMargin } from "./hooks/useWeekMargin";
-import { useNovelty } from "./hooks/useNovelty";
-import { useSky } from "./hooks/useSky";
 import { useBirthdays } from "./hooks/useBirthdays";
 import { useGarmin } from "./hooks/useGarmin";
 import { useLibrary } from "./hooks/useLibrary";
@@ -142,19 +122,8 @@ function DayScreen() {
   const welfare = useWelfare();
   const birthdays = useBirthdays();
   const serverHealth = useServerHealth();
-  const freshAir = useFreshAir();
-  const light = useLight();
-  const sunPatch = useSunPatch();
-  const bridgeDays = useBridgeDays();
-  const nature = useNature();
-  const novelty = useNovelty();
-  const fjord = useFjord();
-  const meter = useMeter();
-  const unusualDays = useWeatherUnusual();
-  const unusual = offset === 0 ? unusualFor(unusualDays, data?.date) : null;
   const { edition } = useEdition();
   const weekMargin = useWeekMargin();
-  const sky = useSky();
   const brief = useBrief();
   const attention = useAttention();
   const graveyard = useGraveyard();
@@ -271,17 +240,7 @@ function DayScreen() {
     data && !data.sources.gcal.available && !data.sources.todoist.available;
 
   const budgetNotes: BudgetNote[] = [
-    { id: "fresh-air", present: !!freshAir?.text },
-    { id: "light", present: light?.status === "slot" },
-    { id: "sun-patch", present: offset === 0 && !!sunPatch?.text },
-    { id: "bridge-day", present: !!bridgeDays?.line },
-    { id: "nature", present: !!nature?.note },
-    { id: "novelty", present: !!novelty?.note },
-    { id: "unusual", present: !!unusual },
-    { id: "fjord", present: !!fjord?.unusual && fjord.status === "ok" && !!fjord.line },
-    { id: "meter", present: offset === 0 && meterVisible(meter) },
     { id: "week-margin", present: offset === 0 && weekMarginDue(now) && hasWeekMargin(weekMargin) },
-    { id: "sky", present: !!sky },
     { id: "library", present: !!library },
     { id: "garmin", present: !!garmin && shown("garmin") },
     {
@@ -344,69 +303,6 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
-          {freshAir?.text && budget.show("fresh-air") && (
-            <div className="slot" data-slot="fresh-air">
-              <TrackedCard id="fresh-air">
-                <FreshAirNote freshAir={freshAir} />
-              </TrackedCard>
-            </div>
-          )}
-          {light?.status === "slot" && budget.show("light") && (
-            <div className="slot" data-slot="light">
-              <TrackedCard id="light">
-                <LightNote light={light} />
-              </TrackedCard>
-            </div>
-          )}
-          {offset === 0 && sunPatch?.text && budget.show("sun-patch") && (
-            <div className="slot" data-slot="sun-patch">
-              <TrackedCard id="sun-patch">
-                <SunPatchNote sunPatch={sunPatch} />
-              </TrackedCard>
-            </div>
-          )}
-          {bridgeDays?.line && budget.show("bridge-day") && (
-            <div className="slot" data-slot="bridge-day">
-              <TrackedCard id="bridge-day">
-                <BridgeDayNote bridgeDays={bridgeDays} />
-              </TrackedCard>
-            </div>
-          )}
-          {nature?.note && budget.show("nature") && (
-            <div className="slot" data-slot="nature">
-              <TrackedCard id="nature">
-                <NatureNote nature={nature} />
-              </TrackedCard>
-            </div>
-          )}
-          {novelty?.note && budget.show("novelty") && (
-            <div className="slot" data-slot="novelty">
-              <TrackedCard id="novelty">
-                <NoveltyNote novelty={novelty} />
-              </TrackedCard>
-            </div>
-          )}
-          {unusual && budget.show("unusual") && (
-            <div className="slot" data-slot="unusual">
-              <TrackedCard id="unusual">
-                <UnusualNote unusual={unusual} />
-              </TrackedCard>
-            </div>
-          )}
-          {fjord?.unusual && fjord.status === "ok" && fjord.line && budget.show("fjord") && (
-            <div className="slot" data-slot="fjord">
-              <TrackedCard id="fjord">
-                <FjordNote fjord={fjord} />
-              </TrackedCard>
-            </div>
-          )}
-          {offset === 0 && meterVisible(meter) && budget.show("meter") && (
-            <div className="slot" data-slot="meter">
-              <TrackedCard id="meter">
-                <MeterNote meter={meter} />
-              </TrackedCard>
-            </div>
-          )}
           {offset === 0 && edition && (
             <div className="slot" data-slot="edition">
               <TrackedCard id="edition">
@@ -418,13 +314,6 @@ function DayScreen() {
             <div className="slot" data-slot="week-margin">
               <TrackedCard id="week-margin">
                 <WeekMarginCard margin={weekMargin} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          {sky && budget.show("sky") && (
-            <div className="slot" data-slot="sky">
-              <TrackedCard id="sky">
-                <SkyNote sky={sky} />
               </TrackedCard>
             </div>
           )}
