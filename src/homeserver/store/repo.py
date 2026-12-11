@@ -11,6 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from homeserver.cooling_off import OUTCOMES, answer_update, decide_on, validate_item
+from homeserver.dead_series import ANSWERS as SERIES_ANSWERS
+from homeserver.dead_series import SILENCE_DAYS as SERIES_SILENCE_DAYS
 from homeserver.retyped import Pattern
 from homeserver.sources.base import Record, SourceStatus
 from homeserver.store.models import (
@@ -43,6 +45,7 @@ from homeserver.store.models import (
     RetypedPatternRow,
     RhythmMuteRow,
     SearchIndexRow,
+    SeriesAnswerRow,
     ShipSampleRow,
     SourceRunRow,
     SourceStatusRow,
@@ -1283,6 +1286,37 @@ class Repository:
             )
         )
         return {r[0]: (r[1], r[2]) for r in rows}
+
+    def set_series_answer(self, series_id: str, answer: str, at: datetime) -> None:
+        """Store (or overwrite) the answer for a series; it is left alone for a quarter."""
+        if answer not in SERIES_ANSWERS:
+            raise ValueError("answer must be keep, fortnightly or end")
+        until = at + timedelta(days=SERIES_SILENCE_DAYS)
+        stmt = insert(SeriesAnswerRow).values(
+            series_id=series_id, answer=answer, answered_at=at, silenced_until=until
+        )
+        self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["series_id"],
+                set_={"answer": answer, "answered_at": at, "silenced_until": until},
+            )
+        )
+
+    def list_series_answers(self) -> dict[str, tuple[str, datetime, datetime]]:
+        """Every answer: series id -> (answer, answered_at, silenced_until)."""
+        rows = self._session.execute(
+            select(
+                SeriesAnswerRow.series_id,
+                SeriesAnswerRow.answer,
+                SeriesAnswerRow.answered_at,
+                SeriesAnswerRow.silenced_until,
+            )
+        )
+        return {r[0]: (r[1], r[2], r[3]) for r in rows}
+
+    def series_silenced_until(self) -> dict[str, datetime]:
+        """Series id -> when its answer stops silencing it."""
+        return {k: v[2] for k, v in self.list_series_answers().items()}
 
     def gap_read_hidden(self, now: datetime) -> set[str]:
         """Article ids not to offer: read ones, and skipped ones for 30 days from the skip."""
