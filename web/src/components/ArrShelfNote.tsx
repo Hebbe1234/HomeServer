@@ -1,4 +1,6 @@
 import type { ArrItem, ArrShelf } from "../api/arrShelf";
+import type { ShelfTrim } from "../api/shelfTrim";
+import { sourceHref } from "../route";
 
 const MAX_TITLES = 3;
 
@@ -26,10 +28,25 @@ export function arrDiskText(shelf: ArrShelf | null): string | null {
   return `Media disk ${disk.path} ${Math.round(disk.percent)}% full (limit ${Math.round(disk.threshold)}%)${left}`;
 }
 
+/**
+ * "Disk 87 percent: 4 films could free 38 GB": only while the disk guard warns and the shelf has
+ * titles worth removing; else null.
+ */
+export function shelfTrimText(shelf: ArrShelf | null, trim: ShelfTrim | null): string | null {
+  const disk = shelf?.disk;
+  if (!disk || !trim || trim.stale || trim.candidates.length === 0) return null;
+  const n = trim.candidates.length;
+  const films = trim.candidates.every((c) => c.service === "radarr");
+  const noun = films ? (n === 1 ? "film" : "films") : n === 1 ? "title" : "titles";
+  const gb = trim.candidates.reduce((sum, c) => sum + c.size_gb, 0);
+  return `Disk ${Math.round(disk.percent)} percent: ${n} ${noun} could free ${Math.round(gb)} GB`;
+}
+
 /** The Day screen's shelf line and media disk warning; renders nothing when both are quiet. */
-export function ArrShelfNote({ shelf }: { shelf: ArrShelf | null }) {
+export function ArrShelfNote({ shelf, trim = null }: { shelf: ArrShelf | null; trim?: ShelfTrim | null }) {
   const text = arrShelfText(shelf);
   const disk = arrDiskText(shelf);
+  const trimLine = shelfTrimText(shelf, trim);
   if (text === null && disk === null) return null;
   return (
     <section className="arr-shelf" aria-label="Shelf">
@@ -37,6 +54,11 @@ export function ArrShelfNote({ shelf }: { shelf: ArrShelf | null }) {
       {disk && (
         <p className="arr-shelf-disk" role="status">
           {disk}
+        </p>
+      )}
+      {trimLine && (
+        <p className="arr-shelf-trim">
+          <a href={sourceHref("letterboxd")}>{trimLine}</a>
         </p>
       )}
     </section>

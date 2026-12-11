@@ -4765,6 +4765,56 @@
           "rawSql": "SELECT key AS fact,\n       confirmed_at,\n       date_part('day', now() - confirmed_at)::int AS days_since\nFROM grafana_fact_confirmation\nORDER BY confirmed_at"
         }
       ]
+    },
+    {
+      "id": 109,
+      "type": "timeseries",
+      "title": "Shelf trim: GB freed per week",
+      "description": "Disk space freed by confirmed removals through the shelf trim card (bytes only, never the title).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 503
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "decgbytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', at) AS time,\n       sum(freed_bytes) / 1e9 AS freed_gb\nFROM grafana_shelf_trim_removal\nWHERE $__timeFilter(at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

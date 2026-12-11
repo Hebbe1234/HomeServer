@@ -98,6 +98,7 @@ import { useWelfare } from "./hooks/useWelfare";
 import { useBrief } from "./hooks/useBrief";
 import { useCommute } from "./hooks/useCommute";
 import { useArrShelf } from "./hooks/useArrShelf";
+import { useShelfTrim } from "./hooks/useShelfTrim";
 import { useShipped } from "./hooks/useShipped";
 import { useFilmNight } from "./hooks/useFilmNight";
 import { useStreamingNow } from "./hooks/useStreamingNow";
@@ -167,6 +168,7 @@ function DayScreen() {
   const filmNight = useFilmNight();
   const streamingNow = useStreamingNow();
   const arrShelf = useArrShelf();
+  const shelfTrim = useShelfTrim();
   const { shipped, dismiss: dismissShipped } = useShipped();
   const freshAir = useFreshAir();
   const light = useLight();
@@ -415,7 +417,7 @@ function DayScreen() {
           {offset === 0 && budget.show("arr-shelf") && (
             <div className="slot" data-slot="arr-shelf">
               <TrackedCard id="arr-shelf">
-                <ArrShelfNote shelf={arrShelf} />
+                <ArrShelfNote shelf={arrShelf} trim={shelfTrim} />
               </TrackedCard>
             </div>
           )}

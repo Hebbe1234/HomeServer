@@ -231,6 +231,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Ship clock: hours from issue to merge",
         "Pruning review: answers",
         "Facts ledger: days since last confirmed",
+        "Shelf trim: GB freed per week",
         "Papercuts: logged per week by card",
         "Papercuts: clusters filed as issues",
         "Ark: zim size and age per book",
@@ -292,6 +293,7 @@ READABLE = {
     "grafana_shipped",
     "grafana_purchase_verdict",
     "grafana_fact_confirmation",
+    "grafana_shelf_trim_removal",
 }
 
 
@@ -312,7 +314,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                 assert (
                     "$__timeFilter(observed_at)" in sql
                     or (
-                        panel["title"].startswith(("Auth:", "What's on events"))
+                        panel["title"].startswith(("Auth:", "What's on events", "Shelf trim:"))
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
@@ -1256,3 +1258,14 @@ def test_facts_ledger_view_and_panel_show_keys_and_times_only() -> None:
         "targets"
     ][0]
     assert "FROM grafana_fact_confirmation" in target["rawSql"]
+
+
+def test_shelf_trim_view_and_panel_show_times_and_bytes_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_shelf_trim_removal") :].split(";")[0]
+    assert "FROM shelf_trim_decision" in view and "SELECT *" not in view
+    assert "title" not in view.lower().replace("shelf_trim", "") and "key" not in view
+    assert "GRANT SELECT ON grafana_shelf_trim_removal TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Shelf trim: GB freed per week"]["targets"][0]
+    assert "FROM grafana_shelf_trim_removal" in target["rawSql"]
+    assert "$__timeFilter(at)" in target["rawSql"]
