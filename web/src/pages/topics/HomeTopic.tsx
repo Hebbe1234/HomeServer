@@ -7,18 +7,15 @@ import {
 } from "../../components/FilmNightCard";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
 import { PocketCard } from "../../components/PocketCard";
-import { PriceCard } from "../../components/PriceCard";
 import { ShippedCard, hasShipped, shippedDue } from "../../components/ShippedCard";
 import { TrackedCard } from "../../components/TrackedCard";
 import { useArrShelf } from "../../hooks/useArrShelf";
 import { useCommute } from "../../hooks/useCommute";
 import { useEngagement } from "../../hooks/useEngagement";
 import { useFilmNight } from "../../hooks/useFilmNight";
-import { useFuel } from "../../hooks/useFuel";
 import { useGuest } from "../../hooks/useGuest";
 import { useNow } from "../../hooks/useNow";
 import { usePocket } from "../../hooks/usePocket";
-import { usePrices } from "../../hooks/usePrices";
 import { useShelfTrim } from "../../hooks/useShelfTrim";
 import { useShipped } from "../../hooks/useShipped";
 import { useStreamingNow } from "../../hooks/useStreamingNow";
@@ -28,8 +25,6 @@ import { TopicPage } from "../TopicPage";
 export default function HomeTopic() {
   const now = useNow();
   const { shown } = useGuest();
-  const prices = usePrices();
-  const fuel = useFuel();
   const commute = useCommute();
   const pocket = usePocket();
   const filmNight = useFilmNight();
@@ -43,7 +38,6 @@ export default function HomeTopic() {
     visibleFilmNightText(filmNight, now) !== null ||
     visibleStreamingText(streamingNow, now) !== null;
   const budgetNotes: BudgetNote[] = [
-    { id: "price", present: !!(prices || fuel) },
     { id: "commute", present: !!commute && commute.directions.length > 0 },
     { id: "film-night", present: hasFilmNight },
     {
@@ -61,13 +55,6 @@ export default function HomeTopic() {
         <div className="slot" data-slot="pocket">
           <TrackedCard id="pocket">
             <PocketCard pocket={pocket} now={now} />
-          </TrackedCard>
-        </div>
-      )}
-      {(prices || fuel) && budget.show("price") && (
-        <div className="slot" data-slot="prices">
-          <TrackedCard id="price">
-            <PriceCard prices={prices} fuel={fuel} now={now} />
           </TrackedCard>
         </div>
       )}

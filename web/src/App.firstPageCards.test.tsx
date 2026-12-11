@@ -1,0 +1,98 @@
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "./App";
+
+// The owner wants the Library, the mood/energy check-in and the electricity and petrol prices on the first page.
+let guestActive: boolean;
+
+const BODIES: Record<string, unknown> = {
+  "/prices": {
+    hours: [{ start: "2026-12-11T12:00:00+01:00", dkk_per_kwh: 1.234 }],
+    current: { start: "2026-12-11T12:00:00+01:00", dkk_per_kwh: 1.234 },
+    window_hours: 3,
+    cheapest_window: null,
+    as_of: "2026-12-11T09:55:00Z",
+    stale: false,
+  },
+  "/fuel": {
+    days: [{ day: "2026-12-11", dkk_per_liter: 13.37 }],
+    current: { day: "2026-12-11", dkk_per_liter: 13.37 },
+    label: "Benzin 95",
+    as_of: "2026-12-11T06:00:00Z",
+    stale: false,
+  },
+  "/checkins": { entries: [], today: null },
+  "/library": {
+    loans: [{ id: "1", title: "City of dragons", due: "2026-12-20", overdue: false }],
+    reservations: [],
+    next_due: "2026-12-20",
+    overdue_count: 0,
+    ready_count: 0,
+    reservations_total: 0,
+    as_of: "2026-12-11T09:50:00Z",
+    stale: false,
+  },
+};
+
+beforeEach(() => {
+  guestActive = false;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const path = url.split("?")[0] ?? url;
+      if (path === "/today")
+        return new Response(
+          JSON.stringify({
+            date: "2026-12-11",
+            in_window: true,
+            items: [],
+            tomorrow_preview: [],
+            weather: null,
+            sources: {
+              weather: { available: true, as_of: "2026-12-11T09:00:00Z", stale: false },
+              todoist: { available: true, as_of: "2026-12-11T09:00:00Z", stale: false },
+              gcal: { available: true, as_of: "2026-12-11T09:00:00Z", stale: false },
+            },
+            guest: { active: guestActive, reason: guestActive ? "manual" : null, until: null },
+          }),
+        );
+      const body = BODIES[path];
+      return body === undefined ? new Response("{}", { status: 404 }) : new Response(JSON.stringify(body));
+    }),
+  );
+  window.location.hash = "#/";
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
+
+async function open() {
+  render(<App />);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+}
+
+describe("the first page cards", () => {
+  it("shows the prices, the library and the check-in", async () => {
+    await open();
+    expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
+    expect(screen.getByText("123")).toBeInTheDocument(); // electricity price
+    expect(screen.getByRole("region", { name: "Library" })).toBeInTheDocument();
+    expect(screen.getByText("City of dragons")).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="checkin"]')).not.toBeNull();
+  });
+
+  it("hides the private check-in in guest mode and keeps the public cards", async () => {
+    guestActive = true;
+    await open();
+    expect(screen.getByRole("region", { name: "Library" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="checkin"]')).toBeNull();
+  });
+});

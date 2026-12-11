@@ -136,35 +136,32 @@ const ME_PATHS = [
   "/activities",
   "/garmin/sleep",
   "/welfare/status",
-  "/checkins",
   "/cooling-off",
   "/birthdays",
   "/quest",
   "/worth-it/next",
   "/rhythms/overdue",
   "/circle",
-  "/library",
   "/week-margin",
   "/horizon",
 ];
 
-const PRIVATE_REGIONS = ["Garmin", "Welfare", "Check-in", "Cooling-off drawer", "Birthdays", "Worth it?", "You asked me to watch"];
+const PRIVATE_REGIONS = ["Garmin", "Welfare", "Cooling-off drawer", "Birthdays", "Worth it?", "You asked me to watch"];
 
 describe("Me topic page", () => {
   it("shows its cards when data is present", async () => {
     await open("#/t/me");
     expect(await screen.findByRole("heading", { name: "Me" })).toBeInTheDocument();
     expect(await screen.findByLabelText("Next to look forward to")).toBeInTheDocument();
-    for (const name of [...PRIVATE_REGIONS, "Library", "Week ahead", "Side quest"]) {
+    for (const name of [...PRIVATE_REGIONS, "Week ahead", "Side quest"]) {
       expect(await screen.findByRole("region", { name }), name).toBeInTheDocument();
     }
     expect(screen.getByText("Mette", { exact: false })).toBeInTheDocument();
-    expect(screen.getByText("City of dragons")).toBeInTheDocument();
     expect(screen.getByText("Petrol dropped under 12 kr")).toBeInTheDocument();
     expect(screen.getByText("Lantern walk at the harbour")).toBeInTheDocument();
     expect(screen.getByText("Ida: it has been a while")).toBeInTheDocument();
     expect(document.querySelector(".rhythm-note")).not.toBeNull();
-    for (const slot of ["library", "garmin", "welfare", "checkin", "wish", "birthdays", "week-margin"]) {
+    for (const slot of ["garmin", "welfare", "wish", "birthdays", "week-margin"]) {
       expect(document.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull();
     }
   });
@@ -172,8 +169,7 @@ describe("Me topic page", () => {
   it("hides the private cards in guest mode and keeps the public ones", async () => {
     guestActive = true;
     await open("#/t/me");
-    expect(await screen.findByRole("region", { name: "Library" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Week ahead" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Week ahead" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Side quest" })).toBeInTheDocument();
     expect(screen.getByLabelText("Next to look forward to")).toBeInTheDocument();
     for (const name of PRIVATE_REGIONS) expect(screen.queryByRole("region", { name }), name).toBeNull();
@@ -204,14 +200,12 @@ describe("Me topic page", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         if (url.startsWith("/birthdays")) return new Response("[]");
-        if (url === "/library") return new Response("no", { status: 503 });
         return base(url, init);
       }),
     );
     await open("#/t/me");
     await screen.findByRole("region", { name: "Garmin" });
     expect(screen.queryByRole("region", { name: "Birthdays" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
   });
 
   it("requests none of its endpoints from the Day screen", async () => {

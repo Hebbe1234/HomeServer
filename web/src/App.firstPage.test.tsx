@@ -14,9 +14,13 @@ const ALLOWED = new Set([
   "/server/health", // the health note
   "/sources/badges", // the Sources row
   "/night-shift", // the Sources row's "new" dots (useNewSources), not the Night shift card
+  "/library", // the Library card
+  "/checkins", // the mood and energy check-in
+  "/prices", // electricity price
+  "/fuel", // petrol price
   "/tasks/triage", // the evening triage auto-open (Day screen behaviour, not the card)
 ]);
-const MAX_DISTINCT = 9;
+const MAX_DISTINCT = 13;
 
 let requested: string[];
 

@@ -1,12 +1,9 @@
 import { addWish, answerWish } from "../../api/coolingOff";
-import { saveCheckin } from "../../api/checkin";
 import { sayImFine } from "../../api/welfare";
 import { BirthdayNote } from "../../components/BirthdayNote";
-import { CheckinNote } from "../../components/CheckinNote";
 import { CircleNote } from "../../components/CircleNote";
 import { GarminNote } from "../../components/GarminNote";
 import { HorizonNote } from "../../components/HorizonNote";
-import { LibraryNote } from "../../components/LibraryNote";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
 import { QuestCard } from "../../components/QuestCard";
 import { RhythmNote } from "../../components/RhythmNote";
@@ -18,13 +15,11 @@ import { WishNote } from "../../components/WishNote";
 import { WorthItCard } from "../../components/WorthItCard";
 import { isoDate } from "../../format";
 import { useBirthdays } from "../../hooks/useBirthdays";
-import { useCheckins } from "../../hooks/useCheckins";
 import { useCircle } from "../../hooks/useCircle";
 import { useEngagement } from "../../hooks/useEngagement";
 import { useGarmin } from "../../hooks/useGarmin";
 import { useGuest } from "../../hooks/useGuest";
 import { useHorizon } from "../../hooks/useHorizon";
-import { useLibrary } from "../../hooks/useLibrary";
 import { useNow } from "../../hooks/useNow";
 import { useQuest } from "../../hooks/useQuest";
 import { useRhythms } from "../../hooks/useRhythms";
@@ -40,9 +35,7 @@ export default function MeTopic() {
   const { shown } = useGuest();
   // Fired tripwires ride on /today; this page only reads them from it.
   const { data } = useToday();
-  const library = useLibrary();
   const garmin = useGarmin();
-  const checkins = useCheckins();
   const { wishes, refresh: refreshWishes } = useWishes();
   const welfare = useWelfare();
   const birthdays = useBirthdays();
@@ -56,7 +49,6 @@ export default function MeTopic() {
 
   const budgetNotes: BudgetNote[] = [
     { id: "week-margin", present: weekMarginDue(now) && hasWeekMargin(weekMargin) },
-    { id: "library", present: !!library },
     { id: "garmin", present: !!garmin && shown("garmin") },
     {
       id: "birthday",
@@ -86,13 +78,6 @@ export default function MeTopic() {
           </TrackedCard>
         </div>
       )}
-      <div className="slot" data-slot="library">
-        {library && budget.show("library") && (
-          <TrackedCard id="library">
-            <LibraryNote library={library} now={now} />
-          </TrackedCard>
-        )}
-      </div>
       <div className="slot" data-slot="garmin">
         {shown("garmin") && garmin && budget.show("garmin") && (
           <TrackedCard id="garmin">
@@ -104,13 +89,6 @@ export default function MeTopic() {
         <div className="slot" data-slot="welfare">
           <TrackedCard id="welfare">
             <WelfareNote welfare={welfare} confirm={sayImFine} />
-          </TrackedCard>
-        </div>
-      )}
-      {shown("checkin") && checkins && (
-        <div className="slot" data-slot="checkin">
-          <TrackedCard id="checkin">
-            <CheckinNote today={checkins.today} save={saveCheckin} />
           </TrackedCard>
         </div>
       )}
