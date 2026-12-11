@@ -39,6 +39,7 @@ from homeserver.api.edition import router as edition_router
 from homeserver.api.errata import router as errata_router
 from homeserver.api.events import router as events_router
 from homeserver.api.exposure import router as exposure_router
+from homeserver.api.facts import router as facts_router
 from homeserver.api.feed import router as feed_router
 from homeserver.api.film_night import router as film_night_router
 from homeserver.api.films import router as films_router
@@ -956,6 +957,7 @@ def create_app(
     app.include_router(pruning_router)
     app.include_router(retyped_router)
     app.include_router(worth_it_router)
+    app.include_router(facts_router)
     app.include_router(pencilled_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)

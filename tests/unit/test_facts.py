@@ -44,3 +44,44 @@ def test_required_facts_present() -> None:
         "day_off_holidays",
     }  # fmt: skip
     assert required <= set(FACTS_BY_KEY)
+
+
+def test_facts_status_never_confirmed_is_due_and_first() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from homeserver.facts import facts_status
+
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    interval = FACTS_BY_KEY["timezone"].review_interval_days
+    out = facts_status(
+        {
+            "timezone": now - timedelta(days=interval - 1),  # fresh
+            "home_location": now - timedelta(days=interval + 10),  # overdue by 10 days
+        },
+        now,
+    )
+    assert len(out) == len(FACTS)
+    by_key = {f["key"]: f for f in out}
+    assert by_key["bin_schedule"]["due"] is True
+    assert by_key["bin_schedule"]["last_confirmed_at"] is None
+    assert by_key["bin_schedule"]["due_at"] is None
+    assert by_key["timezone"]["due"] is False
+    assert by_key["timezone"]["due_at"] == (now + timedelta(days=1)).isoformat()
+    assert by_key["home_location"]["due"] is True
+    assert by_key["home_location"]["dependents"] == list(FACTS_BY_KEY["home_location"].dependents)
+    flags = [f["due"] for f in out]
+    assert flags == sorted(flags, reverse=True)  # due first
+    never = [f["key"] for f in out if f["last_confirmed_at"] is None]
+    assert [f["key"] for f in out][: len(never)] == never  # never-confirmed lead
+    assert out[-1]["key"] == "timezone"
+
+
+def test_facts_status_due_exactly_at_interval() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from homeserver.facts import facts_status
+
+    now = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    interval = FACTS_BY_KEY["timezone"].review_interval_days
+    out = {f["key"]: f for f in facts_status({"timezone": now - timedelta(days=interval)}, now)}
+    assert out["timezone"]["due"] is True

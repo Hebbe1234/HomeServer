@@ -7,7 +7,9 @@ live in the database are listed too, so a review pass sees all of them in one pl
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 
 class Where(StrEnum):
@@ -172,3 +174,33 @@ FACTS_BY_KEY: dict[str, Fact] = {f.key: f for f in FACTS}
 def covered_settings() -> set[str]:
     """Settings field names that some fact accounts for."""
     return {name for fact in FACTS for name in fact.settings}
+
+
+def facts_status(confirmations: dict[str, datetime], now: datetime) -> list[dict[str, Any]]:
+    """Every registry fact with its last confirmation, due date and `due` flag.
+
+    A fact never confirmed is due (its `due_at` is null). Due facts come first, never-confirmed
+    ones before the rest, then the most overdue; the others follow by soonest due date.
+    """
+    rows: list[tuple[tuple[int, datetime, str], dict[str, Any]]] = []
+    for fact in FACTS:
+        last = confirmations.get(fact.key)
+        due_at = None if last is None else last + timedelta(days=fact.review_interval_days)
+        due = due_at is None or due_at <= now
+        item: dict[str, Any] = {
+            "key": fact.key,
+            "label": fact.label,
+            "where": fact.where.value,
+            "where_detail": fact.where_detail,
+            "settings": list(fact.settings),
+            "issue": fact.issue,
+            "dependents": list(fact.dependents),
+            "review_interval_days": fact.review_interval_days,
+            "last_confirmed_at": None if last is None else last.isoformat(),
+            "due_at": None if due_at is None else due_at.isoformat(),
+            "due": due,
+        }
+        order = (0 if due else 1, due_at or datetime.min.replace(tzinfo=now.tzinfo), fact.key)
+        rows.append((order, item))
+    rows.sort(key=lambda r: r[0])
+    return [item for _, item in rows]

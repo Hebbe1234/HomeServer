@@ -26,6 +26,7 @@ from homeserver.store.models import (
     CirclePersonRow,
     ClimateDailyRow,
     CoolingItemRow,
+    FactConfirmationRow,
     FieldFillRow,
     GapReadFeedbackRow,
     GiftIdeaRow,
@@ -1261,6 +1262,20 @@ class Repository:
         else:
             stmt = stmt.on_conflict_do_nothing(index_elements=["item_id"])
         self._session.execute(stmt)
+
+    def confirm_fact(self, key: str, at: datetime) -> None:
+        """Record that the fact was confirmed at `at` (overwrites an earlier confirmation)."""
+        stmt = insert(FactConfirmationRow).values(key=key, confirmed_at=at)
+        self._session.execute(
+            stmt.on_conflict_do_update(index_elements=["key"], set_={"confirmed_at": at})
+        )
+
+    def list_fact_confirmations(self) -> dict[str, datetime]:
+        """Every confirmation: fact key -> confirmed_at."""
+        rows = self._session.execute(
+            select(FactConfirmationRow.key, FactConfirmationRow.confirmed_at)
+        )
+        return {r[0]: r[1] for r in rows}
 
     def set_purchase_verdict(self, transaction_id: str, verdict: str, at: datetime) -> None:
         """Store (or overwrite) the yes/meh/no answer for a transaction."""
