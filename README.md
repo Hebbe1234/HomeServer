@@ -687,11 +687,14 @@ variable the hub serves only the API), or `npm run dev` for the Vite dev server 
 
 ## Night shift card and "new" dots
 
-The Day screen shows "While you were away: 3 merged, 2 new showings" from `GET /night-shift`: one
-collapsed line that expands into shipped / new / hiccups, each line linking to its source page.
-Opening or dismissing it stores the hub's `until` as this browser's `night-shift-last-seen`
-(localStorage), the next visit asks only for what is newer (first visit: 24 h), and the card
-renders nothing when there is nothing new. A source badge in the Sources row gets a small dot when
+The Day screen shows one short line, "While you were away: 3 merged, 1 hiccup" (from
+`GET /night-shift`), with a Details link to `#/away/details` (shipped, new records per source with
+their kinds, hiccups) and Dismiss. It appears only when this browser had not been used for 6 hours
+(a heartbeat in localStorage `night-shift-last-active`), and then covers the time since it was last
+used; the details page works any time and marks things seen (`night-shift-last-seen`). New records
+count a row once, when it is first stored (`records.first_seen_at`, kept by re-saves), and leave
+out housekeeping kinds (`*_snapshot`, `*_sample`, run logs, readings; see `HOUSEKEEPING_KINDS`).
+A source badge in the Sources row gets a small dot when
 `/night-shift` counts new records for it since that page was last opened here (`source-seen:<id>`
 in localStorage, set when the page opens); sources without a page never get a dot.
 

@@ -1,5 +1,7 @@
 """What changed while you were away: shipped work, new records, source failures and recoveries.
 
+New records leave out housekeeping kinds (samples, snapshots, run logs, readings).
+
 `build_night_shift` is pure (fed plain data); `get_night_shift` gathers that data from the store.
 Empty groups stay empty lists here; the API layer omits them.
 """
@@ -19,6 +21,15 @@ MAX_LOOKBACK = timedelta(days=14)
 PR_KIND = "pull_request"  # github records: number, title, merged_at, closes (issue numbers)
 ISSUE_KIND = "issue_closed"  # github records: number, title, closed_at
 MAX_SHIPPED = 50
+# Kinds that are housekeeping, not news: regular samples and snapshots, run logs, readings. They
+# stay in the database but never count as "new" for the owner.
+HOUSEKEEPING_KINDS = frozenset(
+    {
+        "agent_run", "backup_size_sample", "current", "days_left", "dev_activity", "device",
+        "drive_time", "kp", "merged_pr", "metrics", "observation", "observed_hours",
+        "presence_change", "spot_price", "usage_hour", "usage_offset",
+    }
+)  # fmt: skip
 SENSITIVE = ("financial", "health")  # exposure levels worth a Night shift line
 
 
@@ -95,6 +106,10 @@ def clamp_since(since: datetime, now: datetime) -> tuple[datetime, bool]:
     return (floor, True) if since < floor else (since, False)
 
 
+def is_housekeeping(kind: str) -> bool:
+    return kind in HOUSEKEEPING_KINDS or kind.endswith(("_snapshot", "_sample"))
+
+
 def failing_now(statuses: Sequence[SourceStatus]) -> list[Failure]:
     return [
         Failure(s.source, s.last_error, s.last_attempt)
@@ -123,7 +138,7 @@ def build_night_shift(
         shipped=sorted((s for s in shipped if effective < s.at <= now), key=lambda s: s.at)[
             :MAX_SHIPPED
         ],
-        new_records=[NewRecords(s, k, n) for s, k, n in counts if n > 0],
+        new_records=[NewRecords(s, k, n) for s, k, n in counts if n > 0 and not is_housekeeping(k)],
         recovered=sorted(
             (
                 r

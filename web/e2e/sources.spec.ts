@@ -98,6 +98,8 @@ for (const shape of SHAPES) {
     test.use({ viewport: { width: shape.width, height: shape.height } });
 
     test("one short line, details page, remembers last seen", async ({ page, browserName }) => {
+      // The test clock stands at NIGHT.until; the screen was last used days before.
+      await page.addInitScript(() => localStorage.setItem("night-shift-last-active", "2026-11-20T08:00:00.000Z"));
       await page.route("**/night-shift*", (route) => route.fulfill({ json: NIGHT }));
       await open(page);
       await expect(page.getByText("While you were away: 1 merged")).toBeVisible();
@@ -112,6 +114,14 @@ for (const shape of SHAPES) {
     });
   });
 }
+
+test("no night shift line when the screen was used a moment ago", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("night-shift-last-active", "2026-11-23T18:40:00.000Z"));
+  await page.route("**/night-shift*", (route) => route.fulfill({ json: NIGHT }));
+  await open(page);
+  await expect(page.getByText("Mon 23 Nov · 19:42")).toBeVisible();
+  await expect(page.getByLabel("Night shift")).toHaveCount(0);
+});
 
 test("an empty night shift renders nothing", async ({ page }) => {
   await page.route("**/night-shift*", (route) =>
