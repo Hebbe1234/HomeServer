@@ -112,9 +112,8 @@ def _arr_disk(repo: Repository, settings: Settings, clock: Clock) -> AttentionIt
     if disk.days_left is not None:
         days = _round_half_up(disk.days_left)
         left = f", about {days} {'day' if days == 1 else 'days'} left"
-    text = (
-        f"Media disk {disk.path} {_round_half_up(disk.percent)}% full (limit {_round_half_up(disk.threshold)}%){left}"
-    )
+    percent, limit = _round_half_up(disk.percent), _round_half_up(disk.threshold)
+    text = f"Media disk {disk.path} {percent}% full (limit {limit}%){left}"
     return AttentionItem(id="arr-disk", text=text, topic="home")
 
 
