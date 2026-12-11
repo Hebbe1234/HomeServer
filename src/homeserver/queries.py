@@ -1,6 +1,7 @@
 import calendar
 import itertools
 import logging
+import os
 import statistics
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -18,6 +19,7 @@ from homeserver.agent_yield import (
     compute_yield,
 )
 from homeserver.away import AwayWindow, detect_away
+from homeserver.box_pet import BoxPet, Signals, box_pet
 from homeserver.core.clock import Clock
 from homeserver.core.config import ModelPrice, Settings
 from homeserver.daykind import holiday_days
@@ -2753,6 +2755,50 @@ def get_server_health(
     elif problems:
         status = "warn"
     return ServerHealthResult(status, problems, metrics, as_of, stale)
+
+
+def get_box_pet(
+    repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]
+) -> BoxPet:
+    """The box pet's meters and mood, from the existing server-health verdict and host metrics.
+
+    No new collectors: the readings come from the latest `server` metrics record. Failed systemd
+    units are only used when the metrics carry `failed_units` (a count or a list); otherwise that
+    part of the clean meter is unknown. Load is the 1-minute average per CPU core.
+    """
+    health = get_server_health(repo, settings, clock, sources)
+    metrics = health.metrics
+    if metrics is None:
+        return box_pet(Signals(have_metrics=False))
+    age = metrics.get("backup_age_minutes")
+    memory = metrics.get("memory") or {}
+    mem_total, mem_avail = memory.get("total_bytes"), memory.get("available_bytes")
+    load1 = (metrics.get("load") or {}).get("load1")
+    failed = metrics.get("failed_units")
+    percents = [
+        d["used_bytes"] / d["total_bytes"] * 100
+        for d in metrics.get("disks") or []
+        if d.get("total_bytes") and d.get("used_bytes") is not None
+    ]
+    return box_pet(
+        Signals(
+            have_metrics=True,
+            backup_age_hours=age / 60 if age is not None else None,
+            backup_missing=age is None and bool(settings.backup_dir),
+            load_per_core=load1 / (os.cpu_count() or 1) if load1 is not None else None,
+            memory_available_percent=(
+                mem_avail / mem_total * 100 if mem_total and mem_avail is not None else None
+            ),
+            failed_units=len(failed) if isinstance(failed, list) else failed,
+            max_disk_percent=max(percents) if percents else None,
+            metrics_stale=health.stale,
+            stale_sources=[
+                p.check.removeprefix("source:")
+                for p in health.problems
+                if p.check.startswith("source:")
+            ],
+        )
+    )
 
 
 @dataclass(frozen=True)
