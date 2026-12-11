@@ -2,9 +2,11 @@ import ipaddress
 import re
 from datetime import date
 from functools import lru_cache
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic_core import PydanticUndefined
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from homeserver.sources.commute.windows import DEFAULT_WINDOWS_SPEC, parse_windows
@@ -15,6 +17,11 @@ from homeserver.sun_patch import parse_sun_windows
 def parse_networks(value: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
     """Parse a comma separated CIDR list; a bare address is a single-host network."""
     return [ipaddress.ip_network(p.strip()) for p in value.split(",") if p.strip()]
+
+
+def personal(default: Any = PydanticUndefined, **kwargs: Any) -> Any:
+    """`Field` that marks a setting as a personal assumption (must be listed in `facts.py`)."""
+    return Field(default, json_schema_extra={"personal": True}, **kwargs)
 
 
 DEFAULT_TRIAGE_TIME = "16:30"
@@ -33,8 +40,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="HOMESERVER_", hide_input_in_errors=True)
 
     database_url: str
-    home_lat: float = Field(ge=-90, le=90)
-    home_lon: float = Field(ge=-180, le=180)
+    home_lat: float = personal(ge=-90, le=90)
+    home_lon: float = personal(ge=-180, le=180)
     weather_interval_minutes: int = Field(default=15, gt=0)
     weather_max_age_minutes: int = Field(default=45, gt=0)
     # Daily per-model forecast snapshots (one request per model per run).
@@ -45,7 +52,7 @@ class Settings(BaseSettings):
     climate_interval_minutes: int = Field(default=1440, gt=0)
     climate_max_age_minutes: int = Field(default=576000, gt=0)  # the refresh is yearly
     # Danish day-ahead spot prices (Energi Data Service, no key). Area DK1 = west, DK2 = east.
-    electricity_area: str = "DK1"
+    electricity_area: str = personal("DK1")
     electricity_interval_minutes: int = Field(default=60, gt=0)
     electricity_max_age_minutes: int = Field(default=180, gt=0)
     # The nightly gap healer re-fetches days with no data from the last N local days.
@@ -61,13 +68,13 @@ class Settings(BaseSettings):
     todoist_interval_minutes: int = Field(default=15, gt=0)
     todoist_max_age_minutes: int = Field(default=45, gt=0)
     # Tasks with this Todoist label stay out of /today and the screens ("gemt"). Blank: none.
-    todoist_hidden_label: str = "gemt"
+    todoist_hidden_label: str = personal("gemt")
     # Default task length in minutes per Todoist label, "quick=15,admin=30" (blank: none). Used when
     # a task has no duration of its own; the first matching label wins.
     pencil_label_durations: str = ""
     # Calendar events whose title contains one of these words (comma separated, case-insensitive)
     # switch guest mode on from 1 h before they start. Blank: no calendar trigger.
-    guest_keywords: str = "gæster,fødselsdag,middag hos os"
+    guest_keywords: str = personal("gæster,fødselsdag,middag hos os")
     # Google Calendar OAuth (see docs/ for how to create the client). All three are needed.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
@@ -86,7 +93,7 @@ class Settings(BaseSettings):
     # login). Both the cookie and the username are needed; blank means unset. Refreshed at least
     # every 12 hours (interval never above 720); two missed runs make it stale.
     storygraph_cookie: SecretStr | None = None
-    storygraph_username: str | None = None
+    storygraph_username: str | None = personal(None)
     storygraph_interval_minutes: int = Field(default=360, gt=0, le=720)
     storygraph_max_age_minutes: int = Field(default=1440, gt=0)
     # Runway: the cookie's age is counted from the day it was copied out of the browser
@@ -95,7 +102,7 @@ class Settings(BaseSettings):
     storygraph_cookie_lifetime_days: int = Field(default=30, gt=0)
     # Petrol (Blyfri 95) from OK's open feed. The station is an OK station in Aalborg
     # (Ny Kærvej); OK charges one price nationwide, so any station gives the same number.
-    fuel_station_id: int = 394
+    fuel_station_id: int = personal(394)
     fuel_interval_minutes: int = Field(default=360, gt=0)
     fuel_max_age_minutes: int = Field(default=1440, gt=0)
     # Commute drive times from TomTom (key needed; the source also needs both coordinates, given
@@ -103,18 +110,18 @@ class Settings(BaseSettings):
     # 15:00-17:30 work to home, local time) it calls TomTom every commute_interval_minutes (5);
     # at all other times every commute_idle_interval_minutes (10), direction by time of day.
     tomtom_api_key: SecretStr | None = None
-    commute_home: str | None = None
-    commute_work: str | None = None
+    commute_home: str | None = personal(None)
+    commute_work: str | None = personal(None)
     commute_interval_minutes: int = Field(default=5, gt=0)
     commute_idle_interval_minutes: int = Field(default=10, gt=0)
-    commute_windows: str = DEFAULT_WINDOWS_SPEC
+    commute_windows: str = personal(DEFAULT_WINDOWS_SPEC)
     commute_max_age_minutes: int = Field(default=1440, gt=0)
     # Eloverblik (Energinet's customer API) smart-meter readings. The refresh token comes from
     # eloverblik.dk (valid one year); both it and the metering point id are needed, blank: off.
     # `meter_extra_dkk_per_kwh` is added per kWh when the tariffs are not known.
     eloverblik_refresh_token: SecretStr | None = None
     eloverblik_metering_point: str | None = None
-    meter_extra_dkk_per_kwh: float = Field(default=0.0, ge=0)
+    meter_extra_dkk_per_kwh: float = personal(default=0.0, ge=0)
     # Runway: the day the refresh token expires (YYYY-MM-DD; unset: the runway cannot tell).
     eloverblik_token_expires: date | None = None
     # Daily poll: the API data arrives with a day's delay, so polling more often is pointless.
@@ -123,7 +130,7 @@ class Settings(BaseSettings):
     # Sun patch: `name:from-to@height,...` (compass range, clearing height in degrees). Blank: off.
     sun_windows: str = ""
     # Letterboxd film diary via the user's public RSS feed (a public handle, no login). Blank: off.
-    letterboxd_user: str | None = None
+    letterboxd_user: str | None = personal(None)
     letterboxd_interval_minutes: int = Field(default=360, gt=0)
     letterboxd_max_age_minutes: int = Field(default=1440, gt=0)
     # Jellyfin shelf (movies and play state). Both the URL and an API key are needed; blank: off.
@@ -142,7 +149,7 @@ class Settings(BaseSettings):
     # Streaming radar: TMDB watch providers (data from JustWatch) for Letterboxd watchlist films.
     # `streaming_my_services` is a comma list of TMDB provider ids; empty surfaces nothing.
     tmdb_api_key: SecretStr | None = None
-    streaming_my_services: str = ""
+    streaming_my_services: str = personal("")
     streaming_free_services: bool = False  # also count DR TV, TV 2 Play and Filmstriben
     streaming_interval_minutes: int = Field(default=1440, ge=1440)  # at most once a day
     streaming_max_age_minutes: int = Field(default=2880, gt=0)
@@ -202,14 +209,14 @@ class Settings(BaseSettings):
     # (read + additive writes, no login), for the kitchen tablets. Empty = nobody is trusted.
     # Loopback, 0.0.0.0/0 and ranges overlapping loopback are rejected. Requests carrying proxy
     # headers (X-Forwarded-For, Tailscale-*, ...) are never trusted, whatever their address.
-    trusted_networks: str = ""
+    trusted_networks: str = personal("")
     # Browser sign-in with Google (OIDC authorization code + PKCE, reuses the Google client id and
     # secret of the Calendar source). The redirect URI must be registered with the Google client,
     # e.g. https://<tailnet-name>/auth/callback. Allowed: the email list (verified emails) and/or
     # the immutable `sub`; with neither set sign-in stays off. Prefer pinning `sub` once known.
     auth_redirect_uri: str | None = None
-    owner_emails: str = ""
-    owner_sub: str | None = None
+    owner_emails: str = personal("")
+    owner_sub: str | None = personal(None)
     # Addresses inside the trusted networks that are NEVER trusted by address (the server's own
     # LAN IP, so a local proxy or process cannot borrow the LAN's trust). They need a token.
     untrusted_addresses: str = ""
@@ -232,11 +239,13 @@ class Settings(BaseSettings):
     ynab_max_age_minutes: int = Field(default=360, gt=0)
     # Comma list of YNAB category names (case-insensitive) that count as discretionary spending
     # for the event price tags.
-    ynab_discretionary_categories: str = "Eating out,Fun,Entertainment,Restaurants,Hobbies"
+    ynab_discretionary_categories: str = personal(
+        "Eating out,Fun,Entertainment,Restaurants,Hobbies"
+    )
     # "Worth it?" cards (#1086): a past purchase at or above the amount (kroner), in one of the
     # comma-listed YNAB categories (case-insensitive) and at least this many days old.
-    worthit_min_amount: int = Field(default=300, gt=0)
-    worthit_categories: str = "Shopping,Electronics,Hobbies"
+    worthit_min_amount: int = personal(default=300, gt=0)
+    worthit_categories: str = personal("Shopping,Electronics,Hobbies")
     worthit_delay_days: int = Field(default=21, ge=0)
     # Local network devices via the router's web UI (i4882). Enabled only when URL, user and
     # password are all set; use a read-only router user if the router has one.
@@ -267,7 +276,7 @@ class Settings(BaseSettings):
     # Aalborg Bibliotekerne events: children's events are dropped by default; branches is a comma
     # list of branch names (e.g. "Hovedbiblioteket,Nørresundby Bibliotek"), empty means all.
     library_exclude_children: bool = True
-    library_branches: str = ""
+    library_branches: str = personal("")
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
@@ -288,7 +297,7 @@ class Settings(BaseSettings):
     inflation_interval_minutes: int = Field(default=1440, gt=0)
     inflation_max_age_minutes: int = Field(default=4320, gt=0)
     # DMI tide gauges (water level sea_reg, temperature tw): station:param+param, comma separated.
-    fjord_stations: str = "20302:sea_reg,20423:sea_reg+tw"
+    fjord_stations: str = personal("20302:sea_reg,20423:sea_reg+tw")
     fjord_interval_minutes: int = Field(default=10, gt=0)
     fjord_max_age_minutes: int = Field(default=30, gt=0)
     fjord_value_max_age_minutes: int = Field(default=120, gt=0)
@@ -362,7 +371,7 @@ class Settings(BaseSettings):
     # Cast display: the custom receiver's app id and an optional "name=ip" list (comma separated)
     # used when discovery misses a device, e.g. "Kitchen=10.0.0.135,Bedroom=10.0.0.165".
     cast_app_id: str | None = None
-    cast_devices: str = ""
+    cast_devices: str = personal("")
     log_level: str = "INFO"
     # Sky tonight: show when Kp reaches the threshold in a dark stretch with cloud below the
     # limit (percent). sky_show_stars adds a "clear stars" line on clear nights without aurora.
@@ -373,22 +382,22 @@ class Settings(BaseSettings):
     # while overdue tasks remain. A bad value falls back to 16:30.
     triage_time: str = "16:30"
     # Time zone that decides where a day starts and ends (IANA name, e.g. Europe/Copenhagen).
-    timezone: str = "Europe/Copenhagen"
+    timezone: str = personal("Europe/Copenhagen")
     # Owner devices (comma separated MACs) whose Wi-Fi presence tells whether the owner is home.
     # Blank: no presence inference.
-    presence_device_macs: str = ""
+    presence_device_macs: str = personal("")
     errand_max_km: float = Field(default=3.0, gt=0)  # longest one-way walk suggested for an errand
     # Away detector: calendar titles containing one of these words (comma separated, case
     # insensitive) mark a trip when the event spans at least away_min_days days; an absence of
     # the owner's devices of at least away_presence_hours counts as away too.
-    away_keywords: str = "ferie,vacation,holiday,rejse,trip"
+    away_keywords: str = personal("ferie,vacation,holiday,rejse,trip")
     away_min_days: int = Field(default=2, ge=1)
     away_presence_hours: float = Field(default=36, gt=0)
     away_lookback_days: int = Field(default=30, ge=1)
     # Horizon (things to look forward to): calendar titles containing one of these words (comma
     # separated, case insensitive) count as nice; the horizon is empty when nothing nice falls
     # within horizon_empty_days days.
-    horizon_keywords: str = (
+    horizon_keywords: str = personal(
         "concert,koncert,teater,theatre,trip,rejse,ferie,middag,dinner,fest,party,besøg"
     )
     horizon_empty_days: int = Field(default=14, ge=1)
