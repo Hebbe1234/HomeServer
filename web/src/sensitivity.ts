@@ -37,7 +37,6 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   "arr-shelf": "public",
   "fresh-air": "public",
   light: "public",
-  "sun-patch": "public",
   "bridge-day": "public",
   nature: "public",
   novelty: "public",

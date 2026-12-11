@@ -378,17 +378,6 @@ def test_no_unusual_clause_on_a_normal_day() -> None:
     assert "Unusual" not in "".join(brief_heads_up(brief()))
 
 
-def test_sun_patch_line_included_when_present() -> None:
-    line = "Sun in the kitchen 11:20-14:05, clear sky. Your calendar is free 12:00-13:00."
-    assert line in render_brief_text(brief(sun_patch=line)).splitlines()
-    assert line in brief_heads_up(brief(sun_patch=line))
-
-
-def test_no_sun_patch_line_on_grey_days() -> None:
-    assert render_brief_text(brief(sun_patch=None)) == render_brief_text(brief())
-    assert "Sun in" not in "".join(brief_heads_up(brief()))
-
-
 def test_library_event_line_included_when_present() -> None:
     line = "Thursday 17:00 free event Concert at Hovedbiblioteket, your reservation is ready there."
     assert line in render_brief_text(brief(library_event=line)).splitlines()

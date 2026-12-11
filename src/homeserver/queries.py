@@ -2319,7 +2319,6 @@ class BriefResult:
     horizon: "Horizon | None" = None  # None without fresh calendar data
     tripwires: list[str] = field(default_factory=list)  # texts of fired, not yet shown tripwires
     errand_walk: str | None = None  # library errand walk suggestion, only when there is one
-    sun_patch: str | None = None  # 'Sun in the kitchen ...', only on a sunny day with a free slot
     unusual: str | None = None  # 'Unusual for the season: ...', only when today is unusual
     library_event: str | None = None  # best free library event matched to pickups or reading
 
@@ -2526,18 +2525,6 @@ def _safe_library_event(repo: Repository, settings: Settings, clock: Clock) -> s
         return None
 
 
-def _safe_sun_patch(repo: Repository, settings: Settings, clock: Clock) -> str | None:
-    from homeserver import sun_patch_today  # imports this module, so only at call time
-
-    try:
-        return sun_patch_today.sun_patch_line(
-            sun_patch_today.get_sun_patches(repo, settings, clock), clock.now(), settings.timezone
-        )
-    except Exception:
-        logger.warning("brief: sun patch failed", exc_info=True)
-        return None
-
-
 def _safe_horizon(repo: Repository, settings: Settings, clock: Clock) -> "Horizon | None":
     try:
         return _brief_horizon(repo, settings, clock)
@@ -2651,7 +2638,6 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         horizon=_safe_horizon(repo, settings, clock),
         tripwires=_safe_tripwire_texts(repo),
         unusual=_safe_unusual(repo, settings, clock),
-        sun_patch=_safe_sun_patch(repo, settings, clock),
         library_event=_safe_library_event(repo, settings, clock),
     )
 

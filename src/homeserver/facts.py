@@ -35,7 +35,7 @@ FACTS: tuple[Fact, ...] = (
         "home_location",
         "Home coordinates",
         Where.ENV,
-        ("weather", "sky", "sun patch", "nature", "light", "fresh air"),
+        ("weather", "sky", "nature", "light", "fresh air"),
         365,
         settings=("home_lat", "home_lon"),
     ),

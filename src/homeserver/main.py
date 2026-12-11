@@ -91,7 +91,6 @@ from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.streaming import router as streaming_router
 from homeserver.api.subscriptions import router as subscriptions_router
-from homeserver.api.sun_patch import router as sun_patch_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.taste import router as taste_router
 from homeserver.api.timeline import router as timeline_router
@@ -1009,7 +1008,6 @@ def create_app(
     app.include_router(weekly_review_router)
     app.include_router(light_router)
     app.include_router(pocket_router)
-    app.include_router(sun_patch_router)
     app.include_router(nature_router)
     app.include_router(errata_router)
     app.include_router(almanac_router)

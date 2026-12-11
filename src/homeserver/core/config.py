@@ -11,7 +11,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from homeserver.sources.commute.windows import DEFAULT_WINDOWS_SPEC, parse_windows
 from homeserver.sources.todoist.duration import parse_label_durations
-from homeserver.sun_patch import parse_sun_windows
 
 
 def parse_networks(value: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
@@ -129,8 +128,6 @@ class Settings(BaseSettings):
     # Daily poll: the API data arrives with a day's delay, so polling more often is pointless.
     meter_interval_minutes: int = Field(default=1440, ge=1440)
     meter_max_age_minutes: int = Field(default=2880, gt=0)
-    # Sun patch: `name:from-to@height,...` (compass range, clearing height in degrees). Blank: off.
-    sun_windows: str = ""
     # Letterboxd film diary via the user's public RSS feed (a public handle, no login). Blank: off.
     letterboxd_user: str | None = personal(None)
     letterboxd_interval_minutes: int = Field(default=360, gt=0)
@@ -561,18 +558,6 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             try:
                 parse_windows(value)
-            except ValueError as exc:
-                raise ValueError(str(exc)) from None
-        return value
-
-    @field_validator("sun_windows", mode="before")
-    @classmethod
-    def _sun_windows_valid(cls, value: object) -> object:
-        if value is None:
-            return ""
-        if isinstance(value, str):
-            try:
-                parse_sun_windows(value)
             except ValueError as exc:
                 raise ValueError(str(exc)) from None
         return value
