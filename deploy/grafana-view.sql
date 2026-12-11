@@ -313,3 +313,15 @@ BEGIN
     GRANT SELECT ON grafana_shelf_trim_removal TO grafana_ro;
   END IF;
 END $$;
+
+-- Box pet (#1342): the final mood of each local day and whether it counted as healthy. Not the
+-- cause line (it names sources and figures).
+CREATE OR REPLACE VIEW grafana_box_pet_day AS
+  SELECT day, mood, healthy
+  FROM box_pet_day;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_box_pet_day TO grafana_ro;
+  END IF;
+END $$;
