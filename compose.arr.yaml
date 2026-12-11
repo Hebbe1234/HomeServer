@@ -49,6 +49,11 @@ services:
       - TZ=${TZ:-Europe/Copenhagen}
     volumes:
       - prowlarrconfig:/config
+    # Danish ISP resolvers answer blocked indexer hosts (e.g. limetorrents)
+    # with a block page, so TLS fails. Use public resolvers for this container.
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
     ports:
       # Loopback only, same pattern as the app and Jellyfin.
       - "127.0.0.1:9696:9696"
