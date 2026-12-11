@@ -25,6 +25,10 @@ Each app generates its own key on first start. It is under Settings > General > 
 
 `GET /arr` and the MCP tool `get_arr_shelf` report what landed in the last 24 h (`arrived`), releases in the next 7 days, the download queue size and the disk guard. The Day screen shows "New on your shelf: ..." only when something arrived. The guard fires when the host-metrics disk `HOMESERVER_ARR_MEDIA_PATH` (default `/data`, must be in `HOMESERVER_SERVER_HEALTH_DISK_PATHS`) is at or over `HOMESERVER_ARR_DISK_WARN_PERCENT` (default 85) and carries the runway's days-left estimate. Film night (`GET /film-night`) counts finished Radarr downloads as shelf films (matched to Jellyfin by TMDB id) and ranks cinema films that are also on the shelf first (`on_shelf`).
 
+## Shelf trim
+
+`GET /shelf-trim` and the MCP tool `get_shelf_trim` propose up to 10 titles to remove first (lowest keep score, 0-100, higher means keep; score under 60 only), each with a one-line reason, plus `freed_gb`. Pure scoring in `src/homeserver/shelf_trim.py`. Inputs: arr inventory (size, added, tag ids), Jellyfin plays (`last_played`, `played`; movies only, matched by TMDB id then title, series have no play data), Letterboxd diary rating and watchlist (matched by title). Titles carrying a tag id listed in `HOMESERVER_SHELF_TRIM_PROTECT_TAG_IDS` (comma separated Radarr/Sonarr tag ids, e.g. the id of a `never-trim` tag) are never proposed. Play progress (unfinished 10-90 percent) and Duel rankings have no source in the hub yet: `get_shelf_trim(..., progress=, duel_ranks=)` accepts them as optional per-inventory-key mappings and ignores them when absent. It only proposes; nothing is removed.
+
 ## Endpoints the hub uses (Sonarr/Radarr, header `X-Api-Key`)
 
 - `GET /api/v3/calendar?start=&end=` upcoming episodes / releases
