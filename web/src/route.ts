@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string };
+export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string };
 
 /** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page, `#/admin` the admin page. */
 export function parseRoute(hash: string): Route {
@@ -19,6 +19,14 @@ export function parseRoute(hash: string): Route {
       return { kind: "source", id: decodeURIComponent(raw) };
     } catch {
       return { kind: "source", id: raw };
+    }
+  }
+  const topic = /^#\/t\/([^/?#]+)\/?$/.exec(hash)?.[1];
+  if (topic) {
+    try {
+      return { kind: "topic", id: decodeURIComponent(topic) };
+    } catch {
+      return { kind: "topic", id: topic };
     }
   }
   return { kind: "day" };
@@ -52,7 +60,7 @@ export function useRoute(): Route {
   const route = parseRoute(hash);
   const [prev, setPrev] = useState(route);
   // Keep a stable object while the route is unchanged.
-  if (prev.kind !== route.kind || (prev.kind === "source" && route.kind === "source" && prev.id !== route.id)) {
+  if (prev.kind !== route.kind || ((prev.kind === "source" || prev.kind === "topic") && route.kind === prev.kind && prev.id !== route.id)) {
     setPrev(route);
     return route;
   }

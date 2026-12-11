@@ -65,6 +65,8 @@ import { LibraryNote } from "./components/LibraryNote";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
 import { SourcesRow } from "./components/SourcesRow";
+import { TopicLinks } from "./components/TopicLinks";
+import { TopicRoute } from "./pages/TopicRoute";
 import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
 import { TrackedCard } from "./components/TrackedCard";
@@ -683,6 +685,7 @@ function DayScreen() {
             </TrackedCard>
           )}
           <NoteBudget budget={budget} />
+          <TopicLinks />
           {shown("sources") && <SourcesRow badges={badges} fresh={newSources} />}
           {shown("admin") && <AdminLink />}
           {data && (
@@ -704,7 +707,7 @@ export default function App() {
   return (
     <>
       <Screen route={route} />
-      <PapercutButton screen={route.kind === "source" ? `source-${route.id}` : route.kind} />
+      <PapercutButton screen={route.kind === "source" || route.kind === "topic" ? `${route.kind}-${route.id}` : route.kind} />
     </>
   );
 }
@@ -719,6 +722,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "edition") return <EditionPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
+  if (route.kind === "topic") return <TopicRoute id={route.id} />;
   return <SourceRoute id={route.id} />;
 }
 

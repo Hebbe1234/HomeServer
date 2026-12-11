@@ -1001,6 +1001,31 @@ body {
   color: var(--accent);
 }
 
+/* Topic links: the way into the four topic pages */
+.topic-links {
+  margin: 1.5em 0 0.5em;
+}
+
+.topic-links-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic-link {
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 0.95em;
+  text-decoration: none;
+}
+
+.topic-error {
+  margin: 1em 0;
+}
+
 /* Sources row: quiet pills linking to the source pages */
 .sources-row {
   margin: 1.5em 0 0.5em;

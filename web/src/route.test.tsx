@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parseRoute, useEscapeToDay, useRoute } from "./route";
+import { parseRoute, topicHref, useEscapeToDay, useRoute } from "./route";
 
 function setHash(hash: string) {
   act(() => {
@@ -30,6 +30,14 @@ describe("parseRoute", () => {
     expect(parseRoute("#/s/a%20b")).toEqual({ kind: "source", id: "a b" });
     expect(parseRoute("#/garbage")).toEqual({ kind: "day" });
   });
+
+  it("maps topic hashes, known or not", () => {
+    expect(parseRoute("#/t/home")).toEqual({ kind: "topic", id: "home" });
+    expect(parseRoute("#/t/me/")).toEqual({ kind: "topic", id: "me" });
+    expect(parseRoute("#/t/nope")).toEqual({ kind: "topic", id: "nope" });
+    expect(parseRoute(topicHref("outdoors"))).toEqual({ kind: "topic", id: "outdoors" });
+    expect(parseRoute("#/t/")).toEqual({ kind: "day" });
+  });
 });
 
 describe("useRoute", () => {
@@ -41,6 +49,10 @@ describe("useRoute", () => {
     expect(result.current).toEqual({ kind: "day" });
     setHash("#/s/nope");
     expect(result.current).toEqual({ kind: "source", id: "nope" });
+    setHash("#/t/me");
+    expect(result.current).toEqual({ kind: "topic", id: "me" });
+    setHash("#/t/upkeep");
+    expect(result.current).toEqual({ kind: "topic", id: "upkeep" });
   });
 });
 
