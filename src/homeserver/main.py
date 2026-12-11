@@ -20,6 +20,7 @@ from homeserver.api.agent_yield import router as agent_yield_router
 from homeserver.api.almanac import router as almanac_router
 from homeserver.api.ark import router as ark_router
 from homeserver.api.arr import router as arr_router
+from homeserver.api.attention import router as attention_router
 from homeserver.api.auth import router as auth_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
@@ -1021,6 +1022,7 @@ def create_app(
     app.include_router(meter_router)
     app.include_router(ark_router)
     app.include_router(reentry_router)
+    app.include_router(attention_router)
     app.include_router(night_shift_router)
     app.include_router(quest_router)
     app.include_router(week_margin_router)
