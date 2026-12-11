@@ -140,6 +140,7 @@ class Settings(BaseSettings):
     jellyfin_api_key: SecretStr | None = None
     jellyfin_interval_minutes: int = Field(default=360, gt=0)
     jellyfin_max_age_minutes: int = Field(default=1440, gt=0)
+    media_poster_dir: str = "/data/archive/media-posters"
     # Sonarr/Radarr calendar, queue and health (compose.arr.yaml). A service needs both URL and key;
     # with neither configured the source reports "unconfigured" instead of failing.
     sonarr_url: str | None = None

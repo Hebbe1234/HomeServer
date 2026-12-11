@@ -58,6 +58,7 @@ from homeserver.api.library import router as library_router
 from homeserver.api.light import make_weekly_job as make_light_job
 from homeserver.api.light import router as light_router
 from homeserver.api.line import router as line_router
+from homeserver.api.media import router as media_router
 from homeserver.api.meter import router as meter_router
 from homeserver.api.nature import router as nature_router
 from homeserver.api.network import router as network_router
@@ -959,6 +960,7 @@ def create_app(
     app.include_router(film_night_router)
     app.include_router(streaming_router)
     app.include_router(arr_router)
+    app.include_router(media_router)
     app.include_router(shelf_trim_router)
     app.include_router(whats_on_router)
     app.include_router(network_router)
