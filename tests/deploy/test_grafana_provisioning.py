@@ -253,6 +253,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Line: failure rate per target",
         "Line: nightly download speed",
         "Worth it?: verdicts per category",
+        "Box pet: mood per day",
+        "Box pet: streak length",
     }
 
 
@@ -294,6 +296,7 @@ READABLE = {
     "grafana_purchase_verdict",
     "grafana_fact_confirmation",
     "grafana_shelf_trim_removal",
+    "grafana_box_pet_day",
 }
 
 
@@ -318,6 +321,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
+                    or (panel["title"].startswith("Box pet:") and "$__timeFilter(day)" in sql)
                     or (
                         panel["title"] == "YNAB: transactions per day"
                         and "$__timeFilter(day)" in sql
@@ -1269,3 +1273,18 @@ def test_shelf_trim_view_and_panel_show_times_and_bytes_only() -> None:
     target = {p["title"]: p for p in _hub_panels()}["Shelf trim: GB freed per week"]["targets"][0]
     assert "FROM grafana_shelf_trim_removal" in target["rawSql"]
     assert "$__timeFilter(at)" in target["rawSql"]
+
+
+def test_box_pet_view_and_panels_show_mood_and_health_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_box_pet_day") :].split(";")[0]
+    assert "FROM box_pet_day" in view and "SELECT *" not in view
+    assert "cause" not in view.replace("-- Box pet", "")
+    assert "GRANT SELECT ON grafana_box_pet_day TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title in ("Box pet: mood per day", "Box pet: streak length"):
+        raw = panels[title]["targets"][0]["rawSql"]
+        assert "FROM grafana_box_pet_day" in raw
+        assert "cause" not in raw
+        assert "$__timeFilter(day)" in raw
+    assert panels["Box pet: mood per day"]["type"] == "state-timeline"

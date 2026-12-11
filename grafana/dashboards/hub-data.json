@@ -4815,6 +4815,132 @@
           "rawSql": "SELECT date_trunc('week', at) AS time,\n       sum(freed_bytes) / 1e9 AS freed_gb\nFROM grafana_shelf_trim_removal\nWHERE $__timeFilter(at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 110,
+      "type": "state-timeline",
+      "title": "Box pet: mood per day",
+      "description": "The box pet's final mood of each local day (happy, sleepy, hungry, dirty, unwell, unknown). Mood only: the cause line is not exposed.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 512
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "happy": {
+                  "color": "green",
+                  "index": 0
+                },
+                "sleepy": {
+                  "color": "blue",
+                  "index": 1
+                },
+                "hungry": {
+                  "color": "orange",
+                  "index": 2
+                },
+                "dirty": {
+                  "color": "brown",
+                  "index": 3
+                },
+                "unwell": {
+                  "color": "red",
+                  "index": 4
+                },
+                "unknown": {
+                  "color": "gray",
+                  "index": 5
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "showValue": "auto",
+        "mergeValues": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time,\n       mood AS \"mood\"\nFROM grafana_box_pet_day\nWHERE $__timeFilter(day)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "type": "timeseries",
+      "title": "Box pet: streak length",
+      "description": "Consecutive happy days up to each day; a sick or unknown day, or a day with no row, resets it to zero.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 512
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 20,
+            "spanNulls": false
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time,\n       CASE WHEN healthy THEN row_number() OVER (PARTITION BY healthy, grp ORDER BY day) ELSE 0 END AS \"streak (days)\"\nFROM (SELECT day, healthy,\n             day - (row_number() OVER (PARTITION BY healthy ORDER BY day))::int AS grp\n      FROM grafana_box_pet_day) AS runs\nWHERE $__timeFilter(day)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
