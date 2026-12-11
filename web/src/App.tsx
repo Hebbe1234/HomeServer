@@ -392,11 +392,6 @@ function DayScreen() {
               </TrackedCard>
             </div>
           )}
-          {offset === 0 && (
-            <div className="slot" data-slot="pet">
-              <BoxPetSlot />
-            </div>
-          )}
           {(prices || fuel) && budget.show("price") && (
             <div className="slot" data-slot="prices">
               <TrackedCard id="price">
@@ -561,6 +556,11 @@ function DayScreen() {
               <TrackedCard id="birthday">
                 <BirthdayNote birthdays={birthdays} />
               </TrackedCard>
+            </div>
+          )}
+          {offset === 0 && (
+            <div className="slot" data-slot="pet">
+              <BoxPetSlot />
             </div>
           )}
         </aside>
