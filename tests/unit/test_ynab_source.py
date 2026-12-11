@@ -128,7 +128,7 @@ async def test_failed_run_does_not_advance_the_knowledge() -> None:
 
 async def test_no_payee_or_memo_in_any_payload() -> None:
     records = await YnabSource(FakeApi(), 30, 360, now=lambda: NOW).fetch()
-    text = repr([r.payload for r in records]).lower()
+    text = repr([r.payload for r in records if r.kind != "subscription"]).lower()
     assert "payee" not in text and "memo" not in text
 
 
@@ -209,3 +209,46 @@ async def test_failed_transactions_call_keeps_the_knowledge() -> None:
     await source.fetch()
 
     assert [k for _, k in api.tx_calls] == [None, None]
+
+
+def recurring_tx() -> list[Transaction]:
+    rows = [
+        Transaction(f"n{i}", d, -129.0, "c9", "Subs", False, [], payee_name="Netflix")
+        for i, d in enumerate(["2026-08-28", "2026-09-28", "2026-10-28"])
+    ]
+    rows.append(Transaction("o1", "2026-10-02", -250.0, "c1", "Eating out", False, [], "Pizzeria"))
+    rows.append(Transaction("o2", "2026-10-15", -80.0, "c1", "Eating out", False, [], "Kiosk"))
+    return rows
+
+
+class RecurringApi(FakeApi):
+    async def get_transactions(
+        self, since_date: date, since_knowledge: int | None = None
+    ) -> Delta[Transaction]:
+        self.tx_calls.append((since_date, since_knowledge))
+        return Delta(recurring_tx(), 20)
+
+
+async def test_subscription_records_only_for_detected_series() -> None:
+    records = await YnabSource(RecurringApi(), 30, 360, now=lambda: NOW).fetch()
+    subs = [r for r in records if r.kind == "subscription"]
+    assert [r.external_id for r in subs] == ["netflix"]
+    p = subs[0].payload
+    assert p["payee"] == "Netflix" and p["cadence"] == "monthly" and p["amount"] == 129.0
+    assert p["last_charge"] == "2026-10-28" and p["next_charge"] == "2026-11-28"
+    assert p["price_history"] == [{"since": "2026-08-28", "amount": 129.0, "previous": None}]
+
+
+async def test_payee_only_appears_on_subscription_records() -> None:
+    records = await YnabSource(RecurringApi(), 30, 360, now=lambda: NOW).fetch()
+    for r in records:
+        if r.kind == "subscription":
+            continue
+        text = repr(r.payload).lower()
+        assert "payee" not in text and "netflix" not in text and "pizzeria" not in text
+        assert "kiosk" not in text
+
+
+async def test_existing_record_kinds_are_unchanged_by_the_detector() -> None:
+    plain = await YnabSource(FakeApi(), 30, 360, now=lambda: NOW).fetch()
+    assert not [r for r in plain if r.kind == "subscription"]

@@ -9,12 +9,13 @@ import socket
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.data_diet import get_data_diet
+from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 
 DISK_FULL_PERCENT = 90.0
@@ -39,6 +40,9 @@ ELOVERBLIK_HINT = (
     "ELOVERBLIK_TOKEN_EXPIRES (wiki: Meter)"
 )
 GOOGLE_TESTING_DAYS = 7
+SUBSCRIPTION_DAYS = 14  # list charges due within two weeks
+SUBSCRIPTION_FRESH = timedelta(days=2)  # ignore subscription records from older runs
+SUBSCRIPTION_HINT = "Next charge from your budget; cancel before it if you no longer use it"
 
 # Warn ahead of expiry: tokens, cookies and the certificate under 14 days, disk under 30. The
 # backup item counts days until the health verdict turns critical, so only the last day matters.
@@ -61,6 +65,8 @@ class RunwayItem:
 def is_urgent(item: RunwayItem) -> bool:
     if item.days_left is None:
         return False
+    if item.name.endswith(" charges"):
+        return False  # informational, never a banner item
     if item.name.startswith("disk"):
         limit = URGENT_DISK_DAYS
     elif item.name == "restore":
@@ -247,6 +253,29 @@ def eloverblik_item(settings: Settings, now: datetime) -> RunwayItem | None:
     return RunwayItem("eloverblik", max(0.0, _days(left)), ELOVERBLIK_HINT)
 
 
+def subscription_items(repo: Repository, now: datetime) -> list[RunwayItem]:
+    """ "<payee> charges" with the days until the next charge, for charges within 14 days."""
+    newest: dict[str, Record] = {}
+    for rec in repo.list_records("ynab", "subscription", since=now - SUBSCRIPTION_FRESH):
+        newest[rec.external_id] = rec  # oldest first: the last one wins
+    items: list[RunwayItem] = []
+    for rec in newest.values():
+        try:
+            due = date.fromisoformat(str(rec.payload["next_charge"]))
+        except (KeyError, ValueError):
+            continue
+        days = (due - now.date()).days
+        if days <= SUBSCRIPTION_DAYS:
+            items.append(
+                RunwayItem(
+                    f"{rec.payload.get('payee', rec.external_id)} charges",
+                    max(0, days),
+                    SUBSCRIPTION_HINT,
+                )
+            )
+    return items
+
+
 def runway(
     repo: Repository,
     settings: Settings,
@@ -260,6 +289,7 @@ def runway(
         *disk_items(repo, now),
         backup_item(repo, settings),
         restore_item(repo, now),
+        *subscription_items(repo, now),
     ]
     items += [
         i

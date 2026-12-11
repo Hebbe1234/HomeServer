@@ -13,7 +13,8 @@ class RunwaySource:
     """Hourly snapshot of the runway: one record per expirable whose days left are known.
 
     The live answer is GET /runway and the MCP tool get_runway; this only keeps the history so
-    Grafana can chart it. Unknown items (days_left null) are skipped.
+    Grafana can chart it. Unknown items (days_left null) are skipped, and so are subscription
+    charges: their name holds a payee, which must not reach the history Grafana reads.
     """
 
     name = "runway"
@@ -45,7 +46,7 @@ class RunwaySource:
                 observed_at=at,
             )
             for i in items
-            if i.days_left is not None
+            if i.days_left is not None and not i.name.endswith(" charges")
         ]
 
     async def fetch(self) -> list[Record]:

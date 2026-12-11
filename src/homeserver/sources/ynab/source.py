@@ -13,6 +13,7 @@ from homeserver.sources.ynab.client import (
     Transaction,
     YnabClient,
 )
+from homeserver.subscriptions import Subscription, detect_subscriptions
 
 
 class YnabApi(Protocol):
@@ -32,13 +33,29 @@ _BACKFILL_DAYS = 730  # first run: two years of transactions
 _IGNORED_GROUPS = {"Internal Master Category", "Credit Card Payments"}
 
 
+def _subscription_payload(sub: Subscription) -> dict[str, Any]:
+    return {
+        "payee": sub.payee,
+        "cadence": sub.cadence,
+        "amount": sub.amount,
+        "last_charge": sub.last_charge.isoformat(),
+        "next_charge": sub.next_charge.isoformat(),
+        "price_history": [
+            {"since": p.since.isoformat(), "amount": p.amount, "previous": p.previous}
+            for p in sub.price_history
+        ],
+    }
+
+
 class YnabSource:
     """Budget data from YNAB as generic records (date, amount, category only; no payee/memo).
 
     Records: `budget` (currency), `category` (per month: budgeted, activity, balance),
     `daily_total` (total left to spend, one per local day, overwritten by each run so the
     day keeps its last value), `account` and `scheduled` (amount, category and next date only),
-    `transaction` (id, date, amount, category id and name, split parts; nothing else).
+    `transaction` (id, date, amount, category id and name, split parts; nothing else),
+    `subscription` (payee, cadence, amount, last/next charge, price history; only for series the
+    detector marks as recurring, the only record kind with a payee).
     The first run back-fills two years of transactions. Accounts, scheduled transactions and
     transactions are synced with deltas: after the first run only changes
     are requested and merged into an in-memory copy; every run returns the whole merged set, so a
@@ -95,7 +112,8 @@ class YnabSource:
             payload = {**asdict(cat), "month": month.month}
             records.append(rec("category", f"{month.month}:{cat.id}", payload))
         left = sum(c.balance for c in month.categories if c.group not in _IGNORED_GROUPS)
-        day = observed_at.astimezone(self._tz).date().isoformat()
+        local_today = observed_at.astimezone(self._tz).date()
+        day = local_today.isoformat()
         records.append(rec("daily_total", day, {"day": day, "left_to_spend": round(left, 2)}))
         for account in self._accounts.values():
             records.append(rec("account", account.id, asdict(account)))
@@ -107,4 +125,7 @@ class YnabSource:
             payload.pop("payee_name")
             payload.pop("transfer")
             records.append(rec("transaction", t.id, payload))
+        # The one place a payee is stored: series the detector marks as recurring.
+        for sub in detect_subscriptions(list(self._transactions.values()), local_today):
+            records.append(rec("subscription", sub.payee.casefold(), _subscription_payload(sub)))
         return records

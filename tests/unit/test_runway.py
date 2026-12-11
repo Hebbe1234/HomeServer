@@ -380,3 +380,36 @@ def test_eloverblik_unknown_without_expiry_date() -> None:
 
     assert item.days_left is None
     assert item.reason is not None
+
+
+def sub_rec(payee: str, next_charge: str, observed: datetime = NOW) -> Record:
+    payload: dict[str, Any] = {"payee": payee, "next_charge": next_charge, "amount": 129.0}
+    return Record("ynab", "subscription", payee.lower(), payload, observed)
+
+
+def test_subscription_charges_within_14_days_are_listed() -> None:
+    items = run([sub_rec("Netflix", "2026-12-02"), sub_rec("Gym", "2026-12-20")])
+    assert items["Netflix charges"].days_left == 3
+    assert "Gym charges" not in items
+
+
+def test_subscription_charge_today_is_zero_days() -> None:
+    items = run([sub_rec("Netflix", "2026-11-29")])
+    assert items["Netflix charges"].days_left == 0.0
+
+
+def test_stale_subscription_records_are_ignored() -> None:
+    old = NOW - timedelta(days=3)
+    items = run([sub_rec("Netflix", "2026-12-02", old)])
+    assert "Netflix charges" not in items
+
+
+def test_only_the_newest_subscription_record_counts() -> None:
+    older = NOW - timedelta(hours=6)
+    items = run([sub_rec("Netflix", "2026-12-20", older), sub_rec("Netflix", "2026-12-01")])
+    assert items["Netflix charges"].days_left == 2
+
+
+def test_subscription_charges_are_not_urgent_banner_items() -> None:
+    items = run([sub_rec("Netflix", "2026-12-02")])
+    assert not is_urgent(items["Netflix charges"])
