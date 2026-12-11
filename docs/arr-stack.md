@@ -16,7 +16,7 @@ The overlay also runs qBittorrent (web UI on loopback 8080, peer port 6881). Son
 
 ## VPN (PIA via gluetun)
 
-qBittorrent runs inside gluetun's network (kill switch). In `/opt/homeserver/.env` set `PIA_OPENVPN_USER` and `PIA_OPENVPN_PASSWORD` (the OpenVPN username, starts with `p`, and its password from the PIA control panel; not the account login) and optionally `PIA_SERVER_REGIONS` (default Netherlands, a port-forwarding region). Sonarr/Radarr reach qBittorrent at host `gluetun`, port 8080. The forwarded port is pushed into qBittorrent automatically. Check: `docker exec homeserver-gluetun-1 wget -qO- https://ipinfo.io`. Without the credentials the overlay does not start.
+qBittorrent runs inside gluetun's network (kill switch). In `/opt/homeserver/.env` set `PIA_OPENVPN_USER` and `PIA_OPENVPN_PASSWORD` (the OpenVPN username, starts with `p`, and its password from the PIA control panel; not the account login) and optionally `PIA_SERVER_REGIONS` (default Austria,France: port-forwarding regions reachable from the home network; the Netherlands was not). Sonarr/Radarr reach qBittorrent at host `gluetun`, port 8080. The forwarded port is pushed into qBittorrent automatically. Check: `docker exec homeserver-gluetun-1 wget -qO- https://ipinfo.io`. Without the credentials the overlay does not start.
 
 ## API keys
 
@@ -49,3 +49,5 @@ Prowlarr is only used to feed indexers to the other two.
 ## Memory budget
 
 `mem_limit` totals 1 GB: Sonarr 384m, Radarr 384m, Prowlarr 256m. Jellyfin (`compose.media.yaml`) adds up to 1536m on top, so enabling both needs about 2.5 GB headroom; check `docker stats` after enabling.
+
+Gluetun's built-in PIA server list was stale (connections failed with `Host is unreachable`). The `gluetundata` volume holds a refreshed `servers.json` and `UPDATER_PERIOD=24h` keeps it fresh. To seed it on a new host: `docker run --rm -v homeserver_gluetundata:/gluetun qmcgaw/gluetun:v3.40.0 update -enduser -providers "private internet access"`.

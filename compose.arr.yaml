@@ -85,13 +85,17 @@ services:
       - OPENVPN_USER=${PIA_OPENVPN_USER:?set PIA_OPENVPN_USER in .env}
       - OPENVPN_PASSWORD=${PIA_OPENVPN_PASSWORD:?set PIA_OPENVPN_PASSWORD in .env}
       # Port forwarding only exists on some regions.
-      - SERVER_REGIONS=${PIA_SERVER_REGIONS:-Netherlands}
+      - SERVER_REGIONS=${PIA_SERVER_REGIONS:-Austria,France}
+      # Gluetun's built-in server list goes stale (dead addresses); refresh it daily.
+      - UPDATER_PERIOD=24h
       - VPN_PORT_FORWARDING=on
       - VPN_PORT_FORWARDING_UP_COMMAND=/bin/sh -c 'wget -O- --retry-connrefused --post-data "json={\"listen_port\":{{PORTS}}}" http://127.0.0.1:8080/api/v2/app/setPreferences'
       # Let Sonarr/Radarr (docker network) reach the qBittorrent web UI through gluetun.
       - FIREWALL_INPUT_PORTS=8080
       - FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12
       - TZ=${TZ:-Europe/Copenhagen}
+    volumes:
+      - gluetundata:/gluetun
     ports:
       # qBittorrent web UI, loopback only.
       - "127.0.0.1:8080:8080"
@@ -130,3 +134,4 @@ volumes:
   radarrconfig:
   prowlarrconfig:
   qbittorrentconfig:
+  gluetundata:
