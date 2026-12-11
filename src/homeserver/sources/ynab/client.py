@@ -11,10 +11,11 @@ Checked against the API docs (https://api.ynab.com/v1):
 - Currency comes from `GET /budgets/{id}/settings` (`currency_format.iso_code`).
 
 Transactions are parsed down to id, date, amount, category id and name (split transactions keep
-their sub-transaction amounts and categories); payee, memo and account are dropped in the parser
-and never kept. `GET /transactions` takes `since_date` for the first (back-fill) call and
-`last_knowledge_of_server` afterwards. The token is only
-sent in the Authorization header and never appears in an exception message.
+their sub-transaction amounts and categories), the payee name and whether it is a transfer. The
+payee lives in memory only, for the subscription detector: it is never written to a `transaction`
+record. Memo and account are dropped in the parser and never kept. `GET /transactions` takes
+`since_date` for the first (back-fill) call and `last_knowledge_of_server` afterwards. The token
+is only sent in the Authorization header and never appears in an exception message.
 """
 
 from dataclasses import dataclass
@@ -85,7 +86,7 @@ class TransactionSplit:
 
 @dataclass(frozen=True)
 class Transaction:
-    """Only date, amount and category: no payee, no memo, no account."""
+    """Date, amount, category and (in memory only) payee: no memo, no account."""
 
     id: str
     date: str  # ISO date
@@ -94,6 +95,8 @@ class Transaction:
     category_name: str | None
     deleted: bool
     splits: list[TransactionSplit]
+    payee_name: str | None = None  # in-memory only, never stored on a transaction record
+    transfer: bool = False  # a move between own accounts
 
 
 @dataclass(frozen=True)
@@ -273,4 +276,6 @@ def _parse_transaction(item: dict[str, Any]) -> Transaction:
         category_name=_opt_text(item, "category_name"),
         deleted=bool(item.get("deleted")),
         splits=splits,
+        payee_name=_opt_text(item, "payee_name"),
+        transfer=item.get("transfer_account_id") is not None,
     )

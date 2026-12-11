@@ -102,5 +102,9 @@ class YnabSource:
         for item in self._scheduled.values():
             records.append(rec("scheduled", item.id, asdict(item)))
         for t in self._transactions.values():
-            records.append(rec("transaction", t.id, asdict(t)))
+            payload = asdict(t)
+            # Payee and transfer flag live in memory only, for the subscription detector.
+            payload.pop("payee_name")
+            payload.pop("transfer")
+            records.append(rec("transaction", t.id, payload))
         return records

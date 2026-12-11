@@ -175,7 +175,7 @@ TX_BODY = wrap(
                 "amount": -340000,
                 "category_id": "c1",
                 "category_name": "Eating out",
-                "payee_name": "Secret Payee",
+                "payee_name": "Netflix",
                 "memo": "private memo",
                 "account_name": "Secret Account",
                 "account_id": "acc-1",
@@ -188,7 +188,7 @@ TX_BODY = wrap(
                 "amount": -500000,
                 "category_id": "c-split",
                 "category_name": "Split",
-                "payee_name": "Secret Payee",
+                "payee_name": "Netflix",
                 "memo": "private memo",
                 "deleted": False,
                 "subtransactions": [
@@ -230,6 +230,25 @@ async def test_transactions_keep_only_date_amount_and_category() -> None:
     assert gone.deleted is True and gone.category_name is None
     text = repr(result.items).lower()
     assert "secret" not in text and "memo" not in text and "acc-1" not in text
+
+
+async def test_transactions_parse_payee_and_transfer_in_memory() -> None:
+    body = wrap(
+        {
+            "transactions": [
+                {"id": "a", "date": "2026-11-20", "amount": -1000, "payee_name": "Netflix"},
+                {"id": "b", "date": "2026-11-20", "amount": -1000, "transfer_account_id": "x"},
+            ],
+            "server_knowledge": 1,
+        }
+    )
+    with respx.mock:
+        respx.get(BASE + f"budgets/{BUDGET}/transactions").respond(json=body)
+        result = await YnabClient(TOKEN, BUDGET).get_transactions(date(2024, 11, 25), None)
+
+    plain, transfer = result.items
+    assert (plain.payee_name, plain.transfer) == ("Netflix", False)
+    assert (transfer.payee_name, transfer.transfer) == (None, True)
 
 
 async def test_transactions_delta_sends_knowledge_instead_of_date() -> None:
