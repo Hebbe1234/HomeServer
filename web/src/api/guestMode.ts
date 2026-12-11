@@ -33,3 +33,15 @@ export async function setGuestMode(on: boolean, signal?: AbortSignal): Promise<G
   if (!isGuest(body)) throw new Error("not a guest-mode answer");
   return body;
 }
+
+/** Read the current guest-mode state. Throws on any failure. */
+export async function fetchGuestMode(signal?: AbortSignal): Promise<Guest> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const response = await fetch("/guest-mode", {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  const body: unknown = await response.json();
+  if (!isGuest(body)) throw new Error("not a guest-mode answer");
+  return body;
+}
