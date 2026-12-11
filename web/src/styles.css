@@ -3301,6 +3301,15 @@ button.gap-cell {
 .boxpet-meters li[data-ok="false"] {
   color: var(--accent);
 }
+/* On the Day screen the pet is quiet line art in the page's own ink, not a coloured sticker. */
+.boxpet-compact .boxpet-art {
+  opacity: 0.7;
+}
+.boxpet-compact .boxpet-art [data-part="body"] {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
 @keyframes boxpet-bob {
   50% {
     transform: translateY(-2px);

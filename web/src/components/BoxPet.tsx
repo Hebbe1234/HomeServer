@@ -159,7 +159,7 @@ export function BoxPetCompact({ pet }: { pet: BoxPetData | null }) {
   if (!pet) return null;
   return (
     <section className="boxpet boxpet-compact" aria-label="Box pet">
-      <BoxPetArt pet={pet} size={72} />
+      <BoxPetArt pet={pet} size={56} />
       <CauseLine pet={pet} />
     </section>
   );
