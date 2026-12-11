@@ -30,12 +30,13 @@ def completions_from_snapshots(
     sorted by observed_at; output is ordered by completion time, then task id.
     """
     ordered = sorted(((at.astimezone(UTC), tasks) for at, tasks in snapshots), key=lambda s: s[0])
-    ids = [{t["id"] for t in tasks} for _, tasks in ordered]
+    # Walk backwards keeping the ids seen in any later snapshot, so each snapshot is handled once.
+    later: set[str] = set()
     completions: list[Completion] = []
-    for n in range(len(ordered) - 1):
-        completed_at = ordered[n + 1][0]
-        later: set[str] = set().union(*ids[n + 1 :])
-        for t in ordered[n][1]:
+    for n in range(len(ordered) - 1, 0, -1):
+        later.update(t["id"] for t in ordered[n][1])
+        completed_at = ordered[n][0]
+        for t in ordered[n - 1][1]:
             if t["id"] not in later:
                 completions.append(
                     Completion(
