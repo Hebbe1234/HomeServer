@@ -28,6 +28,17 @@ class GcalEvent:
     all_day: bool
 
 
+@dataclass(frozen=True)
+class GcalSeriesInstance:
+    """One past instance of a recurring series, including cancelled and moved ones."""
+
+    id: str  # the instance's own event id
+    series_id: str  # recurringEventId
+    original_start: str  # where the series scheduled it (ISO datetime or date)
+    start: str | None  # where it actually is; None for a cancelled instance without a time
+    status: str  # "cancelled", "moved" or "confirmed"
+
+
 def _error_code(response: httpx.Response) -> str:
     """Google's short machine error code; never the free text, which may echo credentials."""
     try:
@@ -145,4 +156,79 @@ def _parse_event(item: object) -> GcalEvent:
         start=start[0],
         end=end[0],
         all_day=start[1],
+    )
+
+
+async def fetch_series_instances(
+    client: httpx.AsyncClient,
+    access_token: str,
+    now: datetime,
+    window_days: int,
+    *,
+    max_pages: int = MAX_PAGES,
+) -> list[GcalSeriesInstance]:
+    """Instances of recurring series from the last `window_days` days, cancelled ones included.
+
+    Uses `singleEvents` with `showDeleted` so cancelled instances come back with their
+    `originalStartTime`; events that do not belong to a series are skipped.
+    """
+    headers = {"Authorization": f"Bearer {access_token}"}
+    params: dict[str, str] = {
+        "singleEvents": "true",
+        "showDeleted": "true",
+        "timeMin": _utc(now - timedelta(days=window_days)),
+        "timeMax": _utc(now),
+        "maxResults": "250",
+    }
+    instances: list[GcalSeriesInstance] = []
+    for _ in range(max_pages):
+        try:
+            response = await client.get(
+                EVENTS_URL, headers=headers, params=params, timeout=TIMEOUT_SECONDS
+            )
+        except httpx.HTTPError as exc:
+            raise GcalFetchError(f"google events request failed: {type(exc).__name__}") from None
+        if response.status_code == 401:
+            raise GcalAuthError("google rejected the access token")
+        if response.status_code != 200:
+            raise GcalFetchError(f"google events request failed: HTTP {response.status_code}")
+        try:
+            body = response.json()
+        except ValueError:
+            raise GcalFetchError("google returned a non-JSON body") from None
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            raise GcalFetchError("google events response has no item list")
+        for item in items:
+            instance = _parse_series_instance(item)
+            if instance is not None:
+                instances.append(instance)
+        token = body.get("nextPageToken")
+        if not isinstance(token, str) or not token:
+            return instances
+        params["pageToken"] = token
+    raise GcalFetchError("google pagination did not terminate")
+
+
+def _parse_series_instance(item: object) -> GcalSeriesInstance | None:
+    if not isinstance(item, dict):
+        return None
+    series_id = item.get("recurringEventId")
+    original = _when(item.get("originalStartTime"))
+    if not isinstance(series_id, str) or not series_id or not item.get("id") or original is None:
+        return None
+    start = _when(item.get("start"))
+    start_value = start[0] if start is not None else None
+    if item.get("status") == "cancelled":
+        status = "cancelled"
+    elif start_value is not None and start_value != original[0]:
+        status = "moved"
+    else:
+        status = "confirmed"
+    return GcalSeriesInstance(
+        id=str(item["id"]),
+        series_id=series_id,
+        original_start=original[0],
+        start=start_value,
+        status=status,
     )

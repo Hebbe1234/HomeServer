@@ -562,6 +562,7 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 get_refresh_token,
                 settings.gcal_interval_minutes,
                 settings.gcal_max_age_minutes,
+                series_window_days=settings.gcal_series_window_days,
             )
         )
     registry.register(CheckinSource())
