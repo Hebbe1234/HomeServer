@@ -78,7 +78,7 @@ async function open() {
   });
 }
 
-describe("the first page cards", () => {
+describe("the first page sidebar cards", () => {
   it("shows the prices, the library and the check-in", async () => {
     await open();
     expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
@@ -86,6 +86,9 @@ describe("the first page cards", () => {
     expect(screen.getByRole("region", { name: "Library" })).toBeInTheDocument();
     expect(screen.getByText("City of dragons")).toBeInTheDocument();
     expect(document.querySelector('[data-slot="checkin"]')).not.toBeNull();
+    for (const slot of ["prices", "library", "checkin"]) {
+      expect(document.querySelector(`aside.side [data-slot="${slot}"]`), slot).not.toBeNull(); // in the sidebar
+    }
   });
 
   it("hides the private check-in in guest mode and keeps the public cards", async () => {
