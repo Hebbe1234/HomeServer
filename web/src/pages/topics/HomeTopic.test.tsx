@@ -60,15 +60,6 @@ const BODIES: Record<string, unknown> = {
     generated_at: "2026-12-07T06:00:00Z",
     dismissed: false,
   },
-  "/pet": {
-    mood: "hungry",
-    cause: "Nothing fed it today",
-    meters: [],
-    as_of: "2026-12-07T10:55:00Z",
-    streak: 0,
-    longest_streak: 0,
-    accessories: [],
-  },
 };
 
 let requested: string[];
@@ -114,7 +105,7 @@ async function open(hash: string) {
   });
 }
 
-const HOME_PATHS = ["/pocket", "/prices", "/fuel", "/commute", "/film-night", "/streaming/now", "/arr", "/shelf-trim", "/shipped", "/pet"];
+const HOME_PATHS = ["/pocket", "/prices", "/fuel", "/commute", "/film-night", "/streaming/now", "/arr", "/shelf-trim", "/shipped"];
 
 describe("Today & home topic page", () => {
   it("shows its cards when data is present", async () => {
@@ -126,8 +117,7 @@ describe("Today & home topic page", () => {
     expect(screen.getByRole("region", { name: "Commute" })).toBeInTheDocument();
     expect(screen.getByText(/New on your shelf: Heat/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "New this week" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Box pet" })).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="pet"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="pet"]')).toBeNull(); // the pet lives on the Hub page only
     expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
   });
 

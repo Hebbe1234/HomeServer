@@ -1,5 +1,4 @@
 import { ArrShelfNote, arrDiskText, arrShelfText } from "../../components/ArrShelfNote";
-import { BoxPetSlot } from "../../components/BoxPet";
 import { CommuteNote } from "../../components/CommuteNote";
 import {
   FilmNightCard,
@@ -100,9 +99,6 @@ export default function HomeTopic() {
           </TrackedCard>
         </div>
       )}
-      <div className="slot" data-slot="pet">
-        <BoxPetSlot />
-      </div>
       <NoteBudget budget={budget} />
     </TopicPage>
   );
