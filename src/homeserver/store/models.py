@@ -714,3 +714,18 @@ class PruningSnapshotRow(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     review: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class SeriesAnswerRow(Base):
+    """The owner's answer for a dying recurring series (see homeserver.dead_series)."""
+
+    __tablename__ = "series_answer"
+
+    series_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    answer: Mapped[str] = mapped_column(String(16))  # keep | fortnightly | end
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    silenced_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("answer IN ('keep', 'fortnightly', 'end')", name="ck_series_answer_answer"),
+    )
