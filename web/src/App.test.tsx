@@ -178,32 +178,17 @@ describe("Library card", () => {
   });
 });
 
-describe("Box pet on the Day screen", () => {
-  const PET = {
-    mood: "hungry",
-    cause: "hungry: backup 3 days old",
-    meters: [{ name: "fed", ok: false, reason: "backup 3 days old" }],
-    as_of: "2026-11-23T10:00:00Z",
-    streak: 0,
-    longest_streak: 4,
-    accessories: [],
-  };
-
-  it("shows the pet in its own sidebar slot with the cause", async () => {
+describe("Day screen", () => {
+  it("does not show the box pet (it lives on the Hub page)", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) => new Response(JSON.stringify(url === "/pet" ? PET : DAY))),
+      vi.fn(async (url: string) =>
+        new Response(JSON.stringify(url === "/pet" ? { mood: "hungry" } : DAY)),
+      ),
     );
     render(<App />);
-    const slot = (await screen.findByText("hungry: backup 3 days old")).closest('[data-slot="pet"]');
-    expect(slot).not.toBeNull();
-    expect(within(slot as HTMLElement).getByRole("img", { name: "The box is hungry" })).toBeInTheDocument();
-  });
-
-  it("leaves no empty content in the slot when the pet is not available", async () => {
-    render(<App />);
     await screen.findByText("23");
-    expect(document.querySelector('[data-slot="pet"]')?.textContent ?? "").toBe("");
+    expect(document.querySelector('[data-slot="pet"]')).toBeNull();
     expect(screen.queryByRole("img", { name: /The box is/ })).toBeNull();
   });
 });

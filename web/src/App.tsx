@@ -120,7 +120,6 @@ import { useGarmin } from "./hooks/useGarmin";
 import { useLibrary } from "./hooks/useLibrary";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
-import { BoxPetSlot } from "./components/BoxPet";
 import { usePrices } from "./hooks/usePrices";
 import { useGraveyard } from "./hooks/useGraveyard";
 import { useQuest } from "./hooks/useQuest";
@@ -557,11 +556,6 @@ function DayScreen() {
               <TrackedCard id="birthday">
                 <BirthdayNote birthdays={birthdays} />
               </TrackedCard>
-            </div>
-          )}
-          {offset === 0 && (
-            <div className="slot" data-slot="pet">
-              <BoxPetSlot />
             </div>
           )}
         </aside>
