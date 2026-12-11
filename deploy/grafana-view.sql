@@ -289,3 +289,15 @@ BEGIN
     GRANT SELECT ON grafana_purchase_verdict TO grafana_ro;
   END IF;
 END $$;
+
+-- Facts ledger (#1196): when each assumption in the registry was last confirmed. Only the registry
+-- key and the time; the fact text lives in code.
+CREATE OR REPLACE VIEW grafana_fact_confirmation AS
+  SELECT key, confirmed_at
+  FROM fact_confirmation;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_fact_confirmation TO grafana_ro;
+  END IF;
+END $$;
