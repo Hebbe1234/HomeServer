@@ -8,15 +8,6 @@ import { GuestFace } from "./components/GuestFace";
 import { guestPlan, isPrivateCard } from "./sensitivity";
 import { AttentionLine } from "./components/AttentionLine";
 import { BriefCard } from "./components/BriefCard";
-import { GraveyardCard } from "./components/GraveyardCard";
-import { AlmanacCard, ALMANAC_URGENT_DAYS, almanacCards } from "./components/AlmanacCard";
-import { dismissAlmanac, snoozeAlmanac } from "./api/almanac";
-import { useAlmanac } from "./hooks/useAlmanac";
-import { StillTrueCard } from "./components/StillTrueCard";
-import { confirmFact } from "./api/facts";
-import { useFacts } from "./hooks/useFacts";
-import { NightShiftCard } from "./components/NightShiftCard";
-import { ReentryCard } from "./components/ReentryCard";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HealthNote } from "./components/HealthNote";
@@ -33,6 +24,7 @@ import { TrackedCard } from "./components/TrackedCard";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
+import { useAwayHeartbeat } from "./hooks/useAwayHeartbeat";
 import AccessPage from "./pages/AccessPage";
 import NightShiftDetailsPage from "./pages/NightShiftDetailsPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
@@ -40,10 +32,7 @@ import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
 import InboxPage from "./pages/InboxPage";
 import EditionPage from "./pages/EditionPage";
-import { EditionCard } from "./components/EditionCard";
-import { useEdition } from "./hooks/useEdition";
 import TriagePage from "./pages/TriagePage";
-import { TriageLink } from "./components/TriageLink";
 import { useTriage } from "./hooks/useTriage";
 import {
   readOpenedDay,
@@ -60,16 +49,7 @@ import { useAttention } from "./hooks/useAttention";
 import { useBrief } from "./hooks/useBrief";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useServerHealth } from "./hooks/useServerHealth";
-import { useGraveyard } from "./hooks/useGraveyard";
 import { useNewSources } from "./hooks/useNewSources";
-import { useNightShift } from "./hooks/useNightShift";
-import { useReentry } from "./hooks/useReentry";
-import {
-  NoteBudget,
-  useNoteBudget,
-  type BudgetNote,
-} from "./components/NoteBudget";
-import { useEngagement } from "./hooks/useEngagement";
 import { useNow } from "./hooks/useNow";
 import { useToday } from "./hooks/useToday";
 import { useWeather } from "./hooks/useWeather";
@@ -87,17 +67,11 @@ function DayScreen() {
   const { data, error, lastGoodAt, refetch } = useToday(
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
+  useAwayHeartbeat();
   const serverHealth = useServerHealth();
-  const { edition } = useEdition();
   const brief = useBrief();
   const attention = useAttention();
-  const graveyard = useGraveyard();
-  const facts = useFacts();
-  const almanac = useAlmanac();
   const triage = useTriage();
-  const reentry = useReentry();
-  const engagement = useEngagement();
-  const nightShift = useNightShift();
   const badges = useSourceBadges();
   const newSources = useNewSources(
     (badges ?? [])
@@ -199,28 +173,6 @@ function DayScreen() {
   const noFeed =
     data && !data.sources.gcal.available && !data.sources.todoist.available;
 
-  const budgetNotes: BudgetNote[] = [
-    {
-      id: "reentry",
-      present:
-        offset === 0 &&
-        shown("reentry") &&
-        (reentry?.state === "before" || reentry?.state === "back"),
-      urgent: true,
-    },
-    {
-      id: "graveyard",
-      present: offset === 0 && shown("graveyard") && !!graveyard && graveyard.tasks.length > 0,
-    },
-    {
-      id: "almanac",
-      present: offset === 0 && almanacCards(almanac).length > 0,
-      urgent: almanacCards(almanac).some((i) => i.days_until <= ALMANAC_URGENT_DAYS),
-    },
-    { id: "facts", present: offset === 0 && shown("facts") && !!facts && facts.due_count > 0 },
-  ];
-  const budget = useNoteBudget(budgetNotes, engagement);
-
   return (
     <>
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
@@ -249,13 +201,6 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
-          {offset === 0 && edition && (
-            <div className="slot" data-slot="edition">
-              <TrackedCard id="edition">
-                <EditionCard edition={edition} />
-              </TrackedCard>
-            </div>
-          )}
         </aside>
         <main
           className="timeline"
@@ -317,37 +262,6 @@ function DayScreen() {
             )}
           </div>
           {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
-          {offset === 0 && shown("night-shift") && (
-            <TrackedCard id="night-shift">
-              <NightShiftCard data={nightShift} />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("reentry") && budget.show("reentry") && (
-            <TrackedCard id="reentry">
-              <ReentryCard reentry={reentry} />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("triage") && <TriageLink triage={triage} />}
-          {offset === 0 && budget.show("almanac") && (
-            <TrackedCard id="almanac">
-              <AlmanacCard
-                items={almanac}
-                onDismiss={dismissAlmanac}
-                onSnooze={(id, days) => snoozeAlmanac(id, addDays(isoDate(now), days))}
-              />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("facts") && budget.show("facts") && (
-            <TrackedCard id="facts">
-              <StillTrueCard facts={facts} onConfirm={(key) => confirmFact(key)} />
-            </TrackedCard>
-          )}
-          {offset === 0 && shown("graveyard") && budget.show("graveyard") && (
-            <TrackedCard id="graveyard">
-              <GraveyardCard graveyard={graveyard} />
-            </TrackedCard>
-          )}
-          <NoteBudget budget={budget} />
           <TopicLinks />
           {shown("sources") && <SourcesRow badges={badges} fresh={newSources} />}
           {shown("admin") && <AdminLink />}
