@@ -215,6 +215,27 @@ function DayScreen() {
               </TrackedCard>
             )}
           </div>
+          {(prices || fuel) && (
+            <div className="slot" data-slot="prices">
+              <TrackedCard id="price">
+                <PriceCard prices={prices} fuel={fuel} now={now} />
+              </TrackedCard>
+            </div>
+          )}
+          {library && (
+            <div className="slot" data-slot="library">
+              <TrackedCard id="library">
+                <LibraryNote library={library} now={now} />
+              </TrackedCard>
+            </div>
+          )}
+          {shown("checkin") && checkins && isToday && offset === 0 && (
+            <div className="slot" data-slot="checkin">
+              <TrackedCard id="checkin">
+                <CheckinNote today={checkins.today} save={saveCheckin} />
+              </TrackedCard>
+            </div>
+          )}
         </aside>
         <main
           className="timeline"
@@ -276,27 +297,6 @@ function DayScreen() {
             )}
           </div>
           {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
-          {(prices || fuel) && (
-            <div className="slot" data-slot="prices">
-              <TrackedCard id="price">
-                <PriceCard prices={prices} fuel={fuel} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          {library && (
-            <div className="slot" data-slot="library">
-              <TrackedCard id="library">
-                <LibraryNote library={library} now={now} />
-              </TrackedCard>
-            </div>
-          )}
-          {shown("checkin") && checkins && (
-            <div className="slot" data-slot="checkin">
-              <TrackedCard id="checkin">
-                <CheckinNote today={checkins.today} save={saveCheckin} />
-              </TrackedCard>
-            </div>
-          )}
           <TopicLinks />
           {shown("sources") && <SourcesRow badges={badges} fresh={newSources} />}
           {shown("admin") && <AdminLink />}
