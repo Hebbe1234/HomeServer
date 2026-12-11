@@ -7,7 +7,6 @@ import { NatureNote } from "../../components/NatureNote";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
 import { NoveltyNote } from "../../components/NoveltyNote";
 import { SkyNote } from "../../components/SkyNote";
-import { SunPatchNote } from "../../components/SunPatchNote";
 import { TrackedCard } from "../../components/TrackedCard";
 import { UnusualNote, unusualFor } from "../../components/UnusualNote";
 import { isoDate } from "../../format";
@@ -21,7 +20,6 @@ import { useNature } from "../../hooks/useNature";
 import { useNovelty } from "../../hooks/useNovelty";
 import { useNow } from "../../hooks/useNow";
 import { useSky } from "../../hooks/useSky";
-import { useSunPatch } from "../../hooks/useSunPatch";
 import { useWeatherUnusual } from "../../hooks/useWeatherUnusual";
 import { TopicPage } from "../TopicPage";
 
@@ -29,7 +27,6 @@ export default function OutdoorsTopic() {
   const now = useNow();
   const freshAir = useFreshAir();
   const light = useLight();
-  const sunPatch = useSunPatch();
   const bridgeDays = useBridgeDays();
   const nature = useNature();
   const novelty = useNovelty();
@@ -44,7 +41,6 @@ export default function OutdoorsTopic() {
   const budgetNotes: BudgetNote[] = [
     { id: "fresh-air", present: !!freshAir?.text },
     { id: "light", present: light?.status === "slot" },
-    { id: "sun-patch", present: !!sunPatch?.text },
     { id: "bridge-day", present: !!bridgeDays?.line },
     { id: "nature", present: !!nature?.note },
     { id: "novelty", present: !!novelty?.note },
@@ -68,13 +64,6 @@ export default function OutdoorsTopic() {
         <div className="slot" data-slot="light">
           <TrackedCard id="light">
             <LightNote light={light} />
-          </TrackedCard>
-        </div>
-      )}
-      {sunPatch?.text && budget.show("sun-patch") && (
-        <div className="slot" data-slot="sun-patch">
-          <TrackedCard id="sun-patch">
-            <SunPatchNote sunPatch={sunPatch} />
           </TrackedCard>
         </div>
       )}

@@ -207,8 +207,6 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((3.8, brief.library_event))
     if brief.sky is not None:
         out.append((5, brief.sky))
-    if brief.sun_patch is not None:
-        out.append((4.7, brief.sun_patch))
     if brief.unusual is not None:
         out.append((4.8, brief.unusual))
     if brief.quest is not None:

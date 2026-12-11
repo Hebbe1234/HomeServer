@@ -22,7 +22,6 @@ const BODIES: Record<string, unknown> = {
     cloud_pct: 35,
     free_minutes: 20,
   },
-  "/sun-patch": { status: "ok", text: "Sun in the kitchen 11:20-14:05" },
   "/calendar/bridge-days": { line: "Fri 18 Dec is a bridge day" },
   "/nature": { status: "ok", as_of: null, notable: null, top_species: [], note: "A kingfisher was seen nearby" },
   "/novelty": { status: "ok", index: 1, line: null, low_weeks: 3, note: "Three quiet weeks: try something new", nudge: null },
@@ -82,7 +81,6 @@ async function open(hash: string) {
 const OUTDOORS_PATHS = [
   "/presence/fresh-air",
   "/light",
-  "/sun-patch",
   "/calendar/bridge-days",
   "/nature",
   "/novelty",
@@ -97,11 +95,11 @@ describe("Outdoors topic page", () => {
     await open("#/t/outdoors");
     expect(await screen.findByRole("heading", { name: "Outdoors" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Fresh air" })).toBeInTheDocument();
-    for (const name of ["Light", "Sun patch", "Bridge day", "Nature", "Novelty", "Unusual weather", "Fjord", "Electricity", "Sky tonight"]) {
+    for (const name of ["Light", "Bridge day", "Nature", "Novelty", "Unusual weather", "Fjord", "Electricity", "Sky tonight"]) {
       expect(screen.getByRole("region", { name }), name).toBeInTheDocument();
     }
     expect(screen.getByText("Coldest 7 December since 2010")).toBeInTheDocument();
-    for (const slot of ["fresh-air", "light", "sun-patch", "bridge-day", "nature", "novelty", "unusual", "fjord", "meter", "sky"]) {
+    for (const slot of ["fresh-air", "light", "bridge-day", "nature", "novelty", "unusual", "fjord", "meter", "sky"]) {
       expect(document.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull();
     }
   });

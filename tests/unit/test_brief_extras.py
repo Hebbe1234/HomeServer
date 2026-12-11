@@ -291,21 +291,6 @@ def test_brief_unusual_line_only_for_today(monkeypatch: pytest.MonkeyPatch) -> N
     assert run(weather_repo(obs(0.1, 4.0))).unusual is None
 
 
-def test_brief_sun_patch_line_comes_from_the_sun_patch_text(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from homeserver import sun_patch_today
-
-    monkeypatch.setattr(
-        sun_patch_today,
-        "get_sun_patches",
-        lambda *a, **k: sun_patch_today.SunPatchResult("none", []),
-    )
-    assert run(weather_repo(obs(0.1, 4.0))).sun_patch is None
-    monkeypatch.setattr(sun_patch_today, "sun_patch_line", lambda *a, **k: "Sun in the kitchen.")
-    assert run(weather_repo(obs(0.1, 4.0))).sun_patch == "Sun in the kitchen."
-
-
 def test_brief_library_event_line_comes_from_the_library_events_module(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

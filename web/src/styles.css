@@ -1922,15 +1922,13 @@ body {
   color: var(--muted);
 }
 
-.light-note,
-.sun-patch-note {
+.light-note {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
   min-width: 0;
 }
 
-.light-note-text,
-.sun-patch-note-text {
+.light-note-text {
   margin: 0;
   color: var(--muted);
 }
