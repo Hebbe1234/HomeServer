@@ -33,7 +33,7 @@ export default function NightShiftSettingsPage() {
         <BackLink />
         <h1 className="source-title">While you were away</h1>
       </header>
-      <p className="adm-sub">Choose what the card on the Day screen may tell you. Saved in this browser.</p>
+      <p className="adm-sub">Choose what the line on the Day screen and its details page may tell you. Saved in this browser.</p>
       <ul className="adm-list">
         <Toggle id={SHIPPED} label="Shipped work" hint="merged PRs and closed issues" />
         <Toggle id={HICCUPS} label="Hiccups" hint="sources that failed or recovered" />

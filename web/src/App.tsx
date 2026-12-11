@@ -71,6 +71,7 @@ import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
 import AccessPage from "./pages/AccessPage";
+import NightShiftDetailsPage from "./pages/NightShiftDetailsPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
@@ -719,6 +720,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "inbox") return <InboxPage />;
   if (route.kind === "edition") return <EditionPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
+  if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
   return <SourceRoute id={route.id} />;
 }
 
