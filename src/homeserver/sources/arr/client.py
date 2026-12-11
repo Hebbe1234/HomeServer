@@ -53,6 +53,18 @@ class HealthIssue:
     message: str
 
 
+@dataclass(frozen=True)
+class InventoryItem:
+    item_id: int
+    title: str
+    size_bytes: int
+    added: datetime | None
+    tags: tuple[int, ...]  # tag ids as Sonarr/Radarr report them
+    tmdb_id: int | None = None
+    imdb_id: str | None = None
+    tvdb_id: int | None = None  # series only
+
+
 def _dt(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -176,3 +188,33 @@ async def fetch_health(client: httpx.AsyncClient, service: ArrService) -> list[H
         )
         for r in raw
     ]
+
+
+def _inventory_item(raw: dict[str, Any]) -> InventoryItem:
+    size = raw.get("sizeOnDisk")
+    if size is None:
+        stats = raw.get("statistics")
+        size = stats.get("sizeOnDisk") if isinstance(stats, dict) else None
+    tmdb, imdb, tvdb = raw.get("tmdbId"), raw.get("imdbId"), raw.get("tvdbId")
+    tags = raw.get("tags")
+    return InventoryItem(
+        item_id=int(raw["id"]),
+        title=str(raw.get("title") or ""),
+        size_bytes=int(size) if isinstance(size, int | float) else 0,
+        added=_dt(raw.get("added")),
+        tags=tuple(t for t in tags if isinstance(t, int)) if isinstance(tags, list) else (),
+        tmdb_id=tmdb if isinstance(tmdb, int) else None,
+        imdb_id=imdb if isinstance(imdb, str) and imdb else None,
+        tvdb_id=tvdb if isinstance(tvdb, int) else None,
+    )
+
+
+async def fetch_inventory(client: httpx.AsyncClient, service: ArrService) -> list[InventoryItem]:
+    """Every movie (Radarr) or series (Sonarr) in the library with its size on disk."""
+    raw = _list(
+        await _get(client, service, "series" if service.kind == "sonarr" else "movie"), service
+    )
+    try:
+        return [_inventory_item(r) for r in raw]
+    except (KeyError, TypeError, ValueError):
+        raise ArrFetchError(f"{service.kind} returned an unexpected inventory") from None

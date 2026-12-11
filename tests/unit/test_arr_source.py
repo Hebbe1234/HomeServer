@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -13,6 +13,7 @@ from homeserver.sources.arr.client import (
     ArrService,
     fetch_calendar,
     fetch_health,
+    fetch_inventory,
     fetch_queue,
 )
 from homeserver.sources.arr.source import ArrSource
@@ -31,6 +32,8 @@ def _mock(router: respx.MockRouter, svc: ArrService) -> None:
     router.get(f"{svc.url}/api/v3/calendar").respond(json=_load(f"{svc.kind}_calendar.json"))
     router.get(f"{svc.url}/api/v3/queue").respond(json=_load(f"{svc.kind}_queue.json"))
     router.get(f"{svc.url}/api/v3/health").respond(json=_load(f"{svc.kind}_health.json"))
+    inv = "series" if svc.kind == "sonarr" else "movie"
+    router.get(f"{svc.url}/api/v3/{inv}").respond(json=_load(f"{svc.kind}_{inv}.json"))
 
 
 async def test_sonarr_calendar_parse_and_classify() -> None:
@@ -104,7 +107,9 @@ async def test_source_records() -> None:
         records = await source.fetch()
         again = await source.fetch()
     ids = sorted((r.kind, r.external_id) for r in records)
-    assert ids == sorted((r.kind, r.external_id) for r in again)
+    # inventory is daily: the second run (same instant) leaves it out, the rest is identical
+    assert [i for i in ids if i[0] != "inventory"] == sorted((r.kind, r.external_id) for r in again)
+    assert any(k == "inventory" for k, _ in ids)
     assert ("calendar", "sonarr:101") in ids and ("calendar", "radarr:202") in ids
     assert ("queue", "sonarr") in ids and ("health", "radarr") in ids
     assert source.partial_error is None
@@ -125,6 +130,56 @@ async def test_source_records() -> None:
     assert health.payload["issues"][0]["message"] == "Indexers unavailable due to failures"
     queue = next(r for r in records if r.kind == "queue" and r.external_id == "sonarr")
     assert queue.payload["items"][0]["progress"] == 0.75
+
+
+async def test_radarr_inventory() -> None:
+    with respx.mock(assert_all_called=False) as router:
+        _mock(router, RADARR)
+        async with httpx.AsyncClient() as client:
+            items = await fetch_inventory(client, RADARR)
+    one, two = items
+    assert one.size_bytes == 4294967296 and one.tags == (1, 3)
+    assert one.tmdb_id == 5551 and one.imdb_id == "tt0000201"
+    assert one.added == datetime(2026, 11, 1, 10, tzinfo=UTC)
+    assert two.size_bytes == 0 and two.imdb_id is None
+
+
+async def test_sonarr_inventory_uses_statistics() -> None:
+    with respx.mock(assert_all_called=False) as router:
+        _mock(router, SONARR)
+        async with httpx.AsyncClient() as client:
+            items = await fetch_inventory(client, SONARR)
+    a, b = items
+    assert a.size_bytes == 1073741824 and a.tvdb_id == 9001 and a.tags == (2,)
+    assert b.size_bytes == 0 and b.added is None
+
+
+async def test_source_inventory_records_daily() -> None:
+    clock = [NOW]
+    with respx.mock() as router:
+        _mock(router, SONARR)
+        _mock(router, RADARR)
+        source = ArrSource([SONARR, RADARR], 30, 120, now=lambda: clock[0])
+        first = await source.fetch()
+        clock[0] = NOW + timedelta(minutes=30)
+        second = await source.fetch()
+        clock[0] = NOW + timedelta(hours=24)
+        third = await source.fetch()
+    inv = {r.external_id: r for r in first if r.kind == "inventory"}
+    assert set(inv) == {"radarr:201", "radarr:202", "sonarr:11", "sonarr:12"}
+    assert inv["radarr:201"].payload == {
+        "service": "radarr",
+        "title": "Film One",
+        "size_bytes": 4294967296,
+        "added": "2026-11-01T10:00:00+00:00",
+        "tags": [1, 3],
+        "tmdb_id": 5551,
+        "imdb_id": "tt0000201",
+        "tvdb_id": None,
+    }
+    assert not any(r.kind == "inventory" for r in second)
+    assert sum(r.kind == "inventory" for r in third) == 4
+    assert not any("path" in r.payload for r in first if r.kind == "inventory")
 
 
 async def test_unreachable_service_is_degraded_not_an_exception() -> None:

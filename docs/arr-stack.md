@@ -19,7 +19,7 @@ Each app generates its own key on first start. It is under Settings > General > 
     HOMESERVER_RADARR_URL=http://host:7878
     HOMESERVER_RADARR_API_KEY=...
 
-`ArrSource` (name `arr`, every 30 min) reads each configured service. Records: `calendar` per item (`sonarr:<id>`, state `arrived` when `hasFile`, else `upcoming`; window 7 days back to 14 ahead), and one `queue` and one `health` snapshot per service. Without any URL and key the source status reads `unconfigured`; an unreachable service gets a `health` record with state `unreachable` and its error shows in the status, it never fails the run.
+`ArrSource` (name `arr`, every 30 min) reads each configured service. Records: `calendar` per item (`sonarr:<id>`, state `arrived` when `hasFile`, else `upcoming`; window 7 days back to 14 ahead), and one `queue` and one `health` snapshot per service. Once a day (first run, then every 24 h) each service also yields `inventory` records, one per movie (Radarr) or series (Sonarr), id `radarr:<id>` / `sonarr:<id>`: `title`, `size_bytes` (`sizeOnDisk`, for series the sum over episode files), `added`, `tags` (tag ids), and `tmdb_id` / `imdb_id` / `tvdb_id` for joining. No file paths are stored. Without any URL and key the source status reads `unconfigured`; an unreachable service gets a `health` record with state `unreachable` and its error shows in the status, it never fails the run.
 
 ## Day line, film night and disk guard
 
@@ -30,6 +30,7 @@ Each app generates its own key on first start. It is under Settings > General > 
 - `GET /api/v3/calendar?start=&end=` upcoming episodes / releases
 - `GET /api/v3/queue` current downloads
 - `GET /api/v3/health` health warnings
+- `GET /api/v3/movie` (Radarr) and `GET /api/v3/series` (Sonarr), daily, for the inventory
 
 Prowlarr is only used to feed indexers to the other two.
 
