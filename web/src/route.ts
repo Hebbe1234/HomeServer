@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "meals" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string };
+export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "meals" } | { kind: "media" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string };
 
 /** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page, `#/admin` the admin page. */
 export function parseRoute(hash: string): Route {
@@ -11,6 +11,7 @@ export function parseRoute(hash: string): Route {
   if (/^#\/inbox\/?$/.test(hash)) return { kind: "inbox" };
   if (/^#\/edition\/?$/.test(hash)) return { kind: "edition" };
   if (/^#\/meals\/?$/.test(hash)) return { kind: "meals" };
+  if (/^#\/media\/?$/.test(hash)) return { kind: "media" };
   if (/^#\/away\/details\/?$/.test(hash)) return { kind: "awayDetails" };
   if (/^#\/away\/?$/.test(hash)) return { kind: "away" };
   const match = /^#\/s\/([^/?#]+)\/?$/.exec(hash);
@@ -42,6 +43,7 @@ export const AWAY_HREF = "#/away";
 export const AWAY_DETAILS_HREF = "#/away/details";
 export const EDITION_HREF = "#/edition";
 export const MEALS_HREF = "#/meals";
+export const MEDIA_HREF = "#/media";
 
 export function sourceHref(id: string): string {
   return `#/s/${encodeURIComponent(id)}`;

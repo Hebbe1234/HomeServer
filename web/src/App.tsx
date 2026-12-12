@@ -37,6 +37,7 @@ import BacklogPage from "./pages/BacklogPage";
 import InboxPage from "./pages/InboxPage";
 import EditionPage from "./pages/EditionPage";
 import MealsPage from "./pages/MealsPage";
+import MediaPage from "./pages/MediaPage";
 import TriagePage from "./pages/TriagePage";
 import { useTriage } from "./hooks/useTriage";
 import {
@@ -335,6 +336,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "inbox") return <InboxPage />;
   if (route.kind === "edition") return <EditionPage />;
   if (route.kind === "meals") return <MealsPage />;
+  if (route.kind === "media") return <MediaPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
   if (route.kind === "topic") return <TopicRoute id={route.id} />;
