@@ -815,6 +815,18 @@ body {
   margin-left: 0.8em;
 }
 
+.health-dismiss {
+  margin-left: 0.3em;
+  min-width: 2em;
+  min-height: 2em;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
 .health-critical {
   background: var(--accent);
   color: #fff;
