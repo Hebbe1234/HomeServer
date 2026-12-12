@@ -16,6 +16,10 @@ const BODIES: Record<string, unknown> = {
     leave_by_source: "typical",
     return_time_source: "typical",
   },
+  "/meals/today": {
+    today: { date: "2026-12-07", name: "Pancakes", recipe_id: 1 },
+    tomorrow: null,
+  },
   "/prices": {
     hours: [{ start: "2026-12-07T12:00:00+01:00", dkk_per_kwh: 1.234 }],
     current: { start: "2026-12-07T12:00:00+01:00", dkk_per_kwh: 1.234 },
@@ -118,6 +122,12 @@ describe("Today & home topic page", () => {
     expect(screen.getByRole("region", { name: "New this week" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pet"]')).toBeNull(); // the pet lives on the Hub page only
     expect(document.querySelector('[data-slot="prices"]')).toBeNull(); // the prices live on the first page
+  });
+
+  it("shows tonight's dinner with a link to the meal plan", async () => {
+    await open("#/t/home");
+    expect(await screen.findByRole("link", { name: "Dinner: Pancakes" })).toHaveAttribute("href", "#/meals");
+    expect(screen.getByRole("link", { name: "Meal plan" })).toHaveAttribute("href", "#/meals");
   });
 
   it("shows the film night card on a Friday", async () => {
