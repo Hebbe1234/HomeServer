@@ -4,8 +4,9 @@
 -- (tests/deploy/test_grafana_provisioning.py fails otherwise). CREATE OR REPLACE keeps the grants.
 CREATE OR REPLACE VIEW grafana_records AS
   SELECT id, source, kind,
-         CASE WHEN source = 'meals' THEN split_part(external_id, '|', 1)  -- week only, not the item text
-              ELSE external_id END AS external_id,
+         -- meals: the week only, not the item text; the cast keeps the column type (varchar(255))
+         (CASE WHEN source = 'meals' THEN split_part(external_id, '|', 1)
+               ELSE external_id END)::varchar(255) AS external_id,
          CASE WHEN source = 'checkin' THEN payload - 'note'
               WHEN source = 'letterboxd' THEN payload - 'review_text'
               WHEN source = 'github' AND kind = 'merged_pr' THEN payload - 'title'
