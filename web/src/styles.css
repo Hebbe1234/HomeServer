@@ -3341,3 +3341,106 @@ button.gap-cell {
 .meals-grocery-list { padding-left: 1.1rem; margin: 0 0 0.75rem; }
 .meals-send { font: inherit; padding: 0.6rem 1rem; min-height: 2.75rem; cursor: pointer; }
 .meals-result { margin: 0.5rem 0 0; }
+
+/* Media page: a dark "cinema" look scoped to this page only */
+.media-page {
+  min-height: 100vh;
+  background: #101114;
+  color: #ececf1;
+}
+.media-page .source-page {
+  padding-bottom: 2em;
+}
+.media-page .back-link,
+.media-page .source-title,
+.media-page .source-updated,
+.media-page .empty,
+.media-page .source-error,
+.media-page .source-stale {
+  color: #ececf1;
+}
+.media-hero {
+  position: relative;
+  min-height: 220px;
+  margin: 0 0 1.5em;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #1b1c22;
+}
+.media-hero-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.35;
+  filter: blur(6px);
+}
+.media-hero-body {
+  position: relative;
+  max-width: 40em;
+  padding: 24px 20px;
+}
+.media-hero-title {
+  margin: 0 0 0.25em;
+  font-size: 1.8em;
+}
+.media-hero-facts,
+.media-hero-genres {
+  margin: 0.2em 0;
+  opacity: 0.85;
+}
+.media-hero-overview {
+  margin: 0.8em 0 0;
+  line-height: 1.45;
+}
+.media-row {
+  margin: 0 0 1.5em;
+}
+.media-row-title {
+  margin: 0 0 0.5em;
+  font-size: 1.15em;
+}
+.media-row-list {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.media-row-item {
+  flex: 0 0 auto;
+  width: 130px;
+  scroll-snap-align: start;
+}
+.media-tile {
+  margin: 0;
+}
+.media-poster {
+  display: block;
+  width: 130px;
+  height: 195px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #24262d;
+}
+.media-poster-missing {
+  box-sizing: border-box;
+  padding: 10px;
+  overflow: hidden;
+  font-weight: 600;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-tile-title {
+  margin-top: 6px;
+  font-size: 0.85em;
+  line-height: 1.25;
+}
+.media-tile-year {
+  opacity: 0.6;
+}

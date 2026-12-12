@@ -28,6 +28,8 @@ describe("parseRoute", () => {
     expect(parseRoute("#/edition")).toEqual({ kind: "edition" });
     expect(parseRoute("#/meals")).toEqual({ kind: "meals" });
     expect(parseRoute("#/meals/")).toEqual({ kind: "meals" });
+    expect(parseRoute("#/media")).toEqual({ kind: "media" });
+    expect(parseRoute("#/media/")).toEqual({ kind: "media" });
     expect(parseRoute("#/s/instapaper")).toEqual({ kind: "source", id: "instapaper" });
     expect(parseRoute("#/s/a%20b")).toEqual({ kind: "source", id: "a b" });
     expect(parseRoute("#/garbage")).toEqual({ kind: "day" });
