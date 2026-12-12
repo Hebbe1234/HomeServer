@@ -284,3 +284,84 @@ async def test_review_worth_it_mirror_needs_five_verdicts_and_the_first_review_o
 async def test_review_has_almanac_lines_as_a_list(app: FastAPI) -> None:
     body = (await get(app, {"week_start": "2026-11-16"})).json()
     assert isinstance(body["almanac_lines"], list)
+
+
+def _company(session: Session, counts: list[int], taken: list[date]) -> None:
+    from homeserver.store.models import CompanyDayRow, CompanyWeekRow
+
+    Repository(session).upsert_record(
+        Record(
+            "network",
+            "presence_change",
+            "m@1",
+            {"mac": "aa:00", "online": True},
+            datetime(2026, 11, 1, 18, 0, tzinfo=UTC),
+        )
+    )
+    last = date(2026, 11, 16)
+    for i, c in enumerate(reversed(counts)):
+        session.add(
+            CompanyWeekRow(
+                week_start=last - timedelta(weeks=i),
+                evenings_with_company=c,
+                shared_meals=0,
+                visit_hours=0.0,
+                guest_devices=0,
+            )
+        )
+    for d in taken:
+        session.add(
+            CompanyDayRow(
+                day=d,
+                evening_with_company=True,
+                shared_meals=0,
+                visit_minutes=120,
+                guest_hashes=["deadbeefdeadbeef"],
+            )
+        )
+    session.commit()
+
+
+async def test_review_hides_company_without_data_or_history(app: FastAPI, session: Session) -> None:
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+    assert body["company_line"] is None and body["company_nudge"] is None
+    _company(session, [2, 3], [])
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+    assert body["company_line"] is None
+
+
+async def test_review_company_line_and_nudge_without_guest_identities(
+    app: FastAPI, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeserver.circle import CircleEntry
+
+    entries = [
+        CircleEntry("Ida", date(2026, 11, 1), 21.0, 1.2, 4, None, None),
+        CircleEntry("Mads", date(2026, 9, 1), 30.0, 3.0, 4, None, None),
+    ]
+    monkeypatch.setattr("homeserver.company_review.get_circle", lambda *a, **k: entries)
+    _company(session, [3, 3, 3, 3, 3, 1, 1, 1], [date(2026, 11, 20)])
+
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    assert body["company_line"] == (
+        "1 evening with company this week, your 8-week median is 3; "
+        "Thursday and Saturday stayed empty."
+    )
+    assert body["company_nudge"] == (
+        "Quiet stretch: 3 weeks in a row with less company than your median. "
+        "Mads was last seen 12 weeks ago."
+    )
+    assert "deadbeef" not in str(body) and "aa:00" not in str(body)
+
+
+async def test_review_company_nudge_waits_out_the_cooldown(
+    app: FastAPI, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("homeserver.company_review.get_circle", lambda *a, **k: [])
+    _company(session, [3, 3, 3, 3, 1, 1, 1, 1], [])
+
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    assert body["company_line"] is not None
+    assert body["company_nudge"] is None
