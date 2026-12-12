@@ -232,6 +232,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Ship clock: hours from issue to merge",
         "Pruning review: answers",
         "Facts ledger: days since last confirmed",
+        "Admin almanac: days until next date and verification age",
         "Shelf trim: GB freed per week",
         "Papercuts: logged per week by card",
         "Papercuts: clusters filed as issues",
@@ -300,6 +301,7 @@ READABLE = {
     "grafana_shelf_trim_removal",
     "grafana_box_pet_day",
     "grafana_company_week",
+    "grafana_almanac_entry",
 }
 
 
@@ -1319,3 +1321,14 @@ def test_company_view_and_panel_expose_counts_only() -> None:
     raw = panel["targets"][0]["rawSql"]
     assert "FROM grafana_company_week" in raw and "median" in raw
     assert "hash" not in raw and "company_day" not in raw
+
+
+def test_almanac_view_and_panel_show_keys_dates_and_a_flag_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_almanac_entry") :].split(";")[0]
+    assert "FROM almanac_status" in view and "SELECT *" not in view
+    assert "task_id" not in view and "title" not in view
+    assert "GRANT SELECT ON grafana_almanac_entry TO grafana_ro" in sql
+    title = "Admin almanac: days until next date and verification age"
+    target = {p["title"]: p for p in _hub_panels()}[title]["targets"][0]
+    assert "FROM grafana_almanac_entry" in target["rawSql"]

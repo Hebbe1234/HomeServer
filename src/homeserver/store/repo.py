@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from homeserver.almanac import Dismissal
+from homeserver.almanac import AlmanacStatus, Dismissal
 from homeserver.cooling_off import OUTCOMES, answer_update, decide_on, validate_item
 from homeserver.dead_series import ANSWERS as SERIES_ANSWERS
 from homeserver.dead_series import SILENCE_DAYS as SERIES_SILENCE_DAYS
@@ -20,6 +20,7 @@ from homeserver.store.models import (
     AdminAuditRow,
     AgentShipEventRow,
     AlmanacDismissalRow,
+    AlmanacStatusRow,
     ApiTokenRow,
     ArchiveItemRow,
     AuthEventRow,
@@ -741,6 +742,31 @@ class Repository:
         row.snoozed_until = snoozed_until
         self._session.flush()
         return Dismissal(row.entry_key, row.year, row.dismissed, row.snoozed_until)
+
+    def list_almanac_status(self) -> list[AlmanacStatus]:
+        rows = self._session.scalars(select(AlmanacStatusRow).order_by(AlmanacStatusRow.entry_key))
+        return [
+            AlmanacStatus(r.entry_key, r.next_date, r.verified_on, r.task_id, r.task_for)
+            for r in rows
+        ]
+
+    def upsert_almanac_status(self, entry_key: str, next_date: date, verified_on: date) -> None:
+        """Record the entry's next date and verification day, keeping any task already made."""
+        row = self._session.get(AlmanacStatusRow, entry_key)
+        if row is None:
+            row = AlmanacStatusRow(entry_key=entry_key)
+            self._session.add(row)
+        row.next_date = next_date
+        row.verified_on = verified_on
+        self._session.flush()
+
+    def set_almanac_task(self, entry_key: str, task_id: str, task_for: date) -> None:
+        row = self._session.get(AlmanacStatusRow, entry_key)
+        if row is None:
+            raise KeyError(entry_key)
+        row.task_id = task_id
+        row.task_for = task_for
+        self._session.flush()
 
     def add_cooling_item(
         self, name: str, price_dkk: int, link: str | None, at: datetime, days: int
