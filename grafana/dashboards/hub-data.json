@@ -5256,6 +5256,35 @@
           "rawSql": "SELECT date_trunc('week', observed_at) AS time, count(*) AS \"items pushed\"\nFROM grafana_records\nWHERE source = 'meals' AND kind = 'grocery_push' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 119,
+      "type": "table",
+      "title": "Media: titles by kind and last fetch",
+      "description": "Titles on the media page (movies and series) from the Jellyfin source and when each kind was last fetched. Counts only, no titles.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 546
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'kind' AS kind, count(*) AS items, max(observed_at) AS last_fetch\nFROM (SELECT DISTINCT ON (external_id) payload, observed_at\n      FROM grafana_records\n      WHERE source = 'jellyfin' AND kind = 'media'\n      ORDER BY external_id, observed_at DESC) m\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

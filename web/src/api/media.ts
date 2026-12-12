@@ -18,6 +18,7 @@ export interface MediaShelves {
   hero: MediaItem | null;
   recent: MediaItem[];
   genres: { genre: string; items: MediaItem[] }[];
+  items: MediaItem[];
   total: number;
   as_of: string;
   stale: boolean;

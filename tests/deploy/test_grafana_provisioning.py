@@ -262,6 +262,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Meals: recipes",
         "Meals: planned dinners per week",
         "Meals: grocery pushes per week",
+        "Media: titles by kind and last fetch",
     }
 
 
@@ -1370,3 +1371,10 @@ def test_meals_views_and_panels_show_counts_only() -> None:
     assert "FROM grafana_meal_plan" in plan and "$__timeFilter(day)" in plan
     assert "FROM grafana_records" in push and "source = 'meals'" in push
     assert "$__timeFilter(observed_at)" in push
+
+
+def test_media_panel_counts_titles_without_reading_them() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Media: titles by kind and last fetch"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_records" in sql and "source = 'jellyfin' AND kind = 'media'" in sql
+    assert "title" not in sql and "overview" not in sql
