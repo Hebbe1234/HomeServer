@@ -43,6 +43,7 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   unusual: "public",
   fjord: "public",
   edition: "public",
+  meals: "public", // tonight's dinner
   "week-margin": "public",
   sky: "public",
   library: "public",

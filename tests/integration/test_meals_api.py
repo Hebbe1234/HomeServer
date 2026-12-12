@@ -89,3 +89,15 @@ async def test_plan_validation(app: FastAPI) -> None:
     unknown = await call(app, "PUT", "/meals/plan/2026-12-14", json={"recipe_id": 999999})
     assert unknown.status_code == 404
     assert (await call(app, "GET", "/meals/plan?from=2026-12-20&to=2026-12-14")).status_code == 422
+
+
+async def test_today_has_tonight_and_tomorrow(app: FastAPI) -> None:
+    empty = (await call(app, "GET", "/meals/today")).json()
+    assert empty == {"today": None, "tomorrow": None}
+
+    rid = (await call(app, "POST", "/meals/recipes", json=BODY)).json()["id"]
+    await call(app, "PUT", "/meals/plan/2026-12-12", json={"recipe_id": rid})  # NOW is 12 Dec
+    await call(app, "PUT", "/meals/plan/2026-12-13", json={"free_text": "takeaway"})
+    got = (await call(app, "GET", "/meals/today")).json()
+    assert got["today"] == {"date": "2026-12-12", "name": "Pancakes", "recipe_id": rid}
+    assert got["tomorrow"] == {"date": "2026-12-13", "name": "takeaway", "recipe_id": None}

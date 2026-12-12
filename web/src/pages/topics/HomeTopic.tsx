@@ -6,6 +6,7 @@ import {
   visibleStreamingText,
 } from "../../components/FilmNightCard";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
+import { DinnerLine } from "../../components/DinnerLine";
 import { PocketCard } from "../../components/PocketCard";
 import { ShippedCard, hasShipped, shippedDue } from "../../components/ShippedCard";
 import { TrackedCard } from "../../components/TrackedCard";
@@ -14,12 +15,14 @@ import { useCommute } from "../../hooks/useCommute";
 import { useEngagement } from "../../hooks/useEngagement";
 import { useFilmNight } from "../../hooks/useFilmNight";
 import { useGuest } from "../../hooks/useGuest";
+import { useMealsToday } from "../../hooks/useMealsToday";
 import { useNow } from "../../hooks/useNow";
 import { usePocket } from "../../hooks/usePocket";
 import { useShelfTrim } from "../../hooks/useShelfTrim";
 import { useShipped } from "../../hooks/useShipped";
 import { useStreamingNow } from "../../hooks/useStreamingNow";
 import { inPocketWindow } from "../../pocket";
+import { MEALS_HREF } from "../../route";
 import { TopicPage } from "../TopicPage";
 
 export default function HomeTopic() {
@@ -33,6 +36,7 @@ export default function HomeTopic() {
   const shelfTrim = useShelfTrim();
   const { shipped, dismiss: dismissShipped } = useShipped();
   const engagement = useEngagement();
+  const meals = useMealsToday();
 
   const hasFilmNight =
     visibleFilmNightText(filmNight, now) !== null ||
@@ -86,6 +90,16 @@ export default function HomeTopic() {
           </TrackedCard>
         </div>
       )}
+      {shown("meals") && (
+        <div className="slot" data-slot="meals">
+          <TrackedCard id="meals">
+            <DinnerLine meals={meals} />
+          </TrackedCard>
+        </div>
+      )}
+      <p className="topic-more">
+        <a href={MEALS_HREF}>Meal plan</a>
+      </p>
       <NoteBudget budget={budget} />
     </TopicPage>
   );

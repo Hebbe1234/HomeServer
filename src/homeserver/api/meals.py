@@ -1,5 +1,6 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -123,6 +124,35 @@ def delete_recipe(recipe_id: int, repo: Annotated[Repository, Depends(get_repo)]
         raise HTTPException(status_code=404, detail="unknown recipe")
     repo.session.commit()
     return Response(status_code=204)
+
+
+class Dinner(BaseModel):
+    date: date
+    name: str  # the recipe's name, or the free text when no recipe is set
+    recipe_id: int | None
+
+
+class MealsToday(BaseModel):
+    today: Dinner | None
+    tomorrow: Dinner | None
+
+
+@router.get("/today")
+def meals_today(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> MealsToday:
+    """Tonight's dinner and tomorrow's (local dates); each is null when nothing is planned."""
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    tomorrow = today + timedelta(days=1)
+    meals = MealsRepo(repo.session)
+    names = {r.id: r.name for r in meals.list_recipes()}
+    found: dict[date, Dinner] = {}
+    for e in meals.get_plan(today, tomorrow):
+        name = names.get(e.recipe_id) if e.recipe_id is not None else None
+        name = name or e.free_text
+        if name:
+            found[e.day] = Dinner(date=e.day, name=name, recipe_id=e.recipe_id)
+    return MealsToday(today=found.get(today), tomorrow=found.get(tomorrow))
 
 
 @router.get("/plan")

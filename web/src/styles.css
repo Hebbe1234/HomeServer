@@ -3324,3 +3324,20 @@ button.gap-cell {
 .attention-more {
   white-space: nowrap;
 }
+
+/* Meal planner: the dinner line on Today & home and the #/meals page */
+.dinner-line { margin: 0.5rem 0; font-size: 1rem; }
+.dinner-line-link { color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; }
+.dinner-line-next { opacity: 0.7; }
+.topic-more { margin: 0.75rem 0; font-size: 0.9rem; }
+.meals-week { list-style: none; padding: 0; margin: 0 0 1.5rem; }
+.meals-day { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--muted); }
+.meals-day[data-today="true"] { background: transparent; border-left: 3px solid var(--ink); padding-left: 0.5rem; font-weight: 600; }
+.meals-weekday { min-width: 2.5rem; opacity: 0.7; }
+.meals-none { opacity: 0.5; }
+.meals-recipe { font: inherit; background: none; border: none; border-bottom: 1px dotted currentColor; padding: 0; cursor: pointer; color: inherit; min-height: 2.75rem; }
+.meals-ingredients { flex-basis: 100%; margin: 0.25rem 0 0.25rem 3.25rem; padding-left: 1rem; font-weight: 400; }
+.meals-grocery-heading { font-size: 1.1rem; margin: 0 0 0.5rem; }
+.meals-grocery-list { padding-left: 1.1rem; margin: 0 0 0.75rem; }
+.meals-send { font: inherit; padding: 0.6rem 1rem; min-height: 2.75rem; cursor: pointer; }
+.meals-result { margin: 0.5rem 0 0; }
