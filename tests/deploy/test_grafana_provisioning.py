@@ -259,6 +259,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Box pet: mood per day",
         "Box pet: streak length",
         "Company: evenings and shared meals per week",
+        "Meals: recipes",
+        "Meals: planned dinners per week",
+        "Meals: grocery pushes per week",
     }
 
 
@@ -304,6 +307,8 @@ READABLE = {
     "grafana_company_week",
     "grafana_almanac_entry",
     "grafana_series_answer",
+    "grafana_recipe",
+    "grafana_meal_plan",
 }
 
 
@@ -328,6 +333,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
+                    or (panel["title"].startswith("Meals:") and "$__timeFilter(" in sql)
                     or (panel["title"].startswith("Box pet:") and "$__timeFilter(day)" in sql)
                     or (
                         panel["title"].startswith("Company:") and "$__timeFilter(week_start)" in sql
@@ -1344,3 +1350,23 @@ def test_dead_series_view_and_panel_show_answers_only() -> None:
     target = {p["title"]: p for p in _hub_panels()}["Dead series: answers"]["targets"][0]
     assert "FROM grafana_series_answer" in target["rawSql"]
     assert "$__timeFilter(answered_at)" in target["rawSql"]
+
+
+def test_meals_views_and_panels_show_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    for name, table in (("grafana_recipe", "recipe"), ("grafana_meal_plan", "meal_plan")):
+        view = sql[sql.index(f"VIEW {name}") :].split(";")[0]
+        assert f"FROM {table}" in view and "SELECT *" not in view
+        assert "notes" not in view and "ingredients" not in view and "free_text" not in view
+        assert "name" not in view.replace(f"VIEW {name}", "")
+    assert "GRANT SELECT ON grafana_recipe, grafana_meal_plan TO grafana_ro" in sql
+    assert "'meals'" in _whitelisted_sources() or "meals" in _whitelisted_sources()
+    assert "split_part(external_id, '|', 1)" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    recipes = panels["Meals: recipes"]["targets"][0]["rawSql"]
+    plan = panels["Meals: planned dinners per week"]["targets"][0]["rawSql"]
+    push = panels["Meals: grocery pushes per week"]["targets"][0]["rawSql"]
+    assert "FROM grafana_recipe" in recipes and "$__timeFilter(created_at)" in recipes
+    assert "FROM grafana_meal_plan" in plan and "$__timeFilter(day)" in plan
+    assert "FROM grafana_records" in push and "source = 'meals'" in push
+    assert "$__timeFilter(observed_at)" in push
