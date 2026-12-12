@@ -5115,6 +5115,147 @@
           "rawSql": "SELECT answer,\n       count(*) AS series,\n       max(answered_at) AS last_answered\nFROM grafana_series_answer\nWHERE $__timeFilter(answered_at)\nGROUP BY answer\nORDER BY count(*) DESC"
         }
       ]
+    },
+    {
+      "id": 116,
+      "type": "timeseries",
+      "title": "Meals: recipes",
+      "description": "Recipes added per week (counts only, no names or ingredients).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 538
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time, count(*) AS \"recipes added\"\nFROM grafana_recipe\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "type": "timeseries",
+      "title": "Meals: planned dinners per week",
+      "description": "Dinners planned per ISO week, split into recipe and free-text dinners. Counts only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 538
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', day)::timestamp AS time,\n       count(*) FILTER (WHERE from_recipe) AS \"recipe dinners\",\n       count(*) FILTER (WHERE NOT from_recipe) AS \"free-text dinners\"\nFROM grafana_meal_plan\nWHERE $__timeFilter(day)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 118,
+      "type": "timeseries",
+      "title": "Meals: grocery pushes per week",
+      "description": "Grocery items pushed to Todoist per ISO week of the plan (idempotent: one row per week and item).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 546
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time, count(*) AS \"items pushed\"\nFROM grafana_records\nWHERE source = 'meals' AND kind = 'grocery_push' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

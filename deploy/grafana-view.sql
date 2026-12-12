@@ -3,7 +3,9 @@
 -- deploy/grafana-db-reader.sh. Add a new source to the list in the same PR as its dashboard panel
 -- (tests/deploy/test_grafana_provisioning.py fails otherwise). CREATE OR REPLACE keeps the grants.
 CREATE OR REPLACE VIEW grafana_records AS
-  SELECT id, source, kind, external_id,
+  SELECT id, source, kind,
+         CASE WHEN source = 'meals' THEN split_part(external_id, '|', 1)  -- week only, not the item text
+              ELSE external_id END AS external_id,
          CASE WHEN source = 'checkin' THEN payload - 'note'
               WHEN source = 'letterboxd' THEN payload - 'review_text'
               WHEN source = 'github' AND kind = 'merged_pr' THEN payload - 'title'
@@ -13,7 +15,7 @@ CREATE OR REPLACE VIEW grafana_records AS
          observed_at
   FROM records
   WHERE NOT (source = 'ynab' AND kind = 'subscription')  -- payee names stay out of Grafana
-    AND source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'ark', 'agent_runs', 'guest_mode', 'meter', 'line');
+    AND source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'ark', 'agent_runs', 'guest_mode', 'meter', 'line', 'meals');
 
 -- Auth monitoring (#549). Metadata only: never token hashes, session ids, subjects or emails.
 -- The tables come from migrations 0007-0009, which have run by the time this file is applied.
@@ -361,5 +363,20 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
     GRANT SELECT ON grafana_series_answer TO grafana_ro;
+  END IF;
+END $$;
+
+-- Meal planner (#1423): recipe and plan counts only. Never recipe names, ingredients, notes or the
+-- plan's free text; grocery pushes come through grafana_records (source 'meals', week only).
+CREATE OR REPLACE VIEW grafana_recipe AS
+  SELECT created_at, servings
+  FROM recipe;
+CREATE OR REPLACE VIEW grafana_meal_plan AS
+  SELECT day, (recipe_id IS NOT NULL) AS from_recipe
+  FROM meal_plan;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_recipe, grafana_meal_plan TO grafana_ro;
   END IF;
 END $$;
