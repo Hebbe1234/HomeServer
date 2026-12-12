@@ -338,3 +338,16 @@ BEGIN
     GRANT SELECT ON grafana_company_week TO grafana_ro;
   END IF;
 END $$;
+
+-- Admin almanac (#1124): per entry the next date and when it was last verified, and whether a
+-- verification task is open. Entry keys, dates and a flag only: no titles, URLs or task ids.
+CREATE OR REPLACE VIEW grafana_almanac_entry AS
+  SELECT entry_key, next_date, verified_on,
+         COALESCE(task_for = verified_on, false) AS task_open
+  FROM almanac_status;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_almanac_entry TO grafana_ro;
+  END IF;
+END $$;

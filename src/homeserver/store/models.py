@@ -817,3 +817,18 @@ class ShelfTrimDecisionRow(Base):
             "decision IN ('keep', 'remove', 'remind')", name="ck_shelf_trim_decision_decision"
         ),
     )
+
+
+class AlmanacStatusRow(Base):
+    """Latest state of one almanac entry (next date, verification day) and its verify task.
+
+    `task_for` is the `verified_on` the task was created for, so there is one task per cycle.
+    """
+
+    __tablename__ = "almanac_status"
+
+    entry_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    next_date: Mapped[date] = mapped_column(Date)
+    verified_on: Mapped[date] = mapped_column(Date)
+    task_id: Mapped[str | None] = mapped_column(String(64))
+    task_for: Mapped[date | None] = mapped_column(Date)

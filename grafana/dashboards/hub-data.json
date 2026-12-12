@@ -5049,6 +5049,39 @@
           "rawSql": "SELECT week_start::timestamp AS time,\n       evenings_with_company AS \"evenings with company\",\n       shared_meals AS \"shared meals\",\n       (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY p.evenings_with_company)\n          FROM grafana_company_week p\n         WHERE p.week_start >= w.week_start - 56 AND p.week_start < w.week_start) AS \"8-week median (evenings)\"\nFROM grafana_company_week w\nWHERE $__timeFilter(week_start)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 114,
+      "type": "table",
+      "title": "Admin almanac: days until next date and verification age",
+      "description": "Per almanac entry: days until its next date, days since it was last verified against the source, and whether a verification task is open. Entry keys only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 529
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT entry_key AS entry,\n       next_date,\n       (next_date - CURRENT_DATE) AS days_until,\n       (CURRENT_DATE - verified_on) AS days_since_verified,\n       task_open\nFROM grafana_almanac_entry\nORDER BY next_date"
+        }
+      ]
     }
   ]
 }

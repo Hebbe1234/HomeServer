@@ -91,6 +91,17 @@ class Dismissal:
     snoozed_until: date | None
 
 
+@dataclass(frozen=True)
+class AlmanacStatus:
+    """Latest state of one entry: next date, last verification, and the task made for it."""
+
+    entry_key: str
+    next_date: date
+    verified_on: date
+    task_id: str | None
+    task_for: date | None
+
+
 def is_hidden(d: Dismissal | None, today: date) -> bool:
     """Dismissed hides for the whole year; a snooze hides until (not on) its date."""
     if d is None:

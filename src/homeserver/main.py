@@ -14,6 +14,7 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from homeserver.agent_ship_event_job import make_agent_ship_event_job
+from homeserver.almanac_job import make_almanac_verification_job
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
 from homeserver.api.agent_yield import router as agent_yield_router
@@ -847,6 +848,14 @@ def create_app(
         )
         local_daily.append(("company", make_company_job(resolved, open_repo, app_clock), 23, 50))
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
+        local_daily.append(
+            (
+                "almanac_verification",
+                make_almanac_verification_job(resolved, open_repo, app_clock),
+                5,
+                45,
+            )
+        )
         local_daily.append(
             (
                 "pruning",
