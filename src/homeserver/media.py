@@ -40,6 +40,7 @@ class MediaShelvesResult:
     hero: MediaItem | None
     recent: list[MediaItem]
     genres: list[GenreShelf]
+    items: list[MediaItem]
     total: int
     as_of: datetime
     stale: bool
@@ -102,6 +103,7 @@ def get_media_shelves(
         hero=hero,
         recent=newest[:RECENT_COUNT],
         genres=genres,
+        items=sorted(items, key=lambda i: i.title.casefold()),
         total=len(items),
         as_of=as_of,
         stale=clock.now() - as_of > timedelta(minutes=settings.jellyfin_max_age_minutes),

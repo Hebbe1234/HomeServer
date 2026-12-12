@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MediaItem, MediaShelves } from "../api/media";
@@ -25,7 +26,12 @@ const SHELVES: MediaShelves = {
   hero: item("a".repeat(32), "Perfect Days", { overview: "A Tokyo cleaner finds beauty." }),
   recent: [item("a".repeat(32), "Perfect Days"), item("b".repeat(32), "No Poster", { has_poster: false })],
   genres: [{ genre: "Drama", items: [item("a".repeat(32), "Perfect Days")] }],
-  total: 2,
+  items: [
+    item("a".repeat(32), "Perfect Days"),
+    item("b".repeat(32), "No Poster", { has_poster: false, genres: ["Comedy"] }),
+    item("c".repeat(32), "Long Show", { kind: "series", genres: ["Drama", "Comedy"], overview: "Many seasons." }),
+  ],
+  total: 3,
   as_of: "2026-12-11T11:00:00Z",
   stale: false,
 };
@@ -74,5 +80,56 @@ describe("MediaPage", () => {
     answer(500, {});
     render(<MediaPage />);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("filters by title as you type, over all items", async () => {
+    answer(200, SHELVES);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.type(await screen.findByRole("searchbox", { name: "Search media" }), "long");
+    const results = screen.getByRole("region", { name: "Results" });
+    expect(within(results).getByText("Long Show")).toBeInTheDocument();
+    expect(within(results).queryByText("Perfect Days")).not.toBeInTheDocument();
+  });
+
+  it("combines type and genre filters and shows a message when nothing matches", async () => {
+    answer(200, SHELVES);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(await screen.findByRole("button", { name: "Series" }));
+    await user.click(screen.getByRole("button", { name: "Comedy" }));
+    const results = screen.getByRole("region", { name: "Results" });
+    expect(within(results).getByText("Long Show")).toBeInTheDocument();
+    expect(within(results).queryByText("No Poster")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Search media" }), "zzz");
+    expect(screen.getByText("Nothing matches these filters.")).toBeInTheDocument();
+  });
+
+  it("opens a detail dialog on tap and closes it with Escape", async () => {
+    answer(200, SHELVES);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    const row = await screen.findByRole("region", { name: "Drama" });
+    await user.click(within(row).getByRole("button", { name: /Perfect Days/ }));
+    const dialog = screen.getByRole("dialog", { name: "Perfect Days" });
+    expect(within(dialog).getByText("A plot.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/7\.5/)).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the dialog by tapping outside and keeps focus inside it", async () => {
+    answer(200, SHELVES);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    const row = await screen.findByRole("region", { name: "Drama" });
+    await user.click(within(row).getByRole("button", { name: /Perfect Days/ }));
+    const dialog = screen.getByRole("dialog");
+    const close = within(dialog).getByRole("button", { name: "Close" });
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.click(screen.getByTestId("media-dialog-backdrop"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

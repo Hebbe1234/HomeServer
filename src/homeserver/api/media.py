@@ -44,6 +44,7 @@ class MediaShelves(BaseModel):
     hero: MediaItemOut | None
     recent: list[MediaItemOut]
     genres: list[GenreShelfOut]
+    items: list[MediaItemOut]
     total: int
     as_of: datetime
     stale: bool
@@ -59,6 +60,7 @@ class MediaShelves(BaseModel):
             genres=[
                 GenreShelfOut(genre=g.genre, items=[out(i) for i in g.items]) for g in result.genres
             ],
+            items=[out(i) for i in result.items],
             total=result.total,
             as_of=result.as_of,
             stale=result.stale,

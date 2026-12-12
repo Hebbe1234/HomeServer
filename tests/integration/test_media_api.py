@@ -117,6 +117,17 @@ def test_shelves(settings: Settings, session: Session, clock: FixedClock) -> Non
     assert [i.title for i in r.genres[0].items] == ["Drama 1", "Drama 2", "Drama 3", "Drama 4"]
 
 
+def test_items_lists_every_title_sorted(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    for n in range(1, 16):
+        media(session, n, f"Film {n:02d}", genres=["Action"])
+    session.flush()
+    r = get_media_shelves(Repository(session), settings, clock)
+    assert r is not None and len(r.items) == 15 and len(r.genres[0].items) == 12
+    assert [i.title for i in r.items] == sorted(i.title for i in r.items)
+
+
 def test_genre_shelf_capped_at_twelve(
     settings: Settings, session: Session, clock: FixedClock
 ) -> None:
