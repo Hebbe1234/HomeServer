@@ -49,6 +49,7 @@ from homeserver.api.inflation import Inflation
 from homeserver.api.library import LibraryStatus
 from homeserver.api.light import LightOut, build_light
 from homeserver.api.line import LineOut, build_line
+from homeserver.api.meals import IngredientModel, PlanOut, RecipeIn, RecipeOut
 from homeserver.api.meter import MeterOut, build_meter
 from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
@@ -98,6 +99,15 @@ from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
 from homeserver.gapreads import get_gap_reads as _get_gap_reads
 from homeserver.mcp.exposure import args_hash, count_rows, tag_for
+from homeserver.meals.grocery import (
+    GroceryNotConfigured,
+    current_week,
+    item_text,
+    push_grocery,
+    week_items,
+    week_range,
+)
+from homeserver.meals.repo import Ingredient, MealsRepo, UnknownRecipeError
 from homeserver.normals import MAX_DAYS
 from homeserver.normals import get_unusual as compute_unusual
 from homeserver.pencilled import get_pencilled as _get_pencilled
@@ -157,6 +167,7 @@ from homeserver.runway import runway
 from homeserver.shipped_job import load_shipped
 from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Source
+from homeserver.sources.todoist.client import TodoistWriteError
 from homeserver.store.repo import Person, Repository
 from homeserver.tripwires import PredicateError, create_tripwire, vocabulary
 
@@ -1766,6 +1777,114 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 return {"id": tripwire_id, "cancelled": True}
 
         return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_meal_plan(week: str | None = None) -> dict[str, Any]:
+        """The dinner plan of an ISO week (`2026-W51`, default: this week) with all recipes and
+        the merged grocery list the week needs. Use it before suggesting meals: the recipes (with
+        their notes, such as diet or household size) are the cookbook to choose from."""
+
+        def load() -> dict[str, Any]:
+            wk = week or current_week(deps.settings, deps.clock.now())
+            with deps.open_repo() as repo:
+                try:
+                    start, end = week_range(wk)
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from None
+                meals = MealsRepo(repo.session)
+                return {
+                    "week": wk,
+                    "plan": [
+                        PlanOut.of(e).model_dump(mode="json") for e in meals.get_plan(start, end)
+                    ],
+                    "recipes": [
+                        RecipeOut.of(r).model_dump(mode="json") for r in meals.list_recipes()
+                    ],
+                    "grocery": [
+                        {"name": i.name, "qty": i.qty, "unit": i.unit, "text": item_text(i)}
+                        for i in week_items(repo, wk)
+                    ],
+                }
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def add_recipe(
+        name: str,
+        servings: int,
+        ingredients: list[dict[str, Any]] | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """WRITE: add an own recipe. `ingredients` is a list of {"name", "qty", "unit"?}; `notes`
+        is free text (diet, household size, method). Not read-only, but it only adds a row."""
+
+        def save() -> dict[str, Any]:
+            try:
+                body = RecipeIn(
+                    name=name,
+                    servings=servings,
+                    ingredients=[IngredientModel(**i) for i in ingredients or []],
+                    notes=notes,
+                )
+            except ValueError as exc:
+                raise ToolError(str(exc)) from None
+            with deps.open_repo() as repo:
+                found = MealsRepo(repo.session).add_recipe(
+                    body.name,
+                    body.servings,
+                    [Ingredient(i.name, i.qty, i.unit) for i in body.ingredients],
+                    body.notes,
+                )
+                repo.session.commit()
+                return RecipeOut.of(found).model_dump(mode="json")
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def plan_meal(
+        date: str, recipe_id: int | None = None, free_text: str | None = None
+    ) -> dict[str, Any]:
+        """WRITE: set the dinner of a day (`date` as YYYY-MM-DD) to a recipe id from get_meal_plan,
+        to free text ("takeaway"), or both; it replaces what was planned that day. Not
+        read-only, but it only sets one plan row."""
+
+        def save() -> dict[str, Any]:
+            try:
+                day = datetime.date.fromisoformat(date)
+            except ValueError:
+                raise ToolError(f"not a date (expected YYYY-MM-DD): {date}") from None
+            text = free_text.strip() if free_text else None
+            if recipe_id is None and not text:
+                raise ToolError("give a recipe_id or free_text")
+            with deps.open_repo() as repo:
+                try:
+                    entry = MealsRepo(repo.session).set_plan(day, recipe_id, text or None)
+                except UnknownRecipeError:
+                    raise ToolError(f"unknown recipe: {recipe_id}") from None
+                repo.session.commit()
+                return PlanOut.of(entry).model_dump(mode="json")
+
+        return await asyncio.to_thread(save)
+
+    @mcp.tool(annotations=ADDITIVE_WRITE)
+    async def push_grocery_list(week: str | None = None) -> dict[str, Any]:
+        """WRITE: create one Todoist task per grocery item of the week's dinner plan (`week` as
+        2026-W51, default: this week). Items already pushed for that week are skipped, so it is
+        safe to call again after changing the plan. Not read-only: it adds tasks in Todoist."""
+        wk = week or current_week(deps.settings, deps.clock.now())
+        try:
+            week_range(wk)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+
+        with deps.open_repo() as repo:
+            try:
+                result = await push_grocery(repo, deps.settings, deps.clock.now(), wk)
+            except GroceryNotConfigured:
+                raise ToolError("todoist is not configured") from None
+            except TodoistWriteError:
+                raise ToolError("todoist request failed") from None
+        return {"week": result.week, "created": result.created, "skipped": result.skipped}
 
     return mcp
 

@@ -110,6 +110,10 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "list_tripwires": ToolTag("personal", ()),
     "add_tripwire": ToolTag("personal", ()),
     "cancel_tripwire": ToolTag("personal", ()),
+    "get_meal_plan": ToolTag("personal", ()),
+    "add_recipe": ToolTag("personal", ()),
+    "plan_meal": ToolTag("personal", ()),
+    "push_grocery_list": ToolTag("personal", ("todoist",)),
 }
 
 

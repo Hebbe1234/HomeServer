@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     cooling_off_category: str = "Fun money"
     # Todoist is only enabled when a token is set (see docs/ for how to create one).
     todoist_token: SecretStr | None = None
+    # Todoist project the meal planner's grocery items go to (blank: the inbox).
+    grocery_project_id: str = ""
     todoist_interval_minutes: int = Field(default=15, gt=0)
     todoist_max_age_minutes: int = Field(default=45, gt=0)
     # Tasks with this Todoist label stay out of /today and the screens ("gemt"). Blank: none.

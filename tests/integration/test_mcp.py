@@ -138,11 +138,14 @@ async def test_lists_tools(app: FastAPI) -> None:
         "add_gift_idea",
         "add_goal",
         "add_goal_entry",
+        "add_recipe",
         "add_tripwire",
         "add_wish",
         "answer_wish",
         "cancel_tripwire",
         "log_papercut",
+        "plan_meal",
+        "push_grocery_list",
     }
     assert writes <= names
     assert "upcoming_birthdays" in names
@@ -1271,3 +1274,34 @@ async def test_get_company_matches_rest(app: FastAPI) -> None:
     assert result.is_error is False
     assert result.structured_content == rest
     assert rest["status"] == "unknown"
+
+
+async def test_meal_tools(app: FastAPI) -> None:
+    async with connect(app) as client:
+        added = await client.call_tool(
+            "add_recipe",
+            {
+                "name": "Pancakes",
+                "servings": 4,
+                "ingredients": [{"name": "milk", "qty": 2, "unit": "l"}],
+            },
+        )
+        assert added.structured_content is not None
+        rid = added.structured_content["id"]
+        bad = await client.call_tool("add_recipe", {"name": " ", "servings": 4})
+        assert bad.is_error is True
+        planned = await client.call_tool("plan_meal", {"date": "2026-12-14", "recipe_id": rid})
+        assert planned.is_error is False
+        assert (
+            await client.call_tool("plan_meal", {"date": "2026-12-15", "recipe_id": 999999})
+        ).is_error
+        assert (await client.call_tool("plan_meal", {"date": "2026-12-15"})).is_error
+        plan = await client.call_tool("get_meal_plan", {"week": "2026-W51"})
+        assert plan.structured_content is not None
+        assert [e["date"] for e in plan.structured_content["plan"]] == ["2026-12-14"]
+        assert plan.structured_content["grocery"] == [
+            {"name": "milk", "qty": 2.0, "unit": "l", "text": "milk 2 l"}
+        ]
+        assert len(plan.structured_content["recipes"]) >= 1
+        # no Todoist token in this app: a clear error, not a crash
+        assert (await client.call_tool("push_grocery_list", {"week": "2026-W51"})).is_error is True
