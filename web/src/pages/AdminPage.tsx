@@ -19,6 +19,7 @@ import {
 import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
 import { BoxPetHubCard } from "../components/BoxPet";
 import DeadCards from "../components/DeadCards";
+import DeadSeries from "../components/DeadSeries";
 import FactsLedger from "../components/FactsLedger";
 import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
@@ -375,6 +376,7 @@ export default function AdminPage() {
       <BoxPetHubCard />
       <FieldWarnings />
       <FactsLedger />
+      <DeadSeries />
       <DeadCards />
       <WishGaps />
       <Papercuts />

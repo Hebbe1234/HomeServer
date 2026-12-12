@@ -59,6 +59,9 @@ GUIDANCE = (
     "Add `company_line` (evenings with company this week against the owner's own median) as one "
     "line when present, and `company_nudge` (a quiet stretch and the Circle person longest unseen) "
     "as one gentle sentence when present; never guess at who the visitors were. "
+    "Add `dead_series` (at most two recurring calendar series that are dying quietly, each with "
+    '`name` and an `evidence` line) as one row each headed "Series going quiet" when present; '
+    "the owner answers keep, fortnightly or end on the Admin page. "
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
     "line when present. "
     "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
@@ -130,6 +133,12 @@ class CircleRowOut(BaseModel):
     line: str
 
 
+class DeadSeriesRowOut(BaseModel):
+    series_id: str
+    name: str
+    evidence: str
+
+
 class WeeklyReviewOut(BaseModel):
     week_start: date
     week_end: date
@@ -167,6 +176,7 @@ class WeeklyReviewOut(BaseModel):
     almanac_lines: list[str] = []
     company_line: str | None = None
     company_nudge: str | None = None
+    dead_series: list[DeadSeriesRowOut] = []
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -212,6 +222,7 @@ class WeeklyReviewOut(BaseModel):
             almanac_lines=result.almanac_lines,
             company_line=result.company_line,
             company_nudge=result.company_nudge,
+            dead_series=[DeadSeriesRowOut(**r) for r in result.dead_series],
         )
 
 

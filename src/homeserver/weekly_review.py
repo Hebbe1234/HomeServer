@@ -18,6 +18,7 @@ from homeserver.company_review import review_company
 from homeserver.cooling_off import saved_line
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.dead_series_admin import dead_series_review_rows
 from homeserver.errata import review_errata_line
 from homeserver.fjord import review_month_line
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
@@ -144,6 +145,7 @@ class WeeklyReview:
     almanac_lines: list[str] = field(default_factory=list)  # admin dates within 30 days
     company_line: str | None = None  # '2 evenings with company, your median is 3; ...'; or None
     company_nudge: str | None = None  # quiet stretch plus the Circle person longest unseen
+    dead_series: list[dict[str, str]] = field(default_factory=list)  # dying series, at most 2
 
 
 def last_full_week_start(today: date) -> date:
@@ -807,4 +809,5 @@ def get_weekly_review(
         almanac_review_lines(repo, today),
         company.line,
         company.nudge,
+        dead_series_review_rows(repo, now),
     )

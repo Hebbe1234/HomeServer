@@ -234,6 +234,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Facts ledger: days since last confirmed",
         "Admin almanac: days until next date and verification age",
         "Shelf trim: GB freed per week",
+        "Dead series: answers",
         "Papercuts: logged per week by card",
         "Papercuts: clusters filed as issues",
         "Ark: zim size and age per book",
@@ -302,6 +303,7 @@ READABLE = {
     "grafana_box_pet_day",
     "grafana_company_week",
     "grafana_almanac_entry",
+    "grafana_series_answer",
 }
 
 
@@ -1332,3 +1334,13 @@ def test_almanac_view_and_panel_show_keys_dates_and_a_flag_only() -> None:
     title = "Admin almanac: days until next date and verification age"
     target = {p["title"]: p for p in _hub_panels()}[title]["targets"][0]
     assert "FROM grafana_almanac_entry" in target["rawSql"]
+
+
+def test_dead_series_view_and_panel_show_answers_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_series_answer") :].split(";")[0]
+    assert "FROM series_answer" in view and "series_id" not in view and "SELECT *" not in view
+    assert "GRANT SELECT ON grafana_series_answer TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Dead series: answers"]["targets"][0]
+    assert "FROM grafana_series_answer" in target["rawSql"]
+    assert "$__timeFilter(answered_at)" in target["rawSql"]
