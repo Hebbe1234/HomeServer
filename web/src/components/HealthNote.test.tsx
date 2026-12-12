@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ServerHealth } from "../api/serverHealth";
 import { HealthNote } from "./HealthNote";
@@ -123,6 +123,47 @@ describe("HealthNote", () => {
       expect(screen.getByRole("status")).toHaveTextContent(
         "google: 2 days left",
       );
+    });
+  });
+
+  describe("dismissing", () => {
+    beforeEach(() => localStorage.clear());
+
+    const warn: ServerHealth = {
+      status: "warn",
+      problems: [problems[1]],
+      runway: [
+        { name: "google", days_left: 2, renew_hint: "renew", reason: null, urgent: true },
+      ],
+    };
+
+    it("hides a dismissed runway item and remembers it", () => {
+      const { unmount } = render(<HealthNote health={warn} />);
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss google" }));
+      expect(screen.queryByText(/google:/)).not.toBeInTheDocument();
+      expect(screen.getByText("Server: Backup 40 h old")).toBeInTheDocument();
+      unmount();
+      render(<HealthNote health={warn} />);
+      expect(screen.queryByText(/google:/)).not.toBeInTheDocument();
+    });
+
+    it("removes the whole note once everything is dismissed", () => {
+      const { container } = render(<HealthNote health={warn} />);
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss google" }));
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss Backup 40 h old" }));
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it("lets a warning come back the next day", () => {
+      localStorage.setItem("health-dismissed:runway:google", "2020-01-01");
+      render(<HealthNote health={warn} />);
+      expect(screen.getByText(/google:/)).toBeInTheDocument();
+    });
+
+    it("never offers to dismiss a critical problem", () => {
+      render(<HealthNote health={{ status: "critical", problems: [problems[0]] }} />);
+      expect(screen.getByText("Server: Disk / 96% full")).toBeInTheDocument();
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
     });
   });
 });
