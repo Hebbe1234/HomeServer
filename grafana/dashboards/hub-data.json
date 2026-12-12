@@ -4975,6 +4975,80 @@
           "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       status AS metric,\n       count(*) AS captures\nFROM grafana_capture\nWHERE via_mail\n  AND $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 113,
+      "type": "timeseries",
+      "title": "Company: evenings and shared meals per week",
+      "description": "Evenings with company and shared meals per week, against the median of the eight weeks before. Weekly counts only: no guest devices or hashes.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 521
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "8-week median (evenings)"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "line"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT week_start::timestamp AS time,\n       evenings_with_company AS \"evenings with company\",\n       shared_meals AS \"shared meals\",\n       (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY p.evenings_with_company)\n          FROM grafana_company_week p\n         WHERE p.week_start >= w.week_start - 56 AND p.week_start < w.week_start) AS \"8-week median (evenings)\"\nFROM grafana_company_week w\nWHERE $__timeFilter(week_start)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

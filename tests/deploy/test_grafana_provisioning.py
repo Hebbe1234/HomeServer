@@ -256,6 +256,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Worth it?: verdicts per category",
         "Box pet: mood per day",
         "Box pet: streak length",
+        "Company: evenings and shared meals per week",
     }
 
 
@@ -298,6 +299,7 @@ READABLE = {
     "grafana_fact_confirmation",
     "grafana_shelf_trim_removal",
     "grafana_box_pet_day",
+    "grafana_company_week",
 }
 
 
@@ -323,6 +325,9 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
                     or (panel["title"].startswith("Box pet:") and "$__timeFilter(day)" in sql)
+                    or (
+                        panel["title"].startswith("Company:") and "$__timeFilter(week_start)" in sql
+                    )
                     or (
                         panel["title"] == "YNAB: transactions per day"
                         and "$__timeFilter(day)" in sql
@@ -1301,3 +1306,16 @@ def test_box_pet_view_and_panels_show_mood_and_health_only() -> None:
         assert "cause" not in raw
         assert "$__timeFilter(day)" in raw
     assert panels["Box pet: mood per day"]["type"] == "state-timeline"
+
+
+def test_company_view_and_panel_expose_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_company_week") :].split(";")[0]
+    assert "FROM company_week" in view and "SELECT *" not in view
+    assert "hash" not in view.lower().replace("-- ", "")
+    assert "company_day" not in view
+    assert "GRANT SELECT ON grafana_company_week TO grafana_ro" in sql
+    panel = {p["title"]: p for p in _hub_panels()}["Company: evenings and shared meals per week"]
+    raw = panel["targets"][0]["rawSql"]
+    assert "FROM grafana_company_week" in raw and "median" in raw
+    assert "hash" not in raw and "company_day" not in raw
