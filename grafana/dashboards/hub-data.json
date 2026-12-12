@@ -5082,6 +5082,39 @@
           "rawSql": "SELECT entry_key AS entry,\n       next_date,\n       (next_date - CURRENT_DATE) AS days_until,\n       (CURRENT_DATE - verified_on) AS days_since_verified,\n       task_open\nFROM grafana_almanac_entry\nORDER BY next_date"
         }
       ]
+    },
+    {
+      "id": 115,
+      "type": "table",
+      "title": "Dead series: answers",
+      "description": "How the owner answered the dying recurring series: kept (held), made fortnightly or ended (cancelled). No series id or title.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 529
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT answer,\n       count(*) AS series,\n       max(answered_at) AS last_answered\nFROM grafana_series_answer\nWHERE $__timeFilter(answered_at)\nGROUP BY answer\nORDER BY count(*) DESC"
+        }
+      ]
     }
   ]
 }

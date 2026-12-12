@@ -365,3 +365,36 @@ async def test_review_company_nudge_waits_out_the_cooldown(
 
     assert body["company_line"] is not None
     assert body["company_nudge"] is None
+
+
+async def test_review_lists_dying_series_candidates_and_hides_answered(
+    app: FastAPI, session: Session
+) -> None:
+    from homeserver.dead_series_admin import take_snapshot
+
+    repo = Repository(session)
+    assert (await get(app, {})).json()["dead_series"] == []
+    for i, status in enumerate(["confirmed", "cancelled", "confirmed", "cancelled", "cancelled"]):
+        start = NOW - timedelta(days=3 + 7 * (4 - i))
+        repo.upsert_record(
+            Record(
+                "gcal",
+                "series_instance",
+                f"gym-{i}",
+                {
+                    "series_id": "gym",
+                    "original_start": start.isoformat(),
+                    "status": status,
+                    "summary": "Thursday Gym",
+                },
+                start,
+            )
+        )
+    take_snapshot(repo, NOW)
+    session.flush()
+    [row] = (await get(app, {})).json()["dead_series"]
+    assert row["series_id"] == "gym" and row["name"] == "Thursday Gym"
+    assert row["evidence"].startswith("Thursday Gym: 3 of the last 5")
+    repo.set_series_answer("gym", "keep", NOW)
+    session.flush()
+    assert (await get(app, {})).json()["dead_series"] == []

@@ -14,6 +14,11 @@ NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)  # Wednesday; last full week = N
 THIS = date(2026, 11, 16)
 
 
+class _NoRows(list[Any]):
+    def first(self) -> None:
+        return None
+
+
 class FakeRepo:
     def __init__(self, records: list[Record], success: dict[str, datetime]) -> None:
         self._records = records
@@ -24,12 +29,13 @@ class FakeRepo:
         self.climate: list[Any] = []
         self.people: list[Any] = []
         self.session = SimpleNamespace(
-            get=lambda *a: None, scalars=lambda *a, **k: []
+            get=lambda *a: None, scalars=lambda *a, **k: _NoRows()
         )  # no cached holiday years
 
         self.list_runs = lambda source, since: []
         self.list_almanac_dismissals = lambda: []
         self.list_purchase_verdicts = lambda: {}
+        self.series_silenced_until = lambda: {}
 
     def list_records(self, source: str, kind: str, since: datetime | None = None) -> list[Record]:
         return sorted(
@@ -972,3 +978,25 @@ def test_line_line_is_omitted_when_the_line_was_fine_or_the_outage_is_outside_th
     other = datetime(2026, 11, 10, 10, 0, tzinfo=UTC)
     down = [_line_probe("https", other + timedelta(minutes=i), None) for i in range(10)]
     assert _review(down).line_line is None
+
+
+def test_dead_series_rows_come_from_the_pending_candidates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cand = {
+        "series_id": "gym",
+        "name": "Gym",
+        "evidence": "Gym: 3 of the last 5 cancelled",
+        "bad": 3,
+    }
+    monkeypatch.setattr(
+        "homeserver.weekly_review.dead_series_review_rows",
+        lambda *_: [{k: cand[k] for k in ("series_id", "name", "evidence")}],
+    )
+    assert _review([]).dead_series == [
+        {"series_id": "gym", "name": "Gym", "evidence": "Gym: 3 of the last 5 cancelled"}
+    ]
+
+
+def test_dead_series_is_empty_without_candidates() -> None:
+    assert _review([]).dead_series == []

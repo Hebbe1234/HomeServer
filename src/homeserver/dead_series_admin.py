@@ -94,6 +94,14 @@ def pending(repo: Repository, now: datetime) -> list[dict[str, Any]]:
     ]
 
 
+def dead_series_review_rows(repo: Repository, now: datetime) -> list[dict[str, str]]:
+    """The weekly review's candidates (at most two): id, name and the evidence line."""
+    return [
+        {"series_id": c["series_id"], "name": c["name"], "evidence": c["evidence"]}
+        for c in pending(repo, now)
+    ]
+
+
 def task_text(answer: str, name: str) -> str | None:
     if answer == "end":
         return f"End series: {name}"
