@@ -554,6 +554,31 @@ class BoxPetDayRow(Base):
     healthy: Mapped[bool] = mapped_column(Boolean)
 
 
+class CompanyDayRow(Base):
+    """One local day of the company ledger (visit level); pruned after 90 days. Guest devices
+    are salted hashes only."""
+
+    __tablename__ = "company_day"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    evening_with_company: Mapped[bool] = mapped_column(Boolean)
+    shared_meals: Mapped[int] = mapped_column(Integer)
+    visit_minutes: Mapped[int] = mapped_column(Integer)
+    guest_hashes: Mapped[list[str]] = mapped_column(JSONB)
+
+
+class CompanyWeekRow(Base):
+    """Weekly rollup of the company ledger (counts and hours only), keyed by the Monday."""
+
+    __tablename__ = "company_week"
+
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    evenings_with_company: Mapped[int] = mapped_column(Integer)
+    shared_meals: Mapped[int] = mapped_column(Integer)
+    visit_hours: Mapped[float] = mapped_column(Float)
+    guest_devices: Mapped[int] = mapped_column(Integer)
+
+
 class EditionSnapshotRow(Base):
     """The Edition as built at 06:30 for one local date; never rewritten during the day."""
 

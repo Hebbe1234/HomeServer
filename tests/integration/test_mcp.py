@@ -111,6 +111,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_dead_series",
         "get_novelty",
         "get_box_pet",
+        "get_company",
         "get_edition",
         "get_wish_log",
         "get_pruning_review",
@@ -1258,3 +1259,15 @@ async def test_get_box_pet_matches_rest(app: FastAPI) -> None:
     assert body is not None
     assert set(body) >= {"mood", "cause", "meters", "streak", "longest_streak", "accessories"}
     assert body == rest
+
+
+async def test_get_company_matches_rest(app: FastAPI) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/company")).json()
+    async with connect(app) as client:
+        result = await client.call_tool("get_company", {})
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert rest["status"] == "unknown"

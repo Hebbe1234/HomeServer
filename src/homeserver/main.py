@@ -34,6 +34,7 @@ from homeserver.api.checkin import router as checkin_router
 from homeserver.api.circle import router as circle_router
 from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
+from homeserver.api.company import router as company_router
 from homeserver.api.cooling_off import router as cooling_off_router
 from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dead_series import router as dead_series_router
@@ -111,6 +112,7 @@ from homeserver.api.wish_log import router as wish_log_router
 from homeserver.api.worth_it import router as worth_it_router
 from homeserver.box_pet_job import make_box_pet_job
 from homeserver.capture_archive import make_capture_archiver
+from homeserver.company_job import make_company_job
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
@@ -843,6 +845,7 @@ def create_app(
         local_daily.append(
             ("box_pet", make_box_pet_job(resolved, open_repo, app_clock, sources.all), 23, 55)
         )
+        local_daily.append(("company", make_company_job(resolved, open_repo, app_clock), 23, 50))
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(
             (
@@ -1014,6 +1017,7 @@ def create_app(
     app.include_router(dead_series_router)
     app.include_router(novelty_router)
     app.include_router(pet_router)
+    app.include_router(company_router)
     app.include_router(edition_router)
     app.include_router(wish_log_router)
     app.include_router(cooling_off_router)

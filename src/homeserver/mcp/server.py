@@ -28,6 +28,7 @@ from homeserver.api.checkin import Checkins
 from homeserver.api.circle import circle_body
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import CauseOut, Commute, commute_causes
+from homeserver.api.company import CompanyOut, build_company
 from homeserver.api.cooling_off import UnknownWish, WishIn, build_wishes_out
 from homeserver.api.cooling_off import add_wish as add_cooling_wish
 from homeserver.api.cooling_off import answer_wish as answer_cooling_wish
@@ -591,6 +592,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> PetOut:
             with deps.open_repo() as repo:
                 return build_pet_out(repo, deps.settings, deps.clock, deps.sources())
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_company() -> CompanyOut:
+        """Company ledger: evenings with company and shared meals this week, from unknown Wi-Fi
+        devices staying 90+ minutes while you are home and from calendar meals with other people.
+        `current_week` has the counts and visit hours (guests are only counted, never named),
+        `median_evenings` is the 8-week median, `empty_evenings` the rest of this week with no
+        company yet. `status` is "unknown" without Wi-Fi presence history."""
+
+        def load() -> CompanyOut:
+            with deps.open_repo() as repo:
+                return build_company(repo, deps.settings, deps.clock)
 
         return await asyncio.to_thread(load)
 
