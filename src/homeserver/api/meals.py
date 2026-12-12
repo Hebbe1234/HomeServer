@@ -1,0 +1,147 @@
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field, field_validator
+
+from homeserver.api.films import get_repo
+from homeserver.meals.repo import (
+    Ingredient,
+    MealsRepo,
+    PlanEntry,
+    Recipe,
+    UnknownRecipeError,
+)
+from homeserver.store.repo import Repository
+
+router = APIRouter(prefix="/meals")
+
+
+class IngredientModel(BaseModel):
+    name: str = Field(max_length=200)
+    qty: float = Field(ge=0)
+    unit: str = Field(default="", max_length=32)
+
+    @field_validator("name")
+    @classmethod
+    def _named(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("must not be empty")
+        return v
+
+
+class RecipeIn(BaseModel):
+    name: str = Field(max_length=200)
+    servings: int = Field(ge=1)
+    ingredients: list[IngredientModel] = []
+    notes: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def _named(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("must not be empty")
+        return v
+
+
+class RecipeOut(RecipeIn):
+    id: int
+
+    @classmethod
+    def of(cls, r: Recipe) -> "RecipeOut":
+        return cls(
+            id=r.id,
+            name=r.name,
+            servings=r.servings,
+            ingredients=[
+                IngredientModel(name=i.name, qty=i.qty, unit=i.unit) for i in r.ingredients
+            ],
+            notes=r.notes,
+        )
+
+
+class PlanIn(BaseModel):
+    recipe_id: int | None = None
+    free_text: str | None = Field(default=None, max_length=500)
+
+
+class PlanOut(BaseModel):
+    date: date
+    recipe_id: int | None
+    free_text: str | None
+
+    @classmethod
+    def of(cls, e: PlanEntry) -> "PlanOut":
+        return cls(date=e.day, recipe_id=e.recipe_id, free_text=e.free_text)
+
+
+def _ingredients(body: RecipeIn) -> list[Ingredient]:
+    return [Ingredient(i.name, i.qty, i.unit) for i in body.ingredients]
+
+
+@router.get("/recipes")
+def list_recipes(repo: Annotated[Repository, Depends(get_repo)]) -> list[RecipeOut]:
+    return [RecipeOut.of(r) for r in MealsRepo(repo.session).list_recipes()]
+
+
+@router.post("/recipes", status_code=201)
+def add_recipe(body: RecipeIn, repo: Annotated[Repository, Depends(get_repo)]) -> RecipeOut:
+    r = MealsRepo(repo.session).add_recipe(body.name, body.servings, _ingredients(body), body.notes)
+    repo.session.commit()
+    return RecipeOut.of(r)
+
+
+@router.put("/recipes/{recipe_id}")
+def update_recipe(
+    recipe_id: int, body: RecipeIn, repo: Annotated[Repository, Depends(get_repo)]
+) -> RecipeOut:
+    r = MealsRepo(repo.session).update_recipe(
+        recipe_id, body.name, body.servings, _ingredients(body), body.notes
+    )
+    if r is None:
+        raise HTTPException(status_code=404, detail="unknown recipe")
+    repo.session.commit()
+    return RecipeOut.of(r)
+
+
+@router.delete("/recipes/{recipe_id}", status_code=204)
+def delete_recipe(recipe_id: int, repo: Annotated[Repository, Depends(get_repo)]) -> Response:
+    """Plan entries with free text keep it; entries that only used the recipe are removed."""
+    if not MealsRepo(repo.session).delete_recipe(recipe_id):
+        raise HTTPException(status_code=404, detail="unknown recipe")
+    repo.session.commit()
+    return Response(status_code=204)
+
+
+@router.get("/plan")
+def get_plan(
+    repo: Annotated[Repository, Depends(get_repo)],
+    start: Annotated[date, Query(alias="from")],
+    to: date,
+) -> list[PlanOut]:
+    if to < start:
+        raise HTTPException(status_code=422, detail="'to' is before 'from'")
+    return [PlanOut.of(e) for e in MealsRepo(repo.session).get_plan(start, to)]
+
+
+@router.put("/plan/{day}")
+def set_plan(day: date, body: PlanIn, repo: Annotated[Repository, Depends(get_repo)]) -> PlanOut:
+    text = body.free_text.strip() if body.free_text else None
+    if body.recipe_id is None and not text:
+        raise HTTPException(status_code=422, detail="give a recipe_id or free_text")
+    try:
+        entry = MealsRepo(repo.session).set_plan(day, body.recipe_id, text or None)
+    except UnknownRecipeError:
+        raise HTTPException(status_code=404, detail="unknown recipe") from None
+    repo.session.commit()
+    return PlanOut.of(entry)
+
+
+@router.delete("/plan/{day}", status_code=204)
+def clear_plan(day: date, repo: Annotated[Repository, Depends(get_repo)]) -> Response:
+    if not MealsRepo(repo.session).clear_plan(day):
+        raise HTTPException(status_code=404, detail="nothing planned that day")
+    repo.session.commit()
+    return Response(status_code=204)

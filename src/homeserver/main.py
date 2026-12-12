@@ -60,6 +60,7 @@ from homeserver.api.library import router as library_router
 from homeserver.api.light import make_weekly_job as make_light_job
 from homeserver.api.light import router as light_router
 from homeserver.api.line import router as line_router
+from homeserver.api.meals import router as meals_router
 from homeserver.api.media import router as media_router
 from homeserver.api.meter import router as meter_router
 from homeserver.api.nature import router as nature_router
@@ -995,6 +996,7 @@ def create_app(
     app.include_router(goals_router)
     app.include_router(guest_mode_router)
     app.include_router(tripwires_router)
+    app.include_router(meals_router)
     app.include_router(papercuts_router)
     app.include_router(pruning_router)
     app.include_router(retyped_router)
