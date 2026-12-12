@@ -14,6 +14,7 @@ from homeserver.agent_yield import yield_review_text
 from homeserver.almanac import AlmanacError, load_almanac, review_lines
 from homeserver.bridgedays import review_line, upcoming_bridge_days
 from homeserver.circle import CircleRow, get_circle, review_rows, week_slots
+from homeserver.company_review import review_company
 from homeserver.cooling_off import saved_line
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -141,6 +142,8 @@ class WeeklyReview:
     plans_line: str | None = None  # 'Plans ~1 100 kr, Eating out has 600 left'; None w/o tags
     worth_it_lines: list[str] = field(default_factory=list)  # 'Electronics: 1 of 4 worth it'
     almanac_lines: list[str] = field(default_factory=list)  # admin dates within 30 days
+    company_line: str | None = None  # '2 evenings with company, your median is 3; ...'; or None
+    company_nudge: str | None = None  # quiet stretch plus the Circle person longest unseen
 
 
 def last_full_week_start(today: date) -> date:
@@ -764,6 +767,7 @@ def get_weekly_review(
         if circle_entries
         else []
     )
+    company = review_company(repo, settings, clock, week_start, today)
     return WeeklyReview(
         week_start,
         week_start + timedelta(days=6),
@@ -801,4 +805,6 @@ def get_weekly_review(
         week_plans_line(repo, settings, clock),
         worth_it_review_lines(repo, week_start, today),
         almanac_review_lines(repo, today),
+        company.line,
+        company.nudge,
     )
