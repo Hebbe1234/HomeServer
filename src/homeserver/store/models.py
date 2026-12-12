@@ -832,3 +832,33 @@ class AlmanacStatusRow(Base):
     verified_on: Mapped[date] = mapped_column(Date)
     task_id: Mapped[str | None] = mapped_column(String(64))
     task_for: Mapped[date | None] = mapped_column(Date)
+
+
+class RecipeRow(Base):
+    """An own recipe for the meal planner; `ingredients` is a list of {name, qty, unit}."""
+
+    __tablename__ = "recipe"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    servings: Mapped[int] = mapped_column(Integer)
+    ingredients: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class MealPlanRow(Base):
+    """The dinner of one date: a recipe, free text, or both (one row per date)."""
+
+    __tablename__ = "meal_plan"
+    __table_args__ = (
+        CheckConstraint("recipe_id IS NOT NULL OR free_text IS NOT NULL", name="ck_meal_plan_set"),
+    )
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    recipe_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recipe.id", ondelete="SET NULL"), index=True
+    )
+    free_text: Mapped[str | None] = mapped_column(Text)
