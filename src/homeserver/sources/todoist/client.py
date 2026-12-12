@@ -111,10 +111,16 @@ async def close_task(client: httpx.AsyncClient, token: str, task_id: str) -> Non
 
 
 async def create_task(
-    client: httpx.AsyncClient, token: str, content: str, description: str | None = None
+    client: httpx.AsyncClient,
+    token: str,
+    content: str,
+    description: str | None = None,
+    project_id: str | None = None,
 ) -> str:
-    """Create a task in the inbox and return its id."""
+    """Create a task (in the inbox unless `project_id` is given) and return its id."""
     payload = {"content": content}
+    if project_id:
+        payload["project_id"] = project_id
     if description:
         payload["description"] = description
     try:

@@ -1,10 +1,19 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
 from homeserver.api.films import get_repo
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.meals.grocery import (
+    GroceryNotConfigured,
+    current_week,
+    item_text,
+    push_grocery,
+    week_items,
+)
 from homeserver.meals.repo import (
     Ingredient,
     MealsRepo,
@@ -12,6 +21,7 @@ from homeserver.meals.repo import (
     Recipe,
     UnknownRecipeError,
 )
+from homeserver.sources.todoist.client import TodoistWriteError
 from homeserver.store.repo import Repository
 
 router = APIRouter(prefix="/meals")
@@ -145,3 +155,69 @@ def clear_plan(day: date, repo: Annotated[Repository, Depends(get_repo)]) -> Res
         raise HTTPException(status_code=404, detail="nothing planned that day")
     repo.session.commit()
     return Response(status_code=204)
+
+
+class GroceryItemOut(BaseModel):
+    name: str
+    qty: float
+    unit: str
+    text: str
+
+
+class GroceryOut(BaseModel):
+    week: str
+    items: list[GroceryItemOut]
+
+
+class PushOut(BaseModel):
+    week: str
+    created: int
+    skipped: int
+
+
+def _week(request: Request, week: str | None) -> str:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    return week or current_week(settings, clock.now())
+
+
+@router.get("/grocery")
+def get_grocery(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    week: str | None = None,
+    factor: Annotated[float, Query(gt=0)] = 1.0,
+) -> GroceryOut:
+    """The merged grocery list of an ISO week (`2026-W51`, default this week); pushes nothing."""
+    wk = _week(request, week)
+    try:
+        items = week_items(repo, wk, factor)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return GroceryOut(
+        week=wk,
+        items=[
+            GroceryItemOut(name=i.name, qty=i.qty, unit=i.unit, text=item_text(i)) for i in items
+        ],
+    )
+
+
+@router.post("/grocery/push")
+async def push_grocery_list(
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    week: str | None = None,
+    factor: Annotated[float, Query(gt=0)] = 1.0,
+) -> PushOut:
+    """Create one Todoist task per grocery item of the week; items pushed before are skipped."""
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    try:
+        result = await push_grocery(repo, settings, clock.now(), _week(request, week), factor)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except GroceryNotConfigured:
+        raise HTTPException(status_code=503, detail="todoist is not configured") from None
+    except TodoistWriteError:
+        raise HTTPException(status_code=502, detail="todoist request failed") from None
+    return PushOut(week=result.week, created=result.created, skipped=result.skipped)
