@@ -326,3 +326,15 @@ BEGIN
     GRANT SELECT ON grafana_box_pet_day TO grafana_ro;
   END IF;
 END $$;
+
+-- Company ledger (#1348): weekly counts only (evenings with company and shared meals). Never
+-- company_day (it holds salted guest-device hashes), visit hours or the guest device count.
+CREATE OR REPLACE VIEW grafana_company_week AS
+  SELECT week_start, evenings_with_company, shared_meals
+  FROM company_week;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_company_week TO grafana_ro;
+  END IF;
+END $$;
