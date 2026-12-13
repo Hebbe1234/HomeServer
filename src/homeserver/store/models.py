@@ -881,6 +881,7 @@ class HubTaskRow(Base):
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+
 class TapTagRow(Base):
     """An NFC tag: tapping its token URL logs an event or acknowledges a nudge key."""
 
