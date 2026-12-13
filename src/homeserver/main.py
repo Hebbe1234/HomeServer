@@ -95,6 +95,7 @@ from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.streaming import router as streaming_router
 from homeserver.api.subscriptions import router as subscriptions_router
+from homeserver.api.tap import router as tap_router
 from homeserver.api.tasks import router as tasks_router
 from homeserver.api.taste import router as taste_router
 from homeserver.api.timeline import router as timeline_router
@@ -1049,6 +1050,7 @@ def create_app(
     app.include_router(priorities_router)
     app.include_router(horizon_router)
     app.include_router(welfare_router)
+    app.include_router(tap_router)
     app.include_router(sky_router)
     app.include_router(search_router)
     app.include_router(source_badges_router)

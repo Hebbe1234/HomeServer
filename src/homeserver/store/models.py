@@ -880,3 +880,31 @@ class HubTaskRow(Base):
         DateTime(timezone=True), server_default=text("now()")
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TapTagRow(Base):
+    """An NFC tag: tapping its token URL logs an event or acknowledges a nudge key."""
+
+    __tablename__ = "tap_tag"
+    __table_args__ = (
+        CheckConstraint("action_kind IN ('log', 'ack')", name="ck_tap_tag_kind"),
+        CheckConstraint("action_kind <> 'ack' OR ack_key IS NOT NULL", name="ck_tap_tag_ack_key"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    label: Mapped[str] = mapped_column(String(200))
+    action_kind: Mapped[str] = mapped_column(String(8))
+    ack_key: Mapped[str | None] = mapped_column(String(100))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+
+
+class TapEventRow(Base):
+    """One tap; `undone_at` hides it without deleting it."""
+
+    __tablename__ = "tap_event"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tag_id: Mapped[int] = mapped_column(ForeignKey("tap_tag.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
