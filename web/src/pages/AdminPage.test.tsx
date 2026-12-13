@@ -442,7 +442,7 @@ describe("AdminPage", () => {
         ),
       );
       render(<AdminPage />);
-      await userEvent.click(await screen.findByRole("button", { name: "Park" }));
+      await userEvent.click(within(await screen.findByRole("region", { name: "Ideas to review" })).getByRole("button", { name: "Park" }));
       await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("changed since");
       await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
