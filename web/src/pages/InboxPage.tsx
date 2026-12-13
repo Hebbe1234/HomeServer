@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { actOnCapture, type CaptureAction, type CaptureItem, fetchInbox } from "../api/capture";
 import { formatAge } from "../age";
+import { Fold } from "../components/Fold";
 import { SourcePage } from "../components/SourcePage";
 import { useNow } from "../hooks/useNow";
 
-const ACTIONS: { action: CaptureAction; label: string }[] = [
-  { action: "task", label: "Make task" },
-  { action: "archive", label: "Archive" },
-  { action: "dismiss", label: "Dismiss" },
+const ACTIONS: { action: CaptureAction; label: string; key: string }[] = [
+  { action: "task", label: "Make task", key: "t" },
+  { action: "archive", label: "Archive", key: "a" },
+  { action: "dismiss", label: "Dismiss", key: "d" },
 ];
 
 function title(item: CaptureItem): string {
@@ -73,6 +74,26 @@ export default function InboxPage() {
     );
   }, []);
 
+  const first = items?.[0];
+  const rest = items?.slice(1) ?? [];
+  const latest = useRef<(a: CaptureAction) => void>(() => {});
+  useEffect(() => {
+    latest.current = (a) => {
+      if (first && busy === null) act(first, a);
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      const hit = ACTIONS.find((x) => x.key === e.key.toLowerCase());
+      if (hit) latest.current(hit.action);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <SourcePage label="Inbox" now={now} error={failed && items === null} empty={items !== null && items.length === 0} emptyText="The inbox is empty">
       {problem && (
@@ -80,12 +101,23 @@ export default function InboxPage() {
           {problem}
         </p>
       )}
-      {items && (
-        <ul className="inbox-list">
-          {items.map((item) => (
-            <Item key={item.id} item={item} now={now} busy={busy === item.id} onAct={(a) => act(item, a)} />
-          ))}
-        </ul>
+      {first && (
+        <section className="inbox-card" aria-label="Inbox item">
+          <p className="inbox-count">{`1 of ${items?.length ?? 1}`}</p>
+          <ul className="inbox-list">
+            <Item item={first} now={now} busy={busy === first.id} onAct={(a) => act(first, a)} />
+          </ul>
+          <p className="inbox-hint">Keys: T make task, A archive, D dismiss</p>
+        </section>
+      )}
+      {rest.length > 0 && (
+        <Fold title="Waiting" status={`${rest.length} more`}>
+          <ul className="inbox-list">
+            {rest.map((item) => (
+              <Item key={item.id} item={item} now={now} busy={busy === item.id} onAct={(a) => act(item, a)} />
+            ))}
+          </ul>
+        </Fold>
       )}
     </SourcePage>
   );

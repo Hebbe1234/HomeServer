@@ -3675,3 +3675,21 @@ button.gap-cell {
 .fold-body {
   padding: 0.25rem 0 1rem;
 }
+
+/* Inbox: the first item as a card, the rest folded */
+.inbox-card {
+  padding: 1rem 0;
+  max-width: 34rem;
+}
+
+.inbox-count,
+.inbox-hint {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
+.inbox-card .inbox-text {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}

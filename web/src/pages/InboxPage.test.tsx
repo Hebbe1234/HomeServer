@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import InboxPage from "./InboxPage";
@@ -45,6 +46,31 @@ describe("InboxPage", () => {
     await waitFor(() => expect(screen.queryByText("Buy milk")).not.toBeInTheDocument());
     expect(calls).toContain(`POST /capture/1/${path}`);
     expect(screen.getByText("Read this later")).toBeInTheDocument();
+  });
+
+  it("shows the first item as a card with its place in the queue and folds the rest", async () => {
+    render(<InboxPage />);
+    const card = await screen.findByRole("region", { name: "Inbox item" });
+    expect(within(card).getByText("Read this later")).toBeInTheDocument();
+    expect(within(card).getByText("1 of 2")).toBeInTheDocument();
+    expect(within(card).queryByText("Buy milk")).toBeNull();
+    const waiting = screen.getByRole("heading", { name: "Waiting" });
+    expect(waiting.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("1 more")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["t", "task"],
+    ["a", "archive"],
+    ["d", "dismiss"],
+  ])("key %s acts on the item in the card and moves on", async (key, path) => {
+    render(<InboxPage />);
+    await screen.findByRole("region", { name: "Inbox item" });
+    await userEvent.keyboard(key);
+    await waitFor(() => expect(calls).toContain(`POST /capture/2/${path}`));
+    const card = await screen.findByRole("region", { name: "Inbox item" });
+    expect(within(card).getByText("Buy milk")).toBeInTheDocument();
+    expect(within(card).getByText("1 of 1")).toBeInTheDocument();
   });
 
   it("keeps the item and shows an error when Todoist fails", async () => {
