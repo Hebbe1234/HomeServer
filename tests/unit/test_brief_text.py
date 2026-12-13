@@ -386,3 +386,10 @@ def test_library_event_line_included_when_present() -> None:
 
 def test_no_library_event_line_without_a_match() -> None:
     assert render_brief_text(brief(library_event=None)) == render_brief_text(brief())
+
+
+def test_library_renew_lines_included_when_present() -> None:
+    line = "Slow is behind your reading pace; renew it by Mon."
+    assert line in render_brief_text(brief(library_renew=[line])).splitlines()
+    assert line in brief_heads_up(brief(library_renew=[line]))
+    assert render_brief_text(brief(library_renew=[])) == render_brief_text(brief())

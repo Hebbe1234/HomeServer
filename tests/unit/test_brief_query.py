@@ -28,6 +28,9 @@ class StubRepo:
     def list_people(self) -> list[Any]:
         return []
 
+    def list_records(self, source: str, kind: str, *a: Any, **k: Any) -> list[Record]:
+        return []
+
 
 def settings() -> Settings:
     return Settings(database_url="postgresql://x", home_lat=1.0, home_lon=2.0)
@@ -138,3 +141,65 @@ def test_stale_tasks_are_still_used_but_reported_missing() -> None:
     assert "todoist" in brief.sections_missing
     assert "weather" in brief.sections_missing
     assert "library" not in brief.sections_missing  # library may be up to a day old
+
+
+def _storygraph_book(title: str, status: str, dates: str | None = None, pages: int = 300) -> Any:
+    payload = {"title": title, "read_status": status, "pages": pages, "dates_read": dates}
+    return payload
+
+
+class _BookRepo(StubRepo):
+    def __init__(self, records: dict[tuple[str, str], dict[str, Any]], books: list[Any]):
+        super().__init__(records)
+        self._books = books
+
+    def list_records(self, source: str, kind: str, *a: Any, **k: Any) -> list[Record]:
+        if (source, kind) != ("storygraph", "book"):
+            return []
+        return [Record(source, kind, str(i), b, NOW) for i, b in enumerate(self._books)]
+
+
+def _renew_brief(loan: dict[str, Any], title: str = "Slow") -> BriefResult:
+    finished = [
+        _storygraph_book(f"B{i}", "read", f"2026/10/{i + 1:02d}-2026/10/{i + 11:02d}")
+        for i in range(3)
+    ]  # 30 pages/day
+    books = [*finished, _storygraph_book(title, "to-read", pages=3000)]
+    records = {
+        ("library", "library_snapshot"): {
+            "loans": [{"id": "l", "title": title, "due": "2026-11-30", **loan}],
+            "reservations": [],
+        }
+    }
+    return get_brief(_BookRepo(records, books), settings(), FixedClock(NOW))  # type: ignore[arg-type]
+
+
+def test_brief_renew_line_for_behind_loan_that_can_be_renewed() -> None:
+    brief = _renew_brief({"renewable": True})
+    assert brief.library_renew == ["Slow is behind your reading pace; renew it by Mon."]
+
+
+def test_brief_renew_line_silent_when_reserved_or_not_renewable() -> None:
+    assert _renew_brief({"renewable": False}).library_renew == []
+    assert _renew_brief({"renewal_reasons": ["deniedReserved"]}).library_renew == []
+
+
+def test_brief_renew_line_silent_on_pace_and_unknown() -> None:
+    assert _renew_brief({"renewable": True}, title="Slow").library_renew != []
+    # no StoryGraph match for the title -> unknown verdict -> no line
+    brief = get_brief(
+        _BookRepo(
+            {
+                ("library", "library_snapshot"): {
+                    "loans": [
+                        {"id": "l", "title": "Ghost", "due": "2026-11-30", "renewable": True}
+                    ],
+                    "reservations": [],
+                }
+            },
+            [_storygraph_book("B", "read", "2026/10/01-2026/10/11")],
+        ),
+        settings(),
+        FixedClock(NOW),
+    )  # type: ignore[arg-type]
+    assert brief.library_renew == []

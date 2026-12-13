@@ -1,5 +1,14 @@
 // Types mirror the hub's GET /library (src/homeserver/api/library.py). Dates are plain YYYY-MM-DD.
 
+export interface LoanForecast {
+  verdict: "on_pace" | "behind" | "unknown";
+  finish_date?: string | null;
+  slack_days?: number | null;
+  renew_by?: string | null;
+  pace_pages_per_day?: number | null;
+  progress_known?: boolean;
+}
+
 export interface Loan {
   id: string;
   title: string;
@@ -10,6 +19,7 @@ export interface Loan {
   renewal_reasons?: string[] | null;
   loan_type?: string | null; // "loan" or "interlibrary"
   author?: string | null;
+  loan_forecast?: LoanForecast | null;
 }
 
 export interface Reservation {

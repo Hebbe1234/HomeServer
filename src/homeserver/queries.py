@@ -2339,6 +2339,7 @@ class BriefResult:
     errand_walk: str | None = None  # library errand walk suggestion, only when there is one
     unusual: str | None = None  # 'Unusual for the season: ...', only when today is unusual
     library_event: str | None = None  # best free library event matched to pickups or reading
+    library_renew: list[str] = field(default_factory=list)  # behind loans that can be renewed
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -2533,6 +2534,19 @@ def _safe_library_picks(repo: Repository, settings: Settings, clock: Clock) -> "
         return []
 
 
+def _brief_library_renew(library: "LibraryResult | None") -> list[str]:
+    """One line per loan that is behind pace and can be renewed (no known reservation)."""
+    out: list[str] = []
+    for x in library.loans if library else []:
+        fc = x.loan_forecast
+        if fc is None or fc.verdict != "behind" or fc.renew_by is None:
+            continue
+        if x.renewable is not True or any("reserved" in r.lower() for r in x.renewal_reasons or []):
+            continue
+        out.append(f"{x.title} is behind your reading pace; renew it by {fc.renew_by:%a}.")
+    return out
+
+
 def _safe_library_event(repo: Repository, settings: Settings, clock: Clock) -> str | None:
     from homeserver import library_events
 
@@ -2657,6 +2671,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         tripwires=_safe_tripwire_texts(repo),
         unusual=_safe_unusual(repo, settings, clock),
         library_event=_safe_library_event(repo, settings, clock),
+        library_renew=_brief_library_renew(library),
     )
 
 
