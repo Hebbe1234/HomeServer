@@ -407,6 +407,16 @@ class Settings(BaseSettings):
     away_min_days: int = Field(default=2, ge=1)
     away_presence_hours: float = Field(default=36, gt=0)
     away_lookback_days: int = Field(default=30, ge=1)
+    # Hub-made Todoist tasks (docs/hub-tasks.md): off by default, and in dry run (only logs the
+    # planned actions) until the owner turns it off. Each rule is switched on separately. Blank
+    # project id: the inbox. Needs todoist_token.
+    hub_tasks_enabled: bool = False
+    hub_tasks_dry_run: bool = True
+    hub_tasks_project_id: str = ""
+    hub_tasks_rule_library: bool = False
+    hub_tasks_rule_source_failing: bool = False
+    hub_tasks_rule_backup: bool = False
+    hub_tasks_minutes: int = Field(default=30, ge=1)
     # Horizon (things to look forward to): calendar titles containing one of these words (comma
     # separated, case insensitive) count as nice; the horizon is empty when nothing nice falls
     # within horizon_empty_days days.

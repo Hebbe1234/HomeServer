@@ -1,4 +1,6 @@
+import re
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -30,6 +32,7 @@ class TodoistTask:
     labels: list[str] = field(default_factory=list)  # Todoist label names
     recurring: bool = False  # the due date repeats; completing it moves the date on
     duration_minutes: int | None = None  # Todoist duration in minutes; day units are ignored
+    description: str = ""  # free text; hub-made tasks carry `hub-key: <key>` here
 
 
 async def fetch_active_tasks(client: httpx.AsyncClient, token: str) -> list[TodoistTask]:
@@ -90,6 +93,7 @@ def _parse_task(item: object) -> TodoistTask:
             labels=_labels(item.get("labels")),
             recurring=recurring,
             duration_minutes=_duration_minutes(item.get("duration")),
+            description=item["description"] if isinstance(item.get("description"), str) else "",
         )
     except (TypeError, ValueError) as exc:
         raise TodoistFetchError(f"todoist task has malformed fields: {exc}") from exc
@@ -116,9 +120,15 @@ async def create_task(
     content: str,
     description: str | None = None,
     project_id: str | None = None,
+    labels: list[str] | None = None,
+    due_date: str | None = None,
 ) -> str:
     """Create a task (in the inbox unless `project_id` is given) and return its id."""
-    payload = {"content": content}
+    payload: dict[str, Any] = {"content": content}
+    if labels:
+        payload["labels"] = labels
+    if due_date:
+        payload["due_date"] = due_date
     if project_id:
         payload["project_id"] = project_id
     if description:
@@ -173,6 +183,27 @@ async def set_due_date(client: httpx.AsyncClient, token: str, task_id: str, due_
     except httpx.HTTPError as exc:
         # The chained exception text may echo request details, so it is not kept.
         raise TodoistWriteError(f"todoist update failed: {type(exc).__name__}") from None
+
+
+HUB_LABEL = "hub"
+_HUB_KEY = re.compile(r"^hub-key: (\S+)\s*$", re.MULTILINE)
+
+
+def hub_key_line(key: str) -> str:
+    """The description line that ties a task to an obligation key."""
+    return f"hub-key: {key}"
+
+
+def hub_tasks_by_key(tasks: list[TodoistTask]) -> dict[str, TodoistTask]:
+    """Open tasks carrying the `hub` label and a `hub-key:` line, by key (first one wins)."""
+    found: dict[str, TodoistTask] = {}
+    for task in tasks:
+        if HUB_LABEL not in task.labels:
+            continue
+        match = _HUB_KEY.search(task.description)
+        if match:
+            found.setdefault(match.group(1), task)
+    return found
 
 
 def _labels(value: object) -> list[str]:

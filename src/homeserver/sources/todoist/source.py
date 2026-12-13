@@ -1,11 +1,12 @@
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 
 from homeserver.sources.base import Record
-from homeserver.sources.todoist.client import TIMEOUT_SECONDS, fetch_active_tasks
+from homeserver.sources.todoist.client import TIMEOUT_SECONDS, TodoistTask, fetch_active_tasks
 
 SNAPSHOT_KIND = "task_snapshot"
 
@@ -40,7 +41,14 @@ class TodoistSource:
                 source=self.name,
                 kind=SNAPSHOT_KIND,
                 external_id=observed_at.isoformat(),
-                payload={"tasks": [asdict(t) for t in tasks]},
+                payload={"tasks": [_snapshot(t) for t in tasks]},
                 observed_at=observed_at,
             )
         ]
+
+
+def _snapshot(task: TodoistTask) -> dict[str, Any]:
+    """The stored form: the free-text description is not kept in the snapshot."""
+    data = asdict(task)
+    del data["description"]
+    return data

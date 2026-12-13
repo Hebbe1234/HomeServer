@@ -131,6 +131,7 @@ from homeserver.edition_job import make_edition_job
 from homeserver.errata_grading import make_grading_job
 from homeserver.field_fill_job import make_field_fill_job
 from homeserver.gap_healer import make_gap_healer_job
+from homeserver.hub_tasks_job import make_hub_tasks_job
 from homeserver.mail_capture_job import MAIL_CAPTURE_MINUTES, make_mail_capture_job
 from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
@@ -897,6 +898,14 @@ def create_app(
                         make_capture_archiver(resolved, open_repo, app_clock),
                     ),
                     MAIL_CAPTURE_MINUTES,
+                )
+            )
+        if resolved.hub_tasks_enabled and resolved.todoist_token is not None:
+            every.append(
+                (
+                    "hub_tasks",
+                    make_hub_tasks_job(resolved, open_repo, app_clock, sources.all),
+                    resolved.hub_tasks_minutes,
                 )
             )
         if resolved.github_token is not None:
