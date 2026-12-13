@@ -108,6 +108,25 @@ Papercuts
 - Folded panels stay mounted and keep fetching their own data as they do today, so a heading can show its
   status and a "needs attention" mark while closed. No new batched status endpoint.
 
+## GitHub performance and the "rejected ideas come back" bug (owner request, approved with the design)
+
+Owner report: rejecting a handful of ideas in a row makes them reappear in the list.
+
+Likely cause, from reading the code (to be proven with a failing test before the fix, not yet reproduced):
+the page re-fetches the whole open `idea` list from GitHub every 60 seconds and after refreshes. A guard
+(`epoch`) drops only fetches that started before the latest click. A fetch that starts after the last click
+but before GitHub has finished or propagated the closes (each reject is a read, a write and a comment on the
+server, and several are in flight at once) returns the "rejected" ideas as still open and the page accepts it.
+
+Requirements:
+- A decision the owner has made is never undone on screen by a stale list. Decided issues are remembered
+  client-side and filtered out of any server list for a couple of minutes, or until the server list
+  confirms they are gone; a failed action removes them from that set.
+- Reject, Approve and Park stay fast: no extra blocking GitHub calls added to the request path; board
+  syncing stays after the response; the review card never waits on GitHub to show the next card.
+- Rejecting five in a row must produce five closes and zero reappearances (test with delayed list responses).
+- Keep GitHub requests per page view low: no new per-card fetches; read-only fields come from the list call.
+
 ## Left to the builder
 
 - Exact status text per folded panel, and how a panel reports "needs attention".
