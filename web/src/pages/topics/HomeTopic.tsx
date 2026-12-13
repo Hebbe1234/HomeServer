@@ -13,6 +13,7 @@ import { TrackedCard } from "../../components/TrackedCard";
 import { useArrShelf } from "../../hooks/useArrShelf";
 import { useCommute } from "../../hooks/useCommute";
 import { useEngagement } from "../../hooks/useEngagement";
+import { useContrarian } from "../../hooks/useContrarian";
 import { useFilmNight } from "../../hooks/useFilmNight";
 import { useGuest } from "../../hooks/useGuest";
 import { useMealsToday } from "../../hooks/useMealsToday";
@@ -31,6 +32,7 @@ export default function HomeTopic() {
   const commute = useCommute();
   const pocket = usePocket();
   const filmNight = useFilmNight();
+  const contrarian = useContrarian();
   const streamingNow = useStreamingNow();
   const arrShelf = useArrShelf();
   const shelfTrim = useShelfTrim();
@@ -72,7 +74,7 @@ export default function HomeTopic() {
       {hasFilmNight && budget.show("film-night") && (
         <div className="slot" data-slot="film-night">
           <TrackedCard id="film-night">
-            <FilmNightCard filmNight={filmNight} streaming={streamingNow} now={now} />
+            <FilmNightCard filmNight={filmNight} streaming={streamingNow} contrarian={contrarian} now={now} />
           </TrackedCard>
         </div>
       )}

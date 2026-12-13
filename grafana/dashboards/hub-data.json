@@ -5412,6 +5412,56 @@
           "rawSql": "SELECT date_trunc('week', at) AS time, 'tag ' || tag_id AS metric, count(*) AS value\nFROM grafana_tap_event\nWHERE $__timeFilter(at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 123,
+      "type": "timeseries",
+      "title": "Contrarian: verdicts per month",
+      "description": "The monthly contrarian film pick: picks per month by verdict (unanswered, loved, fine, not for me) and months with no pick (nothing available or back-off skip). No titles.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 562
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('month', created_at) AS time,\n       count(*) FILTER (WHERE skip_reason IS NULL AND verdict IS NULL) AS \"unanswered\",\n       count(*) FILTER (WHERE verdict = 'loved') AS \"loved\",\n       count(*) FILTER (WHERE verdict = 'fine') AS \"fine\",\n       count(*) FILTER (WHERE verdict = 'not_for_me') AS \"not for me\",\n       count(*) FILTER (WHERE skip_reason IS NOT NULL) AS \"no pick\"\nFROM grafana_contrarian_pick\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

@@ -266,6 +266,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Library: loan forecast verdicts",
         "Hub tasks: created, closed and snoozed per rule",
         "Taps: per tag and week",
+        "Contrarian: verdicts per month",
     }
 
 
@@ -315,6 +316,7 @@ READABLE = {
     "grafana_meal_plan",
     "grafana_hub_task",
     "grafana_tap_event",
+    "grafana_contrarian_pick",
 }
 
 
@@ -341,6 +343,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
                     or (panel["title"].startswith("Meals:") and "$__timeFilter(" in sql)
                     or (panel["title"].startswith("Taps:") and "$__timeFilter(at)" in sql)
+                    or (
+                        panel["title"].startswith("Contrarian:")
+                        and "$__timeFilter(created_at)" in sql
+                    )
                     or (
                         panel["title"].startswith("Hub tasks:")
                         and "$__timeFilter(created_at)" in sql
@@ -1420,3 +1426,16 @@ def test_tap_event_view_and_panel_show_tag_id_and_time_only() -> None:
     target = {p["title"]: p for p in _hub_panels()}["Taps: per tag and week"]["targets"][0]
     assert "FROM grafana_tap_event" in target["rawSql"]
     assert "$__timeFilter(at)" in target["rawSql"]
+
+
+def test_contrarian_view_and_panel_hide_titles() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_contrarian_pick") :].split(";")[0]
+    assert "FROM contrarian_pick" in view and "SELECT *" not in view
+    columns = view.split("SELECT", 1)[1].split("FROM")[0]
+    for hidden in ("title", "tmdb_id", "reason", "poster"):
+        assert re.search(rf"\b{hidden}\b", columns) is None
+    assert "GRANT SELECT ON grafana_contrarian_pick TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Contrarian: verdicts per month"]["targets"][0]
+    assert "FROM grafana_contrarian_pick" in target["rawSql"]
+    assert "$__timeFilter(created_at)" in target["rawSql"]

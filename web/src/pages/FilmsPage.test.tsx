@@ -106,4 +106,23 @@ describe("FilmsPage", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
+
+  it("shows this month's contrarian pick with its verdict buttons", async () => {
+    const pick = {
+      id: 7, month: "2026-12", tmdb_id: 10, title: "Stalker", year: 1979, poster_path: null,
+      reason: "Du har aldrig set noget fra før 1980.", available_on: "streaming", verdict: null, verdict_at: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.startsWith("/films")) return Promise.resolve(new Response(JSON.stringify(data())));
+        if (url === "/contrarian") return Promise.resolve(new Response(JSON.stringify(pick)));
+        return Promise.resolve(new Response("", { status: 404 }));
+      }),
+    );
+    render(<FilmsPage />);
+    expect(await screen.findByRole("heading", { name: /Stalker/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Not for me" })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
 });

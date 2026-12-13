@@ -3274,6 +3274,44 @@ button.gap-cell {
   min-height: 2.75rem;
 }
 
+/* Contrarian pick card on the Films page. */
+.contrarian-body {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.contrarian-poster {
+  width: 6.5rem;
+  flex: none;
+  border-radius: 2px;
+}
+
+.contrarian-poster-missing {
+  aspect-ratio: 2 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  text-align: center;
+  background: var(--rule, #ddd);
+  font-size: 0.8em;
+}
+
+.contrarian-where {
+  color: var(--muted);
+}
+
+.contrarian-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.contrarian-actions button {
+  min-height: 2.75rem;
+}
+
 /* Box pet (home server health creature) */
 .boxpet-compact {
   display: flex;
