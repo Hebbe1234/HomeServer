@@ -3,6 +3,7 @@
 import html
 from collections.abc import Iterator
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
@@ -55,9 +56,16 @@ def tap(
     clock: Clock = request.app.state.clock
     event, _created = taps.tap(found, clock.now())
     repo.session.commit()
-    verb = "Logged" if found.action_kind == "log" else "Done"
     undo = f"/tap/{found.id}/undo?t={t}&amp;e={event.id}"
-    return _page(f'<p>{verb}: {html.escape(found.label)}</p><p><a href="{undo}">Undo</a></p>')
+    label = html.escape(found.label)
+    if found.action_kind == "timer" and event.due_at is not None:
+        tz = ZoneInfo(request.app.state.settings.timezone)
+        ends = event.due_at.astimezone(tz)
+        line = f"<p>Timer: {label}</p><p>ends {ends:%H:%M}</p>"
+    else:
+        verb = "Logged" if found.action_kind == "log" else "Done"
+        line = f"<p>{verb}: {label}</p>"
+    return _page(f'{line}<p><a href="{undo}">Undo</a></p>')
 
 
 @router.get("/{tag}/undo", response_class=HTMLResponse)

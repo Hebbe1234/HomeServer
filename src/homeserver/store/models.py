@@ -890,14 +890,19 @@ class TapTagRow(Base):
 
     __tablename__ = "tap_tag"
     __table_args__ = (
-        CheckConstraint("action_kind IN ('log', 'ack')", name="ck_tap_tag_kind"),
+        CheckConstraint("action_kind IN ('log', 'ack', 'timer')", name="ck_tap_tag_kind"),
         CheckConstraint("action_kind <> 'ack' OR ack_key IS NOT NULL", name="ck_tap_tag_ack_key"),
+        CheckConstraint(
+            "action_kind <> 'timer' OR (timer_minutes IS NOT NULL AND timer_minutes > 0)",
+            name="ck_tap_tag_timer",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     label: Mapped[str] = mapped_column(String(200))
     action_kind: Mapped[str] = mapped_column(String(8))
     ack_key: Mapped[str | None] = mapped_column(String(100))
+    timer_minutes: Mapped[int | None] = mapped_column(Integer)
     token_hash: Mapped[str] = mapped_column(String(64))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
 
@@ -911,3 +916,4 @@ class TapEventRow(Base):
     tag_id: Mapped[int] = mapped_column(ForeignKey("tap_tag.id", ondelete="CASCADE"))
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

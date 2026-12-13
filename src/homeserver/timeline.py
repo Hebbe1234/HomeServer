@@ -14,6 +14,7 @@ from homeserver.core.config import Settings
 from homeserver.history import completions_from_snapshots
 from homeserver.queries import DEDUP_WINDOW, _day_bounds, _start_instant, list_events
 from homeserver.store.repo import Repository
+from homeserver.tap import TapRepo
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +266,25 @@ def github_adapter(
     ]
 
 
+def tap_adapter(
+    repo: Repository, settings: Settings, clock: Clock, start: datetime, end: datetime
+) -> list[TimelineEvent]:
+    """NFC tap events (undone ones skipped), titled by the tag label."""
+    tz = ZoneInfo(settings.timezone)
+    taps = TapRepo(repo.session).events(limit=500, since=start)
+    return [
+        TimelineEvent(
+            time=e.at.astimezone(tz),
+            source="tap",
+            kind=t.action_kind,
+            title=t.label,
+            summary=f"timer, {t.timer_minutes} min" if t.action_kind == "timer" else "tap",
+        )
+        for t, e in reversed(taps)
+        if e.at < end
+    ]
+
+
 ADAPTERS: dict[str, Adapter] = {
     "weather": weather_adapter,
     "calendar": calendar_adapter,
@@ -272,6 +292,7 @@ ADAPTERS: dict[str, Adapter] = {
     "garmin": garmin_adapter,
     "library": library_adapter,
     "github": github_adapter,
+    "tap": tap_adapter,
 }
 
 

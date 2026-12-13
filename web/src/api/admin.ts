@@ -209,3 +209,34 @@ export function cancelTask(number: number): Promise<ActionResult> {
 export function setTasteStruck(issue: number, struck: boolean): Promise<void> {
   return call<void>(`/taste/${issue}/${struck ? "strike" : "unstrike"}`, "POST");
 }
+
+export interface TapTag {
+  id: number;
+  label: string;
+  action: "log" | "ack" | "timer";
+  ack_key: string | null;
+  timer_minutes: number | null;
+  enabled: boolean;
+}
+
+export async function fetchTapTags(signal?: AbortSignal): Promise<TapTag[]> {
+  return (await call<{ tags: TapTag[] }>("/tap/tags", "GET", undefined, signal)).tags;
+}
+
+/** The token comes back once, in `path` (`/tap/<id>?t=<token>`); it is not stored anywhere else. */
+export function createTapTag(input: {
+  label: string;
+  action: TapTag["action"];
+  ack_key?: string;
+  timer_minutes?: number;
+}) {
+  return call<{ tag: TapTag; token: string; path: string }>("/tap/tags", "POST", input);
+}
+
+export function setTapTagEnabled(id: number, enabled: boolean): Promise<TapTag> {
+  return call<TapTag>(`/tap/tags/${id}/enabled`, "POST", { enabled });
+}
+
+export function rotateTapTag(id: number) {
+  return call<{ id: number; token: string; path: string }>(`/tap/tags/${id}/rotate`, "POST");
+}

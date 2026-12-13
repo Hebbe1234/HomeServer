@@ -8,9 +8,16 @@ from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.tap import KINDS, TapError, TapRepo
 
 
-def create(open_repo: OpenRepo, base_url: str, label: str, action: str, ack_key: str | None) -> str:
+def create(
+    open_repo: OpenRepo,
+    base_url: str,
+    label: str,
+    action: str,
+    ack_key: str | None,
+    minutes: int | None = None,
+) -> str:
     with open_repo() as repo:
-        tag, token = TapRepo(repo.session).create_tag(label, action, ack_key)
+        tag, token = TapRepo(repo.session).create_tag(label, action, ack_key, minutes)
         repo.session.commit()
     return f"{base_url.rstrip('/')}/tap/{tag.id}?t={token}"
 
@@ -40,6 +47,7 @@ def main(
     make.add_argument("label")
     make.add_argument("--action", dest="kind", choices=list(KINDS), default="log")
     make.add_argument("--ack-key", default=None, help="nudge key to acknowledge (action ack)")
+    make.add_argument("--minutes", type=int, default=None, help="timer length (action timer)")
     make.add_argument(
         "--base-url", default=None, help="public origin, https, e.g. https://hub.example"
     )
@@ -52,7 +60,7 @@ def main(
             base = args.base_url or (f"https://{cfg.public_host}" if cfg.public_host else None)
             if not base:
                 raise TapError("pass --base-url (no public_host is configured)")
-            print(create(opener, base, args.label, args.kind, args.ack_key))
+            print(create(opener, base, args.label, args.kind, args.ack_key, args.minutes))
         else:
             print("\n".join(listing(opener)))
     except TapError as exc:
