@@ -7,6 +7,7 @@ from homeserver.sources.github.admin import (
     GithubAdminClient,
     GithubAdminError,
     GithubRateLimited,
+    _excerpt,
     parse_children,
 )
 
@@ -219,3 +220,7 @@ async def test_list_taste_issues_error_hides_token() -> None:
         with pytest.raises(GithubAdminError) as err:
             await client.list_taste_issues("owner")
     assert TOKEN not in str(err.value)
+
+
+def test_excerpt_keeps_lines_starting_with_an_issue_number() -> None:
+    assert _excerpt("#123 is related\n## Heading\ntext") == "#123 is related text"

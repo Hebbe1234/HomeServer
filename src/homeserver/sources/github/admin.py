@@ -117,11 +117,12 @@ def _status(labels: set[str]) -> IdeaStatus:
 
 
 EXCERPT_LIMIT = 200
+_HEADING = re.compile(r"^\s*#{1,6}\s")  # a markdown heading, not "#123 is related"
 
 
 def _excerpt(body: str | None) -> str:
     """The first 200 characters of the issue body without markdown heading lines."""
-    lines = [ln for ln in (body or "").splitlines() if not ln.lstrip().startswith("#")]
+    lines = [ln for ln in (body or "").splitlines() if not _HEADING.match(ln)]
     text = " ".join(" ".join(lines).split())
     return text if len(text) <= EXCERPT_LIMIT else text[: EXCERPT_LIMIT - 1].rstrip() + "…"
 
