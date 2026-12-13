@@ -36,6 +36,8 @@ export interface ActionResult {
   labels: string[];
   state: string;
   board_synced: boolean;
+  /** The audit row this action wrote; Undo names it so it can never reverse something else. */
+  audit_id?: number;
 }
 
 export interface BulkResult {
@@ -49,6 +51,10 @@ export type IdeaAction = "auto-breakdown" | "approve" | "reject" | "park";
 export type AdminErrorKind = "missing-token" | "rejected-token" | "disabled" | "error";
 
 export class AdminError extends Error {
+  /** An approve whose first step worked and second failed: `auditIds` are the rows that did happen. */
+  partial = false;
+  auditIds: number[] = [];
+
   constructor(
     readonly kind: AdminErrorKind,
     message: string,
@@ -141,29 +147,32 @@ export function editIdea(
   return call<ActionResult>(`/ideas/${number}`, "PATCH", change);
 }
 
-export function undoLast(): Promise<{ number: number; action: string; labels: string[]; board_synced: boolean }> {
-  return call("/undo", "POST");
-}
-
-/** Approve always means approve plus auto-breakdown. `enabled` is forced on: a blind flip would switch it off. */
-export async function approveAndBreakdown(number: number): Promise<void> {
-  await runAction(number, "approve");
-  await runAction(number, "auto-breakdown", { enabled: true });
+export function undoLast(auditId?: number): Promise<{ number: number; action: string; labels: string[]; board_synced: boolean }> {
+  return call("/undo", "POST", auditId === undefined ? undefined : { audit_id: auditId });
 }
 
 /**
- * Reverse the owner's last decision: an approve was two audited steps (auto-breakdown, then approve), everything
- * else one. The hub pops "the last audit row", so each popped row is checked against `number`; on a mismatch it
- * stops (something else was decided in between) and says so.
+ * Approve always means approve plus auto-breakdown. `enabled` is forced on: a blind flip would switch it off.
+ * Returns the two audit ids (approve, then auto-breakdown). If only the second step fails the error is `partial`
+ * and carries the approve's audit id.
  */
-export async function undoDecision(action: IdeaAction, number: number): Promise<void> {
-  const expected: string[] = action === "approve" ? ["auto-breakdown", "approve"] : [action];
-  for (const want of expected) {
-    const r = await undoLast();
-    if (r.number !== number || r.action !== want) {
-      throw new AdminError("error", `Undo did not match #${number}: it reversed ${r.action} on #${r.number}. Check the list.`);
+export async function approveAndBreakdown(number: number): Promise<number[]> {
+  const first = await runAction(number, "approve");
+  try {
+    const second = await runAction(number, "auto-breakdown", { enabled: true });
+    return [first.audit_id, second.audit_id].filter((x): x is number => x !== undefined);
+  } catch (e) {
+    if (e instanceof AdminError) {
+      e.partial = true;
+      e.auditIds = first.audit_id === undefined ? [] : [first.audit_id];
     }
+    throw e;
   }
+}
+
+/** Reverse a decision by naming its audit rows, newest first; stops at the first refusal. */
+export async function undoDecision(auditIds: number[]): Promise<void> {
+  for (const id of [...auditIds].reverse()) await undoLast(id);
 }
 
 export interface Task {
