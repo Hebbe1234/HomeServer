@@ -233,7 +233,8 @@ export default function AdminPage() {
   const epoch = useRef(0); // bumped by every action; older list loads are then stale
   // Ideas the owner just decided: hidden from every server list until GitHub has caught up (or the TTL passes).
   const decided = useRef<Decided>(new Map());
-  const lastDecision = useRef<IdeaAction>("approve"); // what the review card's Undo has to reverse
+  const lastDecision = useRef<{ number: number; action: IdeaAction } | null>(null); // what the card's Undo reverses
+  const chain = useRef<Promise<unknown>>(Promise.resolve()); // card decisions go to GitHub one after another
   const [undoing, setUndoing] = useState(false);
 
   const fail = useCallback((e: unknown) => {
@@ -347,11 +348,11 @@ export default function AdminPage() {
     }
   };
 
-  /** A decision from the review card: the screen is already right (the card hides it), the server follows. */
+  /** A decision from the review card: the screen is already right (the card hides it), the server follows in order. */
   const decide = (number: number, action: Decision): Promise<void> => {
     setError(null);
     setStatus(null);
-    const snapshot = ideas;
+    const before = ideas?.find((i) => i.number === number);
     epoch.current += 1;
     setIdeas((list) => {
       if (!list) return list;
@@ -361,33 +362,46 @@ export default function AdminPage() {
       return applyOptimistic(list, [number], action, action === "park" ? true : undefined);
     });
     if (action === "reject") decided.current = markDecided(decided.current, [number], Date.now());
-    const write =
+    // One at a time: an approve is two audited steps and must stay next to each other, or Undo pops the wrong rows.
+    const write = chain.current.then(() =>
       action === "approve"
         ? approveAndBreakdown(number)
-        : runAction(number, action, action === "park" ? { enabled: true } : {}).then(() => undefined);
+        : runAction(number, action, action === "park" ? { enabled: true } : {}).then(() => undefined),
+    );
+    chain.current = write.catch(() => undefined);
     return write.then(
       () => {
-        lastDecision.current = action;
-        setLast(`${action} #${number}`);
+        lastDecision.current = { number, action };
       },
       (e: unknown) => {
         decided.current = unmarkDecided(decided.current, [number]);
-        if (snapshot) setIdeas(snapshot);
+        // Only this idea goes back to how it was; decisions made since keep their result.
+        if (before) {
+          setIdeas((list) => {
+            if (!list) return list;
+            return list.some((i) => i.number === number) ? list.map((i) => (i.number === number ? before : i)) : [...list, before];
+          });
+        }
         throw e;
       },
     );
   };
 
   const undoCard = () => {
-    const action = lastDecision.current;
-    undoDecision(action).then(
+    const last = lastDecision.current;
+    if (!last) return;
+    lastDecision.current = null;
+    undoDecision(last.action, last.number).then(
       () => {
-        setLast(null);
-        decided.current = new Map();
+        decided.current = unmarkDecided(decided.current, [last.number]); // only this idea; other rejects stay guarded
         epoch.current += 1;
         refresh(); // the idea has to come back from the server
       },
-      (e: unknown) => fail(e),
+      (e: unknown) => {
+        epoch.current += 1;
+        refresh(); // something else may have been reversed: show the real state
+        fail(e);
+      },
     );
   };
 

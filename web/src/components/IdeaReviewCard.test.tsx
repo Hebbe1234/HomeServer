@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -57,6 +57,14 @@ describe("IdeaReviewCard", () => {
     await userEvent.keyboard("arp");
     expect(onDecide).not.toHaveBeenCalled();
     screen.getByLabelText("note").remove();
+  });
+
+  it("ignores a held key: a repeat must not decide the next idea", async () => {
+    const { onDecide } = setup();
+    fireEvent.keyDown(document, { key: "r", repeat: true });
+    expect(onDecide).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "r" });
+    expect(onDecide).toHaveBeenCalledTimes(1);
   });
 
   it("shows an empty state", () => {

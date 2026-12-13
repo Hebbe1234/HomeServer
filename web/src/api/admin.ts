@@ -151,10 +151,19 @@ export async function approveAndBreakdown(number: number): Promise<void> {
   await runAction(number, "auto-breakdown", { enabled: true });
 }
 
-/** Reverse the owner's last decision: an approve was two audited steps, everything else one. */
-export async function undoDecision(action: IdeaAction): Promise<void> {
-  await undoLast();
-  if (action === "approve") await undoLast();
+/**
+ * Reverse the owner's last decision: an approve was two audited steps (auto-breakdown, then approve), everything
+ * else one. The hub pops "the last audit row", so each popped row is checked against `number`; on a mismatch it
+ * stops (something else was decided in between) and says so.
+ */
+export async function undoDecision(action: IdeaAction, number: number): Promise<void> {
+  const expected: string[] = action === "approve" ? ["auto-breakdown", "approve"] : [action];
+  for (const want of expected) {
+    const r = await undoLast();
+    if (r.number !== number || r.action !== want) {
+      throw new AdminError("error", `Undo did not match #${number}: it reversed ${r.action} on #${r.number}. Check the list.`);
+    }
+  }
 }
 
 export interface Task {

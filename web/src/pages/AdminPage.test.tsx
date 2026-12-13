@@ -340,6 +340,90 @@ describe("AdminPage", () => {
     expect(screen.getByRole("link", { name: "Idea 1" })).toBeInTheDocument();
   });
 
+  describe("review card decisions in a row", () => {
+    const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.url);
+
+    it("sends them one after another, so an approve's two steps stay together", async () => {
+      setAdminToken("tok");
+      ideas = [1, 2, 3].map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+      install();
+      const base = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url === "/admin/ideas/1/approve") await new Promise((r) => setTimeout(r, 40));
+          return base(url, init);
+        }),
+      );
+      render(<AdminPage />);
+      await screen.findByRole("button", { name: "Approve + breakdown" });
+      await userEvent.keyboard("a");
+      await userEvent.keyboard("r");
+      await waitFor(() => expect(posts()).toHaveLength(3));
+      expect(posts()).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown", "/admin/ideas/2/reject"]);
+    });
+
+    it("keeps the other rejects hidden when one decision is undone", async () => {
+      setAdminToken("tok");
+      ideas = [1, 2].map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+      install(); // the list stays stale: it keeps returning both ideas
+      const base = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          url === "/admin/undo"
+            ? new Response(JSON.stringify({ number: 2, action: "reject", labels: ["idea"], board_synced: true }))
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      await screen.findByRole("button", { name: "Approve + breakdown" });
+      await userEvent.keyboard("r");
+      await userEvent.keyboard("r");
+      await screen.findByText(/Rejected #2/);
+      await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
+      expect(list().queryByText("Idea 2")).toBeInTheDocument();
+      expect(list().queryByText("Idea 1")).not.toBeInTheDocument(); // still decided; the stale list must not bring it back
+    });
+
+    it("puts back only the idea whose decision failed, not later successes", async () => {
+      setAdminToken("tok");
+      ideas = [1, 2].map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+      install();
+      const base = globalThis.fetch;
+      let failFirst: () => void = () => {};
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string, init?: RequestInit) =>
+          url === "/admin/ideas/1/reject"
+            ? new Promise<Response>((resolve) => {
+                failFirst = () => resolve(new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 }));
+              })
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      await screen.findByRole("button", { name: "Approve + breakdown" });
+      await userEvent.keyboard("r"); // #1: pending
+      await userEvent.keyboard("r"); // #2: decided too
+      await waitFor(() => expect(list().queryByText("Idea 2")).not.toBeInTheDocument());
+      failFirst();
+      await waitFor(() => expect(list().getByText("Idea 1")).toBeInTheDocument());
+      expect(list().queryByText("Idea 2")).not.toBeInTheDocument();
+    });
+
+    it("leaves the Undo last button alone: the card's own Undo owns card decisions", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
+      install();
+      render(<AdminPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+      await screen.findByText(/Approved #1/);
+      expect(screen.getByRole("button", { name: "Undo last" })).toBeDisabled();
+    });
+  });
+
   it("brings a rejected idea back when the reject fails", async () => {
     setAdminToken("tok");
     install();

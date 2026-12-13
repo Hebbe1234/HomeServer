@@ -66,7 +66,7 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
       const action = KEYS[e.key.toLowerCase()];
       if (action) latest.current(action);
     };

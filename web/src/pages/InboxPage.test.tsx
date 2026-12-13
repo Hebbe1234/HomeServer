@@ -73,6 +73,14 @@ describe("InboxPage", () => {
     expect(within(card).getByText("1 of 1")).toBeInTheDocument();
   });
 
+  it("ignores a held key", async () => {
+    render(<InboxPage />);
+    await screen.findByRole("region", { name: "Inbox item" });
+    fireEvent.keyDown(document, { key: "d", repeat: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.some((c) => c.startsWith("POST"))).toBe(false);
+  });
+
   it("keeps the item and shows an error when Todoist fails", async () => {
     postStatus = 502;
     render(<InboxPage />);

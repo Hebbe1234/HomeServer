@@ -110,15 +110,44 @@ describe("approveAndBreakdown", () => {
 describe("undoDecision", () => {
   beforeEach(() => setAdminToken("tok"));
 
+  it("stops and fails when the audit rows it pops are not this decision's", async () => {
+    let n = 0;
+    const replies = [
+      { number: 99, action: "reject", labels: [], board_synced: true }, // someone else's row, not auto-breakdown #7
+    ];
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(replies[n++] ?? {}), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(undoDecision("approve", 7)).rejects.toThrow(/did not match/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts the two rows of an approve in order: auto-breakdown, then approve", async () => {
+    const replies = [
+      { number: 7, action: "auto-breakdown", labels: [], board_synced: true },
+      { number: 7, action: "approve", labels: [], board_synced: true },
+    ];
+    let n = 0;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(replies[n++]), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await undoDecision("approve", 7);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("undoes both steps of an approve", async () => {
-    const fetchMock = answer(200, { number: 7, action: "approve", labels: [], board_synced: true });
-    await undoDecision("approve");
+    const replies = [
+      { number: 7, action: "auto-breakdown", labels: [], board_synced: true },
+      { number: 7, action: "approve", labels: [], board_synced: true },
+    ];
+    let n = 0;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(replies[n++]), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await undoDecision("approve", 7);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("undoes one step for park and reject", async () => {
-    const fetchMock = answer(200, { number: 7, action: "park", labels: [], board_synced: true });
-    await undoDecision("reject");
+    const fetchMock = answer(200, { number: 7, action: "reject", labels: [], board_synced: true });
+    await undoDecision("reject", 7);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
