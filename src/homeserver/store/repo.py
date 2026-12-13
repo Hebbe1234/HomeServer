@@ -931,6 +931,13 @@ class Repository:
         )
         return [_papercut(r) for r in self._session.scalars(stmt)]
 
+    def papercuts_filed_since(self, since: datetime) -> int:
+        """Papercuts filed as issues at or after `since` (legacy rows have no issue number)."""
+        stmt = select(func.count()).where(
+            PapercutRow.issue_number.is_not(None), PapercutRow.filed_at >= since
+        )
+        return int(self._session.scalar(stmt) or 0)
+
     def mark_papercut_filed(self, papercut_id: int, issue_number: int, at: datetime) -> None:
         self._session.execute(
             update(PapercutRow)

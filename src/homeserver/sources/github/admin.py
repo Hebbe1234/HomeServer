@@ -118,6 +118,7 @@ def _status(labels: set[str]) -> IdeaStatus:
 
 
 EXCERPT_LIMIT = 200
+_PAPERCUT_MARKER = re.compile(r"<!-- papercut-id: (\d+) -->")
 _HEADING = re.compile(r"^\s*#{1,6}\s")  # a markdown heading, not "#123 is related"
 
 
@@ -152,7 +153,7 @@ def _to_idea(raw: dict[str, Any]) -> AdminIdea:
         status=_status(names),
         created_at=_created_at(raw),
         excerpt=_excerpt(raw.get("body")),
-        theme=_theme(str(raw.get("title", "")), raw.get("body")),
+        theme=_theme(str(raw.get("title", "")), None if "papercut" in names else raw.get("body")),
         papercut="papercut" in names,
     )
 
@@ -233,8 +234,10 @@ class GithubAdminClient:
         )
         out: list[TasteIssue] = []
         for r in raw:
-            if "pull_request" in r:
-                continue
+            if "pull_request" in r or any(
+                lb.get("name") == "papercut" for lb in r.get("labels", [])
+            ):
+                continue  # papercuts are the owner's own notes, not ideas to learn taste from
             number = int(r["number"])
             comments = (
                 await self._issue_pages(f"/repos/{self._repo}/issues/{number}/comments", {})
@@ -381,6 +384,18 @@ class GithubAdminClient:
         await self._request(
             "POST", f"/repos/{self._repo}/issues/{number}/comments", json={"body": body}
         )
+
+    async def papercut_issue_numbers(self) -> dict[int, int]:
+        """Papercut id to issue number, read from the `papercut-id` marker in each issue."""
+        raw = await self._issue_pages(
+            f"/repos/{self._repo}/issues", {"labels": "papercut", "state": "all"}
+        )
+        found: dict[int, int] = {}
+        for r in raw:
+            m = _PAPERCUT_MARKER.search(str(r.get("body") or ""))
+            if m and "pull_request" not in r:
+                found.setdefault(int(m.group(1)), int(r["number"]))
+        return found
 
     async def create_issue(self, title: str, body: str, labels: list[str]) -> IssueState:
         return _to_state(
