@@ -34,6 +34,8 @@ describe("PruningReview", () => {
     render(<PruningReview />);
     expect(await screen.findByText("scrapey")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /\(due\)/ })).toBeInTheDocument();
+    expect(screen.getByText(/to review/)).toBeInTheDocument();
+    expect(screen.getByLabelText("needs attention")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "mute fuel" })).toHaveAttribute("aria-pressed", "true");
 
     // Reverse the mute from the same section.

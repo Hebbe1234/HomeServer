@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { Fold } from "./Fold";
 import {
   addCirclePerson,
   deleteCirclePerson,
@@ -10,7 +11,11 @@ import {
   type CirclePerson,
 } from "../api/circlePeople";
 
-const splitList = (text: string) => text.split(",").map((s) => s.trim()).filter(Boolean);
+const splitList = (text: string) =>
+  text
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 function Row({
   name,
@@ -30,16 +35,26 @@ function Row({
   const muted = person?.muted ?? false;
 
   // Birthday people get a settings row on first change; people who already have one are patched.
-  const change = (patch: { aliases?: string[]; muted?: boolean; target_gap_days?: number | null }) =>
+  const change = (patch: {
+    aliases?: string[];
+    muted?: boolean;
+    target_gap_days?: number | null;
+  }) =>
     run(() =>
       person
         ? patchCirclePerson(person.id, patch)
-        : addCirclePerson({ name, birthday_id: entry?.birthday_id ?? null, ...patch }),
+        : addCirclePerson({
+            name,
+            birthday_id: entry?.birthday_id ?? null,
+            ...patch,
+          }),
     );
   const saveGap = () => {
     const days = gap.trim() === "" ? null : Number(gap);
     if (days !== null && !Number.isInteger(days)) {
-      run(() => Promise.reject(new Error("Target gap must be a whole number of days")));
+      run(() =>
+        Promise.reject(new Error("Target gap must be a whole number of days")),
+      );
       return;
     }
     change({ target_gap_days: days });
@@ -56,7 +71,11 @@ function Row({
           value={aliases}
           onChange={(e) => setAliases(e.target.value)}
         />
-        <button className="adm-btn" type="button" onClick={() => change({ aliases: splitList(aliases) })}>
+        <button
+          className="adm-btn"
+          type="button"
+          onClick={() => change({ aliases: splitList(aliases) })}
+        >
           Save aliases
         </button>
         <input
@@ -72,11 +91,20 @@ function Row({
         </button>
       </div>
       <div className="net-actions">
-        <button className="adm-btn" type="button" aria-pressed={muted} onClick={() => change({ muted: !muted })}>
+        <button
+          className="adm-btn"
+          type="button"
+          aria-pressed={muted}
+          onClick={() => change({ muted: !muted })}
+        >
           {muted ? `Unmute ${name}` : `Mute ${name}`}
         </button>
         {person && (
-          <button className="adm-btn" type="button" onClick={() => run(() => deleteCirclePerson(person.id))}>
+          <button
+            className="adm-btn"
+            type="button"
+            onClick={() => run(() => deleteCirclePerson(person.id))}
+          >
             {person.birthday_id === null ? `Remove ${name}` : `Reset ${name}`}
           </button>
         )}
@@ -86,7 +114,9 @@ function Row({
 }
 
 function detailOf(e: CircleEntry): string {
-  const gap = e.target_gap_days ? `target ${e.target_gap_days} days` : `usually every ${Math.round(e.typical_gap_days)} days`;
+  const gap = e.target_gap_days
+    ? `target ${e.target_gap_days} days`
+    : `usually every ${Math.round(e.typical_gap_days)} days`;
   return `last seen ${e.last_seen}, ${gap}, ${e.count} meetings`;
 }
 
@@ -97,7 +127,10 @@ export default function CirclePeople() {
   const [name, setName] = useState("");
   const [newAliases, setNewAliases] = useState("");
 
-  const load = useCallback(() => fetchCircleAdmin().then(setData, () => {}), []);
+  const load = useCallback(
+    () => fetchCircleAdmin().then(setData, () => {}),
+    [],
+  );
   useEffect(() => {
     void load();
   }, [load]);
@@ -110,7 +143,8 @@ export default function CirclePeople() {
         setError(null);
         return load();
       },
-      (e: unknown) => setError(e instanceof Error ? e.message : "Could not save"),
+      (e: unknown) =>
+        setError(e instanceof Error ? e.message : "Could not save"),
     );
   };
   const add = () => {
@@ -128,7 +162,16 @@ export default function CirclePeople() {
   const rows = data.entries.map((e) => {
     const person = e.person_id === null ? undefined : byId.get(e.person_id);
     if (person) shownIds.add(person.id);
-    return <Row key={`e:${e.name}`} name={e.name} detail={detailOf(e)} person={person} entry={e} run={run} />;
+    return (
+      <Row
+        key={`e:${e.name}`}
+        name={e.name}
+        detail={detailOf(e)}
+        person={person}
+        entry={e}
+        run={run}
+      />
+    );
   });
   // Muted people and people added without enough meetings yet have a row but no stats.
   const others = data.people
@@ -137,7 +180,11 @@ export default function CirclePeople() {
       <Row
         key={`p:${p.id}`}
         name={p.name}
-        detail={p.muted ? "muted" : "needs at least 3 meetings with this name or alias"}
+        detail={
+          p.muted
+            ? "muted"
+            : "needs at least 3 meetings with this name or alias"
+        }
         person={p}
         entry={undefined}
         run={run}
@@ -145,41 +192,49 @@ export default function CirclePeople() {
     ));
 
   return (
-    <section className="adm-dead" aria-label="Circle">
-      <h2>Circle</h2>
-      <p className="adm-sub">
-        People you meet, found from calendar titles. Birthday people are included automatically. Muting hides a
-        person from the overdue list, the weekly review and the Sunday line.
-      </p>
-      {error && (
-        <p className="net-error" role="alert">
-          {error}
+    <Fold
+      title={"Circle"}
+      status={`${data.people.length} people`}
+      attention={false}
+    >
+      <section className="adm-dead" aria-label="Circle">
+        <p className="adm-sub">
+          People you meet, found from calendar titles. Birthday people are
+          included automatically. Muting hides a person from the overdue list,
+          the weekly review and the Sunday line.
         </p>
-      )}
-      <ul className="net-list">
-        {rows}
-        {others}
-      </ul>
-      {rows.length + others.length === 0 && <p className="adm-sub">Nobody has three meetings yet.</p>}
-      <div className="adm-add">
-        <input
-          className="net-input"
-          aria-label="New person"
-          placeholder="Name (not in birthdays)"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <input
-          className="net-input"
-          aria-label="New person aliases"
-          placeholder="Aliases, comma separated"
-          value={newAliases}
-          onChange={(e) => setNewAliases(e.target.value)}
-        />
-        <button className="adm-btn" type="button" onClick={add}>
-          Add person
-        </button>
-      </div>
-    </section>
+        {error && (
+          <p className="net-error" role="alert">
+            {error}
+          </p>
+        )}
+        <ul className="net-list">
+          {rows}
+          {others}
+        </ul>
+        {rows.length + others.length === 0 && (
+          <p className="adm-sub">Nobody has three meetings yet.</p>
+        )}
+        <div className="adm-add">
+          <input
+            className="net-input"
+            aria-label="New person"
+            placeholder="Name (not in birthdays)"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <input
+            className="net-input"
+            aria-label="New person aliases"
+            placeholder="Aliases, comma separated"
+            value={newAliases}
+            onChange={(e) => setNewAliases(e.target.value)}
+          />
+          <button className="adm-btn" type="button" onClick={add}>
+            Add person
+          </button>
+        </div>
+      </section>
+    </Fold>
   );
 }

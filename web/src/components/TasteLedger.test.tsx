@@ -61,6 +61,7 @@ describe("TasteLedger", () => {
     expect(screen.getByText(/#2 Money digest/)).toBeInTheDocument();
     expect(screen.getByText(/rejected, waited 3 days/)).toBeInTheDocument();
     expect(screen.getByText("not for me")).toBeInTheDocument();
+    expect(screen.getByText(/\d+ themes?/)).toBeInTheDocument();
   });
 
   it("strikes a row out, refetches and shows the new stats; restore reverses it", async () => {

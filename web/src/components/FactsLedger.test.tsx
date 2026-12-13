@@ -40,6 +40,7 @@ describe("FactsLedger", () => {
     expect(screen.getByText(/never confirmed/i)).toBeInTheDocument();
     expect(screen.getAllByText(/weather, sky/)).toHaveLength(2);
     expect(screen.getByText(/confirmed 2026-06-01/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/due for a check|all confirmed/i).length).toBeGreaterThan(0);
   });
 
   it("stays hidden when the hub has no ledger", async () => {

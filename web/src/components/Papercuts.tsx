@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 
+import { Fold } from "./Fold";
 import { formatAge } from "../age";
-import { dismissPapercut, fetchPapercuts, type Papercut } from "../api/papercuts";
+import {
+  dismissPapercut,
+  fetchPapercuts,
+  type Papercut,
+} from "../api/papercuts";
 
 /** Admin section "Papercuts": undismissed annoyances with their context; hidden when there are none. */
 export default function Papercuts() {
@@ -30,32 +35,43 @@ export default function Papercuts() {
   }
 
   return (
-    <section className="adm-dead" aria-label="Papercuts">
-      <h2>Papercuts</h2>
-      <p className="adm-sub">Small annoyances logged on the spot, with where they happened.</p>
-      {error && (
-        <p className="net-error" role="alert">
-          {error}
+    <Fold
+      title={"Papercuts"}
+      status={`${items.length} logged`}
+      attention={false}
+    >
+      <section className="adm-dead" aria-label="Papercuts">
+        <p className="adm-sub">
+          Small annoyances logged on the spot, with where they happened.
         </p>
-      )}
-      <ul className="net-list">
-        {items.map((p) => {
-          const where = [p.screen, p.card].filter(Boolean).join(" / ");
-          return (
-            <li key={p.id} className="net-item">
-              <strong>{p.text ?? "(no note)"}</strong>{" "}
-              <span className="adm-sub">
-                {where ? `${where}, ` : ""}
-                {p.device_kind ? `${p.device_kind}, ` : ""}
-                {formatAge(p.created_at, now)} ago
-              </span>{" "}
-              <button className="adm-btn" type="button" onClick={() => void dismiss(p.id)}>
-                Dismiss
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+        {error && (
+          <p className="net-error" role="alert">
+            {error}
+          </p>
+        )}
+        <ul className="net-list">
+          {items.map((p) => {
+            const where = [p.screen, p.card].filter(Boolean).join(" / ");
+            return (
+              <li key={p.id} className="net-item">
+                <strong>{p.text ?? "(no note)"}</strong>{" "}
+                <span className="adm-sub">
+                  {where ? `${where}, ` : ""}
+                  {p.device_kind ? `${p.device_kind}, ` : ""}
+                  {formatAge(p.created_at, now)} ago
+                </span>{" "}
+                <button
+                  className="adm-btn"
+                  type="button"
+                  onClick={() => void dismiss(p.id)}
+                >
+                  Dismiss
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </Fold>
   );
 }

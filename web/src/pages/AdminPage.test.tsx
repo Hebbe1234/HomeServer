@@ -87,6 +87,21 @@ describe("AdminPage", () => {
     expect(localStorage.getItem("homeserver.adminToken")).toBeNull();
   });
 
+  it("opens on the review card with the rest folded away under one-line headings", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    const card = await screen.findByRole("region", { name: "Ideas to review" });
+    const main = card.parentElement as HTMLElement;
+    const firstSection = main.querySelector("section, details") as HTMLElement;
+    expect(firstSection).toBe(card);
+    for (const title of ["All ideas", "Add idea", "Undo and token"]) {
+      const heading = screen.getByRole("heading", { name: title });
+      expect(heading.closest("details")).not.toHaveAttribute("open");
+    }
+    expect(screen.getByText("3 open")).toBeInTheDocument();
+  });
+
   it("filters the list without reloading", async () => {
     setAdminToken("tok");
     install();

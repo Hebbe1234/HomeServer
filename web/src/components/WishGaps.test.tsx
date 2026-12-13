@@ -25,6 +25,7 @@ describe("WishGaps", () => {
     expect(screen.getByText("get_x")).toBeInTheDocument();
     expect(screen.getByText(/5 gaps, last seen 3 days ago/)).toBeInTheDocument();
     expect(screen.getByText(/silently broken/)).toBeInTheDocument();
+    expect(screen.getByText("3 asked but missing")).toBeInTheDocument();
   });
 
   it("renders nothing when there are no gaps", async () => {

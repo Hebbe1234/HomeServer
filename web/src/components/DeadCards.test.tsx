@@ -54,6 +54,7 @@ describe("DeadCards", () => {
     render(<DeadCards />);
     expect(await screen.findByText("fresh-air")).toBeInTheDocument();
     expect(screen.getByText(/30 views, 0 actions/)).toBeInTheDocument();
+    expect(screen.getByText("1 unused")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retire this" }));
     expect(posts).toEqual(["/ui-engagement/fresh-air/retire"]);
     expect(await screen.findByRole("button", { name: "Restore" })).toBeInTheDocument();

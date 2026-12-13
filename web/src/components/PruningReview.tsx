@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 
-import { answerPruning, fetchPruning, type PruningReview as Review, type PruningRow, type Verdict } from "../api/pruning";
+import { Fold } from "./Fold";
+import {
+  answerPruning,
+  fetchPruning,
+  type PruningReview as Review,
+  type PruningRow,
+  type Verdict,
+} from "../api/pruning";
 
 const VERDICTS: Verdict[] = ["keep", "mute", "retire"];
 
@@ -28,11 +35,16 @@ export default function PruningReview() {
   async function answer(row: PruningRow, verdict: Verdict) {
     try {
       await answerPruning(row, verdict);
-      setData((d) =>
-        d && {
-          ...d,
-          rows: d.rows.map((r) => (r.kind === row.kind && r.name === row.name ? { ...r, answer: verdict } : r)),
-        },
+      setData(
+        (d) =>
+          d && {
+            ...d,
+            rows: d.rows.map((r) =>
+              r.kind === row.kind && r.name === row.name
+                ? { ...r, answer: verdict }
+                : r,
+            ),
+          },
       );
       setError(null);
     } catch (e) {
@@ -41,41 +53,46 @@ export default function PruningReview() {
   }
 
   return (
-    <section className="adm-dead" aria-label="Pruning review">
-      <h2>Pruning review{data.snapshot.due ? " (due)" : ""}</h2>
-      <p className="adm-sub">
-        Last {data.window_days} days. Mute stops showing it, retire files a task to remove it. Answer keep to undo a
-        mute.
-      </p>
-      {error && (
-        <p className="net-error" role="alert">
-          {error}
+    <Fold
+      title={`Pruning review${data.snapshot.due ? " (due)" : ""}`}
+      status={`${data.rows.length} to review`}
+      attention={data.snapshot.due}
+    >
+      <section className="adm-dead" aria-label="Pruning review">
+        <p className="adm-sub">
+          Last {data.window_days} days. Mute stops showing it, retire files a
+          task to remove it. Answer keep to undo a mute.
         </p>
-      )}
-      <ul className="net-list">
-        {data.rows.map((r) => (
-          <li key={`${r.kind}:${r.name}`} className="net-item">
-            <strong>{r.name}</strong>{" "}
-            <span className="adm-sub">
-              {r.kind}, {usage(r)}. Suggested {r.verdict} ({r.reason})
-            </span>
-            <div className="net-actions">
-              {VERDICTS.map((v) => (
-                <button
-                  key={v}
-                  className="adm-btn"
-                  type="button"
-                  aria-pressed={r.answer === v}
-                  aria-label={`${v} ${r.name}`}
-                  onClick={() => void answer(r, v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+        {error && (
+          <p className="net-error" role="alert">
+            {error}
+          </p>
+        )}
+        <ul className="net-list">
+          {data.rows.map((r) => (
+            <li key={`${r.kind}:${r.name}`} className="net-item">
+              <strong>{r.name}</strong>{" "}
+              <span className="adm-sub">
+                {r.kind}, {usage(r)}. Suggested {r.verdict} ({r.reason})
+              </span>
+              <div className="net-actions">
+                {VERDICTS.map((v) => (
+                  <button
+                    key={v}
+                    className="adm-btn"
+                    type="button"
+                    aria-pressed={r.answer === v}
+                    aria-label={`${v} ${r.name}`}
+                    onClick={() => void answer(r, v)}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Fold>
   );
 }

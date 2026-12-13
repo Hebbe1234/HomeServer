@@ -15,7 +15,7 @@ export function Fold({ title, status, attention = false, defaultOpen = false, ch
   return (
     <details className="fold" open={defaultOpen || undefined}>
       <summary className="fold-summary">
-        <span className="fold-title">{title}</span>
+        <h2 className="fold-title">{title}</h2>
         {attention && <span className="fold-attn" role="img" aria-label="needs attention" />}
         {status && <span className="fold-status">{status}</span>}
       </summary>

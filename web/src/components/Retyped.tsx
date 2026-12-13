@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { Fold } from "./Fold";
 import {
   acceptRetyped,
   dismissRetyped,
@@ -14,7 +15,9 @@ const day = (iso: string) => iso.slice(0, 10);
 export default function Retyped() {
   const [items, setItems] = useState<RetypedPattern[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(
+    null,
+  );
   const [copied, setCopied] = useState<number | null>(null);
 
   useEffect(() => {
@@ -28,7 +31,9 @@ export default function Retyped() {
   if (!items || items.length === 0) return null;
 
   const patch = (id: number, change: Partial<RetypedPattern>) =>
-    setItems((cur) => cur && cur.map((p) => (p.id === id ? { ...p, ...change } : p)));
+    setItems(
+      (cur) => cur && cur.map((p) => (p.id === id ? { ...p, ...change } : p)),
+    );
 
   async function run(action: () => Promise<void>) {
     try {
@@ -66,76 +71,113 @@ export default function Retyped() {
     });
 
   return (
-    <section className="adm-dead" aria-label="Retyped">
-      <h2>Retyped</h2>
-      <p className="adm-sub">
-        Instructions you typed to Claude in three different weeks. Accept shows a draft line to paste into a memory file
-        or CLAUDE.md; nothing is written for you.
-      </p>
-      {error && (
-        <p className="net-error" role="alert">
-          {error}
+    <Fold
+      title={"Retyped"}
+      status={
+        items === null
+          ? "loading"
+          : `${items.length} pattern${items.length === 1 ? "" : "s"}`
+      }
+      attention={false}
+    >
+      <section className="adm-dead" aria-label="Retyped">
+        <p className="adm-sub">
+          Instructions you typed to Claude in three different weeks. Accept
+          shows a draft line to paste into a memory file or CLAUDE.md; nothing
+          is written for you.
         </p>
-      )}
-      <ul className="net-list">
-        {items.map((p) => (
-          <li key={p.id} className="net-item">
-            <strong>{p.count} times</strong>{" "}
-            <span className="adm-sub">
-              {day(p.first_seen)} to {day(p.last_seen)}
-            </span>
-            <ul>
-              {p.quotes.map((q) => (
-                <li key={q}>{q}</li>
-              ))}
-            </ul>
-            {editing?.id === p.id ? (
-              <div className="net-actions">
-                <textarea
-                  aria-label="Draft line"
-                  value={editing.text}
-                  maxLength={500}
-                  onChange={(e) => setEditing({ id: p.id, text: e.target.value })}
-                />
-                <button className="adm-btn" type="button" onClick={() => void saveEdit()}>
-                  Save
-                </button>
-                <button className="adm-btn" type="button" onClick={() => setEditing(null)}>
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <>
-                {p.status === "accepted" && (
-                  <p>
-                    Draft: <q>{p.draft_text}</q>{" "}
-                    <button className="adm-btn" type="button" onClick={() => void copy(p)}>
-                      {copied === p.id ? "Copied" : "Copy draft"}
-                    </button>
-                  </p>
-                )}
+        {error && (
+          <p className="net-error" role="alert">
+            {error}
+          </p>
+        )}
+        <ul className="net-list">
+          {items.map((p) => (
+            <li key={p.id} className="net-item">
+              <strong>{p.count} times</strong>{" "}
+              <span className="adm-sub">
+                {day(p.first_seen)} to {day(p.last_seen)}
+              </span>
+              <ul>
+                {p.quotes.map((q) => (
+                  <li key={q}>{q}</li>
+                ))}
+              </ul>
+              {editing?.id === p.id ? (
                 <div className="net-actions">
-                  {p.status === "new" && (
-                    <button className="adm-btn" type="button" onClick={() => void accept(p)}>
-                      Accept
-                    </button>
-                  )}
+                  <textarea
+                    aria-label="Draft line"
+                    value={editing.text}
+                    maxLength={500}
+                    onChange={(e) =>
+                      setEditing({ id: p.id, text: e.target.value })
+                    }
+                  />
                   <button
                     className="adm-btn"
                     type="button"
-                    onClick={() => setEditing({ id: p.id, text: p.draft_text ?? p.quotes[0] ?? "" })}
+                    onClick={() => void saveEdit()}
                   >
-                    Edit
+                    Save
                   </button>
-                  <button className="adm-btn" type="button" onClick={() => void dismiss(p)}>
-                    Dismiss
+                  <button
+                    className="adm-btn"
+                    type="button"
+                    onClick={() => setEditing(null)}
+                  >
+                    Cancel
                   </button>
                 </div>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+              ) : (
+                <>
+                  {p.status === "accepted" && (
+                    <p>
+                      Draft: <q>{p.draft_text}</q>{" "}
+                      <button
+                        className="adm-btn"
+                        type="button"
+                        onClick={() => void copy(p)}
+                      >
+                        {copied === p.id ? "Copied" : "Copy draft"}
+                      </button>
+                    </p>
+                  )}
+                  <div className="net-actions">
+                    {p.status === "new" && (
+                      <button
+                        className="adm-btn"
+                        type="button"
+                        onClick={() => void accept(p)}
+                      >
+                        Accept
+                      </button>
+                    )}
+                    <button
+                      className="adm-btn"
+                      type="button"
+                      onClick={() =>
+                        setEditing({
+                          id: p.id,
+                          text: p.draft_text ?? p.quotes[0] ?? "",
+                        })
+                      }
+                    >
+                      Edit
+                    </button>
+                    <button
+                      className="adm-btn"
+                      type="button"
+                      onClick={() => void dismiss(p)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Fold>
   );
 }

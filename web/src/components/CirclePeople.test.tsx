@@ -48,6 +48,7 @@ describe("CirclePeople", () => {
     expect(screen.getByRole("button", { name: "Unmute Lars" })).toBeInTheDocument();
     expect(screen.getByText(/needs at least 3 meetings/)).toBeInTheDocument();
     expect(screen.getByLabelText("Aliases for Pia")).toHaveValue("Pi");
+    expect(screen.getByText("3 people")).toBeInTheDocument();
   });
 
   it("mutes a birthday person by creating settings, and a person with settings by patching", async () => {

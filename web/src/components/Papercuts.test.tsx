@@ -28,6 +28,7 @@ describe("Papercuts", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<Papercuts />);
     expect(await screen.findByText("note covers task")).toBeInTheDocument();
+    expect(screen.getByText("2 logged")).toBeInTheDocument();
     expect(screen.getByText("(no note)")).toBeInTheDocument();
     expect(screen.getAllByText(/day \/ weather, tablet, 3 days ago/)).toHaveLength(2);
 

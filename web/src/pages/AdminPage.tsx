@@ -18,6 +18,7 @@ import {
   type Idea,
   type IdeaAction,
 } from "../api/admin";
+import { Fold } from "../components/Fold";
 import { IdeaReviewCard, type Decision } from "../components/IdeaReviewCard";
 import {
   applyFilters,
@@ -426,32 +427,96 @@ export default function AdminPage() {
         <h1 className="source-title">Admin</h1>
         <p className="source-updated">Inbox: {inbox}</p>
       </header>
-      <div className="adm-bar">
-        <button className="adm-btn" type="button" onClick={undo} disabled={last === null || undoing}>
-          Undo last
-        </button>
-        {last && <span className="adm-sub">Last: {last}</span>}
-        {status && <span className="adm-sub" role="status">{status}</span>}
-        <button
-          className="adm-btn"
-          type="button"
-          onClick={() => {
-            clearAdminToken();
-            setNotice(null);
-            setIdeas(null);
-            setHasToken(false);
-          }}
-        >
-          Forget token
-        </button>
-      </div>
-      {error && <p className="net-error" role="alert">{error}</p>}
-      <AddForm onDone={refresh} onError={setError} />
       <IdeaReviewCard
         queue={(ideas ?? []).filter((i) => i.status === "inbox").sort(byAge)}
         onDecide={decide}
         onUndo={undoCard}
       />
+      {error && <p className="net-error" role="alert">{error}</p>}
+      {status && <p className="adm-sub" role="status">{status}</p>}
+      <Fold title="All ideas" status={ideas === null ? "loading" : `${shown.length} open`}>
+        <div className="adm-filters">
+          <Select label="Origin" value={filters.origin} options={["agent", "owner"]} onChange={(origin) => setFilters({ ...filters, origin })} />
+          <Select label="Status" value={filters.status} options={["inbox", "breakdown", "parked", "ready"]} onChange={(s) => setFilters({ ...filters, status: s })} />
+          {triState("Epic", filters.epic, (epic) => setFilters({ ...filters, epic }))}
+          {triState("Needs human", filters.needsHuman, (needsHuman) => setFilters({ ...filters, needsHuman }))}
+        </div>
+        {picked.length > 0 && (
+          <div className="adm-bulk" role="group" aria-label="Bulk actions">
+            <span>{picked.length} selected</span>
+            <button className="adm-btn" type="button" onClick={() => act(picked, "approve")}>Approve selected</button>
+            <button className="adm-btn" type="button" onClick={() => act(picked, "park", { enabled: true })}>Park selected</button>
+            <button className="adm-btn" type="button" onClick={() => act(picked, "auto-breakdown", { enabled: true })}>Breakdown selected</button>
+            <button className="adm-btn" type="button" onClick={() => act(picked, "reject")}>Reject selected</button>
+            <ShipWhatIfMarker ideas={picked.length} />
+          </div>
+        )}
+        {picked.length === 0 && <ShipWhatIfMarker ideas={1} />}
+        {ideas === null && !error && <p className="empty">Loading…</p>}
+        {ideas !== null && shown.length === 0 && <p className="empty">No ideas match</p>}
+        <ul className="net-list" aria-label="All ideas">
+          {shown.map((i) => (
+            <li key={i.number} className="net-item" data-status={i.status}>
+              <label className="adm-check">
+                <input type="checkbox" aria-label={`Select #${i.number}`} checked={selected.has(i.number)} onChange={() => setSelected(toggleSelected(selected, i.number))} />
+                <a href={i.url}>#{i.number}</a> {i.title}
+              </label>
+              <p>
+                {[
+                  i.origin,
+                  i.status,
+                  i.labels.includes("auto-breakdown") && "auto-breakdown",
+                  i.labels.includes("parked") && i.status !== "parked" && "parked",
+                  i.epic && "epic",
+                  i.needs_human && "needs human",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+              <div className="net-actions">
+                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "approve")}>Approve</button>
+                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "reject")}>Reject</button>
+                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "park", { enabled: !i.labels.includes("parked") })}>Park</button>
+                <button
+                  className="adm-btn"
+                  type="button"
+                  aria-pressed={i.labels.includes("auto-breakdown")}
+                  disabled={busy.has(i.number)}
+                  onClick={() => act([i.number], "auto-breakdown", { enabled: !i.labels.includes("auto-breakdown") })}
+                >
+                  Auto-breakdown
+                </button>
+                <button className="adm-btn" type="button" onClick={() => setEditing(editing === i.number ? null : i.number)}>Edit</button>
+                {i.epic && (
+                  <button
+                    className="adm-btn"
+                    type="button"
+                    aria-expanded={expanded.has(i.number)}
+                    onClick={() => setExpanded(toggleSelected(expanded, i.number))}
+                  >
+                    Children
+                  </button>
+                )}
+              </div>
+              {editing === i.number && (
+                <EditForm
+                  idea={i}
+                  onDone={() => {
+                    setEditing(null);
+                    setLast(`edit #${i.number}`);
+                    refresh();
+                  }}
+                  onError={setError}
+                />
+              )}
+              {expanded.has(i.number) && <ChildList epic={i.number} />}
+            </li>
+          ))}
+        </ul>
+      </Fold>
+      <Fold title="Add idea">
+        <AddForm onDone={refresh} onError={setError} />
+      </Fold>
       <BoxPetHubCard />
       <FieldWarnings />
       <FactsLedger />
@@ -467,84 +532,26 @@ export default function AdminPage() {
       <p className="adm-sub">
         <a href="#/s/gaps">Data completeness</a>: which days each source collected data
       </p>
-      <div className="adm-filters">
-        <Select label="Origin" value={filters.origin} options={["agent", "owner"]} onChange={(origin) => setFilters({ ...filters, origin })} />
-        <Select label="Status" value={filters.status} options={["inbox", "breakdown", "parked", "ready"]} onChange={(s) => setFilters({ ...filters, status: s })} />
-        {triState("Epic", filters.epic, (epic) => setFilters({ ...filters, epic }))}
-        {triState("Needs human", filters.needsHuman, (needsHuman) => setFilters({ ...filters, needsHuman }))}
-      </div>
-      {picked.length > 0 && (
-        <div className="adm-bulk" role="group" aria-label="Bulk actions">
-          <span>{picked.length} selected</span>
-          <button className="adm-btn" type="button" onClick={() => act(picked, "approve")}>Approve selected</button>
-          <button className="adm-btn" type="button" onClick={() => act(picked, "park", { enabled: true })}>Park selected</button>
-          <button className="adm-btn" type="button" onClick={() => act(picked, "auto-breakdown", { enabled: true })}>Breakdown selected</button>
-          <button className="adm-btn" type="button" onClick={() => act(picked, "reject")}>Reject selected</button>
-          <ShipWhatIfMarker ideas={picked.length} />
+      <Fold title="Undo and token" status={last ? `last: ${last}` : "nothing to undo"}>
+        <div className="adm-bar">
+          <button className="adm-btn" type="button" onClick={undo} disabled={last === null || undoing}>
+            Undo last
+          </button>
+          {last && <span className="adm-sub">Last: {last}</span>}
+          <button
+            className="adm-btn"
+            type="button"
+            onClick={() => {
+              clearAdminToken();
+              setNotice(null);
+              setIdeas(null);
+              setHasToken(false);
+            }}
+          >
+            Forget token
+          </button>
         </div>
-      )}
-      {picked.length === 0 && <ShipWhatIfMarker ideas={1} />}
-      {ideas === null && !error && <p className="empty">Loading…</p>}
-      {ideas !== null && shown.length === 0 && <p className="empty">No ideas match</p>}
-      <ul className="net-list" aria-label="All ideas">
-        {shown.map((i) => (
-          <li key={i.number} className="net-item" data-status={i.status}>
-            <label className="adm-check">
-              <input type="checkbox" aria-label={`Select #${i.number}`} checked={selected.has(i.number)} onChange={() => setSelected(toggleSelected(selected, i.number))} />
-              <a href={i.url}>#{i.number}</a> {i.title}
-            </label>
-            <p>
-              {[
-                i.origin,
-                i.status,
-                i.labels.includes("auto-breakdown") && "auto-breakdown",
-                i.labels.includes("parked") && i.status !== "parked" && "parked",
-                i.epic && "epic",
-                i.needs_human && "needs human",
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            </p>
-            <div className="net-actions">
-              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "approve")}>Approve</button>
-              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "reject")}>Reject</button>
-              <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "park", { enabled: !i.labels.includes("parked") })}>Park</button>
-              <button
-                className="adm-btn"
-                type="button"
-                aria-pressed={i.labels.includes("auto-breakdown")}
-                disabled={busy.has(i.number)}
-                onClick={() => act([i.number], "auto-breakdown", { enabled: !i.labels.includes("auto-breakdown") })}
-              >
-                Auto-breakdown
-              </button>
-              <button className="adm-btn" type="button" onClick={() => setEditing(editing === i.number ? null : i.number)}>Edit</button>
-              {i.epic && (
-                <button
-                  className="adm-btn"
-                  type="button"
-                  aria-expanded={expanded.has(i.number)}
-                  onClick={() => setExpanded(toggleSelected(expanded, i.number))}
-                >
-                  Children
-                </button>
-              )}
-            </div>
-            {editing === i.number && (
-              <EditForm
-                idea={i}
-                onDone={() => {
-                  setEditing(null);
-                  setLast(`edit #${i.number}`);
-                  refresh();
-                }}
-                onError={setError}
-              />
-            )}
-            {expanded.has(i.number) && <ChildList epic={i.number} />}
-          </li>
-        ))}
-      </ul>
+      </Fold>
     </div>
   );
 }

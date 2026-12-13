@@ -26,6 +26,7 @@ describe("DeadSeries", () => {
     expect(screen.getAllByRole("button", { name: "Keep" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Fortnightly" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "End" })).toHaveLength(2);
+    expect(screen.getByText("2 going quiet")).toBeInTheDocument();
   });
 
   it("posts the answer and the card disappears", async () => {
