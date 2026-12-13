@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -121,6 +122,7 @@ from homeserver.core.config import Settings, get_settings
 from homeserver.core.headers import SecurityHeadersMiddleware
 from homeserver.core.health import router as health_router
 from homeserver.core.logging import configure_logging
+from homeserver.core.loop_watchdog import LoopWatchdog
 from homeserver.core.ratelimit import FailureLimiter, RateLimiter
 from homeserver.core.scheduler import build_scheduler
 from homeserver.dead_series_admin import make_dead_series_job
@@ -927,10 +929,13 @@ def create_app(
             ],
         )
         scheduler.start()
+        watchdog = LoopWatchdog(asyncio.get_running_loop())
+        watchdog.start()
         try:
             async with mcp.session_manager.run():
                 yield
         finally:
+            watchdog.stop()
             scheduler.shutdown(wait=False)
             engine.dispose()
 
