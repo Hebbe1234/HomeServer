@@ -1,16 +1,37 @@
+import { Fold } from "../components/Fold";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { addTask, AdminError, cancelTask, clearAdminToken, fetchTasks, getAdminToken, setAdminToken, type Task, undoLast } from "../api/admin";
+import {
+  addTask,
+  AdminError,
+  cancelTask,
+  clearAdminToken,
+  fetchTasks,
+  getAdminToken,
+  setAdminToken,
+  type Task,
+  undoLast,
+} from "../api/admin";
 import { BackLink } from "../components/SourcePage";
 
 const POLL_MS = 60_000;
-const STATUS_LABEL: Record<Task["status"], string> = { queued: "queued", working: "working", in_review: "in review" };
+const STATUS_LABEL: Record<Task["status"], string> = {
+  queued: "queued",
+  working: "working",
+  in_review: "in review",
+};
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
 }
 
-function TokenForm({ notice, onSaved }: { notice: string | null; onSaved: () => void }) {
+function TokenForm({
+  notice,
+  onSaved,
+}: {
+  notice: string | null;
+  onSaved: () => void;
+}) {
   const [draft, setDraft] = useState("");
   return (
     <form
@@ -22,10 +43,18 @@ function TokenForm({ notice, onSaved }: { notice: string | null; onSaved: () => 
         onSaved();
       }}
     >
-      <p>{notice ?? "Enter the admin token to hand the agents a task. It is kept on this device."}</p>
+      <p>
+        {notice ??
+          "Enter the admin token to hand the agents a task. It is kept on this device."}
+      </p>
       <label>
         Admin token
-        <input className="net-input" type="password" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <input
+          className="net-input"
+          type="password"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
       </label>
       <button className="adm-btn" type="submit">
         Save token
@@ -34,7 +63,13 @@ function TokenForm({ notice, onSaved }: { notice: string | null; onSaved: () => 
   );
 }
 
-function AddTaskForm({ onAdded, onError }: { onAdded: (n: number, url: string) => void; onError: (m: string | null) => void }) {
+function AddTaskForm({
+  onAdded,
+  onError,
+}: {
+  onAdded: (n: number, url: string) => void;
+  onError: (m: string | null) => void;
+}) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [needsMe, setNeedsMe] = useState(false);
@@ -65,10 +100,27 @@ function AddTaskForm({ onAdded, onError }: { onAdded: (n: number, url: string) =
         );
       }}
     >
-      <input className="net-input" aria-label="Task title" placeholder="New task" value={title} onChange={(e) => setTitle(e.target.value)} />
-      <textarea className="net-input" aria-label="Task details" placeholder="Details (optional)" value={body} onChange={(e) => setBody(e.target.value)} />
+      <input
+        className="net-input"
+        aria-label="Task title"
+        placeholder="New task"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+      />
+      <textarea
+        className="net-input"
+        aria-label="Task details"
+        placeholder="Details (optional)"
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+      />
       <label className="adm-check">
-        <input type="checkbox" checked={needsMe} onChange={(e) => setNeedsMe(e.target.checked)} /> Needs me
+        <input
+          type="checkbox"
+          checked={needsMe}
+          onChange={(e) => setNeedsMe(e.target.checked)}
+        />{" "}
+        Needs me
       </label>
       <button className="adm-btn" type="submit" disabled={sending}>
         Add task
@@ -82,7 +134,9 @@ export default function BacklogPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<{ number: number; url: string } | null>(null);
+  const [added, setAdded] = useState<{ number: number; url: string } | null>(
+    null,
+  );
   const [tick, setTick] = useState(0);
   const [confirming, setConfirming] = useState<number | null>(null);
   const [cancelled, setCancelled] = useState<number | null>(null);
@@ -90,9 +144,16 @@ export default function BacklogPage() {
   const fetchFailed = useRef(false);
 
   const fail = useCallback((e: unknown) => {
-    if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
+    if (
+      e instanceof AdminError &&
+      (e.kind === "rejected-token" || e.kind === "missing-token")
+    ) {
       clearAdminToken();
-      setNotice(e.kind === "rejected-token" ? "The hub rejected that token. Enter it again." : null);
+      setNotice(
+        e.kind === "rejected-token"
+          ? "The hub rejected that token. Enter it again."
+          : null,
+      );
       setHasToken(false);
       return;
     }
@@ -134,7 +195,9 @@ export default function BacklogPage() {
       () => {
         setBusy(false);
         setCancelled(number);
-        setTasks((list) => (list ? list.filter((t) => t.number !== number) : list));
+        setTasks((list) =>
+          list ? list.filter((t) => t.number !== number) : list,
+        );
         setTick((t) => t + 1);
       },
       (e: unknown) => {
@@ -185,29 +248,43 @@ export default function BacklogPage() {
         <h1 className="source-title">Backlog</h1>
         <p className="source-updated">Queue: {tasks?.length ?? 0}</p>
       </header>
-      {error && <p className="net-error" role="alert">{error}</p>}
+      {error && (
+        <p className="net-error" role="alert">
+          {error}
+        </p>
+      )}
       {added && (
         <p className="adm-sub" role="status">
-          Added #{added.number} <a href={added.url}>View issue #{added.number}</a>
+          Added #{added.number}{" "}
+          <a href={added.url}>View issue #{added.number}</a>
         </p>
       )}
       {cancelled !== null && (
         <p className="adm-sub" role="status">
           Cancelled #{cancelled}{" "}
-          <button className="adm-btn" type="button" disabled={busy} onClick={undo}>
+          <button
+            className="adm-btn"
+            type="button"
+            disabled={busy}
+            onClick={undo}
+          >
             Undo
           </button>
         </p>
       )}
-      <AddTaskForm
-        onError={setError}
-        onAdded={(number, url) => {
-          setAdded({ number, url });
-          setTick((t) => t + 1);
-        }}
-      />
+      <Fold title="Add task">
+        <AddTaskForm
+          onError={setError}
+          onAdded={(number, url) => {
+            setAdded({ number, url });
+            setTick((t) => t + 1);
+          }}
+        />
+      </Fold>
       {tasks === null && !error && <p className="empty">Loading…</p>}
-      {tasks !== null && tasks.length === 0 && <p className="empty">The queue is empty</p>}
+      {tasks !== null && tasks.length === 0 && (
+        <p className="empty">The queue is empty</p>
+      )}
       <ul className="net-list">
         {(tasks ?? []).map((t) => (
           <li key={t.number} className="net-item" data-status={t.status}>
@@ -227,23 +304,44 @@ export default function BacklogPage() {
                 </>
               )}
             </p>
-            {t.status === "queued" &&
-              (confirming === t.number ? (
-                <p>
-                  <button className="adm-btn" type="button" disabled={busy} onClick={() => cancel(t.number)} aria-label={`Confirm cancel #${t.number}`}>
-                    Confirm cancel
-                  </button>{" "}
-                  <button className="adm-btn" type="button" onClick={() => setConfirming(null)} aria-label={`Keep #${t.number}`}>
-                    Keep
-                  </button>
-                </p>
-              ) : (
-                <p>
-                  <button className="adm-btn" type="button" disabled={busy} onClick={() => setConfirming(t.number)} aria-label={`Cancel #${t.number}`}>
-                    Cancel
-                  </button>
-                </p>
-              ))}
+            {t.status === "queued" && (
+              <details className="row-more">
+                <summary>More</summary>
+                {confirming === t.number ? (
+                  <p>
+                    <button
+                      className="adm-btn"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => cancel(t.number)}
+                      aria-label={`Confirm cancel #${t.number}`}
+                    >
+                      Confirm cancel
+                    </button>{" "}
+                    <button
+                      className="adm-btn"
+                      type="button"
+                      onClick={() => setConfirming(null)}
+                      aria-label={`Keep #${t.number}`}
+                    >
+                      Keep
+                    </button>
+                  </p>
+                ) : (
+                  <p>
+                    <button
+                      className="adm-btn"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirming(t.number)}
+                      aria-label={`Cancel #${t.number}`}
+                    >
+                      Cancel
+                    </button>
+                  </p>
+                )}
+              </details>
+            )}
           </li>
         ))}
       </ul>

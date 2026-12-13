@@ -3693,3 +3693,12 @@ button.gap-cell {
   font-size: 1.5rem;
   overflow-wrap: anywhere;
 }
+
+/* Per-row "More": rarely used actions stay out of sight until asked for */
+.row-more > summary {
+  display: inline-block;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+  min-height: 2rem;
+}
