@@ -265,6 +265,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Media: titles by kind and last fetch",
         "Library: loan forecast verdicts",
         "Hub tasks: created, closed and snoozed per rule",
+        "Taps: per tag and week",
     }
 
 
@@ -313,6 +314,7 @@ READABLE = {
     "grafana_recipe",
     "grafana_meal_plan",
     "grafana_hub_task",
+    "grafana_tap_event",
 }
 
 
@@ -338,6 +340,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
                     or (panel["title"].startswith("Meals:") and "$__timeFilter(" in sql)
+                    or (panel["title"].startswith("Taps:") and "$__timeFilter(at)" in sql)
                     or (
                         panel["title"].startswith("Hub tasks:")
                         and "$__timeFilter(created_at)" in sql
@@ -1405,3 +1408,15 @@ def test_hub_task_view_and_panel_show_rule_and_state_only() -> None:
     title = "Hub tasks: created, closed and snoozed per rule"
     target = {p["title"]: p for p in _hub_panels()}[title]["targets"][0]
     assert "FROM grafana_hub_task" in target["rawSql"]
+
+
+def test_tap_event_view_and_panel_show_tag_id_and_time_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_tap_event") :].split(";")[0]
+    assert "FROM tap_event" in view and "SELECT *" not in view
+    assert "undone_at IS NULL" in view  # an undone tap does not count
+    assert "label" not in view and "token" not in view and "ack_key" not in view
+    assert "GRANT SELECT ON grafana_tap_event TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Taps: per tag and week"]["targets"][0]
+    assert "FROM grafana_tap_event" in target["rawSql"]
+    assert "$__timeFilter(at)" in target["rawSql"]
