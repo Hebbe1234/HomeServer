@@ -17,6 +17,9 @@ class StubRepo:
         assert (source, kind) == ("library", "library_snapshot")
         return self._record
 
+    def list_records(self, source: str, kind: str) -> list[Record]:
+        return []
+
 
 def settings() -> Settings:
     return Settings(database_url="postgresql://x", home_lat=1.0, home_lon=2.0)

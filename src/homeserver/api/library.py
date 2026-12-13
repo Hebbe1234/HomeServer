@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -8,10 +8,19 @@ from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.errand_walk import get_errand_walk_text
-from homeserver.queries import LibraryResult, get_library
+from homeserver.queries import LibraryResult, LoanResult, get_library
 from homeserver.store.repo import Repository
 
 router = APIRouter()
+
+
+class LoanForecastOut(BaseModel):
+    verdict: Literal["on_pace", "behind", "unknown"]
+    finish_date: date | None = None
+    slack_days: int | None = None
+    renew_by: date | None = None
+    pace_pages_per_day: float | None = None
+    progress_known: bool = False
 
 
 class LoanOut(BaseModel):
@@ -24,6 +33,7 @@ class LoanOut(BaseModel):
     renewal_reasons: list[str] | None = None
     loan_type: str | None = None
     author: str | None = None
+    loan_forecast: LoanForecastOut | None = None
 
 
 class ReservationOut(BaseModel):
@@ -34,6 +44,13 @@ class ReservationOut(BaseModel):
     number_in_queue: int | None = None
     pickup_branch: str | None = None
     reserved_on: date | None = None
+
+
+def _loan_out(loan: LoanResult) -> LoanOut:
+    fields = {k: v for k, v in vars(loan).items() if k != "loan_forecast"}
+    if loan.loan_forecast is not None:
+        fields["loan_forecast"] = LoanForecastOut(**vars(loan.loan_forecast))
+    return LoanOut(**fields)
 
 
 class LibraryStatus(BaseModel):
@@ -52,7 +69,7 @@ class LibraryStatus(BaseModel):
     def from_result(cls, result: LibraryResult, errand_walk: str | None = None) -> "LibraryStatus":
         extra = {"errand_walk": errand_walk} if errand_walk else {}
         return cls(
-            loans=[LoanOut(**vars(x)) for x in result.loans],
+            loans=[_loan_out(x) for x in result.loans],
             reservations=[ReservationOut(**vars(x)) for x in result.reservations],
             next_due=result.next_due,
             overdue_count=result.overdue_count,
