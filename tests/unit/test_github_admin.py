@@ -232,6 +232,9 @@ def test_papercut_label_sets_the_papercut_flag() -> None:
     plain = _to_idea(_issue(1, ["idea", "agent-generated"]))
     cut = _to_idea(_issue(2, ["idea", "agent-generated", "papercut"]))
     assert plain.papercut is False and cut.papercut is True
+    # A papercut is the owner's own note filed by the hub: it is neither "agent" nor plain "owner".
+    assert plain.origin == "agent" and cut.origin == "papercut"
+    assert _to_idea(_issue(3, ["idea", "papercut"])).origin == "papercut"
 
 
 def test_a_papercut_theme_comes_from_its_title_not_the_boilerplate() -> None:

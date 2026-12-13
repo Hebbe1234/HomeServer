@@ -32,7 +32,7 @@ class IdeaOut(BaseModel):
     title: str
     url: str
     labels: list[str]
-    origin: Literal["agent", "owner"]
+    origin: Literal["agent", "owner", "papercut"]
     epic: bool
     needs_human: bool
     status: Literal["inbox", "breakdown", "parked", "ready"]
@@ -103,7 +103,7 @@ def _child_out(c: AdminChild) -> ChildOut:
 @router.get("/ideas", response_model=IdeasOut)
 async def list_ideas(
     client: Client,
-    origin: Literal["agent", "owner"] | None = None,
+    origin: Literal["agent", "owner", "papercut"] | None = None,
     epic: bool | None = None,
     needs_human: bool | None = None,
     status: Literal["inbox", "breakdown", "parked", "ready"] | None = None,

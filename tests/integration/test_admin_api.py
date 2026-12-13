@@ -137,3 +137,26 @@ def test_github_errors_are_mapped_and_hide_token(
         assert GUARD not in response.text
     assert GH_TOKEN not in caplog.text
     assert GUARD not in caplog.text
+
+
+@respx.mock
+def test_origin_papercut_is_listed_and_filterable(database_url: str) -> None:
+    respx.get("https://api.github.com/repos/o/r/issues").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                _issue(1, ["idea", "agent-generated"]),
+                _issue(2, ["idea", "agent-generated", "papercut"]),
+                _issue(3, ["idea"]),
+            ],
+        )
+    )
+    client = _client(database_url)
+    ideas = client.get("/admin/ideas", headers=HEADERS).json()["ideas"]
+    assert {i["number"]: i["origin"] for i in ideas} == {1: "agent", 2: "papercut", 3: "owner"}
+    only = client.get("/admin/ideas?origin=papercut", headers=HEADERS)
+    assert [i["number"] for i in only.json()["ideas"]] == [2]
+    assert [
+        i["number"]
+        for i in client.get("/admin/ideas?origin=agent", headers=HEADERS).json()["ideas"]
+    ] == [1]
