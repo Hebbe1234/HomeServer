@@ -97,6 +97,15 @@ services:
       - FIREWALL_INPUT_PORTS=8080
       - FIREWALL_OUTBOUND_SUBNETS=172.16.0.0/12
       - TZ=${TZ:-Europe/Copenhagen}
+    # The image's own check marks the container unhealthy 25 s after start, before the VPN is up
+    # (it takes ~30-60 s), so `compose up --wait` failed and the deploy rolled back whenever gluetun
+    # was recreated. Same check, longer start period.
+    healthcheck:
+      test: ["CMD-SHELL", "/gluetun-entrypoint healthcheck"]
+      interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
     volumes:
       - gluetundata:/gluetun
     ports:
