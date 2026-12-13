@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-import { fetchLibrary, type Library, type Loan, type Reservation } from "../api/library";
+import {
+  fetchLibrary,
+  type Library,
+  type Loan,
+  type LoanForecast,
+  type Reservation,
+} from "../api/library";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, formatDayMonth, isoDate } from "../format";
 import { isDueSoon } from "../libraryDue";
@@ -35,6 +41,20 @@ function renewalLine(loan: Loan): string | null {
   return null;
 }
 
+function forecastChip(
+  forecast: LoanForecast | null | undefined,
+): { cls: string; text: string } | null {
+  if (!forecast) return null;
+  if (forecast.verdict === "on_pace") {
+    const finish = forecast.finish_date
+      ? `, finish about ${formatDayMonth(forecast.finish_date)}`
+      : "";
+    return { cls: "lib-chip lib-chip-ok", text: `On pace${finish}` };
+  }
+  if (forecast.verdict === "behind") return { cls: "lib-chip lib-chip-behind", text: "Behind" };
+  return { cls: "lib-chip", text: "Unknown pace" };
+}
+
 function summary(library: Library): string {
   const parts = [plural(library.loans.length, "loan")];
   if (library.next_due) parts.push(`next due ${weekdayDate(library.next_due)}`);
@@ -49,6 +69,8 @@ function summary(library: Library): string {
 function LoanItem({ loan, today }: { loan: Loan; today: string }) {
   const due = dueWording(loan.due, today);
   const renewal = renewalLine(loan);
+  const chip = forecastChip(loan.loan_forecast);
+  const renewBy = loan.loan_forecast?.verdict === "behind" ? loan.loan_forecast.renew_by : null;
   return (
     <li className={isDueSoon(loan.due, today) ? "lib-item lib-item-soon" : "lib-item"}>
       <h3 className="lib-item-title">{loan.title}</h3>
@@ -60,6 +82,14 @@ function LoanItem({ loan, today }: { loan: Loan; today: string }) {
       {loan.loan_type === "interlibrary" && (
         <p>
           <span className="lib-tag">Interlibrary loan</span>
+        </p>
+      )}
+      {chip && (
+        <p>
+          <span className={chip.cls}>{chip.text}</span>
+          {renewBy && (
+            <span className="lib-accent"> Renew by {formatDate(renewBy).weekdayShort}</span>
+          )}
         </p>
       )}
       {renewal && <p>{renewal}</p>}

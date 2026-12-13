@@ -111,4 +111,49 @@ describe("LibraryPage", () => {
     render(<LibraryPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Library");
   });
+
+  it("shows a verdict chip per loan and renew-by only when behind", () => {
+    const loans = [
+      {
+        id: "a",
+        title: "Fine",
+        due: "2026-12-10",
+        overdue: false,
+        loan_forecast: {
+          verdict: "on_pace" as const,
+          finish_date: "2026-12-04",
+          slack_days: 6,
+        },
+      },
+      {
+        id: "b",
+        title: "Slow",
+        due: "2026-12-01",
+        overdue: false,
+        loan_forecast: {
+          verdict: "behind" as const,
+          slack_days: -3,
+          renew_by: "2026-12-01",
+        },
+      },
+      {
+        id: "c",
+        title: "Mystery",
+        due: "2026-12-12",
+        overdue: false,
+        loan_forecast: { verdict: "unknown" as const },
+      },
+      { id: "d", title: "NoData", due: "2026-12-13", overdue: false },
+    ];
+    render(<LibraryView library={lib({ loans })} now={NOW} />);
+    const item = (t: string) =>
+      screen.getByRole("heading", { name: t }).closest("li");
+    expect(item("Fine")).toHaveTextContent("On pace, finish about 4 Dec");
+    expect(item("Fine")).not.toHaveTextContent("Renew by");
+    expect(item("Slow")).toHaveTextContent("Behind");
+    expect(item("Slow")).toHaveTextContent("Renew by Tue");
+    expect(item("Mystery")).toHaveTextContent("Unknown pace");
+    expect(item("Mystery")).not.toHaveTextContent("Renew by");
+    expect(item("NoData")).not.toHaveTextContent(/pace|Behind/);
+  });
 });

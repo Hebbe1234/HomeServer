@@ -263,6 +263,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Meals: planned dinners per week",
         "Meals: grocery pushes per week",
         "Media: titles by kind and last fetch",
+        "Library: loan forecast verdicts",
     }
 
 
@@ -1378,3 +1379,11 @@ def test_media_panel_counts_titles_without_reading_them() -> None:
     sql = panel["targets"][0]["rawSql"]
     assert "FROM grafana_records" in sql and "source = 'jellyfin' AND kind = 'media'" in sql
     assert "title" not in sql and "overview" not in sql
+
+
+def test_loan_forecast_panel_counts_verdicts_from_library_and_storygraph() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Library: loan forecast verdicts"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'library'" in sql and "source = 'storygraph'" in sql
+    assert all(v in sql for v in ("'on_pace'", "'behind'", "'unknown'"))
+    assert "FROM grafana_records" in sql

@@ -3708,3 +3708,16 @@ button.gap-cell {
 .fold-body > .ay > .cu-title {
   display: none;
 }
+
+.lib-chip {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: 1px solid var(--rule);
+  border-radius: 1em;
+  font-size: 0.85em;
+}
+
+.lib-chip-behind {
+  border-color: currentColor;
+  font-weight: 600;
+}

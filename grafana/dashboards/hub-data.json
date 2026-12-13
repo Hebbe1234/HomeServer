@@ -5285,6 +5285,39 @@
           "rawSql": "SELECT payload->>'kind' AS kind, count(*) AS items, max(observed_at) AS last_fetch\nFROM (SELECT DISTINCT ON (external_id) payload, observed_at\n      FROM grafana_records\n      WHERE source = 'jellyfin' AND kind = 'media'\n      ORDER BY external_id, observed_at DESC) m\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 120,
+      "type": "table",
+      "title": "Library: loan forecast verdicts",
+      "description": "Loans now on the library snapshot, counted by whether the current reading pace (median pages/day of the last 8 finished StoryGraph books) finishes them before the due date. Ignores reading progress; the Library page is the exact view.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 554
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE\n         WHEN pace.ppd IS NULL OR pg.pages IS NULL THEN 'unknown'\n         WHEN current_date + ceil(pg.pages / pace.ppd)::int > ln.due THEN 'behind'\n         ELSE 'on_pace'\n       END AS \"Verdict\",\n       count(*) AS \"Loans\"\nFROM (\n  SELECT lower(l->>'title') AS title, (l->>'due')::date AS due\n  FROM grafana_records r, jsonb_array_elements(r.payload->'loans') l\n  WHERE r.id = (SELECT id FROM grafana_records WHERE source = 'library' ORDER BY observed_at DESC LIMIT 1)\n) ln\nCROSS JOIN (\n  SELECT CASE WHEN count(*) >= 3 THEN percentile_cont(0.5) WITHIN GROUP (ORDER BY ppd) END AS ppd\n  FROM (\n    SELECT (payload->>'pages')::float / greatest(\n             to_date(substring(payload->>'dates_read' from '.*\\d{4}/\\d{2}/\\d{2}\\s*-\\s*(\\d{4}/\\d{2}/\\d{2})'), 'YYYY/MM/DD')\n             - to_date(substring(payload->>'dates_read' from '.*(\\d{4}/\\d{2}/\\d{2})\\s*-\\s*\\d{4}/\\d{2}/\\d{2}'), 'YYYY/MM/DD'), 1) AS ppd\n    FROM grafana_records\n    WHERE source = 'storygraph' AND kind = 'book' AND payload->>'read_status' = 'read'\n      AND (payload->>'pages') ~ '^[1-9]\\d*$' AND payload->>'dates_read' ~ '\\d{4}/\\d{2}/\\d{2}\\s*-\\s*\\d{4}/\\d{2}/\\d{2}'\n    ORDER BY to_date(substring(payload->>'dates_read' from '.*\\d{4}/\\d{2}/\\d{2}\\s*-\\s*(\\d{4}/\\d{2}/\\d{2})'), 'YYYY/MM/DD') DESC\n    LIMIT 8\n  ) recent\n) pace\nLEFT JOIN (\n  SELECT lower(payload->>'title') AS title, max((payload->>'pages')::int) AS pages\n  FROM grafana_records\n  WHERE source = 'storygraph' AND kind = 'book' AND (payload->>'pages') ~ '^[1-9]\\d*$'\n  GROUP BY 1\n) pg ON pg.title = ln.title\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
