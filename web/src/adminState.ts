@@ -64,7 +64,7 @@ export function withLabels(idea: Idea, labels: string[]): Idea {
   return {
     ...idea,
     labels,
-    origin: labels.includes("agent-generated") ? "agent" : "owner",
+    origin: labels.includes("papercut") ? "papercut" : labels.includes("agent-generated") ? "agent" : "owner",
     status: statusOf(labels),
   };
 }

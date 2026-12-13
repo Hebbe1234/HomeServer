@@ -28,7 +28,7 @@ BOARD_STATUS_FIELD_ID = "PVTSSF_lAHOAINLJc4Bsw_bzhq9i_k"
 BOARD_STATUS_OPTIONS = {"todo": "f75ad846", "in_progress": "47fc9ee4", "done": "98236657"}
 BoardStatus = Literal["todo", "in_progress", "done"]
 
-Origin = Literal["agent", "owner"]
+Origin = Literal["agent", "owner", "papercut"]
 IdeaStatus = Literal["inbox", "breakdown", "parked", "ready"]
 TaskStatus = Literal["queued", "working", "in_review"]
 
@@ -139,6 +139,13 @@ def _theme(title: str, body: str | None) -> str | None:
     return None if first == "other" else first
 
 
+def _origin(names: set[str]) -> Origin:
+    """A papercut is the owner's own note filed by the hub: neither "agent" nor plain "owner"."""
+    if "papercut" in names:
+        return "papercut"
+    return "agent" if "agent-generated" in names else "owner"
+
+
 def _to_idea(raw: dict[str, Any]) -> AdminIdea:
     labels = [str(label["name"]) for label in raw.get("labels", []) if "name" in label]
     names = set(labels)
@@ -147,7 +154,7 @@ def _to_idea(raw: dict[str, Any]) -> AdminIdea:
         title=str(raw.get("title", "")),
         url=str(raw.get("html_url", "")),
         labels=labels,
-        origin="agent" if "agent-generated" in names else "owner",
+        origin=_origin(names),
         epic="epic" in names,
         needs_human="needs-human" in names,
         status=_status(names),

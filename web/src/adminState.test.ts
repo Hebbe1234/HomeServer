@@ -11,6 +11,7 @@ import {
   pruneDecided,
   toggleSelected,
   unmarkDecided,
+  withLabels,
 } from "./adminState";
 
 const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
@@ -30,6 +31,19 @@ const LIST = [
   idea(2, { epic: true }),
   idea(3, { needs_human: true, status: "parked" }),
 ];
+
+describe("papercut origin", () => {
+  it("withLabels follows the papercut label before agent-generated", () => {
+    const base = idea(1);
+    expect(withLabels(base, ["idea", "agent-generated", "papercut"]).origin).toBe("papercut");
+    expect(withLabels(base, ["idea", "agent-generated"]).origin).toBe("agent");
+    expect(withLabels(base, ["idea"]).origin).toBe("owner");
+  });
+  it("filters by the papercut origin", () => {
+    const list = [idea(1, { origin: "agent" }), idea(2, { origin: "papercut" })];
+    expect(applyFilters(list, { ...NO_FILTERS, origin: "papercut" }).map((i) => i.number)).toEqual([2]);
+  });
+});
 
 describe("applyFilters", () => {
   it("keeps everything with no filters", () => {

@@ -459,7 +459,7 @@ export default function AdminPage() {
       {status && <p className="adm-sub" role="status">{status}</p>}
       <Fold title="All ideas" status={ideas === null ? "loading" : `${shown.length} open`}>
         <div className="adm-filters">
-          <Select label="Origin" value={filters.origin} options={["agent", "owner"]} onChange={(origin) => setFilters({ ...filters, origin })} />
+          <Select label="Origin" value={filters.origin} options={["agent", "owner", "papercut"]} onChange={(origin) => setFilters({ ...filters, origin })} />
           <Select label="Status" value={filters.status} options={["inbox", "breakdown", "parked", "ready"]} onChange={(s) => setFilters({ ...filters, status: s })} />
           {triState("Epic", filters.epic, (epic) => setFilters({ ...filters, epic }))}
           {triState("Needs human", filters.needsHuman, (needsHuman) => setFilters({ ...filters, needsHuman }))}

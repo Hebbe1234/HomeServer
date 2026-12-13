@@ -5,7 +5,7 @@ export interface Idea {
   title: string;
   url: string;
   labels: string[];
-  origin: "agent" | "owner";
+  origin: "agent" | "owner" | "papercut";
   epic: boolean;
   needs_human: boolean;
   status: "inbox" | "breakdown" | "parked" | "ready";
