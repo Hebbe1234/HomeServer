@@ -393,3 +393,16 @@ BEGIN
     GRANT SELECT ON grafana_hub_task TO grafana_ro;
   END IF;
 END $$;
+
+-- Tap tags (#1466): when a tag was tapped, by tag id. Undone taps do not count. No label, token,
+-- ack key or timer length: the owner's names for the places stay out of Grafana.
+CREATE OR REPLACE VIEW grafana_tap_event AS
+  SELECT tag_id, at
+  FROM tap_event
+  WHERE undone_at IS NULL;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_tap_event TO grafana_ro;
+  END IF;
+END $$;

@@ -5365,6 +5365,53 @@
           "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       count(*) FILTER (WHERE state = 'created') AS \"open\",\n       count(*) FILTER (WHERE state = 'closed') AS \"closed\",\n       count(*) FILTER (WHERE state = 'snoozed') AS \"snoozed\"\nFROM grafana_hub_task\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 122,
+      "type": "timeseries",
+      "title": "Taps: per tag and week",
+      "description": "NFC taps per ISO week, one series per tag id (see the tag list in the admin page for which id is which place). Undone taps are left out; no labels or tokens.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 562
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', at) AS time, 'tag ' || tag_id AS metric, count(*) AS value\nFROM grafana_tap_event\nWHERE $__timeFilter(at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
