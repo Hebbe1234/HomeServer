@@ -295,3 +295,82 @@ async def test_parses_duration_minutes(duration: object, expected: int | None) -
         respx.get(URL).respond(json=_with_duration(duration))
         tasks = await _fetch()
     assert tasks[0].duration_minutes == expected
+
+
+async def test_create_task_sends_label_description_and_due_date() -> None:
+    from homeserver.sources.todoist.client import create_task
+
+    with respx.mock:
+        route = respx.post(URL).respond(json={"id": "9001"})
+        async with httpx.AsyncClient() as client:
+            task_id = await create_task(
+                client,
+                TOKEN,
+                "Hent reservation",
+                "hub-key: reservation-ready:1",
+                project_id="p9",
+                labels=["hub"],
+                due_date="2026-12-20",
+            )
+    assert task_id == "9001"
+    assert json.loads(route.calls.last.request.content) == {
+        "content": "Hent reservation",
+        "description": "hub-key: reservation-ready:1",
+        "project_id": "p9",
+        "labels": ["hub"],
+        "due_date": "2026-12-20",
+    }
+
+
+async def test_create_task_error_hides_token() -> None:
+    from homeserver.sources.todoist.client import create_task
+
+    with respx.mock:
+        respx.post(URL).respond(500, text=f"boom {TOKEN}")
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(TodoistWriteError) as err:
+                await create_task(client, TOKEN, "x", labels=["hub"])
+    assert TOKEN not in str(err.value)
+
+
+async def test_close_task_posts_to_close_and_404_is_gone() -> None:
+    with respx.mock:
+        ok = respx.post(f"{URL}/77/close").respond(204)
+        respx.post(f"{URL}/78/close").respond(404)
+        async with httpx.AsyncClient() as client:
+            await close_task(client, TOKEN, "77")
+            with pytest.raises(TodoistTaskGone):
+                await close_task(client, TOKEN, "78")
+    assert ok.called
+
+
+async def test_description_is_parsed_and_hub_tasks_found_by_key() -> None:
+    from homeserver.sources.todoist.client import hub_tasks_by_key
+
+    body = {
+        "results": [
+            {
+                "id": "1",
+                "content": "a",
+                "priority": 1,
+                "project_id": "p",
+                "labels": ["hub"],
+                "description": "Noter\nhub-key: backup-old",
+            },
+            {
+                "id": "2",
+                "content": "b",
+                "priority": 1,
+                "project_id": "p",
+                "labels": [],
+                "description": "hub-key: loan-due:1:2026-12-20",
+            },
+            {"id": "3", "content": "c", "priority": 1, "project_id": "p"},
+        ]
+    }
+    with respx.mock:
+        respx.get(URL).respond(json=body)
+        tasks = await _fetch()
+    assert tasks[0].description.endswith("hub-key: backup-old")
+    assert tasks[2].description == ""
+    assert set(hub_tasks_by_key(tasks)) == {"backup-old"}  # needs the hub label
