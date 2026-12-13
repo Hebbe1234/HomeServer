@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 
+import { postContrarianVerdict } from "../api/contrarian";
 import { decideShelfTrim } from "../api/shelfTrim";
 import { fetchFilms, type Film, type Films } from "../api/films";
 import { fetchStreamingNow, type StreamingNow } from "../api/streaming";
+import { ContrarianCard } from "../components/ContrarianCard";
 import { ShelfTrimCard } from "../components/ShelfTrimCard";
+import { useContrarian } from "../hooks/useContrarian";
 import { useShelfTrim } from "../hooks/useShelfTrim";
 import { ReadLocally } from "../components/ReadLocally";
 import { SourcePage } from "../components/SourcePage";
@@ -121,6 +124,7 @@ export function FilmsPage() {
   const [streaming, setStreaming] = useState<StreamingNow | null>(null);
   const [now] = useState(() => new Date());
   const shelfTrim = useShelfTrim();
+  const contrarian = useContrarian();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,7 +144,10 @@ export function FilmsPage() {
 
   if (films && !failed) {
     const trim = (
-      <ShelfTrimCard trim={shelfTrim} onDecide={(key, decision, confirm) => decideShelfTrim(key, decision, confirm)} />
+      <>
+        <ContrarianCard pick={contrarian} onVerdict={postContrarianVerdict} />
+        <ShelfTrimCard trim={shelfTrim} onDecide={(key, decision, confirm) => decideShelfTrim(key, decision, confirm)} />
+      </>
     );
     return <FilmsView films={films} now={now} streaming={streaming} trim={trim} />;
   }

@@ -406,3 +406,16 @@ BEGIN
     GRANT SELECT ON grafana_tap_event TO grafana_ro;
   END IF;
 END $$;
+
+-- Contrarian pick (#1470): when a monthly pick was made, where it was available and the verdict.
+-- No title, TMDB id, reason or poster: what the owner watches stays out of Grafana. No-pick months
+-- keep their skip reason (nothing_available or backoff).
+CREATE OR REPLACE VIEW grafana_contrarian_pick AS
+  SELECT month, available_on, skip_reason, created_at, verdict, verdict_at
+  FROM contrarian_pick;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_contrarian_pick TO grafana_ro;
+  END IF;
+END $$;

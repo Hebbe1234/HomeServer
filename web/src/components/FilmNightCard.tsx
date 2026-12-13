@@ -1,9 +1,12 @@
+import type { ContrarianPick } from "../api/contrarian";
 import type { FilmNight } from "../api/filmNight";
 import type { StreamingNow } from "../api/streaming";
+import { contrarianLine } from "./ContrarianCard";
 
 interface Props {
   filmNight: FilmNight | null;
   streaming?: StreamingNow | null;
+  contrarian?: ContrarianPick | null;
   now: Date;
 }
 
@@ -55,14 +58,16 @@ export function visibleStreamingText(streaming: StreamingNow | null | undefined,
   return isFilmNightDay(now) ? streamingText(streaming) : null;
 }
 
-export function FilmNightCard({ filmNight, streaming, now }: Props) {
+export function FilmNightCard({ filmNight, streaming, contrarian, now }: Props) {
   const text = visibleFilmNightText(filmNight, now);
   const arrivals = visibleStreamingText(streaming, now);
-  if (text === null && arrivals === null) return null;
+  const pick = isFilmNightDay(now) ? contrarianLine(contrarian ?? null) : null;
+  if (text === null && arrivals === null && pick === null) return null;
   return (
     <section className="film-night" aria-label="Film night">
       <div className="film-night-label">Film night</div>
       {text !== null && <div className="film-night-text">{text}</div>}
+      {pick !== null && <div className="film-night-text">{pick}</div>}
       {arrivals !== null && streaming && (
         <>
           <div className="film-night-text">{arrivals}</div>

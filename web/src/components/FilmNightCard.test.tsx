@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FilmNight, FilmNightItem } from "../api/filmNight";
 import type { StreamingNow } from "../api/streaming";
+import type { ContrarianPick } from "../api/contrarian";
 import { FilmNightCard, filmNightText, isFilmNightDay, streamingText } from "./FilmNightCard";
 
 // 2026-11-26 is a Thursday, 27 Friday, 28 Saturday, 25 Wednesday, 29 Sunday (local time).
@@ -118,5 +119,35 @@ describe("FilmNightCard streaming section", () => {
     render(<FilmNightCard filmNight={night()} streaming={streaming({ films: [] })} now={THURSDAY} />);
     expect(screen.queryByText(/New on your services/)).not.toBeInTheDocument();
     expect(screen.queryByText(/JustWatch/)).not.toBeInTheDocument();
+  });
+});
+
+describe("FilmNightCard contrarian line", () => {
+  const contrarian: ContrarianPick = {
+    id: 1,
+    month: "2026-11",
+    tmdb_id: 3,
+    title: "Stalker",
+    year: 1979,
+    poster_path: null,
+    reason: "r",
+    available_on: "streaming",
+    verdict: null,
+    verdict_at: null,
+  };
+
+  it("adds the pick on a film night day, even when nothing else is planned", () => {
+    render(<FilmNightCard filmNight={null} contrarian={contrarian} now={THURSDAY} />);
+    expect(screen.getByText("Contrarian pick: Stalker (1979), on your streaming services")).toBeInTheDocument();
+  });
+
+  it("is hidden on other days or once a verdict is given", () => {
+    for (const [c, day] of [
+      [contrarian, WEDNESDAY],
+      [{ ...contrarian, verdict: "loved" as const }, THURSDAY],
+    ] as const) {
+      const { container } = render(<FilmNightCard filmNight={null} contrarian={c} now={day} />);
+      expect(container).toBeEmptyDOMElement();
+    }
   });
 });
