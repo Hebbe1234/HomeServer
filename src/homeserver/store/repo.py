@@ -152,6 +152,8 @@ class Papercut:
     events: list[dict[str, Any]]
     created_at: datetime
     dismissed_at: datetime | None
+    issue_number: int | None = None
+    filed_at: datetime | None = None
 
 
 def _papercut(row: PapercutRow) -> Papercut:
@@ -165,6 +167,8 @@ def _papercut(row: PapercutRow) -> Papercut:
         events=list(row.events),
         created_at=row.created_at,
         dismissed_at=row.dismissed_at,
+        issue_number=row.issue_number,
+        filed_at=row.filed_at,
     )
 
 
@@ -916,6 +920,24 @@ class Repository:
             select(PapercutRow).where(PapercutRow.dismissed_at.is_(None)).order_by(PapercutRow.id)
         )
         return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def unfiled_papercuts(self, limit: int) -> list[Papercut]:
+        """Papercuts not dismissed and not yet filed as an issue, oldest first."""
+        stmt = (
+            select(PapercutRow)
+            .where(PapercutRow.dismissed_at.is_(None), PapercutRow.filed_at.is_(None))
+            .order_by(PapercutRow.id)
+            .limit(limit)
+        )
+        return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def mark_papercut_filed(self, papercut_id: int, issue_number: int, at: datetime) -> None:
+        self._session.execute(
+            update(PapercutRow)
+            .where(PapercutRow.id == papercut_id)
+            .values(issue_number=issue_number, filed_at=at)
+        )
+        self._session.flush()
 
     def papercuts_since(self, since: datetime) -> list[Papercut]:
         """Papercuts logged at or after `since`, dismissed or not, oldest first."""
