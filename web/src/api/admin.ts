@@ -155,18 +155,23 @@ export function undoLast(auditId?: number): Promise<{ number: number; action: st
 
 /**
  * Approve always means approve plus auto-breakdown. `enabled` is forced on: a blind flip would switch it off.
- * Returns the two audit ids (approve, then auto-breakdown). If only the second step fails the error is `partial`
- * and carries the approve's audit id.
+ * Returns the audit ids (approve, then auto-breakdown). If only the second step fails the error is `partial` and
+ * carries the approve's audit id; retry with `priorIds` set to run just the breakdown step (a second approve row
+ * would make Undo leave the idea approved).
  */
-export async function approveAndBreakdown(number: number): Promise<number[]> {
-  const first = await runAction(number, "approve");
+export async function approveAndBreakdown(number: number, priorIds?: number[]): Promise<number[]> {
+  let ids = priorIds ?? [];
+  if (priorIds === undefined) {
+    const first = await runAction(number, "approve");
+    ids = first.audit_id === undefined ? [] : [first.audit_id];
+  }
   try {
     const second = await runAction(number, "auto-breakdown", { enabled: true });
-    return [first.audit_id, second.audit_id].filter((x): x is number => x !== undefined);
+    return second.audit_id === undefined ? ids : [...ids, second.audit_id];
   } catch (e) {
     if (e instanceof AdminError) {
       e.partial = true;
-      e.auditIds = first.audit_id === undefined ? [] : [first.audit_id];
+      e.auditIds = ids;
     }
     throw e;
   }
@@ -174,6 +179,7 @@ export async function approveAndBreakdown(number: number): Promise<number[]> {
 
 /** Reverse a decision by naming its audit rows, newest first; stops at the first refusal. */
 export async function undoDecision(auditIds: number[]): Promise<void> {
+  if (auditIds.length === 0) throw new AdminError("error", "Nothing to undo: the hub did not report which rows it wrote.");
   for (const id of [...auditIds].reverse()) await undoLast(id);
 }
 

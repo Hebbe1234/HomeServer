@@ -235,6 +235,7 @@ export default function AdminPage() {
   const decided = useRef<Decided>(new Map());
   const lastDecision = useRef<{ number: number; auditIds: number[] } | null>(null); // what the card's Undo reverses
   const chain = useRef<Promise<unknown>>(Promise.resolve()); // card decisions go to GitHub one after another
+  const partialApproves = useRef<Map<number, number[]>>(new Map()); // approve done, auto-breakdown not yet
   const [undoing, setUndoing] = useState(false);
 
   const fail = useCallback((e: unknown) => {
@@ -365,7 +366,7 @@ export default function AdminPage() {
     // One at a time: an approve is two audited steps and must stay next to each other, or Undo pops the wrong rows.
     const write: Promise<number[]> = chain.current.then(() =>
       action === "approve"
-        ? approveAndBreakdown(number)
+        ? approveAndBreakdown(number, partialApproves.current.get(number))
         : runAction(number, action, action === "park" ? { enabled: true } : {}).then((r) =>
             r.audit_id === undefined ? [] : [r.audit_id],
           ),
@@ -373,6 +374,7 @@ export default function AdminPage() {
     chain.current = write.catch(() => undefined);
     return write.then(
       (auditIds) => {
+        partialApproves.current.delete(number);
         lastDecision.current = { number, auditIds };
       },
       (e: unknown) => {
@@ -385,6 +387,7 @@ export default function AdminPage() {
           });
         }
         if (e instanceof AdminError && e.partial) {
+          partialApproves.current.set(number, e.auditIds); // the retry only needs the breakdown step
           throw new Error(`Approved #${number}, but auto-breakdown failed. Press Approve to retry.`);
         }
         throw e;

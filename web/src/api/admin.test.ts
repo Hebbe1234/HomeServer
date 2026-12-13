@@ -112,6 +112,26 @@ describe("approveAndBreakdown", () => {
   });
 });
 
+describe("approveAndBreakdown retry", () => {
+  beforeEach(() => setAdminToken("tok"));
+
+  it("given the rows of an earlier partial approve it only runs the breakdown step and returns all ids", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ number: 7, action: "auto-breakdown", labels: [], state: "open", board_synced: true, audit_id: 22 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const ids = await approveAndBreakdown(7, [21]);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([u]) => u)).toEqual(["/admin/ideas/7/auto-breakdown"]);
+    expect(ids).toEqual([21, 22]);
+  });
+});
+
+describe("undoDecision with nothing to undo", () => {
+  it("refuses instead of pretending it worked", async () => {
+    setAdminToken("tok");
+    await expect(undoDecision([])).rejects.toThrow(/nothing to undo/i);
+  });
+});
+
 describe("undoDecision", () => {
   beforeEach(() => setAdminToken("tok"));
 

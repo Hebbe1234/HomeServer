@@ -448,6 +448,35 @@ describe("AdminPage", () => {
       await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
     });
 
+    it("retrying a half-failed approve runs only the breakdown step, and Undo names every row", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
+      auditSeq = 60;
+      install();
+      const base = globalThis.fetch;
+      let breakdownCalls = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          url === "/admin/ideas/1/auto-breakdown" && breakdownCalls++ === 0
+            ? new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 })
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      const approve = async () => userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+      await approve();
+      expect(await screen.findByRole("alert")).toHaveTextContent("auto-breakdown failed");
+      await approve();
+      await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(calls.filter((c) => c.url === "/admin/undo")).toHaveLength(2));
+      const posts = calls.filter((c) => c.method === "POST" && c.url.startsWith("/admin/ideas/1/")).map((c) => c.url);
+      // The failed first breakdown is answered by the test's own stub, so it is not recorded; what matters is that
+      // there is exactly one approve (a second one would make Undo leave the idea approved).
+      expect(posts).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown"]);
+      expect(calls.filter((c) => c.url === "/admin/undo").map((c) => c.body)).toEqual([{ audit_id: 62 }, { audit_id: 61 }]);
+    });
+
     it("leaves the Undo last button alone: the card's own Undo owns card decisions", async () => {
       setAdminToken("tok");
       ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
