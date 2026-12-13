@@ -63,11 +63,40 @@ async def test_list_ideas_maps_flags_and_skips_prs() -> None:
         epic=False,
         needs_human=False,
         status="inbox",
+        created_at=None,
+        excerpt="",
+        theme=None,
     )
     assert by[2].epic and by[2].needs_human and by[2].origin == "owner"
     assert by[2].status == "breakdown"
     assert by[4].status == "parked"
     assert by[5].status == "ready"
+
+
+@respx.mock
+async def test_list_ideas_carries_age_excerpt_and_theme() -> None:
+    long_body = "## What\n" + "word " * 100
+    respx.get("https://api.github.com/repos/o/r/issues").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    **_issue(1, ["idea"], title="Rain forecast tile", body=long_body),
+                    "created_at": "2026-12-01T10:00:00Z",
+                },
+                _issue(2, ["idea"], title="Zzz", body=""),
+            ],
+        )
+    )
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        by = {i.number: i for i in await client.list_ideas()}
+    assert by[1].created_at is not None and by[1].created_at.isoformat().startswith(
+        "2026-12-01T10:00:00"
+    )
+    assert not by[1].excerpt.startswith("#")
+    assert 0 < len(by[1].excerpt) <= 200
+    assert by[1].theme == "weather"
+    assert by[2].created_at is None and by[2].excerpt == "" and by[2].theme is None
 
 
 @respx.mock
