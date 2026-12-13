@@ -80,6 +80,8 @@ FEED_QUERY_PARAM = "token"
 # Exact public paths and public prefixes (the sign-in endpoints of #547 live under /auth/).
 PUBLIC_PATHS = frozenset({"/health"})
 PUBLIC_PREFIXES = ("/auth/",)
+# NFC tap tags (#1464): iOS opens the bare URL, so the per-tag token in it is the credential.
+TAP_RE = re.compile(r"^/tap/\d+(/undo)?$")
 # First path segments that belong to the API: they never fall back to the public web shell.
 API_SEGMENTS = frozenset(
     {"health", "weather", "tasks", "events", "sources", "oauth", "mcp", "today", "api", "admin"}
@@ -389,6 +391,8 @@ class AuthMiddleware:
         await response(scope, receive, send)
 
     def _is_public(self, scope: Scope, method: str, path: str) -> bool:
+        if method in ("GET", "HEAD") and TAP_RE.match(path):
+            return True
         if method in ("GET", "HEAD") and (path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES)):
             return True
         if path.startswith(PUBLIC_PREFIXES):
