@@ -896,6 +896,9 @@ def create_app(
                     MAIL_CAPTURE_MINUTES,
                 )
             )
+        if resolved.github_token is not None:
+            # New papercuts become pending ideas within minutes (the owner approves them on Admin).
+            every.append(("papercuts", make_papercut_job(resolved, open_repo, app_clock), 5))
         tripwire_hook = make_tripwire_hook(resolved, open_repo, app_clock)
 
         async def after_source(name: str) -> None:
@@ -919,11 +922,6 @@ def create_app(
                 ("light", make_light_job(resolved, open_repo, app_clock), 4),
                 # Monday 00:15 local = Sunday night; the job is a no-op unless the flag is on.
                 ("retyped", make_retyped_job(resolved, open_repo, app_clock), 0),
-                *(
-                    [("papercuts", make_papercut_job(resolved, open_repo, app_clock), 5)]
-                    if resolved.github_token is not None
-                    else []
-                ),
             ],
         )
         scheduler.start()
