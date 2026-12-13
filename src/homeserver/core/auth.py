@@ -534,8 +534,16 @@ class AuthMiddleware:
             if len(body) > MAX_MCP_BODY:
                 break
 
+        replayed = False
+
         async def replay() -> Message:
-            nonlocal body
+            # The body goes out once; after that the real channel answers, which waits until the
+            # client disconnects. The MCP app polls receive() for http.disconnect, so a replay
+            # that returned empty requests forever would spin the event loop and freeze the app.
+            nonlocal body, replayed
+            if replayed:
+                return await receive()
+            replayed = True
             chunk, body = body, b""
             return {"type": "http.request", "body": chunk, "more_body": False}
 
