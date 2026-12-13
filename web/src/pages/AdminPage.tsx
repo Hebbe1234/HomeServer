@@ -448,6 +448,7 @@ export default function AdminPage() {
       </header>
       <IdeaReviewCard
         queue={(ideas ?? []).filter((i) => i.status === "inbox").sort(byAge)}
+        loading={ideas === null && !error}
         onDecide={decide}
         onUndo={undoCard}
       />

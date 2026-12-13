@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Idea } from "../api/admin";
 import { IdeaReviewCard } from "./IdeaReviewCard";
@@ -65,6 +65,57 @@ describe("IdeaReviewCard", () => {
     expect(onDecide).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "r" });
     expect(onDecide).toHaveBeenCalledTimes(1);
+  });
+
+  it("says Loading while the list has not arrived, not Nothing to review", () => {
+    render(<IdeaReviewCard queue={[]} loading onDecide={vi.fn(async () => {})} onUndo={vi.fn()} />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing to review")).toBeNull();
+  });
+
+  it("drops focus from the button after a decision so Enter cannot decide the next idea", async () => {
+    const { onDecide } = setup();
+    await userEvent.click(screen.getByRole("button", { name: "Approve + breakdown" }));
+    await screen.findByText("Idea 2");
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.keyboard("{Enter}");
+    expect(onDecide).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts only ideas still in the queue", async () => {
+    const onDecide = vi.fn(async () => {});
+    const { rerender } = render(<IdeaReviewCard queue={QUEUE} onDecide={onDecide} onUndo={vi.fn()} />);
+    await userEvent.keyboard("p");
+    await screen.findByText("Idea 2");
+    rerender(<IdeaReviewCard queue={QUEUE.slice(1)} onDecide={onDecide} onUndo={vi.fn()} />);
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+  });
+
+  describe("when the idea changes under the owner", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("ignores keys for 400 ms, then works again", async () => {
+      vi.useFakeTimers();
+      const onDecide = vi.fn(async () => {});
+      const { rerender } = render(<IdeaReviewCard queue={QUEUE} onDecide={onDecide} onUndo={vi.fn()} />);
+      rerender(<IdeaReviewCard queue={QUEUE.slice(1)} onDecide={onDecide} onUndo={vi.fn()} />); // #1 vanished elsewhere
+      fireEvent.keyDown(document, { key: "r" });
+      expect(onDecide).not.toHaveBeenCalled();
+      await act(async () => {
+        vi.advanceTimersByTime(401);
+      });
+      fireEvent.keyDown(document, { key: "r" });
+      expect(onDecide).toHaveBeenCalledWith(2, "reject");
+    });
+
+    it("does not lock after the owner's own decision", async () => {
+      vi.useFakeTimers();
+      const onDecide = vi.fn(async () => {});
+      render(<IdeaReviewCard queue={QUEUE} onDecide={onDecide} onUndo={vi.fn()} />);
+      fireEvent.keyDown(document, { key: "p" });
+      fireEvent.keyDown(document, { key: "r" });
+      expect(onDecide).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("shows an empty state", () => {
