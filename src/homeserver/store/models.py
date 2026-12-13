@@ -862,3 +862,21 @@ class MealPlanRow(Base):
         ForeignKey("recipe.id", ondelete="SET NULL"), index=True
     )
     free_text: Mapped[str | None] = mapped_column(Text)
+
+
+class HubTaskRow(Base):
+    """A Todoist task the hub made for an obligation key; state created, closed or snoozed."""
+
+    __tablename__ = "hub_task"
+    __table_args__ = (
+        CheckConstraint("state IN ('created', 'closed', 'snoozed')", name="ck_hub_task_state"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    todoist_task_id: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(16), default="created", server_default="created")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
