@@ -103,6 +103,7 @@ class Candidate:
     original_language: str
     vote_average: float
     vote_count: int
+    poster_path: str | None = None
     runtime: int | None = None  # discover does not return it; None = already filtered upstream
 
 

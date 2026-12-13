@@ -917,3 +917,34 @@ class TapEventRow(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ContrarianPickRow(Base):
+    """One row per month: the contrarian film pick, or a no-pick row (`tmdb_id` null) when
+    nothing was available or the back-off skipped the month (see homeserver.contrarian_job)."""
+
+    __tablename__ = "contrarian_pick"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    month: Mapped[str] = mapped_column(String(7), unique=True)  # "2026-12"
+    tmdb_id: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str | None] = mapped_column(Text)
+    year: Mapped[int | None] = mapped_column(Integer)
+    poster_path: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    available_on: Mapped[str] = mapped_column(String(16))  # jellyfin | streaming | none
+    skip_reason: Mapped[str | None] = mapped_column(String(24))  # nothing_available | backoff
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    verdict: Mapped[str | None] = mapped_column(String(16))  # loved | fine | not_for_me
+    verdict_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "available_on IN ('jellyfin', 'streaming', 'none')",
+            name="ck_contrarian_pick_available_on",
+        ),
+        CheckConstraint(
+            "verdict IS NULL OR verdict IN ('loved', 'fine', 'not_for_me')",
+            name="ck_contrarian_pick_verdict",
+        ),
+    )

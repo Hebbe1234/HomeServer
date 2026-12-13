@@ -38,6 +38,7 @@ from homeserver.api.circle import router as circle_router
 from homeserver.api.claude_usage import router as claude_usage_router
 from homeserver.api.commute import router as commute_router
 from homeserver.api.company import router as company_router
+from homeserver.api.contrarian import router as contrarian_router
 from homeserver.api.cooling_off import router as cooling_off_router
 from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dead_series import router as dead_series_router
@@ -118,6 +119,7 @@ from homeserver.api.worth_it import router as worth_it_router
 from homeserver.box_pet_job import make_box_pet_job
 from homeserver.capture_archive import make_capture_archiver
 from homeserver.company_job import make_company_job
+from homeserver.contrarian_job import make_contrarian_job
 from homeserver.core.auth import AuthMiddleware
 from homeserver.core.clock import Clock, SystemClock
 from homeserver.core.config import Settings, get_settings
@@ -853,6 +855,10 @@ def create_app(
             ("box_pet", make_box_pet_job(resolved, open_repo, app_clock, sources.all), 23, 55)
         )
         local_daily.append(("company", make_company_job(resolved, open_repo, app_clock), 23, 50))
+        # first run of a month makes the pick; later runs the same month are no-ops
+        local_daily.append(
+            ("contrarian", make_contrarian_job(resolved, open_repo, app_clock), 7, 20)
+        )
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(
             (
@@ -988,6 +994,7 @@ def create_app(
     app.include_router(arr_router)
     app.include_router(media_router)
     app.include_router(shelf_trim_router)
+    app.include_router(contrarian_router)
     app.include_router(whats_on_router)
     app.include_router(network_router)
     app.include_router(presence_router)

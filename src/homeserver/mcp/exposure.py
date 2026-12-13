@@ -73,6 +73,8 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_film_night": ToolTag("personal", ("letterboxd", "jellyfin", "streaming")),
     "get_arr_shelf": ToolTag("personal", ("arr",)),
     "get_shelf_trim": ToolTag("personal", ("arr", "jellyfin", "letterboxd")),
+    "get_tap_events": ToolTag("personal", ()),
+    "get_contrarian_pick": ToolTag("personal", ("letterboxd", "jellyfin", "streaming")),
     "get_network_overview": ToolTag("personal", ("network",)),
     "get_indoor_streak": ToolTag("personal", ("network",)),
     "get_whats_on": ToolTag("public", ("whats_on",)),
