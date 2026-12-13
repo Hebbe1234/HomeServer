@@ -61,3 +61,58 @@ async def fetch_dk_providers(
     return [
         Provider(int(p["provider_id"]), str(p["provider_name"])) for p in dk.get("flatrate", [])
     ]
+
+
+@dataclass(frozen=True)
+class DiscoverMovie:
+    tmdb_id: int
+    title: str
+    year: int | None
+    genre_ids: tuple[int, ...]
+    original_language: str
+    vote_average: float
+    vote_count: int
+
+
+async def discover_movies(
+    client: httpx.AsyncClient,
+    api_key: str,
+    *,
+    genre_id: int | None = None,
+    original_languages: tuple[str, ...] = (),
+    year_from: int | None = None,
+    year_to: int | None = None,
+    min_vote_average: float | None = None,
+    min_votes: int | None = None,
+    max_runtime: int | None = None,
+) -> list[DiscoverMovie]:
+    """TMDB discover, best rated first. Discover results carry no runtime, so it is filtered
+    server-side only (`with_runtime.lte`). Several languages are OR-ed (pipe)."""
+    params: dict[str, str] = {"sort_by": "vote_average.desc", "include_adult": "false"}
+    if genre_id is not None:
+        params["with_genres"] = str(genre_id)
+    if original_languages:
+        params["with_original_language"] = "|".join(original_languages)
+    if year_from is not None:
+        params["primary_release_date.gte"] = f"{year_from}-01-01"
+    if year_to is not None:
+        params["primary_release_date.lte"] = f"{year_to}-12-31"
+    if min_vote_average is not None:
+        params["vote_average.gte"] = str(min_vote_average)
+    if min_votes is not None:
+        params["vote_count.gte"] = str(min_votes)
+    if max_runtime is not None:
+        params["with_runtime.lte"] = str(max_runtime)
+    data = await _get(client, "/discover/movie", api_key, **params)
+    return [
+        DiscoverMovie(
+            int(r["id"]),
+            str(r.get("title") or ""),
+            _year(r.get("release_date")),
+            tuple(int(g) for g in r.get("genre_ids", [])),
+            str(r.get("original_language") or ""),
+            float(r.get("vote_average") or 0.0),
+            int(r.get("vote_count") or 0),
+        )
+        for r in data.get("results", [])
+    ]
