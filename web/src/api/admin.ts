@@ -9,6 +9,10 @@ export interface Idea {
   epic: boolean;
   needs_human: boolean;
   status: "inbox" | "breakdown" | "parked" | "ready";
+  /** Read-only extras for the review card; always sent by the hub, optional so older fixtures still type-check. */
+  created_at?: string | null;
+  excerpt?: string;
+  theme?: string | null;
 }
 
 export interface Child {

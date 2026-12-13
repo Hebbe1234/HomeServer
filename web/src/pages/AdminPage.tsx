@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addIdea,
   AdminError,
+  approveAndBreakdown,
   clearAdminToken,
   editIdea,
   fetchChildren,
@@ -11,11 +12,13 @@ import {
   runAction,
   runBulk,
   setAdminToken,
+  undoDecision,
   undoLast,
   type Children,
   type Idea,
   type IdeaAction,
 } from "../api/admin";
+import { IdeaReviewCard, type Decision } from "../components/IdeaReviewCard";
 import {
   applyFilters,
   applyOptimistic,
@@ -203,6 +206,13 @@ function AddForm({ onDone, onError }: { onDone: () => void; onError: (m: string)
   );
 }
 
+/** Oldest first; ideas with no known age keep their place after the dated ones. */
+function byAge(a: Idea, b: Idea): number {
+  const ta = a.created_at ? Date.parse(a.created_at) : Infinity;
+  const tb = b.created_at ? Date.parse(b.created_at) : Infinity;
+  return ta === tb ? 0 : ta - tb;
+}
+
 export default function AdminPage() {
   const [hasToken, setHasToken] = useState(() => getAdminToken() !== null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -222,6 +232,7 @@ export default function AdminPage() {
   const epoch = useRef(0); // bumped by every action; older list loads are then stale
   // Ideas the owner just decided: hidden from every server list until GitHub has caught up (or the TTL passes).
   const decided = useRef<Decided>(new Map());
+  const lastDecision = useRef<IdeaAction>("approve"); // what the review card's Undo has to reverse
   const [undoing, setUndoing] = useState(false);
 
   const fail = useCallback((e: unknown) => {
@@ -335,6 +346,50 @@ export default function AdminPage() {
     }
   };
 
+  /** A decision from the review card: the screen is already right (the card hides it), the server follows. */
+  const decide = (number: number, action: Decision): Promise<void> => {
+    setError(null);
+    setStatus(null);
+    const snapshot = ideas;
+    epoch.current += 1;
+    setIdeas((list) => {
+      if (!list) return list;
+      if (action === "approve") {
+        return applyOptimistic(applyOptimistic(list, [number], "approve"), [number], "auto-breakdown", true);
+      }
+      return applyOptimistic(list, [number], action, action === "park" ? true : undefined);
+    });
+    if (action === "reject") decided.current = markDecided(decided.current, [number], Date.now());
+    const write =
+      action === "approve"
+        ? approveAndBreakdown(number)
+        : runAction(number, action, action === "park" ? { enabled: true } : {}).then(() => undefined);
+    return write.then(
+      () => {
+        lastDecision.current = action;
+        setLast(`${action} #${number}`);
+      },
+      (e: unknown) => {
+        decided.current = unmarkDecided(decided.current, [number]);
+        if (snapshot) setIdeas(snapshot);
+        throw e;
+      },
+    );
+  };
+
+  const undoCard = () => {
+    const action = lastDecision.current;
+    undoDecision(action).then(
+      () => {
+        setLast(null);
+        decided.current = new Map();
+        epoch.current += 1;
+        refresh(); // the idea has to come back from the server
+      },
+      (e: unknown) => fail(e),
+    );
+  };
+
   const undo = () => {
     setUndoing(true);
     setStatus("Undoing…");
@@ -392,6 +447,11 @@ export default function AdminPage() {
       </div>
       {error && <p className="net-error" role="alert">{error}</p>}
       <AddForm onDone={refresh} onError={setError} />
+      <IdeaReviewCard
+        queue={(ideas ?? []).filter((i) => i.status === "inbox").sort(byAge)}
+        onDecide={decide}
+        onUndo={undoCard}
+      />
       <BoxPetHubCard />
       <FieldWarnings />
       <FactsLedger />
@@ -426,7 +486,7 @@ export default function AdminPage() {
       {picked.length === 0 && <ShipWhatIfMarker ideas={1} />}
       {ideas === null && !error && <p className="empty">Loading…</p>}
       {ideas !== null && shown.length === 0 && <p className="empty">No ideas match</p>}
-      <ul className="net-list">
+      <ul className="net-list" aria-label="All ideas">
         {shown.map((i) => (
           <li key={i.number} className="net-item" data-status={i.status}>
             <label className="adm-check">
