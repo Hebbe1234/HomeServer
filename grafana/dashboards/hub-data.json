@@ -5318,6 +5318,53 @@
           "rawSql": "SELECT CASE\n         WHEN pace.ppd IS NULL OR pg.pages IS NULL THEN 'unknown'\n         WHEN current_date + ceil(pg.pages / pace.ppd)::int > ln.due THEN 'behind'\n         ELSE 'on_pace'\n       END AS \"Verdict\",\n       count(*) AS \"Loans\"\nFROM (\n  SELECT lower(l->>'title') AS title, (l->>'due')::date AS due\n  FROM grafana_records r, jsonb_array_elements(r.payload->'loans') l\n  WHERE r.id = (SELECT id FROM grafana_records WHERE source = 'library' ORDER BY observed_at DESC LIMIT 1)\n) ln\nCROSS JOIN (\n  SELECT CASE WHEN count(*) >= 3 THEN percentile_cont(0.5) WITHIN GROUP (ORDER BY ppd) END AS ppd\n  FROM (\n    SELECT (payload->>'pages')::float / greatest(\n             to_date(substring(payload->>'dates_read' from '.*\\d{4}/\\d{2}/\\d{2}\\s*-\\s*(\\d{4}/\\d{2}/\\d{2})'), 'YYYY/MM/DD')\n             - to_date(substring(payload->>'dates_read' from '.*(\\d{4}/\\d{2}/\\d{2})\\s*-\\s*\\d{4}/\\d{2}/\\d{2}'), 'YYYY/MM/DD'), 1) AS ppd\n    FROM grafana_records\n    WHERE source = 'storygraph' AND kind = 'book' AND payload->>'read_status' = 'read'\n      AND (payload->>'pages') ~ '^[1-9]\\d*$' AND payload->>'dates_read' ~ '\\d{4}/\\d{2}/\\d{2}\\s*-\\s*\\d{4}/\\d{2}/\\d{2}'\n    ORDER BY to_date(substring(payload->>'dates_read' from '.*\\d{4}/\\d{2}/\\d{2}\\s*-\\s*(\\d{4}/\\d{2}/\\d{2})'), 'YYYY/MM/DD') DESC\n    LIMIT 8\n  ) recent\n) pace\nLEFT JOIN (\n  SELECT lower(payload->>'title') AS title, max((payload->>'pages')::int) AS pages\n  FROM grafana_records\n  WHERE source = 'storygraph' AND kind = 'book' AND (payload->>'pages') ~ '^[1-9]\\d*$'\n  GROUP BY 1\n) pg ON pg.title = ln.title\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 121,
+      "type": "timeseries",
+      "title": "Hub tasks: created, closed and snoozed per rule",
+      "description": "Todoist tasks the hub made from obligations (docs/hub-tasks.md), per ISO week of creation and per rule (key prefix: loan-due, reservation-ready, source-failing, backup-old), split by state now. Counts only, no keys or task ids.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 554
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time,\n       count(*) FILTER (WHERE state = 'created') AS \"open\",\n       count(*) FILTER (WHERE state = 'closed') AS \"closed\",\n       count(*) FILTER (WHERE state = 'snoozed') AS \"snoozed\"\nFROM grafana_hub_task\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

@@ -162,6 +162,15 @@ function Priority({ priority }: { priority: number | null }) {
   return null;
 }
 
+function HubMark({ item }: { item: DayItem }) {
+  if (item.kind !== "task" || !item.hub) return null;
+  return (
+    <span className="tl-hub" aria-label="Made by the hub" title="Made by the hub">
+      ⚙
+    </span>
+  );
+}
+
 export function Timeline({
   items,
   now,
@@ -234,12 +243,14 @@ export function Timeline({
                 <span className="tl-when">{whenText(item)}</span>
                 <span className="tl-title">{item.title}</span>
                 {item.kind === "task" && <Priority priority={item.priority} />}
+                <HubMark item={item} />
               </button>
             ) : (
               <div className="tl-open">
                 <span className="tl-when">{whenText(item)}</span>
                 <span className="tl-title">{item.title}</span>
                 {item.kind === "task" && <Priority priority={item.priority} />}
+                <HubMark item={item} />
               </div>
             )}
           </li>

@@ -264,6 +264,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Meals: grocery pushes per week",
         "Media: titles by kind and last fetch",
         "Library: loan forecast verdicts",
+        "Hub tasks: created, closed and snoozed per rule",
     }
 
 
@@ -311,6 +312,7 @@ READABLE = {
     "grafana_series_answer",
     "grafana_recipe",
     "grafana_meal_plan",
+    "grafana_hub_task",
 }
 
 
@@ -336,6 +338,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
                     or (panel["title"].startswith("Meals:") and "$__timeFilter(" in sql)
+                    or (
+                        panel["title"].startswith("Hub tasks:")
+                        and "$__timeFilter(created_at)" in sql
+                    )
                     or (panel["title"].startswith("Box pet:") and "$__timeFilter(day)" in sql)
                     or (
                         panel["title"].startswith("Company:") and "$__timeFilter(week_start)" in sql
@@ -1387,3 +1393,15 @@ def test_loan_forecast_panel_counts_verdicts_from_library_and_storygraph() -> No
     assert "source = 'library'" in sql and "source = 'storygraph'" in sql
     assert all(v in sql for v in ("'on_pace'", "'behind'", "'unknown'"))
     assert "FROM grafana_records" in sql
+
+
+def test_hub_task_view_and_panel_show_rule_and_state_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_hub_task") :].split(";")[0]
+    assert "FROM hub_task" in view and "SELECT *" not in view
+    assert "split_part(key, ':', 1)" in view  # the rule, never the key (it holds loan ids)
+    assert "todoist_task_id" not in view
+    assert "GRANT SELECT ON grafana_hub_task TO grafana_ro" in sql
+    title = "Hub tasks: created, closed and snoozed per rule"
+    target = {p["title"]: p for p in _hub_panels()}[title]["targets"][0]
+    assert "FROM grafana_hub_task" in target["rawSql"]

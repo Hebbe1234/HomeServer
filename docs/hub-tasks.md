@@ -14,3 +14,8 @@ Everything is off by default. Settings (env, prefix `HOMESERVER_`):
 
 A Todoist read error aborts the run; a failed create or close leaves the state unchanged and is
 retried next run. A task Todoist already has for a key is adopted, so no duplicates appear.
+
+## Seeing them
+
+- The Day screen marks a task carrying the `hub` label with a small gear (`/today` items have a `hub` flag).
+- Grafana, Hub data dashboard: "Hub tasks: created, closed and snoozed per rule" (view `grafana_hub_task`: rule, state, times; never the key or the Todoist task id).
