@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -263,6 +263,34 @@ describe("AdminPage", () => {
     await screen.findByText("Last: reject #1");
     expect(screen.queryByText("Idea 1")).not.toBeInTheDocument();
     expect(calls.filter((c) => c.url === "/admin/ideas")).toHaveLength(1);
+  });
+
+  it("rejecting five in a row never brings them back, even when the list is stale", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      setAdminToken("tok");
+      ideas = [1, 2, 3, 4, 5].map((n) => idea(n, { labels: ["idea"] }));
+      install(); // the stub keeps listing all five: GitHub has not caught up yet
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<AdminPage />);
+      await screen.findByText("Idea 1");
+      for (const n of [1, 2, 3, 4, 5]) {
+        const row = screen.getByText(`Idea ${n}`).closest("li") as HTMLElement;
+        await user.click(within(row).getByRole("button", { name: "Reject" }));
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000); // the poll fires and gets the stale list
+      });
+      expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1);
+      for (const n of [1, 2, 3, 4, 5]) expect(screen.queryByText(`Idea ${n}`)).not.toBeInTheDocument();
+      ideas = []; // GitHub has caught up
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      for (const n of [1, 2, 3, 4, 5]) expect(screen.queryByText(`Idea ${n}`)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("brings a rejected idea back when the reject fails", async () => {

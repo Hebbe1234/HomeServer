@@ -16,7 +16,19 @@ import {
   type Idea,
   type IdeaAction,
 } from "../api/admin";
-import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected, withLabels, type Filters } from "../adminState";
+import {
+  applyFilters,
+  applyOptimistic,
+  dropDecided,
+  markDecided,
+  NO_FILTERS,
+  pruneDecided,
+  toggleSelected,
+  unmarkDecided,
+  withLabels,
+  type Decided,
+  type Filters,
+} from "../adminState";
 import { BoxPetHubCard } from "../components/BoxPet";
 import DeadCards from "../components/DeadCards";
 import DeadSeries from "../components/DeadSeries";
@@ -208,6 +220,8 @@ export default function AdminPage() {
 
   const fetchFailed = useRef(false);
   const epoch = useRef(0); // bumped by every action; older list loads are then stale
+  // Ideas the owner just decided: hidden from every server list until GitHub has caught up (or the TTL passes).
+  const decided = useRef<Decided>(new Map());
   const [undoing, setUndoing] = useState(false);
 
   const fail = useCallback((e: unknown) => {
@@ -228,7 +242,9 @@ export default function AdminPage() {
       return fetchIdeas(c.signal).then(
         (list) => {
           if (c.signal.aborted || started !== epoch.current) return;
-          setIdeas(list);
+          const now = Date.now();
+          decided.current = pruneDecided(decided.current, list, now);
+          setIdeas(dropDecided(list, decided.current, now));
           if (fetchFailed.current) {
             fetchFailed.current = false; // only clear an error a failed fetch put there
             setError(null);
@@ -275,6 +291,7 @@ export default function AdminPage() {
     // Show the result now; GitHub needs a few seconds. A poll that started earlier is ignored.
     epoch.current += 1;
     setIdeas((list) => (list ? applyOptimistic(list, numbers, action, options.enabled) : list));
+    if (action === "reject") decided.current = markDecided(decided.current, numbers, Date.now());
     setSelected(new Set());
     const setBusyFor = (on: boolean) =>
       setBusy((prev) => {
@@ -287,6 +304,7 @@ export default function AdminPage() {
       });
     setBusyFor(true);
     const restore = (back: ReadonlySet<number>) => {
+      decided.current = unmarkDecided(decided.current, [...back]); // the server did not do it: show it again
       if (!snapshot) return;
       setIdeas((list) => {
         const cur = new Map((list ?? []).map((i) => [i.number, i]));
@@ -326,6 +344,7 @@ export default function AdminPage() {
         setLast(null);
         setStatus(`Undid ${r.action} on #${r.number}`);
         epoch.current += 1;
+        decided.current = unmarkDecided(decided.current, [r.number]);
         const present = ideas?.some((i) => i.number === r.number);
         if (present) {
           setIdeas((list) => (list ? list.map((i) => (i.number === r.number ? withLabels(i, r.labels) : i)) : list));

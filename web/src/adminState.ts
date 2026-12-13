@@ -68,3 +68,36 @@ export function withLabels(idea: Idea, labels: string[]): Idea {
     status: statusOf(labels),
   };
 }
+
+/** Issue number to the time (ms) the owner decided it; used to keep stale server lists from undoing a decision. */
+export type Decided = ReadonlyMap<number, number>;
+
+export const DECIDED_TTL_MS = 120_000;
+
+export function markDecided(d: Decided, numbers: number[], now: number): Decided {
+  const next = new Map(d);
+  for (const n of numbers) next.set(n, now);
+  return next;
+}
+
+export function unmarkDecided(d: Decided, numbers: number[]): Decided {
+  const next = new Map(d);
+  for (const n of numbers) next.delete(n);
+  return next;
+}
+
+/** Ideas decided within the TTL are hidden, whatever the (possibly stale) server list says. */
+export function dropDecided(list: Idea[], d: Decided, now: number): Idea[] {
+  return list.filter((i) => {
+    const at = d.get(i.number);
+    return at === undefined || now - at >= DECIDED_TTL_MS;
+  });
+}
+
+/** Forget entries the server has caught up on (absent from its list) and entries past the TTL. */
+export function pruneDecided(d: Decided, list: Idea[], now: number): Decided {
+  const present = new Set(list.map((i) => i.number));
+  const next = new Map<number, number>();
+  for (const [n, at] of d) if (present.has(n) && now - at < DECIDED_TTL_MS) next.set(n, at);
+  return next;
+}
