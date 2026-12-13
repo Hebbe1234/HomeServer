@@ -83,6 +83,7 @@ async def test_discover_params_and_parsing() -> None:
                 "original_language": "ja",
                 "vote_average": 8.2,
                 "vote_count": 5000,
+                "poster_path": "/r.jpg",
             }
         ]
     }
@@ -100,7 +101,7 @@ async def test_discover_params_and_parsing() -> None:
                 min_votes=500,
                 max_runtime=110,
             )
-    assert found == [DiscoverMovie(11, "Rashomon", 1950, (18, 9648), "ja", 8.2, 5000)]
+    assert found == [DiscoverMovie(11, "Rashomon", 1950, (18, 9648), "ja", 8.2, 5000, "/r.jpg")]
     p = route.calls.last.request.url.params
     assert p["with_genres"] == "18"
     assert p["with_original_language"] == "ja|ko"
@@ -128,3 +129,16 @@ async def test_discover_minimal_and_error_hides_key() -> None:
             with pytest.raises(TmdbFetchError) as exc:
                 await discover_movies(client, KEY)
     assert KEY not in str(exc.value)
+
+
+async def test_fetch_movie_meta_parses_and_tolerates_errors() -> None:
+    from homeserver.sources.streaming.client import fetch_movie_meta
+
+    with respx.mock:
+        respx.get("https://api.themoviedb.org/3/movie/5").respond(
+            json={"genres": [{"id": 18, "name": "Drama"}], "original_language": "ja"}
+        )
+        respx.get("https://api.themoviedb.org/3/movie/6").respond(status_code=404)
+        async with httpx.AsyncClient() as client:
+            assert await fetch_movie_meta(client, KEY, 5) == ((18,), "ja")
+            assert await fetch_movie_meta(client, KEY, 6) is None

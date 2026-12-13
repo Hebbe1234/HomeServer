@@ -72,6 +72,7 @@ class DiscoverMovie:
     original_language: str
     vote_average: float
     vote_count: int
+    poster_path: str | None = None
 
 
 async def discover_movies(
@@ -113,6 +114,19 @@ async def discover_movies(
             str(r.get("original_language") or ""),
             float(r.get("vote_average") or 0.0),
             int(r.get("vote_count") or 0),
+            r.get("poster_path") or None,
         )
         for r in data.get("results", [])
     ]
+
+
+async def fetch_movie_meta(
+    client: httpx.AsyncClient, api_key: str, tmdb_id: int
+) -> tuple[tuple[int, ...], str] | None:
+    """Genre ids and original language of one movie (None when TMDB does not know it)."""
+    try:
+        data = await _get(client, f"/movie/{tmdb_id}", api_key)
+    except TmdbFetchError:
+        return None
+    genres = tuple(int(g["id"]) for g in data.get("genres", []))
+    return genres, str(data.get("original_language") or "")

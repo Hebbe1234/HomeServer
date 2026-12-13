@@ -29,6 +29,7 @@ from homeserver.api.circle import circle_body
 from homeserver.api.claude_usage import ClaudeUsage
 from homeserver.api.commute import CauseOut, Commute, commute_causes
 from homeserver.api.company import CompanyOut, build_company
+from homeserver.api.contrarian import ContrarianPickOut
 from homeserver.api.cooling_off import UnknownWish, WishIn, build_wishes_out
 from homeserver.api.cooling_off import add_wish as add_cooling_wish
 from homeserver.api.cooling_off import answer_wish as answer_cooling_wish
@@ -90,6 +91,7 @@ from homeserver.api.wish_log import build_wish_log_out
 from homeserver.api.worth_it import build_worth_it
 from homeserver.circle import circle_notes as compute_circle_notes
 from homeserver.circle import get_circle as compute_circle
+from homeserver.contrarian_job import current_pick as _current_pick
 from homeserver.cooling_off import AlreadyDecided
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -1104,6 +1106,24 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         if result is None:
             return {"available": False, "reason": "no arr inventory yet"}
         return ShelfTrimOut.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_contrarian_pick() -> dict[str, Any]:
+        """This month's contrarian film pick: one well-rated, short film from a decade, region or
+        genre you hardly ever watch, picked only from what you can start tonight (your Jellyfin
+        library or your streaming services). Returns title, year, a one-line reason, where it is
+        available (`jellyfin` or `streaming`) and your verdict if given (loved, fine, not_for_me).
+        `available: false` when there is no pick this month."""
+
+        def load() -> dict[str, Any] | None:
+            with deps.open_repo() as repo:
+                row = _current_pick(repo, deps.settings, deps.clock)
+                return ContrarianPickOut.from_row(row).model_dump(mode="json") if row else None
+
+        result = await asyncio.to_thread(load)
+        if result is None:
+            return {"available": False, "reason": "no contrarian pick this month"}
+        return result
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_network_overview() -> dict[str, Any]:

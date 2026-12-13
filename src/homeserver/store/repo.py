@@ -28,6 +28,7 @@ from homeserver.store.models import (
     CaptureRow,
     CirclePersonRow,
     ClimateDailyRow,
+    ContrarianPickRow,
     CoolingItemRow,
     FactConfirmationRow,
     FieldFillRow,
@@ -2160,3 +2161,26 @@ class Repository:
             update(AuthSessionRow).where(AuthSessionRow.revoked_at.is_(None)).values(revoked_at=at)
         )
         return int(getattr(result, "rowcount", 0) or 0)
+
+    # --- contrarian pick -------------------------------------------------------------------
+
+    def contrarian_for_month(self, month: str) -> ContrarianPickRow | None:
+        return self._session.scalar(
+            select(ContrarianPickRow).where(ContrarianPickRow.month == month)
+        )
+
+    def contrarian_by_id(self, pick_id: int) -> ContrarianPickRow | None:
+        return self._session.get(ContrarianPickRow, pick_id)
+
+    def contrarian_recent(self, limit: int = 12) -> list[ContrarianPickRow]:
+        """Newest month first, no-pick rows included."""
+        return list(
+            self._session.scalars(
+                select(ContrarianPickRow).order_by(ContrarianPickRow.month.desc()).limit(limit)
+            )
+        )
+
+    def add_contrarian(self, row: ContrarianPickRow) -> ContrarianPickRow:
+        self._session.add(row)
+        self._session.flush()
+        return row
