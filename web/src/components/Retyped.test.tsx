@@ -31,6 +31,7 @@ describe("Retyped", () => {
     expect(screen.getByText(/2026-11-20 to 2026-12-08/)).toBeInTheDocument();
     expect(screen.getByText("make it work on the phone too")).toBeInTheDocument();
     expect(screen.getByText("phone too please")).toBeInTheDocument();
+    expect(screen.getByText("1 pattern")).toBeInTheDocument();
   });
 
   it("accepts and shows the draft with a copy button", async () => {

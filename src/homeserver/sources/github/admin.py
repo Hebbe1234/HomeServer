@@ -13,7 +13,7 @@ from typing import Any, Literal
 import httpx
 
 from homeserver.ship_clock import ClosedIssue, CreatedIssue, MergedPr, ShipFacts
-from homeserver.taste import TasteIssue, trim_quote
+from homeserver.taste import TasteIssue, tag_themes, trim_quote
 
 API_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 15.0
@@ -51,6 +51,9 @@ class AdminIdea:
     epic: bool
     needs_human: bool
     status: IdeaStatus
+    created_at: datetime | None = None
+    excerpt: str = ""
+    theme: str | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +116,26 @@ def _status(labels: set[str]) -> IdeaStatus:
     return "ready"
 
 
+EXCERPT_LIMIT = 200
+
+
+def _excerpt(body: str | None) -> str:
+    """The first 200 characters of the issue body without markdown heading lines."""
+    lines = [ln for ln in (body or "").splitlines() if not ln.lstrip().startswith("#")]
+    text = " ".join(" ".join(lines).split())
+    return text if len(text) <= EXCERPT_LIMIT else text[: EXCERPT_LIMIT - 1].rstrip() + "…"
+
+
+def _created_at(raw: dict[str, Any]) -> datetime | None:
+    value = raw.get("created_at")
+    return datetime.fromisoformat(str(value).replace("Z", "+00:00")) if value else None
+
+
+def _theme(title: str, body: str | None) -> str | None:
+    first = tag_themes(title, body or "")[0]
+    return None if first == "other" else first
+
+
 def _to_idea(raw: dict[str, Any]) -> AdminIdea:
     labels = [str(label["name"]) for label in raw.get("labels", []) if "name" in label]
     names = set(labels)
@@ -125,6 +148,9 @@ def _to_idea(raw: dict[str, Any]) -> AdminIdea:
         epic="epic" in names,
         needs_human="needs-human" in names,
         status=_status(names),
+        created_at=_created_at(raw),
+        excerpt=_excerpt(raw.get("body")),
+        theme=_theme(str(raw.get("title", "")), raw.get("body")),
     )
 
 

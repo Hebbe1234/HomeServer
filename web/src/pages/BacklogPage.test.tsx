@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -141,6 +141,26 @@ describe("BacklogPage", () => {
     await screen.findByText("Task 1");
     expect(screen.getAllByRole("button", { name: /^Cancel #/ })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Cancel #1" })).toBeInTheDocument();
+  });
+
+  it("folds the add form under a closed heading", async () => {
+    setAdminToken("tok");
+    install();
+    render(<BacklogPage />);
+    await screen.findByText("Task 1");
+    expect(screen.getByRole("heading", { name: "Add task" }).closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("keeps Cancel behind a closed More control, only on queued rows", async () => {
+    setAdminToken("tok");
+    install();
+    render(<BacklogPage />);
+    await screen.findByText("Task 1");
+    const more = screen.getAllByText("More");
+    expect(more).toHaveLength(1);
+    const details = more[0]?.closest("details") as HTMLElement;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByRole("button", { name: "Cancel #1" })).toBeInTheDocument();
   });
 
   it("asks to confirm, cancels, removes the row, and undoes from the toast", async () => {

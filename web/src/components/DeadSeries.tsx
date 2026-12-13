@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-import { answerDeadSeries, fetchDeadSeries, type DeadSeriesCandidate, type SeriesAnswer } from "../api/deadSeries";
+import { Fold } from "./Fold";
+import {
+  answerDeadSeries,
+  fetchDeadSeries,
+  type DeadSeriesCandidate,
+  type SeriesAnswer,
+} from "../api/deadSeries";
 
 const ANSWERS: { answer: SeriesAnswer; label: string }[] = [
   { answer: "keep", label: "Keep" },
@@ -26,7 +32,9 @@ export default function DeadSeries() {
   async function answer(item: DeadSeriesCandidate, choice: SeriesAnswer) {
     try {
       await answerDeadSeries(item.series_id, choice);
-      setItems((list) => list && list.filter((i) => i.series_id !== item.series_id));
+      setItems(
+        (list) => list && list.filter((i) => i.series_id !== item.series_id),
+      );
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save the answer");
@@ -34,31 +42,41 @@ export default function DeadSeries() {
   }
 
   return (
-    <section className="adm-dead" aria-label="Series going quiet">
-      <h2>Series going quiet</h2>
-      <p className="adm-sub">
-        Fortnightly and End file a task in Todoist; the calendar itself is never changed. Keep leaves it alone for a
-        quarter.
-      </p>
-      {error && (
-        <p className="net-error" role="alert">
-          {error}
+    <Fold
+      title={"Series going quiet"}
+      status={`${items.length} going quiet`}
+      attention={true}
+    >
+      <section className="adm-dead" aria-label="Series going quiet">
+        <p className="adm-sub">
+          Fortnightly and End file a task in Todoist; the calendar itself is
+          never changed. Keep leaves it alone for a quarter.
         </p>
-      )}
-      <ul className="net-list">
-        {items.map((i) => (
-          <li key={i.series_id} className="net-item">
-            <span>{i.evidence}</span>
-            <div className="net-actions">
-              {ANSWERS.map((a) => (
-                <button key={a.answer} className="adm-btn" type="button" onClick={() => void answer(i, a.answer)}>
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+        {error && (
+          <p className="net-error" role="alert">
+            {error}
+          </p>
+        )}
+        <ul className="net-list">
+          {items.map((i) => (
+            <li key={i.series_id} className="net-item">
+              <span>{i.evidence}</span>
+              <div className="net-actions">
+                {ANSWERS.map((a) => (
+                  <button
+                    key={a.answer}
+                    className="adm-btn"
+                    type="button"
+                    onClick={() => void answer(i, a.answer)}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Fold>
   );
 }

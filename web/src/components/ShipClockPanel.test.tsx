@@ -32,6 +32,7 @@ describe("ShipClockPanel", () => {
     render(<ShipClockPanel />);
     expect(await screen.findByText(/lands Fri to Sun/)).toBeInTheDocument();
     expect(screen.getByLabelText("Ship clock")).toHaveAttribute("data-amber", "false");
+    expect(screen.getByText("on track")).toBeInTheDocument();
   });
 
   it("turns amber when the finish is more than a week away", async () => {

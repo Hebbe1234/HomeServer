@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +16,9 @@ const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
   status: "inbox",
   ...over,
 });
+
+const list = () => within(screen.getByRole("list", { name: "All ideas" }));
+const findIdea = async (title: string) => within(await screen.findByRole("list", { name: "All ideas" })).findByText(title);
 
 let ideas: Idea[];
 let calls: { url: string; method: string; body: unknown }[];
@@ -72,7 +75,7 @@ describe("AdminPage", () => {
     expect(calls).toHaveLength(0);
     await userEvent.type(screen.getByLabelText("Admin token"), "tok");
     await userEvent.click(screen.getByRole("button", { name: "Save token" }));
-    expect(await screen.findByText("Idea 1")).toBeInTheDocument();
+    expect(await findIdea("Idea 1")).toBeInTheDocument();
     expect(localStorage.getItem("homeserver.adminToken")).toBe("tok");
   });
 
@@ -84,14 +87,29 @@ describe("AdminPage", () => {
     expect(localStorage.getItem("homeserver.adminToken")).toBeNull();
   });
 
+  it("opens on the review card with the rest folded away under one-line headings", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    const card = await screen.findByRole("region", { name: "Ideas to review" });
+    const main = card.parentElement as HTMLElement;
+    const firstSection = main.querySelector("section, details") as HTMLElement;
+    expect(firstSection).toBe(card);
+    for (const title of ["All ideas", "Add idea", "Undo and token"]) {
+      const heading = screen.getByRole("heading", { name: title });
+      expect(heading.closest("details")).not.toHaveAttribute("open");
+    }
+    expect(screen.getByText("3 open")).toBeInTheDocument();
+  });
+
   it("filters the list without reloading", async () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
+    await findIdea("Idea 1");
     await userEvent.selectOptions(screen.getByLabelText("Origin"), "owner");
-    expect(screen.queryByText("Idea 1")).toBeNull();
-    expect(screen.getByText("Idea 2")).toBeInTheDocument();
+    expect(list().queryByText("Idea 1")).toBeNull();
+    expect(list().getByText("Idea 2")).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Epic"), "no");
     expect(screen.getByText("No ideas match")).toBeInTheDocument();
   });
@@ -100,8 +118,8 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/approve" && c.method === "POST")).toBe(true));
     await screen.findByText("Last: approve #1");
@@ -114,8 +132,8 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
     expect(screen.queryByRole("button", { name: "Confirm reject" })).toBeNull();
     expect(screen.queryByLabelText("Reason for rejecting")).toBeNull();
@@ -134,11 +152,11 @@ describe("AdminPage", () => {
       ),
     );
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
-    await waitFor(() => expect(screen.queryByText("Idea 1")).not.toBeInTheDocument());
-    expect(screen.getByText("Idea 2")).toBeInTheDocument();
+    await waitFor(() => expect(list().queryByText("Idea 1")).not.toBeInTheDocument());
+    expect(list().getByText("Idea 2")).toBeInTheDocument();
   });
 
   it("shows approve and park at once, before the server answers", async () => {
@@ -152,8 +170,8 @@ describe("AdminPage", () => {
       ),
     );
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const one = () => list().getByText("Idea 1").closest("li") as HTMLElement;
     expect(one()).toHaveTextContent("agent, inbox");
     await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(one()).toHaveTextContent("owner, ready"));
@@ -175,8 +193,8 @@ describe("AdminPage", () => {
       ),
     );
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const one = () => list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/GitHub request failed/)).toBeInTheDocument();
     expect(one()).toHaveTextContent("agent, inbox");
@@ -186,8 +204,8 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const one = () => list().getByText("Idea 1").closest("li") as HTMLElement;
     const btn = () => within(one()).getByRole("button", { name: /Auto-breakdown/ });
     expect(btn()).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(btn());
@@ -213,8 +231,8 @@ describe("AdminPage", () => {
       ),
     );
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const one = () => list().getByText("Idea 1").closest("li") as HTMLElement;
     const btn = () => within(one()).getByRole("button", { name: /Auto-breakdown/ });
     await userEvent.click(btn());
     await waitFor(() => expect(btn()).toBeDisabled());
@@ -227,8 +245,8 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const one = () => screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const one = () => list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(one()).getByRole("button", { name: "Approve" }));
     await screen.findByText("Last: approve #1");
     expect(one()).toHaveTextContent("owner, ready"); // the stub list still says inbox
@@ -244,8 +262,8 @@ describe("AdminPage", () => {
       vi.fn((url: string, init?: RequestInit) => (url === "/admin/undo" ? new Promise<Response>(() => {}) : base(url, init))),
     );
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Approve" }));
     await screen.findByText("Last: approve #1");
     await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
@@ -257,12 +275,153 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install(); // the stub keeps returning idea 1, as a not-yet-updated server would
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
     await screen.findByText("Last: reject #1");
-    expect(screen.queryByText("Idea 1")).not.toBeInTheDocument();
+    expect(list().queryByText("Idea 1")).not.toBeInTheDocument();
     expect(calls.filter((c) => c.url === "/admin/ideas")).toHaveLength(1);
+  });
+
+  it("rejecting five in a row never brings them back, even when the list is stale", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      setAdminToken("tok");
+      ideas = [1, 2, 3, 4, 5].map((n) => idea(n, { labels: ["idea"] }));
+      install(); // the stub keeps listing all five: GitHub has not caught up yet
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<AdminPage />);
+      await findIdea("Idea 1");
+      for (const n of [1, 2, 3, 4, 5]) {
+        const row = list().getByText(`Idea ${n}`).closest("li") as HTMLElement;
+        await user.click(within(row).getByRole("button", { name: "Reject" }));
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000); // the poll fires and gets the stale list
+      });
+      expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1);
+      for (const n of [1, 2, 3, 4, 5]) expect(list().queryByText(`Idea ${n}`)).not.toBeInTheDocument();
+      ideas = []; // GitHub has caught up
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      for (const n of [1, 2, 3, 4, 5]) expect(list().queryByText(`Idea ${n}`)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the review card approves with auto-breakdown forced on, even for an idea that already has it", async () => {
+    setAdminToken("tok");
+    ideas = [idea(1, { labels: ["idea", "agent-generated", "auto-breakdown"] })];
+    install();
+    render(<AdminPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/auto-breakdown")).toBe(true));
+    const post = calls.filter((c) => c.method === "POST").map((c) => `${c.url} ${JSON.stringify(c.body)}`);
+    expect(post).toEqual(['/admin/ideas/1/approve {}', '/admin/ideas/1/auto-breakdown {"enabled":true}']);
+  });
+
+  it("the review card keeps the idea and shows the error when the breakdown step fails", async () => {
+    setAdminToken("tok");
+    install();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        url.endsWith("/auto-breakdown")
+          ? Promise.resolve(new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 }))
+          : base(url, init),
+      ),
+    );
+    render(<AdminPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub request failed");
+    expect(screen.getByRole("link", { name: "Idea 1" })).toBeInTheDocument();
+  });
+
+  describe("review card decisions in a row", () => {
+    const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.url);
+
+    it("sends them one after another, so an approve's two steps stay together", async () => {
+      setAdminToken("tok");
+      ideas = [1, 2, 3].map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+      install();
+      const base = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url === "/admin/ideas/1/approve") await new Promise((r) => setTimeout(r, 40));
+          return base(url, init);
+        }),
+      );
+      render(<AdminPage />);
+      await screen.findByRole("button", { name: "Approve + breakdown" });
+      await userEvent.keyboard("a");
+      await userEvent.keyboard("r");
+      await waitFor(() => expect(posts()).toHaveLength(3));
+      expect(posts()).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown", "/admin/ideas/2/reject"]);
+    });
+
+    it("keeps the other rejects hidden when one decision is undone", async () => {
+      setAdminToken("tok");
+      ideas = [1, 2].map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+      install(); // the list stays stale: it keeps returning both ideas
+      const base = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          url === "/admin/undo"
+            ? new Response(JSON.stringify({ number: 2, action: "reject", labels: ["idea"], board_synced: true }))
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      await screen.findByRole("button", { name: "Approve + breakdown" });
+      await userEvent.keyboard("r");
+      await userEvent.keyboard("r");
+      await screen.findByText(/Rejected #2/);
+      await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
+      expect(list().queryByText("Idea 2")).toBeInTheDocument();
+      expect(list().queryByText("Idea 1")).not.toBeInTheDocument(); // still decided; the stale list must not bring it back
+    });
+
+    it("puts back only the idea whose decision failed, not later successes", async () => {
+      setAdminToken("tok");
+      ideas = [1, 2].map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+      install();
+      const base = globalThis.fetch;
+      let failFirst: () => void = () => {};
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string, init?: RequestInit) =>
+          url === "/admin/ideas/1/reject"
+            ? new Promise<Response>((resolve) => {
+                failFirst = () => resolve(new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 }));
+              })
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      await screen.findByRole("button", { name: "Approve + breakdown" });
+      await userEvent.keyboard("r"); // #1: pending
+      await userEvent.keyboard("r"); // #2: decided too
+      await waitFor(() => expect(list().queryByText("Idea 2")).not.toBeInTheDocument());
+      failFirst();
+      await waitFor(() => expect(list().getByText("Idea 1")).toBeInTheDocument());
+      expect(list().queryByText("Idea 2")).not.toBeInTheDocument();
+    });
+
+    it("leaves the Undo last button alone: the card's own Undo owns card decisions", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
+      install();
+      render(<AdminPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+      await screen.findByText(/Approved #1/);
+      expect(screen.getByRole("button", { name: "Undo last" })).toBeDisabled();
+    });
   });
 
   it("brings a rejected idea back when the reject fails", async () => {
@@ -278,18 +437,18 @@ describe("AdminPage", () => {
       ),
     );
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
     expect(await screen.findByText(/GitHub request failed/)).toBeInTheDocument();
-    expect(await screen.findByText("Idea 1")).toBeInTheDocument();
+    expect(await findIdea("Idea 1")).toBeInTheDocument();
   });
 
   it("bulk acts on the selection and shows per-item errors inline", async () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
+    await findIdea("Idea 1");
     await userEvent.click(screen.getByLabelText("Select #1"));
     await userEvent.click(screen.getByLabelText("Select #3"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
@@ -307,7 +466,7 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 2");
+    await findIdea("Idea 2");
     await userEvent.click(screen.getByRole("button", { name: "Children" }));
     expect(await screen.findByText("Kid A")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 done")).toBeInTheDocument();
@@ -318,8 +477,8 @@ describe("AdminPage", () => {
     setAdminToken("tok");
     install();
     render(<AdminPage />);
-    await screen.findByText("Idea 1");
-    const row = screen.getByText("Idea 1").closest("li") as HTMLElement;
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
     await userEvent.clear(screen.getByLabelText("Title for #1"));
     await userEvent.type(screen.getByLabelText("Title for #1"), "Renamed");

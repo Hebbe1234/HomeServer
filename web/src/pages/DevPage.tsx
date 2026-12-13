@@ -4,6 +4,7 @@ import { fetchDevActivity, type DevActivity } from "../api/devActivity";
 import { AgentYieldSection } from "../components/AgentYieldSection";
 import { ClaudeUsageSection } from "../components/ClaudeUsageSection";
 import { DevChart } from "../components/DevChart";
+import { Fold } from "../components/Fold";
 import { MergedTotalChart } from "../components/MergedTotalChart";
 import { SourcePage } from "../components/SourcePage";
 import { useNow } from "../hooks/useNow";
@@ -52,10 +53,16 @@ export function DevPage() {
             <Numeral label="Merged, 24 h" value={data.merged_24h} />
             <Numeral label="Merged, total" value={data.merged_total} />
           </section>
-          <DevChart history={data.history} />
-          <MergedTotalChart history={data.history} />
-          <ClaudeUsageSection />
-          <AgentYieldSection />
+          <Fold title="Daily history" status={`${data.history.length} days`}>
+            <DevChart history={data.history} />
+            <MergedTotalChart history={data.history} />
+          </Fold>
+          <Fold title="Claude usage">
+            <ClaudeUsageSection />
+          </Fold>
+          <Fold title="Agent yield">
+            <AgentYieldSection />
+          </Fold>
         </>
       )}
     </SourcePage>

@@ -9,6 +9,10 @@ export interface Idea {
   epic: boolean;
   needs_human: boolean;
   status: "inbox" | "breakdown" | "parked" | "ready";
+  /** Read-only extras for the review card; always sent by the hub, optional so older fixtures still type-check. */
+  created_at?: string | null;
+  excerpt?: string;
+  theme?: string | null;
 }
 
 export interface Child {
@@ -139,6 +143,27 @@ export function editIdea(
 
 export function undoLast(): Promise<{ number: number; action: string; labels: string[]; board_synced: boolean }> {
   return call("/undo", "POST");
+}
+
+/** Approve always means approve plus auto-breakdown. `enabled` is forced on: a blind flip would switch it off. */
+export async function approveAndBreakdown(number: number): Promise<void> {
+  await runAction(number, "approve");
+  await runAction(number, "auto-breakdown", { enabled: true });
+}
+
+/**
+ * Reverse the owner's last decision: an approve was two audited steps (auto-breakdown, then approve), everything
+ * else one. The hub pops "the last audit row", so each popped row is checked against `number`; on a mismatch it
+ * stops (something else was decided in between) and says so.
+ */
+export async function undoDecision(action: IdeaAction, number: number): Promise<void> {
+  const expected: string[] = action === "approve" ? ["auto-breakdown", "approve"] : [action];
+  for (const want of expected) {
+    const r = await undoLast();
+    if (r.number !== number || r.action !== want) {
+      throw new AdminError("error", `Undo did not match #${number}: it reversed ${r.action} on #${r.number}. Check the list.`);
+    }
+  }
 }
 
 export interface Task {

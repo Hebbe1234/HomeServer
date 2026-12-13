@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { Idea } from "./api/admin";
-import { applyFilters, applyOptimistic, NO_FILTERS, toggleSelected } from "./adminState";
+import {
+  applyFilters,
+  applyOptimistic,
+  DECIDED_TTL_MS,
+  dropDecided,
+  markDecided,
+  NO_FILTERS,
+  pruneDecided,
+  toggleSelected,
+  unmarkDecided,
+} from "./adminState";
 
 const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
   number,
@@ -73,5 +83,28 @@ describe("applyOptimistic (mirrors what the hub does on GitHub)", () => {
   it("reject removes the ideas; others are untouched", () => {
     expect(applyOptimistic([agent, owner], [1], "reject").map((i) => i.number)).toEqual([2]);
     expect(applyOptimistic([agent, owner], [1], "park", true)[1]).toBe(owner);
+  });
+});
+
+describe("decided set", () => {
+  const list = [idea(1), idea(2), idea(3)];
+  it("hides a decided idea inside the TTL and shows it after", () => {
+    const d = markDecided(new Map(), [2], 1000);
+    expect(dropDecided(list, d, 1000 + DECIDED_TTL_MS - 1).map((i) => i.number)).toEqual([1, 3]);
+    expect(dropDecided(list, d, 1000 + DECIDED_TTL_MS).map((i) => i.number)).toEqual([1, 2, 3]);
+  });
+  it("forgets entries the server list no longer contains", () => {
+    const d = markDecided(new Map(), [2, 9], 1000);
+    expect([...pruneDecided(d, list, 1500).keys()]).toEqual([2]);
+  });
+  it("forgets entries older than the TTL", () => {
+    const d = markDecided(new Map(), [2], 1000);
+    expect(pruneDecided(d, list, 1000 + DECIDED_TTL_MS).size).toBe(0);
+  });
+  it("unmark makes an idea visible again without mutating", () => {
+    const d = markDecided(new Map(), [2], 1000);
+    const back = unmarkDecided(d, [2]);
+    expect(dropDecided(list, back, 1001)).toHaveLength(3);
+    expect(d.has(2)).toBe(true);
   });
 });

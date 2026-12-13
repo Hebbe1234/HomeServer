@@ -3,6 +3,7 @@ import hmac
 import logging
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
@@ -35,6 +36,9 @@ class IdeaOut(BaseModel):
     epic: bool
     needs_human: bool
     status: Literal["inbox", "breakdown", "parked", "ready"]
+    created_at: datetime | None = None
+    excerpt: str = ""
+    theme: str | None = None
 
 
 class IdeasOut(BaseModel):
