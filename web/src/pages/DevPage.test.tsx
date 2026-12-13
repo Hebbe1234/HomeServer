@@ -52,6 +52,16 @@ describe("DevPage", () => {
     expect(container.querySelectorAll("polyline")).toHaveLength(4);
   });
 
+  it("keeps the counters open and folds the charts and sections under one-line headings", async () => {
+    serve(activity());
+    render(<DevPage />);
+    expect(await screen.findByText("23")).toBeVisible();
+    for (const name of ["Daily history", "Claude usage", "Agent yield"]) {
+      expect(screen.getAllByRole("heading", { name })[0]?.closest("details")).not.toHaveAttribute("open");
+    }
+    expect(screen.getByText("3 days")).toBeInTheDocument();
+  });
+
   it("shows the running total of merged PRs and its growth", async () => {
     serve(activity());
     render(<DevPage />);

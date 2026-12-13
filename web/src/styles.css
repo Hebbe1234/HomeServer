@@ -3702,3 +3702,9 @@ button.gap-cell {
   font-size: 0.9rem;
   min-height: 2rem;
 }
+
+/* A folded section's heading is the Fold's; hide the section's own duplicate title */
+.fold-body > .cu > .cu-title,
+.fold-body > .ay > .cu-title {
+  display: none;
+}
