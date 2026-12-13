@@ -3624,3 +3624,52 @@ button.gap-cell {
   gap: 0.75rem;
   color: var(--muted);
 }
+
+/* Folded section: one heading line with a status, opened on demand */
+.fold {
+  border-top: 1px solid var(--rule);
+}
+
+.fold-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.6rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-summary::before {
+  content: "▸";
+  color: var(--muted);
+}
+
+.fold[open] > .fold-summary::before {
+  content: "▾";
+}
+
+.fold-title {
+  font-weight: 600;
+}
+
+.fold-status {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.fold-attn {
+  align-self: center;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.fold-body {
+  padding: 0.25rem 0 1rem;
+}
