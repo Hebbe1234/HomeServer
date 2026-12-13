@@ -205,3 +205,44 @@ async def test_errand_walk_absent_without_a_suggestion(app: FastAPI, session: Se
 
     assert "errand_walk" not in body
     assert body["loans_total"] == 1
+
+
+async def test_loans_carry_loan_forecast(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    for i in (1, 2, 3):
+        repo.upsert_record(
+            Record(
+                "storygraph",
+                "book",
+                f"done-{i}",
+                {
+                    "title": f"Done {i}",
+                    "read_status": "read",
+                    "pages": 198,
+                    "dates_read": f"2026/09/{i:02d}-2026/09/{i + 9:02d}",
+                },
+                T0,
+            )
+        )
+    repo.upsert_record(
+        Record(
+            "storygraph",
+            "book",
+            "now",
+            {
+                "title": "rec-1",
+                "read_status": "currently-reading",
+                "pages": 400,
+                "progress_pages": 200,
+            },
+            T0,
+        )
+    )
+    _store(session, T0, [{"id": "l1", "title": "rec-1", "due": "2026-11-28"}], [])
+
+    response = await get_library(app)
+
+    forecast = response.json()["loans"][0]["loan_forecast"]
+    assert forecast["verdict"] == "behind"
+    assert forecast["renew_by"] == "2026-11-28"
+    assert forecast["progress_known"] is True

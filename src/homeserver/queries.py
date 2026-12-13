@@ -32,6 +32,13 @@ from homeserver.inflation import (
     month_back,
     personal_inflation,
 )
+from homeserver.loan_forecast import (
+    LoanForecast,
+    finished_books,
+    forecast_loan,
+    pages_left,
+    reading_pace,
+)
 from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
@@ -587,6 +594,7 @@ class LoanResult:
     renewal_reasons: list[str] | None = None
     loan_type: str | None = None  # "loan" or "interlibrary"
     author: str | None = None
+    loan_forecast: LoanForecast | None = None  # None when there is no StoryGraph data at all
 
 
 @dataclass(frozen=True)
@@ -624,9 +632,19 @@ def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryRe
         return None
     observed_at = record.observed_at.astimezone(UTC)
     today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    book_payloads = [r.payload for r in repo.list_records("storygraph", "book")]
+    pace = reading_pace(finished_books(book_payloads)) if book_payloads else None
+
+    def forecast(x: dict[str, Any]) -> LoanForecast | None:
+        if not book_payloads:
+            return None
+        left, known = pages_left(book_payloads, x["title"])
+        return forecast_loan(pace, left, known, date.fromisoformat(x["due"]), today)
+
     loans = sorted(
         (
             LoanResult(
+                loan_forecast=forecast(x),
                 id=x["id"],
                 title=x["title"],
                 due=date.fromisoformat(x["due"]),
