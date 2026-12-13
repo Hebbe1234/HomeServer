@@ -39,6 +39,7 @@ class IdeaOut(BaseModel):
     created_at: datetime | None = None
     excerpt: str = ""
     theme: str | None = None
+    papercut: bool = False
 
 
 class IdeasOut(BaseModel):

@@ -13,6 +13,8 @@ export interface Idea {
   created_at?: string | null;
   excerpt?: string;
   theme?: string | null;
+  /** Filed from a papercut the owner logged; it is pending until they approve it. */
+  papercut?: boolean;
 }
 
 export interface Child {

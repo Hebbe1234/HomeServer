@@ -150,6 +150,11 @@ describe("IdeaReviewCard", () => {
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
   });
 
+  it("badges a papercut so it is clear it came from the owner's own note", () => {
+    setup([idea(9, { papercut: true })]);
+    expect(screen.getByText("Papercut")).toBeInTheDocument();
+  });
+
   it("badges epics and ideas that need the owner", () => {
     setup([idea(9, { epic: true, needs_human: true })]);
     expect(screen.getByText("Epic")).toBeInTheDocument();

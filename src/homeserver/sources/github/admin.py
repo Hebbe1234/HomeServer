@@ -54,6 +54,7 @@ class AdminIdea:
     created_at: datetime | None = None
     excerpt: str = ""
     theme: str | None = None
+    papercut: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ def _to_idea(raw: dict[str, Any]) -> AdminIdea:
         created_at=_created_at(raw),
         excerpt=_excerpt(raw.get("body")),
         theme=_theme(str(raw.get("title", "")), raw.get("body")),
+        papercut="papercut" in names,
     )
 
 

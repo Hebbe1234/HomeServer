@@ -224,3 +224,11 @@ async def test_list_taste_issues_error_hides_token() -> None:
 
 def test_excerpt_keeps_lines_starting_with_an_issue_number() -> None:
     assert _excerpt("#123 is related\n## Heading\ntext") == "#123 is related text"
+
+
+def test_papercut_label_sets_the_papercut_flag() -> None:
+    from homeserver.sources.github.admin import _to_idea
+
+    plain = _to_idea(_issue(1, ["idea", "agent-generated"]))
+    cut = _to_idea(_issue(2, ["idea", "agent-generated", "papercut"]))
+    assert plain.papercut is False and cut.papercut is True

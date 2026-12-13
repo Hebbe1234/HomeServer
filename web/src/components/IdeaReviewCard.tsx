@@ -132,6 +132,7 @@ export function IdeaReviewCard({ queue, onDecide, onUndo, loading = false }: Pro
         #{idea.number}
         {idea.theme ? ` · ${idea.theme}` : ""}
         {idea.created_at ? ` · ${formatAge(idea.created_at, now)} old` : ""}
+        {idea.papercut && <span className="review-badge">Papercut</span>}
         {idea.epic && <span className="review-badge">Epic</span>}
         {idea.needs_human && <span className="review-badge">Needs you</span>}
       </p>
