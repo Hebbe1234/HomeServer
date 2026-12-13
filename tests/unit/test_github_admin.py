@@ -7,6 +7,7 @@ from homeserver.sources.github.admin import (
     GithubAdminClient,
     GithubAdminError,
     GithubRateLimited,
+    _excerpt,
     parse_children,
 )
 
@@ -219,3 +220,51 @@ async def test_list_taste_issues_error_hides_token() -> None:
         with pytest.raises(GithubAdminError) as err:
             await client.list_taste_issues("owner")
     assert TOKEN not in str(err.value)
+
+
+def test_excerpt_keeps_lines_starting_with_an_issue_number() -> None:
+    assert _excerpt("#123 is related\n## Heading\ntext") == "#123 is related text"
+
+
+def test_papercut_label_sets_the_papercut_flag() -> None:
+    from homeserver.sources.github.admin import _to_idea
+
+    plain = _to_idea(_issue(1, ["idea", "agent-generated"]))
+    cut = _to_idea(_issue(2, ["idea", "agent-generated", "papercut"]))
+    assert plain.papercut is False and cut.papercut is True
+
+
+def test_a_papercut_theme_comes_from_its_title_not_the_boilerplate() -> None:
+    from homeserver.sources.github.admin import _to_idea
+
+    raw = _issue(
+        3,
+        ["idea", "agent-generated", "papercut"],
+        title="Idea: Papercut - rain tile too small",
+        body="> rain tile too small\n\nNothing acts on this until the owner approves it on Admin.",
+    )
+    assert _to_idea(raw).theme == "weather"
+    boiler = _issue(
+        4, ["idea", "papercut"], title="Idea: Papercut - zzz", body="approves on the Admin page"
+    )
+    assert _to_idea(boiler).theme is None
+
+
+@respx.mock
+async def test_the_taste_ledger_skips_papercut_issues() -> None:
+    respx.get("https://api.github.com/repos/o/r/issues").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {**_issue(1, ["idea"]), "created_at": "2026-12-01T10:00:00Z", "state": "closed"},
+                {
+                    **_issue(2, ["idea", "papercut"]),
+                    "created_at": "2026-12-01T10:00:00Z",
+                    "state": "closed",
+                },
+            ],
+        )
+    )
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        issues = await client.list_taste_issues("owner")
+    assert [i.number for i in issues] == [1]

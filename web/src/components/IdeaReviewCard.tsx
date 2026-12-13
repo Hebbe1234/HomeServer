@@ -11,6 +11,8 @@ interface Props {
   queue: Idea[];
   onDecide: (number: number, action: Decision) => Promise<void>;
   onUndo: () => void;
+  /** The list has not arrived yet: say so instead of "Nothing to review". */
+  loading?: boolean;
 }
 
 const KEYS: Record<string, Decision> = { a: "approve", p: "park", r: "reject" };
@@ -22,7 +24,7 @@ function typing(target: EventTarget | null): boolean {
 }
 
 /** One idea at a time: Approve (always with auto-breakdown), Park or Reject, by button or by a, p, r. */
-export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
+export function IdeaReviewCard({ queue, onDecide, onUndo, loading = false }: Props) {
   const now = useNow();
   const [handled, setHandled] = useState<ReadonlySet<number>>(new Set());
   const [last, setLast] = useState<{ number: number; action: Decision } | null>(null);
@@ -30,6 +32,20 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
 
   const rest = queue.filter((i) => !handled.has(i.number));
   const idea = rest[0];
+
+  // When the idea on screen changes without the owner deciding (it was handled elsewhere), keys are ignored for a
+  // moment so an A/P/R meant for the old idea cannot land on the new one.
+  const ownChange = useRef(false);
+  const shown = useRef<number | undefined>(undefined);
+  const lockedUntil = useRef(0);
+  const ideaNumber = idea?.number;
+  useEffect(() => {
+    if (shown.current !== undefined && ideaNumber !== undefined && ideaNumber !== shown.current && !ownChange.current) {
+      lockedUntil.current = Date.now() + 400;
+    }
+    ownChange.current = false;
+    shown.current = ideaNumber;
+  }, [ideaNumber]);
 
   const mark = (n: number, on: boolean) =>
     setHandled((old) => {
@@ -43,10 +59,14 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
     if (!idea) return;
     const n = idea.number;
     setFailure(null);
+    ownChange.current = true;
     mark(n, true);
+    // The button keeps focus and React reuses it for the next idea: drop it so Enter/Space cannot decide that one.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     onDecide(n, action).then(
       () => setLast({ number: n, action }),
       (e: unknown) => {
+        ownChange.current = false;
         mark(n, false); // the server did not do it: the same idea stays up
         setFailure(e instanceof Error ? e.message : "Something went wrong");
       },
@@ -55,6 +75,7 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
 
   const undo = () => {
     if (!last) return;
+    ownChange.current = true;
     mark(last.number, false);
     setLast(null);
     onUndo();
@@ -67,6 +88,7 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (Date.now() < lockedUntil.current) return;
       const action = KEYS[e.key.toLowerCase()];
       if (action) latest.current(action);
     };
@@ -95,14 +117,14 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
   if (!idea) {
     return (
       <section className="review" aria-label="Ideas to review">
-        <p className="review-done">Nothing to review</p>
+        <p className="review-done">{loading ? "Loading…" : "Nothing to review"}</p>
         {notes}
       </section>
     );
   }
 
-  const total = rest.length + handled.size;
-  const place = total - rest.length + 1;
+  const total = queue.length;
+  const place = queue.filter((i) => handled.has(i.number)).length + 1;
   return (
     <section className="review" aria-label="Ideas to review">
       <p className="review-count">{`${place} of ${total}`}</p>
@@ -110,6 +132,7 @@ export function IdeaReviewCard({ queue, onDecide, onUndo }: Props) {
         #{idea.number}
         {idea.theme ? ` · ${idea.theme}` : ""}
         {idea.created_at ? ` · ${formatAge(idea.created_at, now)} old` : ""}
+        {idea.papercut && <span className="review-badge">Papercut</span>}
         {idea.epic && <span className="review-badge">Epic</span>}
         {idea.needs_human && <span className="review-badge">Needs you</span>}
       </p>

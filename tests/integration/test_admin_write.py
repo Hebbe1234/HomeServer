@@ -443,6 +443,85 @@ def test_undo_restores_previous_labels(database_url: str, engine: Engine) -> Non
 
 
 @respx.mock
+def test_action_replies_carry_the_audit_id(database_url: str) -> None:
+    client = _client(database_url)
+    _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    first = client.post("/admin/ideas/3/approve", headers=HEADERS).json()
+    second = client.post(
+        "/admin/ideas/3/auto-breakdown", headers=HEADERS, json={"enabled": True}
+    ).json()
+    assert isinstance(first["audit_id"], int) and second["audit_id"] > first["audit_id"]
+
+
+@respx.mock
+def test_undo_by_audit_id_reverts_exactly_that_row(database_url: str, engine: Engine) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    put = _mock_put(3)
+    a1 = client.post("/admin/ideas/3/approve", headers=HEADERS).json()["audit_id"]
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea"])))
+    r = client.post("/admin/undo", headers=HEADERS, json={"audit_id": a1})
+    assert r.status_code == 200 and r.json()["undone_audit_id"] == a1
+    assert json.loads(put.calls.last.request.content)["labels"] == ["idea", "agent-generated"]
+    assert [a[0] for a in _audit_rows(engine)] == ["approve", "undo"]
+
+
+@respx.mock
+def test_undo_by_audit_id_refuses_an_already_undone_row(database_url: str) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    a1 = client.post("/admin/ideas/3/approve", headers=HEADERS).json()["audit_id"]
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea"])))
+    assert client.post("/admin/undo", headers=HEADERS, json={"audit_id": a1}).status_code == 200
+    assert client.post("/admin/undo", headers=HEADERS, json={"audit_id": a1}).status_code == 409
+
+
+@respx.mock
+def test_undo_by_audit_id_refuses_rows_that_are_not_undoable_or_unknown(database_url: str) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    a1 = client.post("/admin/ideas/3/approve", headers=HEADERS).json()["audit_id"]
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea"])))
+    undo_row = client.post("/admin/undo", headers=HEADERS, json={"audit_id": a1}).json()
+    entries = client.get("/admin/audit", headers=HEADERS).json()["entries"]
+    undo_id = next(e["id"] for e in entries if e["action"] == "undo")
+    assert undo_row["undone_audit_id"] == a1
+    assert (
+        client.post("/admin/undo", headers=HEADERS, json={"audit_id": undo_id}).status_code == 409
+    )
+    assert client.post("/admin/undo", headers=HEADERS, json={"audit_id": 99999}).status_code == 404
+
+
+@respx.mock
+def test_undo_by_audit_id_refuses_when_the_issue_changed_since(
+    database_url: str, engine: Engine
+) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    put = _mock_put(3)
+    a1 = client.post("/admin/ideas/3/approve", headers=HEADERS).json()["audit_id"]
+    client.post("/admin/ideas/3/park", headers=HEADERS, json={"enabled": True})  # a later live row
+    calls = len(put.calls)
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea", "parked"])))
+    r = client.post("/admin/undo", headers=HEADERS, json={"audit_id": a1})
+    assert r.status_code == 409
+    assert len(put.calls) == calls  # nothing was changed on GitHub
+
+
+@respx.mock
+def test_undo_without_a_body_still_undoes_the_latest_row(database_url: str) -> None:
+    client = _client(database_url)
+    get = _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    a1 = client.post("/admin/ideas/3/approve", headers=HEADERS).json()["audit_id"]
+    get.mock(return_value=httpx.Response(200, json=_issue(3, ["idea"])))
+    assert client.post("/admin/undo", headers=HEADERS).json()["undone_audit_id"] == a1
+
+
+@respx.mock
 def test_undo_reject_reopens_and_sets_board_todo(database_url: str) -> None:
     client = _client(database_url)
     get = _mock_get(4, ["idea", "agent-generated"])

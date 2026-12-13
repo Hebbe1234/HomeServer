@@ -233,8 +233,9 @@ export default function AdminPage() {
   const epoch = useRef(0); // bumped by every action; older list loads are then stale
   // Ideas the owner just decided: hidden from every server list until GitHub has caught up (or the TTL passes).
   const decided = useRef<Decided>(new Map());
-  const lastDecision = useRef<{ number: number; action: IdeaAction } | null>(null); // what the card's Undo reverses
+  const lastDecision = useRef<{ number: number; auditIds: number[] } | null>(null); // what the card's Undo reverses
   const chain = useRef<Promise<unknown>>(Promise.resolve()); // card decisions go to GitHub one after another
+  const partialApproves = useRef<Map<number, number[]>>(new Map()); // approve done, auto-breakdown not yet
   const [undoing, setUndoing] = useState(false);
 
   const fail = useCallback((e: unknown) => {
@@ -363,15 +364,18 @@ export default function AdminPage() {
     });
     if (action === "reject") decided.current = markDecided(decided.current, [number], Date.now());
     // One at a time: an approve is two audited steps and must stay next to each other, or Undo pops the wrong rows.
-    const write = chain.current.then(() =>
+    const write: Promise<number[]> = chain.current.then(() =>
       action === "approve"
-        ? approveAndBreakdown(number)
-        : runAction(number, action, action === "park" ? { enabled: true } : {}).then(() => undefined),
+        ? approveAndBreakdown(number, partialApproves.current.get(number))
+        : runAction(number, action, action === "park" ? { enabled: true } : {}).then((r) =>
+            r.audit_id === undefined ? [] : [r.audit_id],
+          ),
     );
     chain.current = write.catch(() => undefined);
     return write.then(
-      () => {
-        lastDecision.current = { number, action };
+      (auditIds) => {
+        partialApproves.current.delete(number);
+        lastDecision.current = { number, auditIds };
       },
       (e: unknown) => {
         decided.current = unmarkDecided(decided.current, [number]);
@@ -382,6 +386,10 @@ export default function AdminPage() {
             return list.some((i) => i.number === number) ? list.map((i) => (i.number === number ? before : i)) : [...list, before];
           });
         }
+        if (e instanceof AdminError && e.partial) {
+          partialApproves.current.set(number, e.auditIds); // the retry only needs the breakdown step
+          throw new Error(`Approved #${number}, but auto-breakdown failed. Press Approve to retry.`);
+        }
         throw e;
       },
     );
@@ -391,7 +399,7 @@ export default function AdminPage() {
     const last = lastDecision.current;
     if (!last) return;
     lastDecision.current = null;
-    undoDecision(last.action, last.number).then(
+    undoDecision(last.auditIds).then(
       () => {
         decided.current = unmarkDecided(decided.current, [last.number]); // only this idea; other rejects stay guarded
         epoch.current += 1;
@@ -443,6 +451,7 @@ export default function AdminPage() {
       </header>
       <IdeaReviewCard
         queue={(ideas ?? []).filter((i) => i.status === "inbox").sort(byAge)}
+        loading={ideas === null && !error}
         onDecide={decide}
         onUndo={undoCard}
       />

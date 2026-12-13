@@ -74,7 +74,7 @@ def test_list_and_filters(database_url: str, ideas_route: respx.Route) -> None:
     assert [i["number"] for i in body["ideas"]] == [1, 2, 5, 6]
     first = body["ideas"][0]
     assert first["origin"] == "agent" and first["status"] == "inbox"
-    assert {"created_at", "excerpt", "theme"} <= set(first)
+    assert {"created_at", "excerpt", "theme", "papercut"} <= set(first)
     assert ideas_route.calls.last.request.headers["authorization"] == f"Bearer {GH_TOKEN}"
 
     def numbers(query: str) -> list[int]:

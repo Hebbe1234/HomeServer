@@ -152,6 +152,8 @@ class Papercut:
     events: list[dict[str, Any]]
     created_at: datetime
     dismissed_at: datetime | None
+    issue_number: int | None = None
+    filed_at: datetime | None = None
 
 
 def _papercut(row: PapercutRow) -> Papercut:
@@ -165,6 +167,8 @@ def _papercut(row: PapercutRow) -> Papercut:
         events=list(row.events),
         created_at=row.created_at,
         dismissed_at=row.dismissed_at,
+        issue_number=row.issue_number,
+        filed_at=row.filed_at,
     )
 
 
@@ -917,6 +921,31 @@ class Repository:
         )
         return [_papercut(r) for r in self._session.scalars(stmt)]
 
+    def unfiled_papercuts(self, limit: int) -> list[Papercut]:
+        """Papercuts not dismissed and not yet filed as an issue, oldest first."""
+        stmt = (
+            select(PapercutRow)
+            .where(PapercutRow.dismissed_at.is_(None), PapercutRow.filed_at.is_(None))
+            .order_by(PapercutRow.id)
+            .limit(limit)
+        )
+        return [_papercut(r) for r in self._session.scalars(stmt)]
+
+    def papercuts_filed_since(self, since: datetime) -> int:
+        """Papercuts filed as issues at or after `since` (legacy rows have no issue number)."""
+        stmt = select(func.count()).where(
+            PapercutRow.issue_number.is_not(None), PapercutRow.filed_at >= since
+        )
+        return int(self._session.scalar(stmt) or 0)
+
+    def mark_papercut_filed(self, papercut_id: int, issue_number: int, at: datetime) -> None:
+        self._session.execute(
+            update(PapercutRow)
+            .where(PapercutRow.id == papercut_id)
+            .values(issue_number=issue_number, filed_at=at)
+        )
+        self._session.flush()
+
     def papercuts_since(self, since: datetime) -> list[Papercut]:
         """Papercuts logged at or after `since`, dismissed or not, oldest first."""
         stmt = select(PapercutRow).where(PapercutRow.created_at >= since).order_by(PapercutRow.id)
@@ -1594,6 +1623,24 @@ class Repository:
             .limit(1)
         ).first()
         return None if row is None else _audit(row)
+
+    def get_audit(self, audit_id: int) -> AuditEntry | None:
+        row = self._session.get(AdminAuditRow, audit_id)
+        return None if row is None else _audit(row)
+
+    def has_later_undoable_audit(self, issue_number: int, after_id: int) -> bool:
+        """True when the issue has a newer action that is still in force (not undone)."""
+        row = self._session.scalars(
+            select(AdminAuditRow.id)
+            .where(
+                AdminAuditRow.issue_number == issue_number,
+                AdminAuditRow.id > after_id,
+                AdminAuditRow.undone_at.is_(None),
+                AdminAuditRow.action.in_(UNDOABLE_ACTIONS),
+            )
+            .limit(1)
+        ).first()
+        return row is not None
 
     def mark_audit_undone(self, audit_id: int, at: datetime) -> None:
         self._session.execute(

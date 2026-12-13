@@ -448,6 +448,9 @@ class PapercutRow(Base):
     events: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set once filed as a GitHub issue (rows that predate filing are marked so they never are).
+    issue_number: Mapped[int | None] = mapped_column(Integer)
+    filed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PapercutClusterRow(Base):

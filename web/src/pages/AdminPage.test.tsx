@@ -20,6 +20,7 @@ const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
 const list = () => within(screen.getByRole("list", { name: "All ideas" }));
 const findIdea = async (title: string) => within(await screen.findByRole("list", { name: "All ideas" })).findByText(title);
 
+let auditSeq = 0;
 let ideas: Idea[];
 let calls: { url: string; method: string; body: unknown }[];
 
@@ -56,7 +57,7 @@ function install(failWith?: { status: number; detail: string }) {
             failed: 1,
           }),
         );
-      return new Response(JSON.stringify({ number: 1, action: "x", labels: [], state: "open", board_synced: true }));
+      return new Response(JSON.stringify({ number: 1, action: "x", labels: [], state: "open", board_synced: true, audit_id: method === "POST" && url.startsWith("/admin/ideas/") ? ++auditSeq : undefined }));
     }),
   );
 }
@@ -336,7 +337,9 @@ describe("AdminPage", () => {
     );
     render(<AdminPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("GitHub request failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Approved #1, but auto-breakdown failed. Press Approve to retry.",
+    );
     expect(screen.getByRole("link", { name: "Idea 1" })).toBeInTheDocument();
   });
 
@@ -411,6 +414,67 @@ describe("AdminPage", () => {
       failFirst();
       await waitFor(() => expect(list().getByText("Idea 1")).toBeInTheDocument());
       expect(list().queryByText("Idea 2")).not.toBeInTheDocument();
+    });
+
+    it("undoes a card decision by naming its audit rows, newest first", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
+      auditSeq = 40;
+      install();
+      render(<AdminPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(calls.filter((c) => c.url === "/admin/undo")).toHaveLength(2));
+      expect(calls.filter((c) => c.url === "/admin/undo").map((c) => c.body)).toEqual([{ audit_id: 42 }, { audit_id: 41 }]);
+    });
+
+    it("shows the server's refusal when the issue changed since, and reloads the list", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
+      install();
+      const base = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          url === "/admin/undo"
+            ? new Response(JSON.stringify({ detail: "#1 changed since; nothing was undone" }), { status: 409 })
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      await userEvent.click(within(await screen.findByRole("region", { name: "Ideas to review" })).getByRole("button", { name: "Park" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("changed since");
+      await waitFor(() => expect(calls.filter((c) => c.url === "/admin/ideas").length).toBeGreaterThan(1));
+    });
+
+    it("retrying a half-failed approve runs only the breakdown step, and Undo names every row", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1, { labels: ["idea", "agent-generated"] })];
+      auditSeq = 60;
+      install();
+      const base = globalThis.fetch;
+      let breakdownCalls = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) =>
+          url === "/admin/ideas/1/auto-breakdown" && breakdownCalls++ === 0
+            ? new Response(JSON.stringify({ detail: "GitHub request failed" }), { status: 502 })
+            : base(url, init),
+        ),
+      );
+      render(<AdminPage />);
+      const approve = async () => userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+      await approve();
+      expect(await screen.findByRole("alert")).toHaveTextContent("auto-breakdown failed");
+      await approve();
+      await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(calls.filter((c) => c.url === "/admin/undo")).toHaveLength(2));
+      const posts = calls.filter((c) => c.method === "POST" && c.url.startsWith("/admin/ideas/1/")).map((c) => c.url);
+      // The failed first breakdown is answered by the test's own stub, so it is not recorded; what matters is that
+      // there is exactly one approve (a second one would make Undo leave the idea approved).
+      expect(posts).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown"]);
+      expect(calls.filter((c) => c.url === "/admin/undo").map((c) => c.body)).toEqual([{ audit_id: 62 }, { audit_id: 61 }]);
     });
 
     it("leaves the Undo last button alone: the card's own Undo owns card decisions", async () => {

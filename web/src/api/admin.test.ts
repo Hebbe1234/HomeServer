@@ -83,12 +83,15 @@ describe("admin client", () => {
 describe("approveAndBreakdown", () => {
   beforeEach(() => setAdminToken("tok"));
 
-  it("approves, then forces auto-breakdown on, in that order", async () => {
-    const fetchMock = answer(200, { number: 7, action: "x", labels: [], state: "open", board_synced: true });
-    await approveAndBreakdown(7);
+  it("approves, then forces auto-breakdown on, and returns both audit ids in order", async () => {
+    let n = 0;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ number: 7, action: "x", labels: [], state: "open", board_synced: true, audit_id: 10 + n++ })));
+    vi.stubGlobal("fetch", fetchMock);
+    const ids = await approveAndBreakdown(7);
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
     expect(calls.map(([u]) => u)).toEqual(["/admin/ideas/7/approve", "/admin/ideas/7/auto-breakdown"]);
     expect(JSON.parse(calls[1]?.[1].body as string)).toEqual({ enabled: true });
+    expect(ids).toEqual([10, 11]);
   });
 
   it("does not turn breakdown on when the approve fails", async () => {
@@ -97,57 +100,59 @@ describe("approveAndBreakdown", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects when the breakdown call fails after a successful approve", async () => {
+  it("marks a failure of only the second step as partial, with the approve's audit id", async () => {
     let n = 0;
     const fetchMock = vi.fn(async () =>
-      n++ === 0 ? new Response("{}", { status: 200 }) : new Response(JSON.stringify({ detail: "nope" }), { status: 500 }),
+      n++ === 0
+        ? new Response(JSON.stringify({ number: 7, action: "approve", labels: [], state: "open", board_synced: true, audit_id: 4 }))
+        : new Response(JSON.stringify({ detail: "nope" }), { status: 500 }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    await expect(approveAndBreakdown(7)).rejects.toThrow("nope");
+    await expect(approveAndBreakdown(7)).rejects.toMatchObject({ partial: true, auditIds: [4], message: "nope" });
+  });
+});
+
+describe("approveAndBreakdown retry", () => {
+  beforeEach(() => setAdminToken("tok"));
+
+  it("given the rows of an earlier partial approve it only runs the breakdown step and returns all ids", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ number: 7, action: "auto-breakdown", labels: [], state: "open", board_synced: true, audit_id: 22 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const ids = await approveAndBreakdown(7, [21]);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([u]) => u)).toEqual(["/admin/ideas/7/auto-breakdown"]);
+    expect(ids).toEqual([21, 22]);
+  });
+});
+
+describe("undoDecision with nothing to undo", () => {
+  it("refuses instead of pretending it worked", async () => {
+    setAdminToken("tok");
+    await expect(undoDecision([])).rejects.toThrow(/nothing to undo/i);
   });
 });
 
 describe("undoDecision", () => {
   beforeEach(() => setAdminToken("tok"));
 
-  it("stops and fails when the audit rows it pops are not this decision's", async () => {
-    let n = 0;
-    const replies = [
-      { number: 99, action: "reject", labels: [], board_synced: true }, // someone else's row, not auto-breakdown #7
-    ];
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(replies[n++] ?? {}), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    await expect(undoDecision("approve", 7)).rejects.toThrow(/did not match/);
+  it("undoes the named audit rows, newest first", async () => {
+    const fetchMock = answer(200, { number: 7, action: "x", labels: [], board_synced: true });
+    await undoDecision([5, 6]);
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.map(([u]) => u)).toEqual(["/admin/undo", "/admin/undo"]);
+    expect(calls.map(([, init]) => JSON.parse(init.body as string))).toEqual([{ audit_id: 6 }, { audit_id: 5 }]);
+  });
+
+  it("stops at the first refusal", async () => {
+    const fetchMock = answer(409, { detail: "#7 changed since; nothing was undone" });
+    await expect(undoDecision([5, 6])).rejects.toThrow(/changed since/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("accepts the two rows of an approve in order: auto-breakdown, then approve", async () => {
-    const replies = [
-      { number: 7, action: "auto-breakdown", labels: [], board_synced: true },
-      { number: 7, action: "approve", labels: [], board_synced: true },
-    ];
-    let n = 0;
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(replies[n++]), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    await undoDecision("approve", 7);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("undoes both steps of an approve", async () => {
-    const replies = [
-      { number: 7, action: "auto-breakdown", labels: [], board_synced: true },
-      { number: 7, action: "approve", labels: [], board_synced: true },
-    ];
-    let n = 0;
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(replies[n++]), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    await undoDecision("approve", 7);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("undoes one step for park and reject", async () => {
-    const fetchMock = answer(200, { number: 7, action: "reject", labels: [], board_synced: true });
-    await undoDecision("reject", 7);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+  it("undoLast without an id sends no body", async () => {
+    const fetchMock = answer(200, { number: 1, action: "approve", labels: [], board_synced: true });
+    await undoLast();
+    const init = (fetchMock.mock.calls as unknown as [string, RequestInit][])[0]?.[1];
+    expect(init?.body).toBeUndefined();
   });
 });
