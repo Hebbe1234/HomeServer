@@ -39,6 +39,7 @@ import DeadSeries from "../components/DeadSeries";
 import FactsLedger from "../components/FactsLedger";
 import FieldWarnings from "../components/FieldWarnings";
 import Papercuts from "../components/Papercuts";
+import TapTags from "../components/TapTags";
 import CirclePeople from "../components/CirclePeople";
 import PruningReview from "../components/PruningReview";
 import Retyped from "../components/Retyped";
@@ -547,6 +548,7 @@ export default function AdminPage() {
       <DeadCards />
       <WishGaps />
       <Papercuts />
+      <TapTags />
       <PruningReview />
       <Retyped />
       <CirclePeople />

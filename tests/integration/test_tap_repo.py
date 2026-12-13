@@ -74,3 +74,60 @@ def test_create_validation(session: Session) -> None:
         repo.create_tag("x", "ack", None)
     with pytest.raises(TapError):
         repo.create_tag("x", "bogus", None)
+
+
+def test_timer_tap_stores_due_time_and_is_due_after_it_elapses(session: Session) -> None:
+    repo = TapRepo(session)
+    tag, _ = repo.create_tag("laundry", "timer", None, timer_minutes=55)
+    event, _ = repo.tap(tag, NOW)
+    assert event.due_at == NOW + timedelta(minutes=55)
+    assert repo.timers_due(NOW + timedelta(minutes=54)) == []
+    due = repo.timers_due(NOW + timedelta(minutes=55))
+    assert [(t.label, e.id) for t, e in due] == [("laundry", event.id)]
+
+
+def test_undone_timer_is_not_due(session: Session) -> None:
+    repo = TapRepo(session)
+    tag, _ = repo.create_tag("laundry", "timer", None, timer_minutes=5)
+    event, _ = repo.tap(tag, NOW)
+    repo.undo(tag, event.id, NOW)
+    assert repo.timers_due(NOW + timedelta(hours=1)) == []
+
+
+def test_old_elapsed_timers_drop_out_of_due(session: Session) -> None:
+    repo = TapRepo(session)
+    tag, _ = repo.create_tag("laundry", "timer", None, timer_minutes=5)
+    repo.tap(tag, NOW)
+    assert repo.timers_due(NOW + timedelta(days=2)) == []
+
+
+def test_timer_needs_positive_minutes(session: Session) -> None:
+    repo = TapRepo(session)
+    for bad in (None, 0, -3, 24 * 60 + 1):
+        with pytest.raises(TapError):
+            repo.create_tag("x", "timer", None, timer_minutes=bad)
+
+
+def test_log_tag_ignores_minutes_and_has_no_due(session: Session) -> None:
+    repo = TapRepo(session)
+    tag, _ = repo.create_tag("x", "log", None, timer_minutes=10)
+    event, _ = repo.tap(tag, NOW)
+    assert tag.timer_minutes is None and event.due_at is None
+
+
+def test_events_since_and_set_enabled_and_rotate(session: Session) -> None:
+    repo = TapRepo(session)
+    tag, token = repo.create_tag("x", "log", None)
+    repo.tap(tag, NOW)
+    assert len(repo.events(since=NOW)) == 1
+    assert repo.events(since=NOW + timedelta(seconds=1)) == []
+    assert repo.set_enabled(tag.id, False) is True
+    assert repo.authorize(tag.id, token) is None
+    assert repo.set_enabled(999, True) is False
+    new = repo.rotate(tag.id)
+    assert new is not None and new != token
+    repo.set_enabled(tag.id, True)
+    assert repo.authorize(tag.id, token) is None
+    assert repo.authorize(tag.id, new) is not None
+    assert repo.rotate(999) is None
+    assert [t.id for t in repo.list_tags()] == [tag.id]

@@ -15,3 +15,9 @@ def test_migration_creates_and_drops_tap_tables(engine: Engine, database_url: st
     finally:
         command.upgrade(config, "head")
     assert "tap_event" in inspect(engine).get_table_names()
+
+
+def test_timer_columns_exist(engine: Engine) -> None:
+    insp = inspect(engine)
+    assert "timer_minutes" in {c["name"] for c in insp.get_columns("tap_tag")}
+    assert "due_at" in {c["name"] for c in insp.get_columns("tap_event")}

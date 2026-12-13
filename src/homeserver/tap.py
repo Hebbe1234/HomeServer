@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 from homeserver.store.models import TapEventRow, TapTagRow
 
 DEDUPE_WINDOW = timedelta(seconds=60)
-KINDS = ("log", "ack")
+KINDS = ("log", "ack", "timer")
+MAX_TIMER_MINUTES = 24 * 60
+DUE_WINDOW = timedelta(hours=24)  # how long an elapsed timer stays in `timers_due`
 
 
 class TapError(ValueError):
@@ -30,6 +32,7 @@ class TapTag:
     action_kind: str
     ack_key: str | None
     enabled: bool
+    timer_minutes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,7 @@ class TapEvent:
     tag_id: int
     at: datetime
     undone_at: datetime | None
+    due_at: datetime | None = None
 
 
 def hash_token(token: str) -> str:
@@ -54,18 +58,24 @@ def token_matches(presented: str, stored_hash: str) -> bool:
 
 
 def _tag(row: TapTagRow) -> TapTag:
-    return TapTag(row.id, row.label, row.action_kind, row.ack_key, row.enabled)
+    return TapTag(row.id, row.label, row.action_kind, row.ack_key, row.enabled, row.timer_minutes)
 
 
 def _event(row: TapEventRow) -> TapEvent:
-    return TapEvent(row.id, row.tag_id, row.at, row.undone_at)
+    return TapEvent(row.id, row.tag_id, row.at, row.undone_at, row.due_at)
 
 
 class TapRepo:
     def __init__(self, session: Session) -> None:
         self._s = session
 
-    def create_tag(self, label: str, action_kind: str, ack_key: str | None) -> tuple[TapTag, str]:
+    def create_tag(
+        self,
+        label: str,
+        action_kind: str,
+        ack_key: str | None,
+        timer_minutes: int | None = None,
+    ) -> tuple[TapTag, str]:
         """Create a tag; returns it with its token, which exists nowhere else afterwards."""
         label = label.strip()
         if not label:
@@ -75,11 +85,20 @@ class TapRepo:
         key = (ack_key or "").strip() or None
         if action_kind == "ack" and key is None:
             raise TapError("an ack tag needs an ack key")
-        if action_kind == "log":
+        if action_kind != "ack":
             key = None
+        minutes: int | None = None
+        if action_kind == "timer":
+            if timer_minutes is None or not 0 < timer_minutes <= MAX_TIMER_MINUTES:
+                raise TapError(f"a timer tag needs 1-{MAX_TIMER_MINUTES} minutes")
+            minutes = timer_minutes
         token = new_token()
         row = TapTagRow(
-            label=label, action_kind=action_kind, ack_key=key, token_hash=hash_token(token)
+            label=label,
+            action_kind=action_kind,
+            ack_key=key,
+            timer_minutes=minutes,
+            token_hash=hash_token(token),
         )
         self._s.add(row)
         self._s.flush()
@@ -109,7 +128,8 @@ class TapRepo:
         ).first()
         if recent is not None:
             return _event(recent), False
-        row = TapEventRow(tag_id=tag.id, at=now)
+        due = now + timedelta(minutes=tag.timer_minutes) if tag.timer_minutes else None
+        row = TapEventRow(tag_id=tag.id, at=now, due_at=due)
         self._s.add(row)
         self._s.flush()
         return _event(row), True
@@ -124,8 +144,10 @@ class TapRepo:
             self._s.flush()
         return True
 
-    def events(self, tag_id: int | None = None, limit: int = 50) -> list[tuple[TapTag, TapEvent]]:
-        """Not-undone events, newest first, with their tag."""
+    def events(
+        self, tag_id: int | None = None, limit: int = 50, since: datetime | None = None
+    ) -> list[tuple[TapTag, TapEvent]]:
+        """Not-undone events (at or after `since`), newest first, with their tag."""
         stmt = (
             select(TapTagRow, TapEventRow)
             .join(TapEventRow, TapEventRow.tag_id == TapTagRow.id)
@@ -135,6 +157,8 @@ class TapRepo:
         )
         if tag_id is not None:
             stmt = stmt.where(TapTagRow.id == tag_id)
+        if since is not None:
+            stmt = stmt.where(TapEventRow.at >= since)
         return [(_tag(t), _event(e)) for t, e in self._s.execute(stmt).all()]
 
     def acked(self, key: str, since: datetime) -> bool:
@@ -153,3 +177,40 @@ class TapRepo:
             ).first()
             is not None
         )
+
+    def timers_due(self, now: datetime) -> list[tuple[TapTag, TapEvent]]:
+        """Not-undone timers that have elapsed (within the last 24 h), earliest due first."""
+        stmt = (
+            select(TapTagRow, TapEventRow)
+            .join(TapEventRow, TapEventRow.tag_id == TapTagRow.id)
+            .where(
+                TapEventRow.undone_at.is_(None),
+                TapEventRow.due_at.is_not(None),
+                TapEventRow.due_at <= now,
+                TapEventRow.due_at > now - DUE_WINDOW,
+            )
+            .order_by(TapEventRow.due_at, TapEventRow.id)
+        )
+        return [(_tag(t), _event(e)) for t, e in self._s.execute(stmt).all()]
+
+    def list_tags(self) -> list[TapTag]:
+        rows = self._s.scalars(select(TapTagRow).order_by(TapTagRow.id)).all()
+        return [_tag(r) for r in rows]
+
+    def set_enabled(self, tag_id: int, enabled: bool) -> bool:
+        row = self._s.get(TapTagRow, tag_id)
+        if row is None:
+            return False
+        row.enabled = enabled
+        self._s.flush()
+        return True
+
+    def rotate(self, tag_id: int) -> str | None:
+        """Give the tag a new token (the old one stops working); None for an unknown tag."""
+        row = self._s.get(TapTagRow, tag_id)
+        if row is None:
+            return None
+        token = new_token()
+        row.token_hash = hash_token(token)
+        self._s.flush()
+        return token

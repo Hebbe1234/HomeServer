@@ -120,3 +120,16 @@ async def test_public_even_when_auth_is_enforced(database_url: str, session: Ses
         assert (await call(app, "/welfare/status")).status_code in (401, 403)
     finally:
         app.state.engine.dispose()
+
+
+async def test_timer_tap_shows_end_time(app: FastAPI, session: Session) -> None:
+    tag, token = TapRepo(session).create_tag("Laundry", "timer", None, timer_minutes=55)
+    r = await call(app, f"/tap/{tag.id}?t={token}")
+    assert r.status_code == 200
+    assert "Timer: Laundry" in r.text and "ends 13:55" in r.text
+
+
+async def test_disabled_tag_is_404(app: FastAPI, session: Session) -> None:
+    tag, token = make_tag(session)
+    TapRepo(session).set_enabled(tag.id, False)
+    assert (await call(app, f"/tap/{tag.id}?t={token}")).status_code == 404

@@ -18,6 +18,7 @@ from homeserver.agent_ship_event_job import make_agent_ship_event_job
 from homeserver.almanac_job import make_almanac_verification_job
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
+from homeserver.api.admin_tap import router as admin_tap_router
 from homeserver.api.agent_yield import router as agent_yield_router
 from homeserver.api.almanac import router as almanac_router
 from homeserver.api.ark import router as ark_router
@@ -1066,6 +1067,7 @@ def create_app(
     app.include_router(oauth_google_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(admin_tap_router)
     app.include_router(exposure_router)
     # Mounted under /mcp (the SDK serves its endpoint at "/" of the sub-app) so every other path
     # keeps FastAPI's JSON 404 and trailing-slash redirects. A bare /mcp (what clients are

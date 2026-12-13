@@ -37,3 +37,10 @@ def test_main_needs_a_base_url(session: Session, capsys: object) -> None:
         )
         == 1
     )
+
+
+def test_create_timer_with_minutes(session: Session) -> None:
+    url = create(opener(session), "https://hub.example", "Laundry", "timer", None, minutes=55)
+    tag_id = int(url.partition("?t=")[0].rsplit("/", 1)[1])
+    assert TapRepo(session).list_tags()[0].timer_minutes == 55
+    assert tag_id

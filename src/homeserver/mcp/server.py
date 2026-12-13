@@ -169,6 +169,7 @@ from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Source
 from homeserver.sources.todoist.client import TodoistWriteError
 from homeserver.store.repo import Person, Repository
+from homeserver.tap import TapEvent, TapRepo, TapTag
 from homeserver.tripwires import PredicateError, create_tripwire, vocabulary
 
 READ_ONLY = ToolAnnotations(read_only_hint=True)
@@ -898,6 +899,43 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return {**result.model_dump(mode="json", by_alias=True), "guidance": TIMELINE_GUIDANCE}
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_tap_events(since: str | None = None, limit: int = 100) -> dict[str, Any]:
+        """NFC tag taps (door, bin, laundry...), newest first, undone taps left out. `since` is
+        an ISO date or datetime (naive means home time; default the last 7 days); `limit` is
+        clamped to 1-500. Each event has `tag_id`, `label`, `kind` (log, ack or timer), `at` and,
+        for timers, `due_at`. `timers_due` lists timers that have elapsed in the last 24 h."""
+        zone = ZoneInfo(deps.settings.timezone)
+        now = deps.clock.now()
+        try:
+            start = datetime.datetime.fromisoformat(since) if since else now - datetime.timedelta(7)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=zone)
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                taps = TapRepo(repo.session)
+
+                def out(t: TapTag, e: TapEvent) -> dict[str, Any]:
+                    return {
+                        "tag_id": t.id,
+                        "label": t.label,
+                        "kind": t.action_kind,
+                        "at": e.at.astimezone(datetime.UTC),
+                        "due_at": e.due_at.astimezone(datetime.UTC) if e.due_at else None,
+                    }
+
+                found = taps.events(limit=max(1, min(limit, 500)), since=start)
+                return {
+                    "events": [out(t, e) for t, e in found],
+                    "timers_due": [out(t, e) for t, e in taps.timers_due(now)],
+                }
+
+        result = await asyncio.to_thread(load)
+        return result
 
     @mcp.tool(annotations=READ_ONLY)
     async def find_days(condition: str, activity_type: str | None = None) -> dict[str, Any]:
