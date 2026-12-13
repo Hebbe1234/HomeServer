@@ -68,3 +68,63 @@ async def test_transport_error_hides_key() -> None:
             with pytest.raises(TmdbFetchError) as info:
                 await search_movies(client, KEY, "x")
     assert KEY not in str(info.value)
+
+
+async def test_discover_params_and_parsing() -> None:
+    from homeserver.sources.streaming.client import DiscoverMovie, discover_movies
+
+    body = {
+        "results": [
+            {
+                "id": 11,
+                "title": "Rashomon",
+                "release_date": "1950-08-25",
+                "genre_ids": [18, 9648],
+                "original_language": "ja",
+                "vote_average": 8.2,
+                "vote_count": 5000,
+            }
+        ]
+    }
+    with respx.mock:
+        route = respx.get("https://api.themoviedb.org/3/discover/movie").respond(json=body)
+        async with httpx.AsyncClient() as client:
+            found = await discover_movies(
+                client,
+                KEY,
+                genre_id=18,
+                original_languages=("ja", "ko"),
+                year_from=1940,
+                year_to=1969,
+                min_vote_average=7.2,
+                min_votes=500,
+                max_runtime=110,
+            )
+    assert found == [DiscoverMovie(11, "Rashomon", 1950, (18, 9648), "ja", 8.2, 5000)]
+    p = route.calls.last.request.url.params
+    assert p["with_genres"] == "18"
+    assert p["with_original_language"] == "ja|ko"
+    assert p["primary_release_date.gte"] == "1940-01-01"
+    assert p["primary_release_date.lte"] == "1969-12-31"
+    assert p["vote_average.gte"] == "7.2"
+    assert p["vote_count.gte"] == "500"
+    assert p["with_runtime.lte"] == "110"
+    assert p["api_key"] == KEY
+
+
+async def test_discover_minimal_and_error_hides_key() -> None:
+    from homeserver.sources.streaming.client import discover_movies
+
+    with respx.mock:
+        route = respx.get("https://api.themoviedb.org/3/discover/movie").respond(
+            json={"results": [{"id": 1}]}
+        )
+        async with httpx.AsyncClient() as client:
+            found = await discover_movies(client, KEY)
+        assert found[0].year is None and found[0].title == ""
+        assert "with_genres" not in route.calls.last.request.url.params
+        respx.get("https://api.themoviedb.org/3/discover/movie").respond(status_code=500)
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(TmdbFetchError) as exc:
+                await discover_movies(client, KEY)
+    assert KEY not in str(exc.value)
