@@ -1595,6 +1595,24 @@ class Repository:
         ).first()
         return None if row is None else _audit(row)
 
+    def get_audit(self, audit_id: int) -> AuditEntry | None:
+        row = self._session.get(AdminAuditRow, audit_id)
+        return None if row is None else _audit(row)
+
+    def has_later_undoable_audit(self, issue_number: int, after_id: int) -> bool:
+        """True when the issue has a newer action that is still in force (not undone)."""
+        row = self._session.scalars(
+            select(AdminAuditRow.id)
+            .where(
+                AdminAuditRow.issue_number == issue_number,
+                AdminAuditRow.id > after_id,
+                AdminAuditRow.undone_at.is_(None),
+                AdminAuditRow.action.in_(UNDOABLE_ACTIONS),
+            )
+            .limit(1)
+        ).first()
+        return row is not None
+
     def mark_audit_undone(self, audit_id: int, at: datetime) -> None:
         self._session.execute(
             update(AdminAuditRow).where(AdminAuditRow.id == audit_id).values(undone_at=at)

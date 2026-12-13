@@ -20,7 +20,7 @@ from homeserver.sources.github.admin import (
     GithubRateLimited,
     IssueState,
 )
-from homeserver.store.repo import Repository
+from homeserver.store.repo import UNDOABLE_ACTIONS, Repository
 
 router = APIRouter(prefix="/admin")
 logger = logging.getLogger(__name__)
@@ -200,6 +200,7 @@ class ActionOut(BaseModel):
     labels: list[str]
     state: str
     board_synced: bool = True
+    audit_id: int | None = None
 
 
 class TaskCreateIn(BaseModel):
@@ -240,6 +241,12 @@ class BulkOut(BaseModel):
     results: list[BulkItem]
     succeeded: int
     failed: int
+
+
+class UndoIn(BaseModel):
+    """Optional: undo exactly this audit row instead of the latest one."""
+
+    audit_id: int | None = None
 
 
 class UndoOut(BaseModel):
@@ -349,7 +356,7 @@ async def _sync_board_done(settings: Settings, number: int) -> None:
 def _record(repo: Repository, clock: Clock, action: Action, number: int, done: _Done) -> ActionOut:
     """Write the audit row; called only once GitHub accepted the change."""
     try:
-        repo.add_audit(
+        entry = repo.add_audit(
             at=clock.now(),
             actor=ACTOR,
             action=action,
@@ -367,6 +374,7 @@ def _record(repo: Repository, clock: Clock, action: Action, number: int, done: _
         labels=done.labels,
         state=done.state,
         board_synced=done.board,
+        audit_id=entry.id,
     )
 
 
@@ -623,9 +631,22 @@ async def edit_idea(
 
 
 @router.post("/undo", response_model=UndoOut)
-async def undo(request: Request, client: Client, repo: Repo) -> UndoOut:
-    """Revert the most recent undoable action: restore its previous labels (and reopen)."""
-    entry = repo.latest_undoable_audit()
+async def undo(request: Request, client: Client, repo: Repo, body: UndoIn | None = None) -> UndoOut:
+    """Revert the most recent undoable action (or the audit row named in the body): restore its
+    previous labels (and reopen). A named row must be undoable, not yet undone, and the newest
+    live action on its issue, so an Undo can never clobber a later change."""
+    if body is not None and body.audit_id is not None:
+        entry = repo.get_audit(body.audit_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="No such action to undo")
+        if entry.action not in UNDOABLE_ACTIONS or entry.undone_at is not None:
+            raise HTTPException(status_code=409, detail="That action cannot be undone")
+        if repo.has_later_undoable_audit(entry.issue_number, entry.id):
+            raise HTTPException(
+                status_code=409, detail=f"#{entry.issue_number} changed since; nothing was undone"
+            )
+    else:
+        entry = repo.latest_undoable_audit()
     if entry is None:
         raise HTTPException(status_code=404, detail="Nothing to undo")
     clock = _clock(request)
