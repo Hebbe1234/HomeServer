@@ -186,6 +186,26 @@ async def test_today_hides_tasks_labelled_gemt_but_a_blank_setting_shows_them(
     assert [i["id"] for i in (await get_today(app)).json()["items"]] == ["h", "s"]
 
 
+async def test_today_marks_tasks_the_hub_made_with_the_hub_label(
+    app: FastAPI, session: Session
+) -> None:
+    tasks = [
+        {
+            "id": "a",
+            "content": "Hub made",
+            "due": "2026-11-22",
+            "priority": 1,
+            "project_id": "p",
+            "labels": ["hub"],
+        },
+        {"id": "b", "content": "Mine", "due": "2026-11-22", "priority": 1, "project_id": "p"},
+    ]
+    store(session, "todoist", "task_snapshot", {"tasks": tasks})
+
+    items = {i["id"]: i for i in (await get_today(app)).json()["items"]}
+    assert items["a"]["hub"] is True and items["b"]["hub"] is False
+
+
 async def test_today_lists_fired_tripwires_until_shown(app: FastAPI, session: Session) -> None:
     app.dependency_overrides[films_repo] = lambda: Repository(session)
     repo = Repository(session)

@@ -381,3 +381,15 @@ BEGIN
     GRANT SELECT ON grafana_recipe, grafana_meal_plan TO grafana_ro;
   END IF;
 END $$;
+
+-- Hub-made Todoist tasks (#1460): the rule (key prefix), state and times only. The key itself holds
+-- loan and reservation ids, and todoist_task_id is not needed, so neither is exposed.
+CREATE OR REPLACE VIEW grafana_hub_task AS
+  SELECT split_part(key, ':', 1) AS rule, state, created_at, closed_at
+  FROM hub_task;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_hub_task TO grafana_ro;
+  END IF;
+END $$;

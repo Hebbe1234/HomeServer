@@ -2039,6 +2039,7 @@ class DayItem:
     end: str | None
     priority: int | None  # tasks only, 1 (normal) .. 4 (urgent)
     state: Literal["ended", "current", "upcoming"] | None  # timed items on today only
+    hub: bool = False  # a task the hub made (Todoist label `hub`)
 
 
 @dataclass(frozen=True)
@@ -2108,10 +2109,30 @@ def _task_entry(
     if len(t.due) == 10:  # a date without a time
         due_day = date.fromisoformat(t.due)
         if due_day == day:
-            item = DayItem("task", t.id, t.content, "anytime", t.due, None, t.priority, None)
+            item = DayItem(
+                "task",
+                t.id,
+                t.content,
+                "anytime",
+                t.due,
+                None,
+                t.priority,
+                None,
+                hub="hub" in t.labels,
+            )
             return (GROUP_ORDER["anytime"], -t.priority, t.content, t.id), item
         if due_day < today and day == today:
-            item = DayItem("task", t.id, t.content, "overdue", t.due, None, t.priority, None)
+            item = DayItem(
+                "task",
+                t.id,
+                t.content,
+                "overdue",
+                t.due,
+                None,
+                t.priority,
+                None,
+                hub="hub" in t.labels,
+            )
             return (GROUP_ORDER["overdue"], due_day, -t.priority, t.content, t.id), item
         return None
     due = _local(t.due, tz)
@@ -2119,10 +2140,30 @@ def _task_entry(
         state: Literal["ended", "current", "upcoming"] | None = None
         if day == today:
             state = "ended" if now >= due else "upcoming"
-        item = DayItem("task", t.id, t.content, "timed", due.isoformat(), None, t.priority, state)
+        item = DayItem(
+            "task",
+            t.id,
+            t.content,
+            "timed",
+            due.isoformat(),
+            None,
+            t.priority,
+            state,
+            hub="hub" in t.labels,
+        )
         return (GROUP_ORDER["timed"], due, 1, t.content, t.id), item
     if due.date() < today and day == today:
-        item = DayItem("task", t.id, t.content, "overdue", due.isoformat(), None, t.priority, None)
+        item = DayItem(
+            "task",
+            t.id,
+            t.content,
+            "overdue",
+            due.isoformat(),
+            None,
+            t.priority,
+            None,
+            hub="hub" in t.labels,
+        )
         return (GROUP_ORDER["overdue"], due.date(), -t.priority, t.content, t.id), item
     return None
 

@@ -438,6 +438,12 @@ body {
   padding-left: 0.7em;
 }
 
+.tl-hub {
+  color: var(--muted);
+  font-size: 0.85em;
+  margin-left: 0.4em;
+}
+
 .tl-prio {
   color: var(--accent);
   font-weight: 700;

@@ -210,6 +210,23 @@ describe("Timeline", () => {
   });
 });
 
+describe("Timeline hub-made tasks", () => {
+  it("marks a task the hub made and leaves other tasks plain", () => {
+    render(
+      <Timeline
+        items={[
+          item({ id: "h", kind: "task", title: "Renew loan", group: "anytime", start: "2026-11-23", priority: 1, hub: true }),
+          item({ id: "m", kind: "task", title: "My task", group: "anytime", start: "2026-11-23", priority: 1 }),
+        ]}
+        now={NOW}
+        showNow={false}
+      />,
+    );
+    expect(screen.getAllByLabelText("Made by the hub")).toHaveLength(1);
+    expect(screen.getByText("Renew loan").closest("li")).toContainElement(screen.getByLabelText("Made by the hub"));
+  });
+});
+
 describe("Timeline pencilled blocks", () => {
   const block = {
     task_id: "t1",

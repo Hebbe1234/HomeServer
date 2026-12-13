@@ -28,6 +28,7 @@ class DayItemOut(BaseModel):
     end: str | None
     priority: int | None
     state: Literal["ended", "current", "upcoming"] | None
+    hub: bool = False
 
     @classmethod
     def from_item(cls, item: DayItem) -> "DayItemOut":
