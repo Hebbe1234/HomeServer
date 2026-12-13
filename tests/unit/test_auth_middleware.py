@@ -1,3 +1,5 @@
+import asyncio
+import json
 import logging
 from datetime import timedelta
 from types import SimpleNamespace
@@ -396,3 +398,48 @@ async def test_forwarded_headers_from_anyone_but_the_trusted_proxy_are_ignored()
 async def test_no_trusted_proxy_configured_means_forwarded_requests_stay_untrusted() -> None:
     async with client(build(FakeRepo()), CADDY) as c:
         assert (await c.get("/ping", headers=CADDY_PROXY)).status_code == 401
+
+
+async def test_mcp_receive_after_the_replayed_body_waits_on_the_real_channel() -> None:
+    """The MCP app polls receive() until http.disconnect; a replay that keeps answering with
+    empty requests spins the event loop forever and freezes the whole app."""
+    repo = FakeRepo()
+    read = repo.add("read", name="r")
+    app = build(repo)
+    seen: list[dict[str, Any]] = []
+
+    async def inner(scope: Any, receive: Any, send: Any) -> None:
+        seen.append(await receive())
+        seen.append(await receive())
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    sent: list[dict[str, Any]] = [
+        {"type": "http.request", "body": json.dumps(mcp_call("get_weather")).encode()},
+        {"type": "http.disconnect"},
+    ]
+
+    async def receive() -> dict[str, Any]:
+        return sent.pop(0)
+
+    async def send(message: dict[str, Any]) -> None:
+        pass
+
+    # Swap the inner app so the test sees exactly what the middleware hands down.
+    node: Any = app.build_middleware_stack()
+    while hasattr(node, "app") and not isinstance(node, AuthMiddleware):
+        node = node.app
+    node._app = inner
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/mcp",
+        "query_string": b"",
+        "headers": [(b"authorization", f"Bearer {read}".encode()), (b"host", b"localhost")],
+        "client": OUTSIDE,
+        "server": ("localhost", 80),
+        "scheme": "http",
+    }
+    await asyncio.wait_for(node(scope, receive, send), timeout=2)
+    assert [m["type"] for m in seen] == ["http.request", "http.disconnect"]
+    assert json.loads(seen[0]["body"])["params"]["name"] == "get_weather"
