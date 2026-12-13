@@ -141,6 +141,18 @@ export function undoLast(): Promise<{ number: number; action: string; labels: st
   return call("/undo", "POST");
 }
 
+/** Approve always means approve plus auto-breakdown. `enabled` is forced on: a blind flip would switch it off. */
+export async function approveAndBreakdown(number: number): Promise<void> {
+  await runAction(number, "approve");
+  await runAction(number, "auto-breakdown", { enabled: true });
+}
+
+/** Reverse the owner's last decision: an approve was two audited steps, everything else one. */
+export async function undoDecision(action: IdeaAction): Promise<void> {
+  await undoLast();
+  if (action === "approve") await undoLast();
+}
+
 export interface Task {
   number: number;
   title: string;
