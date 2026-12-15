@@ -142,6 +142,31 @@ describe("AdminPage", () => {
     expect(await screen.findByText("Last: reject #1")).toBeInTheDocument();
   });
 
+  it("sends the chosen reason chip as a structured comment line, optional and one-shot", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
+    const chip = within(row).getByRole("button", { name: "Too creepy" });
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(within(row).getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/reject" && c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.url === "/admin/ideas/1/reject")?.body).toEqual({ comment: "reason: too-creepy" });
+  });
+
+  it("sends no comment when no chip is chosen", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await findIdea("Idea 1");
+    const row = list().getByText("Idea 1").closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/admin/ideas/1/approve" && c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.url === "/admin/ideas/1/approve")?.body).toEqual({});
+  });
+
   it("removes a rejected idea at once, before the server answers", async () => {
     setAdminToken("tok");
     install();

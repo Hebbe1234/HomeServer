@@ -179,6 +179,18 @@ def test_approve_drops_agent_generated(database_url: str, engine: Engine) -> Non
 
 
 @respx.mock
+def test_approve_with_reason_posts_the_comment(database_url: str) -> None:
+    _mock_get(3, ["idea", "agent-generated"])
+    _mock_put(3)
+    comment = respx.post(f"{ISSUES}/3/comments").mock(return_value=httpx.Response(201, json={}))
+    r = _client(database_url).post(
+        "/admin/ideas/3/approve", headers=HEADERS, json={"comment": "reason: delight"}
+    )
+    assert r.status_code == 200 and r.json()["labels"] == ["idea"]
+    assert json.loads(comment.calls.last.request.content) == {"body": "reason: delight"}
+
+
+@respx.mock
 def test_reject_closes_with_wontfix_comment_and_board_done(
     database_url: str, engine: Engine
 ) -> None:
