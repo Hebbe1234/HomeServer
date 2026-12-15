@@ -108,6 +108,7 @@ from homeserver.api.ui_engagement import router as ui_engagement_router
 from homeserver.api.ui_events import RATE_MAX_BATCHES, RATE_WINDOW
 from homeserver.api.ui_events import make_cleanup as make_ui_event_cleanup
 from homeserver.api.ui_events import router as ui_events_router
+from homeserver.api.unblock import router as unblock_router
 from homeserver.api.weather import router as weather_router
 from homeserver.api.week_margin import router as week_margin_router
 from homeserver.api.weekly_review import router as weekly_review_router
@@ -1004,6 +1005,7 @@ def create_app(
 
     app.include_router(dev_activity_router)
     app.include_router(ship_clock_router)
+    app.include_router(unblock_router)
     app.include_router(shipped_router)
     app.include_router(agent_yield_router)
     app.include_router(taste_router)

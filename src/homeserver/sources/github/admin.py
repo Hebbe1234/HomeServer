@@ -14,6 +14,7 @@ import httpx
 
 from homeserver.ship_clock import ClosedIssue, CreatedIssue, MergedPr, ShipFacts
 from homeserver.taste import TasteIssue, tag_themes, trim_quote
+from homeserver.unblock import OpenIssue
 
 API_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 15.0
@@ -165,6 +166,16 @@ def _to_idea(raw: dict[str, Any]) -> AdminIdea:
     )
 
 
+def _to_open_issue(r: dict[str, Any]) -> OpenIssue:
+    return OpenIssue(
+        number=int(r["number"]),
+        title=str(r.get("title", "")),
+        body=str(r.get("body") or ""),
+        labels=tuple(str(x["name"]) for x in r.get("labels", []) if "name" in x),
+        created_at=_created_at(r),
+    )
+
+
 class GithubAdminClient:
     def __init__(self, token: str, repo: str) -> None:
         self._repo = repo
@@ -233,6 +244,18 @@ class GithubAdminClient:
             f"/repos/{self._repo}/issues", {"labels": "idea", "state": "open"}
         )
         return [_to_idea(r) for r in raw if "pull_request" not in r]
+
+    async def list_open_issues(self) -> list[OpenIssue]:
+        """Every open non-PR issue (bodies kept in memory only, for the Unblock desk)."""
+        raw = await self._issue_pages(f"/repos/{self._repo}/issues", {"state": "open"})
+        return [_to_open_issue(r) for r in raw if "pull_request" not in r]
+
+    async def list_needs_human(self) -> list[OpenIssue]:
+        """Open issues labelled `needs-human` with their bodies."""
+        raw = await self._issue_pages(
+            f"/repos/{self._repo}/issues", {"labels": "needs-human", "state": "open"}
+        )
+        return [_to_open_issue(r) for r in raw if "pull_request" not in r]
 
     async def list_taste_issues(self, owner: str) -> list[TasteIssue]:
         """Every `idea` issue (open and closed) with the owner's last comment as the quote."""
