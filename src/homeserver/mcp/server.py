@@ -82,7 +82,7 @@ from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_t
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
 from homeserver.api.tripwires import TripwireOut
-from homeserver.api.unblock import load_unblock, sunday_unblock_line
+from homeserver.api.unblock import load_unblock, read_busy, sunday_unblock_line
 from homeserver.api.weather import CurrentWeather, ForecastSkillOut, UnusualDayOut
 from homeserver.api.week_margin import build_week_margin
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
@@ -1286,9 +1286,16 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         needs-human, not parked), ranked by what they switch on per minute. Returns items
         (number, title, age_days, estimated minutes, kind decision or task, unlocks: titles of
         the work that stays dark until it is done) and a ready-to-read total line such as
-        '3 things, about 25 minutes, would switch on X, Y and Z'. GitHub trouble gives an empty
-        list and an error text."""
-        result = await load_unblock(deps.settings, deps.clock.now())
+        '3 things, about 25 minutes, would switch on X, Y and Z'. tinker_block (or null) is a
+        read-only suggestion for when to do them: the best free 20-30 minute slot in the next
+        7 days (start, end, issue numbers). GitHub trouble gives an empty list and an error
+        text."""
+
+        def busy() -> Any:
+            with deps.open_repo() as repo:
+                return read_busy(repo, deps.settings, deps.clock)
+
+        result = await load_unblock(deps.settings, deps.clock.now(), await asyncio.to_thread(busy))
         return result.model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_shipped")

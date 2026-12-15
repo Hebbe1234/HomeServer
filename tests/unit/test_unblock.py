@@ -118,3 +118,61 @@ def test_total_line_for_none_one_and_three() -> None:
     assert total_line([_item(1, 5, ())]) == "1 thing, about 5 minutes"
     many = [_item(1, 5, ("A", "B", "C", "D", "E"))]
     assert total_line(many).endswith("would switch on A, B, C and 2 more")
+
+
+# ---- tinker hour ----
+
+from datetime import timedelta  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from homeserver.unblock import pick_gap, tinker_gaps  # noqa: E402
+
+TZ = ZoneInfo("Europe/Copenhagen")
+WED_NOON = datetime(2026, 12, 16, 12, 0, tzinfo=TZ)
+
+
+def local(day: int, h: int, m: int = 0) -> datetime:
+    return datetime(2026, 12, day, h, m, tzinfo=TZ)
+
+
+def _top(minutes: int = 10) -> list[UnblockItem]:
+    return [UnblockItem(1, "t", 3, minutes, "task", ("X",))]
+
+
+def test_pick_gap_prefers_the_first_free_evening() -> None:
+    gaps = tinker_gaps([], WED_NOON, TZ)
+    block = pick_gap(_top(), gaps, TZ)
+    assert block is not None
+    assert (block.start, block.end) == (local(16, 19), local(16, 19, 20))
+    assert block.numbers == (1,)
+
+
+def test_busy_evening_moves_to_the_free_part_or_next_day() -> None:
+    busy = [(local(16, 18), local(16, 20, 55))]
+    block = pick_gap(_top(), tinker_gaps(busy, WED_NOON, TZ), TZ)
+    assert block is not None and block.start == local(17, 19)
+
+
+def test_length_is_clamped_to_20_to_30() -> None:
+    block = pick_gap(_top(60), tinker_gaps([], WED_NOON, TZ), TZ)
+    assert block is not None and block.end - block.start == timedelta(minutes=30)
+
+
+def test_falls_back_to_daytime_when_all_evenings_are_busy() -> None:
+    busy = [(local(d, 18), local(d, 22)) for d in range(16, 23)]
+    block = pick_gap(_top(), tinker_gaps(busy, WED_NOON, TZ), TZ)
+    assert block is not None and block.start == local(16, 13)
+
+
+def test_no_gap_gives_no_block() -> None:
+    busy = [(local(d, 0), local(d + 1, 0)) for d in range(16, 24)]
+    assert pick_gap(_top(), tinker_gaps(busy, WED_NOON, TZ), TZ) is None
+    assert pick_gap([], [(local(16, 19), local(16, 21))], TZ) is None
+
+
+def test_never_inside_quiet_hours() -> None:
+    late = [(local(16, 21, 45), local(16, 23, 30))]
+    assert pick_gap(_top(), late, TZ) is None  # 21:45 + 20 min ends inside quiet hours
+    assert pick_gap(_top(), [(local(16, 5), local(16, 8))], TZ) is not None  # 07:00 onwards
+    block = pick_gap(_top(), [(local(16, 5), local(16, 8))], TZ)
+    assert block is not None and block.start == local(16, 7)

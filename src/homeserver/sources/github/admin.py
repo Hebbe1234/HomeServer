@@ -29,6 +29,8 @@ BOARD_STATUS_FIELD_ID = "PVTSSF_lAHOAINLJc4Bsw_bzhq9i_k"
 BOARD_STATUS_OPTIONS = {"todo": "f75ad846", "in_progress": "47fc9ee4", "done": "98236657"}
 BoardStatus = Literal["todo", "in_progress", "done"]
 
+DESK_DONE_COMMENT = "Done by owner via the Unblock desk"
+
 Origin = Literal["agent", "owner", "papercut"]
 IdeaStatus = Literal["inbox", "breakdown", "parked", "ready"]
 TaskStatus = Literal["queued", "working", "in_review"]
@@ -36,6 +38,10 @@ TaskStatus = Literal["queued", "working", "in_review"]
 
 class GithubAdminError(Exception):
     """GitHub could not be reached or answered unusably (message never includes the token)."""
+
+
+class GithubNotFound(GithubAdminError):
+    """GitHub answered 404 (no such issue)."""
 
 
 class GithubRateLimited(GithubAdminError):
@@ -219,6 +225,8 @@ class GithubAdminClient:
                 resp.status_code == 403 and resp.headers.get("x-ratelimit-remaining") == "0"
             ):
                 raise GithubRateLimited("github rate limit reached") from None
+            if resp.status_code == 404:
+                raise GithubNotFound("github request failed: HTTP 404") from None
             raise GithubAdminError(f"github request failed: HTTP {resp.status_code}") from None
         except httpx.HTTPError as exc:
             raise GithubAdminError(f"github request failed: {type(exc).__name__}") from None
@@ -414,6 +422,19 @@ class GithubAdminClient:
         await self._request(
             "POST", f"/repos/{self._repo}/issues/{number}/comments", json={"body": body}
         )
+
+    async def close_issue(self, number: int) -> bool:
+        """Close an issue as completed with a note, then set its board item to Done.
+
+        Returns whether the board was updated (best effort: the close itself already happened).
+        """
+        await self.comment(number, DESK_DONE_COMMENT)
+        await self.update_issue(number, {"state": "closed", "state_reason": "completed"})
+        try:
+            await self.set_board_status(number, "done")
+        except GithubAdminError:
+            return False
+        return True
 
     async def papercut_issue_numbers(self) -> dict[int, int]:
         """Papercut id to issue number, read from the `papercut-id` marker in each issue."""

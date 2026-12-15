@@ -174,6 +174,9 @@ class Settings(BaseSettings):
     github_repo: str = "Hebbe1234/HomeServer"
     # Unblock desk: how many owner (`needs-human`) items to show, best first.
     unblock_limit: int = Field(default=3, ge=1, le=20)
+    # The suggested tinker hour never starts or ends inside these local hours (22 means 22:00).
+    unblock_quiet_from_hour: int = Field(default=22, ge=0, le=23)
+    unblock_quiet_until_hour: int = Field(default=7, ge=0, le=23)
     # Pruning review: a new snapshot (shown as due on the Admin page) this many days after the last.
     pruning_review_interval_days: int = Field(default=90, gt=0)
     github_interval_minutes: int = Field(default=30, gt=0)
