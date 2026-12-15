@@ -82,6 +82,7 @@ from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_t
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
 from homeserver.api.tripwires import TripwireOut
+from homeserver.api.unblock import load_unblock
 from homeserver.api.weather import CurrentWeather, ForecastSkillOut, UnusualDayOut
 from homeserver.api.week_margin import build_week_margin
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
@@ -1276,6 +1277,17 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return ShipClockOut.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_unblock")
+    async def get_unblock_tool() -> dict[str, Any]:
+        """The Unblock desk: the few open GitHub issues only the owner can do (label
+        needs-human, not parked), ranked by what they switch on per minute. Returns items
+        (number, title, age_days, estimated minutes, kind decision or task, unlocks: titles of
+        the work that stays dark until it is done) and a ready-to-read total line such as
+        '3 things, about 25 minutes, would switch on X, Y and Z'. GitHub trouble gives an empty
+        list and an error text."""
+        result = await load_unblock(deps.settings, deps.clock.now())
+        return result.model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_shipped")
     async def get_shipped_tool(week: str | None = None) -> dict[str, Any]:

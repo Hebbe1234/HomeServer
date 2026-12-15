@@ -271,3 +271,37 @@ async def test_the_taste_ledger_skips_papercut_issues() -> None:
     async with GithubAdminClient(TOKEN, REPO) as client:
         issues = await client.list_taste_issues("owner")
     assert [i.number for i in issues] == [1]
+
+
+@respx.mock
+async def test_list_needs_human_keeps_bodies_and_skips_prs() -> None:
+    route = respx.get("https://api.github.com/repos/o/r/issues").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {
+                    **_issue(1, ["needs-human"], "Human: x", "- [ ] a"),
+                    "created_at": "2026-12-01T10:00:00Z",
+                },
+                {**_issue(2, ["needs-human"]), "pull_request": {}},
+            ],
+        )
+    )
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        found = await client.list_needs_human()
+    assert route.calls.last.request.url.params["labels"] == "needs-human"
+    assert [i.number for i in found] == [1]
+    assert found[0].body == "- [ ] a" and found[0].labels == ("needs-human",)
+    assert found[0].created_at is not None and found[0].created_at.day == 1
+
+
+@respx.mock
+async def test_list_open_issues_skips_prs() -> None:
+    respx.get("https://api.github.com/repos/o/r/issues").mock(
+        return_value=httpx.Response(
+            200, json=[_issue(1, []), {**_issue(2, []), "pull_request": {}}, _issue(3, ["x"])]
+        )
+    )
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        found = await client.list_open_issues()
+    assert [i.number for i in found] == [1, 3]
