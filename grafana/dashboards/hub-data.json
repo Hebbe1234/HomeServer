@@ -5462,6 +5462,40 @@
           "rawSql": "SELECT date_trunc('month', created_at) AS time,\n       count(*) FILTER (WHERE skip_reason IS NULL AND verdict IS NULL) AS \"unanswered\",\n       count(*) FILTER (WHERE verdict = 'loved') AS \"loved\",\n       count(*) FILTER (WHERE verdict = 'fine') AS \"fine\",\n       count(*) FILTER (WHERE verdict = 'not_for_me') AS \"not for me\",\n       count(*) FILTER (WHERE skip_reason IS NOT NULL) AS \"no pick\"\nFROM grafana_contrarian_pick\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 124,
+      "type": "timeseries",
+      "title": "Unblock desk: open owner items per week",
+      "description": "Open needs-human items, their estimated minutes, the oldest age in days and how many were closed through the Unblock desk, sampled every Sunday (counts only, never issue titles).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 570
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       (payload->>'count')::int AS items,\n       (payload->>'minutes')::int AS minutes,\n       (payload->>'oldest_days')::int AS oldest_days,\n       (payload->>'closed')::int AS closed\nFROM grafana_records\nWHERE source = 'unblock' AND kind = 'weekly' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
