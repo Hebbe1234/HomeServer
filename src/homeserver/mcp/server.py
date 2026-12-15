@@ -82,7 +82,7 @@ from homeserver.api.timeline import FIND_DAYS_GUIDANCE, build_find_days, build_t
 from homeserver.api.timeline import GUIDANCE as TIMELINE_GUIDANCE
 from homeserver.api.today import Today
 from homeserver.api.tripwires import TripwireOut
-from homeserver.api.unblock import load_unblock
+from homeserver.api.unblock import load_unblock, sunday_unblock_line
 from homeserver.api.weather import CurrentWeather, ForecastSkillOut, UnusualDayOut
 from homeserver.api.week_margin import build_week_margin
 from homeserver.api.weekly_review import GUIDANCE, build_weekly_review
@@ -482,9 +482,11 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         friendly, concise morning summary for the user; mention missing sections only if
         relevant."""
 
+        line = await sunday_unblock_line(deps.settings, deps.clock.now())
+
         def load() -> Any:
             with deps.open_repo() as repo:
-                return build_brief(repo, deps.settings, deps.clock)
+                return build_brief(repo, deps.settings, deps.clock, line)
 
         result = await asyncio.to_thread(load)
         return result.model_dump(mode="json")  # type: ignore[no-any-return]

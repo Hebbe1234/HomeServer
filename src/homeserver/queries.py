@@ -2381,6 +2381,7 @@ class BriefResult:
     unusual: str | None = None  # 'Unusual for the season: ...', only when today is unusual
     library_event: str | None = None  # best free library event matched to pickups or reading
     library_renew: list[str] = field(default_factory=list)  # behind loans that can be renewed
+    unblock: str | None = None  # Sunday only: the Unblock desk line, set by the caller
 
 
 BIRTHDAY_BRIEF_DAYS = 3

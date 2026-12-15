@@ -1,6 +1,7 @@
 """Plain-text rendering of the daily brief (deterministic, no LLM)."""
 
 from collections.abc import Sequence
+from datetime import date
 
 from homeserver.dossier import Dossier
 from homeserver.horizon import Horizon
@@ -145,6 +146,7 @@ def horizon_line(horizon: Horizon | None) -> str | None:
     return f"Next up: {item.title} {when}."
 
 
+SUNDAY = 6
 MAX_LINES = 6
 HINTS = {"umbrella": "Take an umbrella.", "warm": "Dress warm."}
 
@@ -168,6 +170,13 @@ def _birthday_line(brief: BriefResult) -> str:
         f"{b.name} {'today' if b.days_until == 0 else _days(b.days_until)}" for b in brief.birthdays
     ]
     return f"Birthday: {', '.join(parts)}."
+
+
+def unblock_line(total: str, count: int, today: date) -> str | None:
+    """The Sunday Unblock desk line from the desk's total line; None on other days or when empty."""
+    if today.weekday() != SUNDAY or count <= 0:
+        return None
+    return f"Waiting on you: {total}."
 
 
 def brief_lead(brief: BriefResult) -> str:
@@ -207,6 +216,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((2.5, brief.errand_walk))
     if brief.library_event is not None:
         out.append((3.8, brief.library_event))
+    if brief.unblock is not None:
+        out.append((2.8, brief.unblock))
     if brief.sky is not None:
         out.append((5, brief.sky))
     if brief.unusual is not None:

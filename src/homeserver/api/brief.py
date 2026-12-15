@@ -1,11 +1,14 @@
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from homeserver.api.unblock import sunday_unblock_line
 from homeserver.api.weather import get_repo
 from homeserver.brief import (
     CONDITIONS,
@@ -87,8 +90,12 @@ class Brief(BaseModel):
     audio_url: str | None = None  # today's spoken brief (MP3) when it has been made
 
 
-def build_brief(repo: Repository, settings: Settings, clock: Clock) -> Brief:
+def build_brief(
+    repo: Repository, settings: Settings, clock: Clock, unblock: str | None = None
+) -> Brief:
+    """`unblock` is the Sunday Unblock desk line (see `sunday_unblock_line`), if any."""
     result = get_brief(repo, settings, clock)
+    result = replace(result, unblock=unblock)
     return Brief(
         date=result.date,
         weather=BriefWeatherOut(
@@ -126,10 +133,11 @@ def build_brief(repo: Repository, settings: Settings, clock: Clock) -> Brief:
 
 
 @router.get("/brief")
-def brief(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Brief:
+async def brief(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Brief:
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
-    result = build_brief(repo, settings, clock)
+    line = await sunday_unblock_line(settings, clock.now())
+    result = await run_in_threadpool(build_brief, repo, settings, clock, line)
     today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
     result.audio_url = todays_audio_url(Path(settings.spoken_brief_dir), today)
     return result

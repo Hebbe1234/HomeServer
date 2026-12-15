@@ -393,3 +393,22 @@ def test_library_renew_lines_included_when_present() -> None:
     assert line in render_brief_text(brief(library_renew=[line])).splitlines()
     assert line in brief_heads_up(brief(library_renew=[line]))
     assert render_brief_text(brief(library_renew=[])) == render_brief_text(brief())
+
+
+SUNDAY_DAY = date(2026, 12, 13)
+TOTAL = "3 things, about 25 minutes, would switch on X, Y and Z"
+
+
+def test_unblock_line_only_on_sunday_and_when_not_empty() -> None:
+    from homeserver.brief import unblock_line
+
+    assert unblock_line(TOTAL, 3, SUNDAY_DAY) == f"Waiting on you: {TOTAL}."
+    assert unblock_line(TOTAL, 3, date(2026, 12, 14)) is None  # Monday
+    assert unblock_line(TOTAL, 3, date(2026, 12, 19)) is None  # Saturday
+    assert unblock_line("Nothing is waiting on you.", 0, SUNDAY_DAY) is None
+
+
+def test_brief_text_includes_the_unblock_line() -> None:
+    text = render_brief_text(brief(unblock=f"Waiting on you: {TOTAL}."))
+    assert f"Waiting on you: {TOTAL}." in text
+    assert "Waiting on you" not in render_brief_text(brief())
