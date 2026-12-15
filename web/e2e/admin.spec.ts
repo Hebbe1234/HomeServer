@@ -79,6 +79,7 @@ for (const shape of SHAPES) {
           json: {
             total: "1 thing, about 10 minutes, would switch on Feed",
             error: null,
+            tinker_block: { start: "2026-11-25T19:00:00+01:00", end: "2026-11-25T19:20:00+01:00", numbers: [12] },
             items: [
               { number: 12, title: "Human: make a token", age_days: 9, minutes: 10, kind: "task", unlocks: ["Feed"] },
             ],
@@ -91,6 +92,9 @@ for (const shape of SHAPES) {
       await page.getByRole("heading", { name: "Unblock desk" }).click();
       await expect(page.getByText("1 thing, about 10 minutes, would switch on Feed")).toBeVisible();
       await expect(page.getByRole("link", { name: "#12" })).toBeVisible();
+      await expect(page.getByText(/Tinker hour:/)).toBeVisible();
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Confirm done #12" })).toBeVisible();
       await expect(page.getByText(/9 days old, about 10 min, unlocks: Feed/)).toBeVisible();
       await page.screenshot({ path: `e2e-results/admin-unblock-${shape.name}-${browserName}.png`, fullPage: true });
     });

@@ -80,13 +80,19 @@ export function clearAdminToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-async function call<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+async function call<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+  prefix = "/admin",
+): Promise<T> {
   const token = getAdminToken();
   if (!token) throw new AdminError("missing-token", "No admin token set");
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const headers: Record<string, string> = { "X-Admin-Token": token };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(`/admin${path}`, {
+  const response = await fetch(`${prefix}${path}`, {
     method,
     headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -239,4 +245,9 @@ export function setTapTagEnabled(id: number, enabled: boolean): Promise<TapTag> 
 
 export function rotateTapTag(id: number) {
   return call<{ id: number; token: string; path: string }>(`/tap/tags/${id}/rotate`, "POST");
+}
+
+/** Close an open needs-human issue from the Unblock desk (the hub guards and audits it). */
+export function markUnblockDone(number: number): Promise<{ number: number; state: string; board_synced: boolean }> {
+  return call(`/unblock/${number}/done`, "POST", undefined, undefined, "");
 }

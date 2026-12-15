@@ -75,6 +75,11 @@ def _gaps(window: Interval, blocked: Sequence[Interval]) -> list[Interval]:
     return gaps
 
 
+def free_between(window: Interval, blocked: Sequence[Interval]) -> list[Interval]:
+    """The parts of `window` not covered by any `blocked` interval."""
+    return _gaps(window, blocked)
+
+
 def _round_up(moment: datetime) -> datetime:
     base = moment.replace(second=0, microsecond=0)
     if base < moment:

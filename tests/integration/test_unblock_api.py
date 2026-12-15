@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -6,9 +7,11 @@ import httpx
 import pytest
 import respx
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import SecretStr
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from homeserver.api.dev_activity import get_repo
@@ -207,3 +210,133 @@ async def test_empty_sunday_brief_has_no_line(database_url: str, session: Sessio
     text = (await get(app, "/brief")).json()["text"]
     app.state.engine.dispose()
     assert "Waiting on you" not in text
+
+
+# ---- tinker block and Done button ----
+
+GUARD = "guard-secret"
+HEADERS = {"X-Admin-Token": GUARD}
+GH = "https://api.github.com"
+
+
+def _admin_app(database_url: str) -> FastAPI:
+    settings = Settings(
+        database_url=database_url,
+        home_lat=55.68,
+        home_lon=12.57,
+        github_repo="o/r",
+        admin_token=SecretStr(GUARD),
+        github_admin_token=SecretStr("ghp_x"),
+        github_token=SecretStr("t"),
+        allowed_hosts="testserver",
+    )
+    return create_app(settings, clock=FixedClock(NOW))
+
+
+@respx.mock
+async def test_tinker_block_in_the_first_free_evening(database_url: str, session: Session) -> None:
+    _mock(HUMAN, ALL_OPEN)
+    app = _brief_app(database_url, session, NOW)  # Tuesday 2026-12-15 12:00 UTC
+    block = (await get(app)).json()["tinker_block"]
+    app.state.engine.dispose()
+    assert block == {
+        "start": "2026-12-15T19:00:00+01:00",
+        "end": "2026-12-15T19:20:00+01:00",
+        "numbers": [1],
+    }
+
+
+@respx.mock
+async def test_no_items_means_no_tinker_block(database_url: str, session: Session) -> None:
+    _mock([], [])
+    app = _brief_app(database_url, session, NOW)
+    body = (await get(app)).json()
+    app.state.engine.dispose()
+    assert body["tinker_block"] is None
+
+
+def _done_client(database_url: str) -> TestClient:
+    return TestClient(_admin_app(database_url))
+
+
+@pytest.fixture
+def clean_audit(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM admin_audit"))
+
+
+def _issue_json(labels: list[str], state: str = "open") -> dict[str, object]:
+    return {
+        "number": 5,
+        "title": "t",
+        "state": state,
+        "html_url": "https://github.com/o/r/issues/5",
+        "labels": [{"name": x} for x in labels],
+    }
+
+
+def _board(options: list[str]) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        q = payload["query"]
+        if "projectItems" in q:
+            nodes = [{"id": "ITEM", "project": {"number": 7}}]
+            data = {"repository": {"issue": {"id": "N", "projectItems": {"nodes": nodes}}}}
+            return httpx.Response(200, json={"data": data})
+        options.append(payload["variables"]["o"])
+        return httpx.Response(200, json={"data": {"updateProjectV2ItemFieldValue": {}}})
+
+    respx.post(f"{GH}/graphql").mock(side_effect=handle)
+
+
+@respx.mock
+def test_done_closes_comments_sets_board_and_audits(
+    database_url: str, engine: Engine, clean_audit: None
+) -> None:
+    respx.get(f"{GH}/repos/o/r/issues/5").mock(
+        return_value=httpx.Response(200, json=_issue_json(["needs-human"]))
+    )
+    patch = respx.patch(f"{GH}/repos/o/r/issues/5").mock(
+        return_value=httpx.Response(200, json=_issue_json(["needs-human"], "closed"))
+    )
+    comment = respx.post(f"{GH}/repos/o/r/issues/5/comments").mock(
+        return_value=httpx.Response(201, json={})
+    )
+    options: list[str] = []
+    _board(options)
+    response = _done_client(database_url).post("/unblock/5/done", headers=HEADERS)
+    assert response.status_code == 200, response.text
+    assert response.json()["board_synced"] is True
+    assert json.loads(patch.calls.last.request.content) == {
+        "state": "closed",
+        "state_reason": "completed",
+    }
+    assert json.loads(comment.calls.last.request.content) == {
+        "body": "Done by owner via the Unblock desk"
+    }
+    assert options == ["98236657"]  # Done
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT action, issue_number FROM admin_audit")).all()
+    assert [tuple(r) for r in rows] == [("unblock-done", 5)]
+
+
+@respx.mock
+def test_done_refuses_other_issues(database_url: str, engine: Engine, clean_audit: None) -> None:
+    client = _done_client(database_url)
+    route = respx.get(f"{GH}/repos/o/r/issues/5")
+    patch = respx.patch(f"{GH}/repos/o/r/issues/5")
+    route.mock(return_value=httpx.Response(200, json=_issue_json(["feature"])))
+    assert client.post("/unblock/5/done", headers=HEADERS).status_code == 409
+    route.mock(return_value=httpx.Response(200, json=_issue_json(["needs-human"], "closed")))
+    assert client.post("/unblock/5/done", headers=HEADERS).status_code == 409
+    route.mock(return_value=httpx.Response(404, json={}))
+    assert client.post("/unblock/5/done", headers=HEADERS).status_code == 404
+    assert patch.call_count == 0
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM admin_audit")).scalar() == 0
+
+
+def test_done_needs_the_admin_token(database_url: str) -> None:
+    client = _done_client(database_url)
+    assert client.post("/unblock/5/done").status_code == 401
+    assert client.post("/unblock/5/done", headers={"X-Admin-Token": "nope"}).status_code == 401

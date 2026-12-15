@@ -5,9 +5,13 @@ for the estimate and the dependency links and are never stored.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
+
+from homeserver.pencil import Interval, free_between
 
 Kind = Literal["decision", "task"]
 
@@ -142,3 +146,94 @@ def total_line(items: list[UnblockItem]) -> str:
     more = len(names) - len(shown)
     tail = _join(shown) if not more else f"{', '.join(shown)} and {more} more"
     return f"{line}, would switch on {tail}"
+
+
+# ---- tinker hour: a read-only suggestion for when to do the top items ----------------------
+
+MIN_BLOCK_MINUTES = 20
+MAX_BLOCK_MINUTES = 30
+GAP_DAYS = 7
+BUFFER_MINUTES = 10
+EVENING = (time(19), time(21))
+WORKDAY = (time(9), time(17))
+LUNCH = (time(12), time(13))
+STEP_MINUTES = 5
+
+
+@dataclass(frozen=True)
+class TinkerBlock:
+    start: datetime
+    end: datetime
+    numbers: tuple[int, ...]
+
+
+def tinker_gaps(
+    busy: Sequence[Interval], now: datetime, tz: ZoneInfo, days: int = GAP_DAYS
+) -> list[Interval]:
+    """Free time over the next `days` days: every evening 19:00-21:00 and weekday work hours
+    minus lunch, each event padded by a buffer. Read-only; nothing is written anywhere."""
+    local_now = now.astimezone(tz)
+    buf = timedelta(minutes=BUFFER_MINUTES)
+    blocked = [(s.astimezone(tz) - buf, e.astimezone(tz) + buf) for s, e in busy]
+    out: list[Interval] = []
+    for offset in range(days):
+        day = local_now.date() + timedelta(days=offset)
+        windows = [(datetime.combine(day, EVENING[0], tz), datetime.combine(day, EVENING[1], tz))]
+        day_blocked = list(blocked)
+        if day.weekday() < 5:
+            windows.append(
+                (datetime.combine(day, WORKDAY[0], tz), datetime.combine(day, WORKDAY[1], tz))
+            )
+            day_blocked.append(
+                (datetime.combine(day, LUNCH[0], tz), datetime.combine(day, LUNCH[1], tz))
+            )
+        for start, end in windows:
+            out.extend(free_between((max(start, local_now), end), day_blocked))
+    return sorted(out)
+
+
+def _in_quiet(moment: datetime, quiet: tuple[int, int]) -> bool:
+    start, end = quiet
+    hour = moment.hour
+    return (hour >= start or hour < end) if start > end else (start <= hour < end)
+
+
+def _round_up(moment: datetime) -> datetime:
+    base = moment.replace(second=0, microsecond=0)
+    if base < moment:
+        base += timedelta(minutes=1)
+    return base + timedelta(minutes=(-base.minute) % STEP_MINUTES)
+
+
+def pick_gap(
+    items: Sequence[UnblockItem],
+    gaps: Sequence[Interval],
+    tz: ZoneInfo,
+    quiet: tuple[int, int] = (22, 7),
+) -> TinkerBlock | None:
+    """The best free 20-30 minute slot: the earliest evening one (fully inside 19:00-21:00),
+    else the earliest slot at all. Never starts or ends inside the quiet hours."""
+    if not items:
+        return None
+    length = timedelta(minutes=min(MAX_BLOCK_MINUTES, max(MIN_BLOCK_MINUTES, items[0].minutes)))
+    best: tuple[tuple[int, datetime], Interval] | None = None
+    for gap_start, gap_end in gaps:
+        start = _round_up(gap_start.astimezone(tz))
+        while start + length <= gap_end:
+            end = start + length
+            if not (_in_quiet(start, quiet) or _in_quiet(end - timedelta(minutes=1), quiet)):
+                local_end = end.astimezone(tz)
+                evening = (
+                    start.time() >= EVENING[0]
+                    and local_end.date() == start.date()
+                    and local_end.time() <= EVENING[1]
+                )
+                key = (0 if evening else 1, start)
+                if best is None or key < best[0]:
+                    best = (key, (start, end))
+                break  # later starts in this gap cannot beat its first valid one
+            start += timedelta(minutes=STEP_MINUTES)
+    if best is None:
+        return None
+    start, end = best[1]
+    return TinkerBlock(start, end, tuple(i.number for i in items))
