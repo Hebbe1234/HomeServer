@@ -228,6 +228,7 @@ from homeserver.spoken_brief import make_spoken_brief_runner
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.taste_job import make_taste_job
 from homeserver.tripwires import make_tripwire_hook
+from homeserver.unblock_job import make_unblock_job
 from homeserver.vault.writer import make_vault_job
 from homeserver.web import mount_web
 from homeserver.welfare_job import make_welfare_job
@@ -836,6 +837,8 @@ def create_app(
                 ("ship_clock", make_ship_clock_job(resolved, open_repo, app_clock), 4, 0)
             )
             local_daily.append(("shipped", make_shipped_job(resolved, open_repo, app_clock), 8, 0))
+            # Sundays only (the job checks the local day); one counts-only record per week.
+            local_daily.append(("unblock", make_unblock_job(resolved, open_repo, app_clock), 8, 10))
             local_daily.append(
                 (
                     "agent_ship_events",

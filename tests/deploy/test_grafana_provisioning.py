@@ -260,6 +260,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Box pet: streak length",
         "Company: evenings and shared meals per week",
         "Meals: recipes",
+        "Unblock desk: open owner items per week",
         "Meals: planned dinners per week",
         "Meals: grocery pushes per week",
         "Media: titles by kind and last fetch",
@@ -827,6 +828,15 @@ def test_pencilled_panel_reads_the_whitelisted_weekly_record() -> None:
     assert "source = 'pencilled'" in sql and "kind = 'weekly'" in sql
     assert "$__timeFilter(observed_at)" in sql
     assert "pencilled" in _whitelisted_sources()
+
+
+def test_unblock_panel_reads_the_whitelisted_weekly_record_without_titles() -> None:
+    panel = {p["title"]: p for p in _hub_panels()}["Unblock desk: open owner items per week"]
+    sql = panel["targets"][0]["rawSql"]
+    assert "source = 'unblock'" in sql and "kind = 'weekly'" in sql
+    assert "FROM grafana_records" in sql and "$__timeFilter(observed_at)" in sql
+    assert "title" not in sql
+    assert "unblock" in _whitelisted_sources()
 
 
 def test_nature_panels_chart_weekly_counts_and_last_run() -> None:
