@@ -46,3 +46,33 @@ def test_cap_cuts_at_line_boundary() -> None:
     md = render_taste_md([stat(t) for t in themes], decisions)
     assert len(md.encode()) <= MD_CAP_BYTES
     assert md.endswith("\n") and md.startswith("# Taste ledger")
+
+
+def test_parse_reason_reads_the_structured_line() -> None:
+    from homeserver.taste import parse_reason
+
+    assert parse_reason("reason: too-creepy") == "too-creepy"
+    assert parse_reason("not now\nReason: Later  ") == "later"
+    assert parse_reason("not now reason: later") == "later"  # stored quotes are one line
+    assert parse_reason("no structured line") is None
+    assert parse_reason(None) is None
+    assert parse_reason("reason: made-up") is None
+
+
+def test_reasons_are_counted_per_theme_next_to_the_rate() -> None:
+    md = render_taste_md(
+        [stat("health", 1, 3)],
+        [
+            decision(1, "rejected", "reason: too-creepy", ("health",)),
+            decision(2, "rejected", "reason: too-creepy", ("health",)),
+            decision(3, "rejected", "reason: too-big", ("health",)),
+            decision(4, "approved", "reason: utility", ("health",)),
+            decision(5, "rejected", "no reason given", ("health",)),
+        ],
+    )
+    assert "reasons: too-creepy 2, too-big 1, utility 1" in md
+
+
+def test_no_reasons_line_without_reasons() -> None:
+    md = render_taste_md([stat("money")], [decision(1, "rejected", "nope")])
+    assert "reasons:" not in md

@@ -4,6 +4,8 @@ Outcomes: approved (agent-generated label removed or the issue was completed), r
 not planned or labelled wontfix/rejected), parked (label `parked`), waiting (still agent-generated).
 """
 
+import re
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
@@ -108,6 +110,29 @@ def trim_quote(text: str) -> str:
     return text if len(text) <= QUOTE_LIMIT else text[: QUOTE_LIMIT - 1].rstrip() + "…"
 
 
+REASONS = (
+    "not-for-me",
+    "too-creepy",
+    "too-big",
+    "already-have-it",
+    "later",
+    "wrong-tone",
+    "delight",
+    "utility",
+    "reliability",
+)
+_REASON_LINE = re.compile(r"(?:^|\s)reason:\s*([a-z]+(?:-[a-z]+)*)", re.IGNORECASE)
+
+
+def parse_reason(text: str | None) -> str | None:
+    """The reason chip (`reason: too-creepy`) in an owner comment, if it is a known one."""
+    if not text:
+        return None
+    found = _REASON_LINE.findall(text)
+    reason = found[-1].lower() if found else None
+    return reason if reason in REASONS else None
+
+
 def theme_stats(rows: Iterable[TasteRow]) -> list[ThemeStat]:
     """Per-theme counts and approval rate (approved over approved+rejected); struck rows skipped."""
     counts: dict[str, dict[str, int]] = {}
@@ -172,6 +197,12 @@ def render_taste_md(stats: list[ThemeStat], decisions: list[TasteDecision]) -> s
             f"waiting {stat.waiting}; approval {rate}{few}"
         )
         notable = [d for d in ordered if stat.theme in d.themes and d.outcome != "waiting"]
+        reasons = Counter(r for d in notable if (r := parse_reason(d.owner_quote)))
+        if reasons:
+            counted = ", ".join(
+                f"{name} {n}" for name, n in sorted(reasons.items(), key=lambda kv: (-kv[1], kv[0]))
+            )
+            lines.append(f"reasons: {counted}")
         for d in notable[:MD_PER_THEME]:
             quote = f' - "{trim_quote(d.owner_quote)}"' if d.owner_quote else ""
             lines.append(

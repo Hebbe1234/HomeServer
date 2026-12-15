@@ -311,16 +311,6 @@ async def _apply(
 ) -> _Done:
     """Change one issue on GitHub. Safe to run for several issues at once (no database)."""
     before = await client.get_issue(number)
-    if action != "reject":
-        if action == "approve":
-            labels = _with_label(before.labels, "agent-generated", False)
-        else:
-            labels = _with_label(before.labels, _TOGGLE_LABELS[action], enabled)
-        if labels != before.labels:
-            await client.set_labels(number, labels)
-        return _Done(before, labels, before.state, True)
-
-    labels = _with_label(before.labels, "wontfix", True)
 
     async def post_comment() -> None:
         if not comment:
@@ -328,7 +318,20 @@ async def _apply(
         try:
             await client.comment(number, comment)
         except GithubAdminError:
-            logger.warning("reject reason comment failed for #%s", number)
+            logger.warning("%s reason comment failed for #%s", action, number)
+
+    if action != "reject":
+        if action == "approve":
+            labels = _with_label(before.labels, "agent-generated", False)
+        else:
+            labels = _with_label(before.labels, _TOGGLE_LABELS[action], enabled)
+        if labels != before.labels:
+            await client.set_labels(number, labels)
+        if action == "approve":
+            await post_comment()
+        return _Done(before, labels, before.state, True)
+
+    labels = _with_label(before.labels, "wontfix", True)
 
     # Labels, state and reason in one call; the comment goes out at the same time.
     # The board is synced after the response (see _sync_board_done).
@@ -476,9 +479,16 @@ async def park(
 
 @router.post("/ideas/{number}/approve", response_model=ActionOut)
 async def approve(
-    number: int, request: Request, client: Client, repo: Repo, tasks: BackgroundTasks
+    number: int,
+    request: Request,
+    client: Client,
+    repo: Repo,
+    tasks: BackgroundTasks,
+    body: RejectIn | None = None,
 ) -> ActionOut:
-    return await _single(request, client, repo, tasks, "approve", number)
+    return await _single(
+        request, client, repo, tasks, "approve", number, comment=body.comment if body else None
+    )
 
 
 @router.post("/ideas/{number}/reject", response_model=ActionOut)

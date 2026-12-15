@@ -18,6 +18,7 @@ import {
   type Idea,
   type IdeaAction,
 } from "../api/admin";
+import { omit, REASON_CHIPS, reasonLine, type ReasonChip } from "../reasonChips";
 import { Fold } from "../components/Fold";
 import { IdeaReviewCard, type Decision } from "../components/IdeaReviewCard";
 import {
@@ -224,6 +225,7 @@ export default function AdminPage() {
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
+  const [reasons, setReasons] = useState<Readonly<Record<number, ReasonChip>>>({});
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
   const [last, setLast] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -298,6 +300,13 @@ export default function AdminPage() {
       </div>
     );
   }
+
+  // Optional one-tap reason (#1492): sent as a `reason:` line with the next approve/reject, then forgotten.
+  const decideWithReason = (n: number, action: "approve" | "reject") => {
+    const chip = reasons[n];
+    setReasons((r) => omit(r, n));
+    act([n], action, chip ? { comment: reasonLine(chip) } : {});
+  };
 
   const act = (numbers: number[], action: IdeaAction, options: { enabled?: boolean; comment?: string } = {}) => {
     setError(null);
@@ -497,9 +506,22 @@ export default function AdminPage() {
                   .filter(Boolean)
                   .join(", ")}
               </p>
+              <div className="adm-reasons" role="group" aria-label={`Reason for #${i.number}`}>
+                {REASON_CHIPS.map((c) => (
+                  <button
+                    key={c.id}
+                    className="adm-chip"
+                    type="button"
+                    aria-pressed={reasons[i.number] === c.id}
+                    onClick={() => setReasons((r) => (r[i.number] === c.id ? omit(r, i.number) : { ...r, [i.number]: c.id }))}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
               <div className="net-actions">
-                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "approve")}>Approve</button>
-                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "reject")}>Reject</button>
+                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => decideWithReason(i.number, "approve")}>Approve</button>
+                <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => decideWithReason(i.number, "reject")}>Reject</button>
                 <button className="adm-btn" type="button" disabled={busy.has(i.number)} onClick={() => act([i.number], "park", { enabled: !i.labels.includes("parked") })}>Park</button>
                 <button
                   className="adm-btn"

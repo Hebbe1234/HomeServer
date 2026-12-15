@@ -3765,3 +3765,24 @@ button.gap-cell {
   border-color: currentColor;
   font-weight: 600;
 }
+
+.adm-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.4rem 0;
+}
+.adm-chip {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--rule, #c9c3b6);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.adm-chip[aria-pressed="true"] {
+  background: var(--ink, #222);
+  color: var(--paper, #fff);
+}
