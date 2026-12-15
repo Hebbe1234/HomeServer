@@ -68,5 +68,31 @@ for (const shape of SHAPES) {
       await expect(page.getByText("Undid approve on #1")).toBeVisible();
       await expect(page.getByText("agent, inbox")).toBeVisible();
     });
+    test("unblock desk lists the ranked items", async ({ page, browserName }) => {
+      await page.clock.setFixedTime(NOW);
+      await page.route("**/today*", (route) => route.fulfill({ json: DAY }));
+      await page.route("**/sources/badges", (route) => route.fulfill({ json: [] }));
+      await page.route("**/admin/inbox/count", (route) => route.fulfill({ json: { count: 0 } }));
+      await page.route("**/admin/ideas", (route) => route.fulfill({ json: { ideas: [] } }));
+      await page.route("**/unblock", (route) =>
+        route.fulfill({
+          json: {
+            total: "1 thing, about 10 minutes, would switch on Feed",
+            error: null,
+            items: [
+              { number: 12, title: "Human: make a token", age_days: 9, minutes: 10, kind: "task", unlocks: ["Feed"] },
+            ],
+          },
+        }),
+      );
+      await page.goto("/#/admin");
+      await page.getByLabel("Admin token").fill("tok");
+      await page.getByRole("button", { name: "Save token" }).click();
+      await page.getByRole("heading", { name: "Unblock desk" }).click();
+      await expect(page.getByText("1 thing, about 10 minutes, would switch on Feed")).toBeVisible();
+      await expect(page.getByRole("link", { name: "#12" })).toBeVisible();
+      await expect(page.getByText(/9 days old, about 10 min, unlocks: Feed/)).toBeVisible();
+      await page.screenshot({ path: `e2e-results/admin-unblock-${shape.name}-${browserName}.png`, fullPage: true });
+    });
   });
 }

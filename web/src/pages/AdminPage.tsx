@@ -45,6 +45,7 @@ import CirclePeople from "../components/CirclePeople";
 import PruningReview from "../components/PruningReview";
 import Retyped from "../components/Retyped";
 import ShipClockPanel from "../components/ShipClockPanel";
+import UnblockDesk from "../components/UnblockDesk";
 import ShipWhatIfMarker from "../components/ShipWhatIfMarker";
 import TasteLedger from "../components/TasteLedger";
 import WishGaps from "../components/WishGaps";
@@ -574,6 +575,7 @@ export default function AdminPage() {
       <PruningReview />
       <Retyped />
       <CirclePeople />
+      <UnblockDesk />
       <ShipClockPanel />
       <TasteLedger />
       <p className="adm-sub">

@@ -9,9 +9,12 @@ from fastapi import FastAPI
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import SecretStr
+from sqlalchemy.orm import Session
 
+from homeserver.api.dev_activity import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
+from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
@@ -157,3 +160,50 @@ async def test_mcp_matches_rest(app: FastAPI) -> None:
     assert result.structured_content == rest
     assert tools["get_unblock"].annotations is not None
     assert tools["get_unblock"].annotations.read_only_hint is True
+
+
+SUNDAY = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+MONDAY = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+
+
+def _brief_app(database_url: str, session: Session, now: datetime) -> FastAPI:
+    settings = Settings(
+        database_url=database_url,
+        home_lat=55.68,
+        home_lon=12.57,
+        github_token=SecretStr("t"),
+        github_repo="o/r",
+    )
+    app = create_app(settings, clock=FixedClock(now))
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    return app
+
+
+@respx.mock
+async def test_sunday_brief_has_the_unblock_line(database_url: str, session: Session) -> None:
+    _mock(HUMAN, ALL_OPEN)
+    app = _brief_app(database_url, session, SUNDAY)
+    text = (await get(app, "/brief")).json()["text"]
+    app.state.engine.dispose()
+    assert "Waiting on you: 1 thing, about 10 minutes, would switch on Switch on feed." in text
+
+
+@respx.mock
+async def test_weekday_brief_has_no_line_and_makes_no_github_call(
+    database_url: str, session: Session
+) -> None:
+    route = respx.get(ISSUES).mock(return_value=httpx.Response(200, json=[]))
+    app = _brief_app(database_url, session, MONDAY)
+    text = (await get(app, "/brief")).json()["text"]
+    app.state.engine.dispose()
+    assert "Waiting on you" not in text
+    assert route.call_count == 0
+
+
+@respx.mock
+async def test_empty_sunday_brief_has_no_line(database_url: str, session: Session) -> None:
+    _mock([], [])
+    app = _brief_app(database_url, session, SUNDAY)
+    text = (await get(app, "/brief")).json()["text"]
+    app.state.engine.dispose()
+    assert "Waiting on you" not in text

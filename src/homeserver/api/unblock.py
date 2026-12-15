@@ -1,8 +1,10 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from homeserver.brief import SUNDAY, unblock_line
 from homeserver.core.config import Settings
 from homeserver.sources.github.admin import GithubAdminClient, GithubAdminError
 from homeserver.unblock import UnblockItem, build_items, rank, total_line
@@ -45,6 +47,15 @@ async def load_unblock(settings: Settings, now: datetime) -> UnblockOut:
     return UnblockOut(
         items=[UnblockItemOut.from_item(i) for i in top], total=total_line(top), error=None
     )
+
+
+async def sunday_unblock_line(settings: Settings, now: datetime) -> str | None:
+    """The brief's Unblock desk line: only on Sundays (home time) and only when items exist."""
+    today = now.astimezone(ZoneInfo(settings.timezone)).date()
+    if today.weekday() != SUNDAY:
+        return None  # no GitHub call on the other six days
+    result = await load_unblock(settings, now)
+    return unblock_line(result.total, len(result.items), today)
 
 
 @router.get("/unblock")
