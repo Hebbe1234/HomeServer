@@ -13,6 +13,7 @@ import { CheckinNote } from "./components/CheckinNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
 import { HealthNote } from "./components/HealthNote";
+import { BreakingBanner } from "./components/BreakingBanner";
 import { HubBanner } from "./components/HubBanner";
 import { SearchBox } from "./components/SearchBox";
 import { LibraryNote } from "./components/LibraryNote";
@@ -55,6 +56,7 @@ import { useAttention } from "./hooks/useAttention";
 import { useCheckins } from "./hooks/useCheckins";
 import { useFuel } from "./hooks/useFuel";
 import { useLibrary } from "./hooks/useLibrary";
+import { useBreakingNews } from "./hooks/useBreakingNews";
 import { usePrices } from "./hooks/usePrices";
 import { useBrief } from "./hooks/useBrief";
 import { useSourceBadges } from "./hooks/useSourceBadges";
@@ -82,6 +84,7 @@ function DayScreen() {
   const library = useLibrary();
   const checkins = useCheckins();
   const prices = usePrices();
+  const breaking = useBreakingNews();
   const fuel = useFuel();
   const { items: attention, refetch: refetchAttention } = useAttention();
   const triage = useTriage();
@@ -192,6 +195,7 @@ function DayScreen() {
   return (
     <>
       {error && <HubBanner lastGoodAt={lastGoodAt} />}
+      <BreakingBanner items={breaking.items} onDismiss={breaking.dismiss} />
       <TrackedCard id="health">
         <HealthNote health={serverHealth} />
       </TrackedCard>

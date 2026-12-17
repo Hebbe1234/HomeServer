@@ -3786,3 +3786,85 @@ button.gap-cell {
   background: var(--ink, #222);
   color: var(--paper, #fff);
 }
+
+/* Breaking news: paper-light with an accent edge, big enough to read from across the room. */
+.breaking {
+  margin: 0;
+  padding: 0.6em max(4vw, 18px);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  border-left: 0.45em solid var(--accent);
+}
+
+.breaking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.breaking-item {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.2em 0;
+}
+
+.breaking-item + .breaking-item {
+  border-top: 1px solid var(--rule);
+}
+
+.breaking-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.breaking-meta {
+  display: flex;
+  gap: 0.8em;
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.breaking-source {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.breaking-link {
+  display: block;
+  font-family: var(--serif);
+  font-size: 1.35em;
+  line-height: 1.25;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.breaking-link:hover,
+.breaking-link:focus-visible {
+  text-decoration: underline;
+}
+
+.breaking-close {
+  flex: none;
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.8em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.breaking-more {
+  min-height: var(--touch);
+  padding: 0 0.4em;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
