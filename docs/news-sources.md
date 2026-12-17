@@ -50,3 +50,18 @@ closing line "That is the paper. You are done until tomorrow." It is fetched onc
 refreshed during the day; Saturday shows Slow Saturday. When the edition is disabled (`GET /edition`
 answers 404) or not built yet, there is no card and the page says so quietly. Hub data panels:
 "Edition: headlines per day" and "Edition: last fetch".
+
+## The news source (issue #403, breaking headlines)
+
+`NewsSource` (`src/homeserver/sources/news/`) polls the feeds in `HOMESERVER_NEWS_FEEDS` every 3 minutes
+(stale after 20) with `If-None-Match` / `If-Modified-Since` and the `HomeServerBot/1.0` User-Agent; a 304 is
+a quiet no-op. Each entry is `{"name", "url", "marker"}` where `marker` is `category:<text>` (the item has
+that `<category>`) or `title_prefix:<text>` (the title starts with it, stripped from the stored title).
+It stores one `breaking` record per flagged item, keyed by link (title, link, source, published), only
+when published within the last 3 hours; undated items are skipped. If every feed fails the run fails and
+the source goes stale.
+
+**Nothing fires by default.** The spike above found no verified breaking marker for DR, TV 2 or
+Nordjyske, and the source never guesses: `HOMESERVER_NEWS_FEEDS` is empty, so the source is not even
+registered. Add a feed there only once a marker is confirmed for it. Hub data panel: "News: last run and
+staleness" (health only).

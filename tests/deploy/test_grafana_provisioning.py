@@ -217,6 +217,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Exposure: reads per sensitivity per day",
         "Edition: headlines per day",
         "Edition: last fetch",
+        "News: last run and staleness",
         "Wish log: events per outcome per day",
         "Taste ledger: idea outcomes per week",
         "Taste ledger: approval rate per theme",
@@ -1076,6 +1077,14 @@ def test_edition_panels_chart_headlines_per_day_and_last_fetch() -> None:
     status = panels["Edition: last fetch"]["targets"][0]["rawSql"]
     assert "source_status" in status and "source = 'edition'" in status
     assert "edition" in _whitelisted_sources()
+
+
+def test_news_is_in_the_view_whitelist_and_has_a_health_only_panel() -> None:
+    assert "news" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels()}
+    sql = panels["News: last run and staleness"]["targets"][0]["rawSql"]
+    assert "source_status" in sql and "source = 'news'" in sql
+    assert "grafana_records" not in sql and "payload" not in sql
 
 
 def test_wish_view_hides_the_search_term() -> None:
