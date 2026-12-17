@@ -18,9 +18,10 @@ const ALLOWED = new Set([
   "/checkins", // the mood and energy check-in
   "/prices", // electricity price
   "/fuel", // petrol price
+  "/news/breaking", // the breaking-news banner (one small request, no banner when empty)
   "/tasks/triage", // the evening triage auto-open (Day screen behaviour, not the card)
 ]);
-const MAX_DISTINCT = 13;
+const MAX_DISTINCT = 14;
 
 let requested: string[];
 
