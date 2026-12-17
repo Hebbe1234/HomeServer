@@ -149,6 +149,7 @@ from homeserver.queries import (
 from homeserver.queries import (
     get_arr_shelf as _get_arr_shelf,
 )
+from homeserver.queries import get_breaking_news as get_breaking_news_query
 from homeserver.queries import (
     get_film_night as _get_film_night,
 )
@@ -637,6 +638,18 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_edition_out(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_breaking_news() -> dict[str, Any]:
+        """Breaking news right now: `items` published within the last 3 hours and not dismissed,
+        newest first, each with `id`, `title`, `link`, `source`, `published` and `minutes_ago`.
+        Empty when nothing is breaking or no feed with a confirmed breaking marker is set up."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return get_breaking_news_query(repo, deps.clock)
 
         return await asyncio.to_thread(load)
 

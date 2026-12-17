@@ -113,6 +113,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_box_pet",
         "get_company",
         "get_edition",
+        "get_breaking_news",
         "get_wish_log",
         "get_pruning_review",
         "get_ship_clock",

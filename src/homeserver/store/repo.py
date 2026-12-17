@@ -40,6 +40,7 @@ from homeserver.store.models import (
     McpCallRow,
     McpPairRow,
     NetworkDeviceLabelRow,
+    NewsDismissalRow,
     OAuthTokenRow,
     PapercutClusterRow,
     PapercutRow,
@@ -730,6 +731,20 @@ class Repository:
         """Delete a person and, via the foreign key, their gift ideas."""
         result = self._session.execute(delete(PersonRow).where(PersonRow.id == person_id))
         return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def news_dismissed_ids(self, since: datetime) -> set[str]:
+        """Ids of breaking-news items dismissed at or after `since`."""
+        stmt = select(NewsDismissalRow.item_id).where(NewsDismissalRow.dismissed_at >= since)
+        return set(self._session.scalars(stmt))
+
+    def dismiss_news(self, item_id: str, at: datetime, keep_since: datetime) -> None:
+        """Remember a dismissal (a repeat keeps the first time); drop those before `keep_since`."""
+        self._session.execute(
+            delete(NewsDismissalRow).where(NewsDismissalRow.dismissed_at < keep_since)
+        )
+        if self._session.get(NewsDismissalRow, item_id) is None:
+            self._session.add(NewsDismissalRow(item_id=item_id, dismissed_at=at))
+        self._session.flush()
 
     def list_almanac_dismissals(self) -> list[Dismissal]:
         rows = self._session.scalars(select(AlmanacDismissalRow))

@@ -699,6 +699,15 @@ class AlmanacDismissalRow(Base):
     snoozed_until: Mapped[date | None] = mapped_column(Date)
 
 
+class NewsDismissalRow(Base):
+    """A breaking-news item the owner dismissed; remembered for 24 hours (homeserver.news)."""
+
+    __tablename__ = "news_dismissal"
+
+    item_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    dismissed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PurchaseVerdictRow(Base):
     """The owner's "was it worth it?" answer for one YNAB transaction (see homeserver.worth_it)."""
 
