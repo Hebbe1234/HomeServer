@@ -169,6 +169,12 @@ class Settings(BaseSettings):
     edition_nordjyske_url: str = "https://www.nordjyske.dk/rss/nyheder"
     edition_interval_minutes: int = Field(default=1440, ge=1440)  # at most once a day
     edition_max_age_minutes: int = Field(default=2880, gt=0)
+    # Breaking news (#344): a JSON list of {"name", "url", "marker": "category:<text>" or
+    # "title_prefix:<text>"}. Empty (the default) disables the source. Per docs/news-sources.md the
+    # spike found no verified breaking marker in any feed, so none is configured by default.
+    news_feeds: str = ""
+    news_interval_minutes: int = Field(default=3, gt=0)
+    news_max_age_minutes: int = Field(default=20, gt=0)
     # GitHub dev activity counts (read-only token). Only enabled when a token is set.
     github_token: SecretStr | None = None
     github_repo: str = "Hebbe1234/HomeServer"

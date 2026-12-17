@@ -195,6 +195,8 @@ from homeserver.sources.meter.source import MeterSource
 from homeserver.sources.nature.source import NatureSource
 from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
+from homeserver.sources.news.client import NewsFeed, parse_news_feeds_config
+from homeserver.sources.news.source import NewsSource
 from homeserver.sources.run_log import make_run_prune_job
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
@@ -246,6 +248,14 @@ class _BareMcpPath:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         inner = dict(scope, path="/", root_path=scope.get("root_path", "") + "/mcp")
         await self._mcp_app(inner, receive, send)
+
+
+def _news_feeds(raw: str) -> list[NewsFeed]:
+    try:
+        return parse_news_feeds_config(raw)
+    except ValueError as exc:  # a bad config disables the source instead of stopping the hub
+        logger.error("news source disabled: %s", exc)
+        return []
 
 
 def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> SourceRegistry:
@@ -404,6 +414,11 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.edition_interval_minutes,
                 settings.edition_max_age_minutes,
             )
+        )
+    news_feeds = _news_feeds(settings.news_feeds)
+    if news_feeds:
+        registry.register(
+            NewsSource(news_feeds, settings.news_interval_minutes, settings.news_max_age_minutes)
         )
     if settings.github_token is not None:
         registry.register(

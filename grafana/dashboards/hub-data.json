@@ -5496,6 +5496,40 @@
           "rawSql": "SELECT observed_at AS time,\n       (payload->>'count')::int AS items,\n       (payload->>'minutes')::int AS minutes,\n       (payload->>'oldest_days')::int AS oldest_days,\n       (payload->>'closed')::int AS closed\nFROM grafana_records\nWHERE source = 'unblock' AND kind = 'weekly' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 125,
+      "type": "table",
+      "title": "News: last run and staleness",
+      "description": "When the breaking-news source last ran successfully and its last error if any. Health only: no headlines.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 578
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT last_success, last_attempt, last_error,\n       now() - last_success AS since_success\nFROM source_status\nWHERE source = 'news'"
+        }
+      ]
     }
   ]
 }
