@@ -68,6 +68,7 @@ from homeserver.api.media import router as media_router
 from homeserver.api.meter import router as meter_router
 from homeserver.api.nature import router as nature_router
 from homeserver.api.network import router as network_router
+from homeserver.api.news import router as news_router
 from homeserver.api.night_shift import router as night_shift_router
 from homeserver.api.novelty import router as novelty_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
@@ -1071,6 +1072,7 @@ def create_app(
     app.include_router(pet_router)
     app.include_router(company_router)
     app.include_router(edition_router)
+    app.include_router(news_router)
     app.include_router(wish_log_router)
     app.include_router(cooling_off_router)
     app.include_router(fjord_router)

@@ -39,6 +39,13 @@ from homeserver.loan_forecast import (
     pages_left,
     reading_pace,
 )
+from homeserver.news import (
+    ACTIVE_WINDOW,
+    DISMISS_TTL,
+    BreakingCandidate,
+    active_items,
+    item_id,
+)
 from homeserver.normals import get_unusual
 from homeserver.presence import away_blocks, owner_changes
 from homeserver.runway import disk_items
@@ -3873,3 +3880,31 @@ def get_subscriptions(repo: Repository, settings: Settings, clock: Clock) -> Sub
     return SubscriptionsResult(
         items, round(sum(i.monthly_amount for i in items), 2), cost_line(items), as_of, stale
     )
+
+
+def _news_candidates(repo: Repository, since: datetime) -> list[BreakingCandidate]:
+    return [
+        BreakingCandidate(
+            r.external_id,
+            str(r.payload.get("title", "")),
+            str(r.payload.get("source", "")),
+            r.observed_at,
+        )
+        for r in repo.list_records("news", "breaking", since=since)
+    ]
+
+
+def get_breaking_news(repo: Repository, clock: Clock) -> dict[str, Any]:
+    """Active breaking items: published within 3 h and not dismissed, newest first."""
+    now = clock.now()
+    dismissed = repo.news_dismissed_ids(now - DISMISS_TTL)
+    return {"items": active_items(_news_candidates(repo, now - ACTIVE_WINDOW), dismissed, now)}
+
+
+def dismiss_breaking_news(repo: Repository, clock: Clock, ident: str) -> bool:
+    """Hide an item for every client for 24 h; False if the item is unknown (repeats are fine)."""
+    now = clock.now()
+    if ident not in {item_id(c.link) for c in _news_candidates(repo, now - DISMISS_TTL)}:
+        return False
+    repo.dismiss_news(ident, now, now - DISMISS_TTL)
+    return True

@@ -65,3 +65,12 @@ the source goes stale.
 Nordjyske, and the source never guesses: `HOMESERVER_NEWS_FEEDS` is empty, so the source is not even
 registered. Add a feed there only once a marker is confirmed for it. Hub data panel: "News: last run and
 staleness" (health only).
+
+### Breaking items API (issue #404)
+
+`GET /news/breaking` returns `{"items": [...]}`: `news` records published within the last 3 hours and not
+dismissed, newest first, each with `id` (first 16 hex of the SHA-256 of the link), `title`, `link`,
+`source`, `published` and `minutes_ago`. `POST /news/breaking/{id}/dismiss` hides an item for every client
+for 24 hours (table `news_dismissal`, rows older than 24 h are pruned on the next dismissal); dismissing
+twice is fine and an unknown id (no such item in the last 24 h) is 404. The MCP tool `get_breaking_news`
+(public data) returns the same list. With no feed configured the list is always empty.
