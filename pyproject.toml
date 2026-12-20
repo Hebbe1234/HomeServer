@@ -25,7 +25,7 @@ cast = [
     "pychromecast>=14",
 ]
 garmin = [
-    "garminconnect==0.3.21",
+    "garminconnect==0.3.22",
 ]
 
 [dependency-groups]
