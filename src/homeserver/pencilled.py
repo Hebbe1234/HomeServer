@@ -5,14 +5,23 @@ hidden label and the label-duration defaults, and returns blocks with the task t
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.pencil import Interval, PencilSettings, PencilTask, pencil_blocks
+from homeserver.pencil import (
+    Interval,
+    PencilSettings,
+    PencilTask,
+    pencil_blocks,
+    sealed_block,
+)
 from homeserver.queries import list_events
 from homeserver.sources.todoist.duration import effective_duration
+from homeserver.store.models import SealedEveningRow
 from homeserver.store.repo import Repository
 
 PENCIL_DAYS = 14
@@ -39,7 +48,34 @@ def busy_intervals(repo: Repository, settings: Settings, clock: Clock) -> list[I
 def get_pencilled(
     repo: Repository, settings: Settings, clock: Clock, days: int = PENCIL_DAYS
 ) -> list[PencilledBlock]:
-    """Blocks for the next `days` days, sorted by start; empty without a task snapshot."""
+    """Blocks for the next `days` days, sorted by start: Todoist tasks in free gaps plus any
+    sealed evening (under its fixed label)."""
+    blocks = _task_blocks(repo, settings, clock, days) + _sealed_blocks(repo, clock, days)
+    return sorted(blocks, key=lambda b: (b.start, b.task_id))
+
+
+def _sealed_blocks(repo: Repository, clock: Clock, days: int) -> list[PencilledBlock]:
+    now = clock.now()
+    rows = repo.session.scalars(
+        select(SealedEveningRow).where(
+            SealedEveningRow.status.in_(("sealed", "revealed")),
+            SealedEveningRow.reveal_at + timedelta(hours=2) > now,
+        )
+    )
+    out: list[PencilledBlock] = []
+    for row in rows:
+        start = datetime.fromisoformat(row.event["starts_at"])
+        end = datetime.fromisoformat(row.event["ends_at"] or start.isoformat())
+        if start > now + timedelta(days=days):
+            continue
+        block = sealed_block(str(row.id), start, max(end, start + timedelta(hours=2)))
+        out.append(PencilledBlock(block.task_id, block.label or "", block.start, block.end))
+    return out
+
+
+def _task_blocks(
+    repo: Repository, settings: Settings, clock: Clock, days: int
+) -> list[PencilledBlock]:
     tz = ZoneInfo(settings.timezone)
     record = repo.latest_record("todoist", "task_snapshot")
     if record is None:

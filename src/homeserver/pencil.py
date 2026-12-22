@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 DEFAULT_TZ = ZoneInfo("Europe/Copenhagen")
+SEALED_LABEL = "Sealed evening"  # the only text a sealed evening's block ever shows
 POSTPONE_LIMIT = 3  # postponed this many times in a slot -> do not offer that slot again
 _ROUND = 5  # minutes
 
@@ -32,6 +33,8 @@ class PencilBlock:
     task_id: str
     start: datetime
     end: datetime
+    hidden: bool = False  # the source (a sealed event) must not be named
+    label: str | None = None  # fixed public label; replaces any title when `hidden`
 
 
 @dataclass(frozen=True)
@@ -130,6 +133,11 @@ def free_gaps(
         )
         out.extend(_gaps(window, [*blocked, lunch]))
     return out
+
+
+def sealed_block(key: str, start: datetime, end: datetime) -> PencilBlock:
+    """A hidden block for a sealed evening: carries the fixed label and nothing about the event."""
+    return PencilBlock(f"sealed-{key}", start, end, hidden=True, label=SEALED_LABEL)
 
 
 def pencil_blocks(

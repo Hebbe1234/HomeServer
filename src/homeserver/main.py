@@ -146,6 +146,7 @@ from homeserver.papercut_job import make_papercut_job
 from homeserver.priorities import load_rulebook
 from homeserver.pruning_admin import make_pruning_job
 from homeserver.retyped_job import make_retyped_job
+from homeserver.sealed_job import make_sealed_job
 from homeserver.search.indexer import make_reindex_jobs
 from homeserver.ship_clock_job import make_ship_clock_job
 from homeserver.shipped_job import make_shipped_job
@@ -880,6 +881,10 @@ def create_app(
         # first run of a month makes the pick; later runs the same month are no-ops
         local_daily.append(
             ("contrarian", make_contrarian_job(resolved, open_repo, app_clock), 7, 20)
+        )
+        # days 1-3 of a month only (the job checks the local day); one row per month
+        local_daily.append(
+            ("sealed_evening", make_sealed_job(resolved, open_repo, app_clock), 7, 30)
         )
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(
