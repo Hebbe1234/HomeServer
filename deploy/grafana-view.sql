@@ -445,3 +445,18 @@ BEGIN
     GRANT SELECT ON grafana_backlog_search TO grafana_ro;
   END IF;
 END $$;
+
+-- Third-time stop (#1613): answers to the stop card on a task postponed for the third time, one row
+-- per answer (todoist / triage_action with action shrink, drop, wait or move_anyway). No task id,
+-- title or dates: only which answer was given and when.
+CREATE OR REPLACE VIEW grafana_triage_stop AS
+  SELECT observed_at, payload->>'action' AS action
+  FROM records
+  WHERE source = 'todoist' AND kind = 'triage_action'
+    AND payload->>'action' IN ('shrink', 'drop', 'wait', 'move_anyway');
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_triage_stop TO grafana_ro;
+  END IF;
+END $$;

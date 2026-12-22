@@ -721,6 +721,29 @@ def test_triage_line_singular_and_omitted_without_actions() -> None:
     assert _review([]).triage_line is None
 
 
+def test_third_time_line_counts_the_stop_card_answers_in_the_week() -> None:
+    mon = datetime(2026, 11, 17, 16, 0, tzinfo=UTC)
+    records = [
+        _triage(mon, "a", "shrink"),
+        _triage(mon + timedelta(minutes=1), "b", "shrink"),
+        _triage(mon + timedelta(minutes=2), "c", "drop"),
+        _triage(mon + timedelta(minutes=3), "d", "wait"),
+        _triage(mon + timedelta(minutes=4), "e", "move_anyway"),
+        _triage(mon + timedelta(minutes=5), "f", "bury"),  # an ordinary triage action
+        _triage(datetime(2026, 11, 10, 16, 0, tzinfo=UTC), "x", "shrink"),  # week before
+        _triage(datetime(2026, 11, 24, 16, 0, tzinfo=UTC), "y", "drop"),  # after the week
+    ]
+    assert _review(records).third_time_line == (
+        "Tredje gang: 5 kort, 2 gjort mindre, 1 sluppet, 1 flyttet alligevel"
+    )
+
+
+def test_third_time_line_is_omitted_without_stop_card_answers() -> None:
+    at = datetime(2026, 11, 18, 16, 0, tzinfo=UTC)
+    assert _review([_triage(at, "a", "bury")]).third_time_line is None
+    assert _review([]).third_time_line is None
+
+
 def test_bridge_line_names_the_free_bridge_days_ahead() -> None:
     review = _review([])  # NOW is Monday 23 Nov 2026; no calendar, so every day is free
     assert review.bridge_line == "Bridge days ahead: Fri 7 May (4 days off)"
