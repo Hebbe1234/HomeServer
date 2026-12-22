@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -7,7 +7,8 @@ from pydantic import BaseModel
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.queries import BudgetSummary, get_budget_summary
+from homeserver.lumps import LumpsResult
+from homeserver.queries import BudgetSummary, get_budget_summary, get_lumps
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -69,3 +70,39 @@ def budget(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> 
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     return Budget.from_result(get_budget_summary(repo, settings, clock))
+
+
+class LumpCategoryOut(BaseModel):
+    category: str
+    expected: float
+    evidence_dates: list[date]
+    yearly: bool
+
+
+class LumpMonthOut(BaseModel):
+    month: str
+    low: float
+    high: float
+    expected: float
+    categories: list[LumpCategoryOut]
+
+
+class Lumps(BaseModel):
+    """Expected lumpy months: category names, amounts and dates only, never payees or memos."""
+
+    state: str  # ok, insufficient_history or no_data
+    reason: str | None
+    months: list[LumpMonthOut]
+    set_aside_per_month: float
+    summary: str
+
+    @classmethod
+    def from_result(cls, result: LumpsResult) -> "Lumps":
+        return cls.model_validate(result, from_attributes=True)
+
+
+@router.get("/budget/lumps")
+def lumps(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Lumps:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    return Lumps.from_result(get_lumps(repo, settings, clock))
