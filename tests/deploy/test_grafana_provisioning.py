@@ -273,6 +273,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Backlog map: rejected share",
         "Backlog map: last sync",
         "Backlog map: searches per day",
+        "Third-time stop: answers per week",
     }
 
 
@@ -325,6 +326,7 @@ READABLE = {
     "grafana_contrarian_pick",
     "grafana_backlog_index",
     "grafana_backlog_search",
+    "grafana_triage_stop",
 }
 
 
@@ -353,6 +355,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
                     or (panel["title"].startswith("Meals:") and "$__timeFilter(" in sql)
                     or (panel["title"].startswith("Taps:") and "$__timeFilter(at)" in sql)
+                    or (
+                        panel["title"].startswith("Third-time stop:")
+                        and "$__timeFilter(observed_at)" in sql
+                    )
                     or (
                         panel["title"].startswith("Contrarian:")
                         and "$__timeFilter(created_at)" in sql
@@ -1489,3 +1495,19 @@ def test_backlog_views_and_panels_hide_text() -> None:
     ):
         assert f"FROM {view}" in panels[title]["targets"][0]["rawSql"]
     assert "$__timeFilter(at)" in panels["Backlog map: searches per day"]["targets"][0]["rawSql"]
+
+
+def test_triage_stop_view_and_panel_show_the_action_and_time_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_triage_stop") :].split(";")[0]
+    assert "FROM records" in view and "SELECT *" not in view
+    assert "triage_action" in view
+    columns = view.split("SELECT", 1)[1].split("FROM")[0]
+    for hidden in ("task_id", "from", "to"):
+        assert re.search(rf"\b{hidden}\b", columns) is None
+    assert "GRANT SELECT ON grafana_triage_stop TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Third-time stop: answers per week"][
+        "targets"
+    ][0]
+    assert "FROM grafana_triage_stop" in target["rawSql"]
+    assert "$__timeFilter(observed_at)" in target["rawSql"]

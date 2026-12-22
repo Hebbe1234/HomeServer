@@ -86,6 +86,27 @@ async def test_review_triage_line_is_null_without_actions(app: FastAPI) -> None:
     assert (await get(app)).json()["triage_line"] is None
 
 
+async def test_review_has_third_time_line_from_stop_card_answers(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    for i, action in enumerate(["shrink", "drop", "wait", "move_anyway", "move_anyway"]):
+        at = datetime(2026, 11, 18, 16, i, tzinfo=UTC)
+        payload = {"task_id": f"s{i}", "action": action, "from": None, "to": None}
+        repo.upsert_record(Record("todoist", "triage_action", f"s{i}@{at}@{action}", payload, at))
+    session.commit()
+
+    body = (await get(app)).json()
+
+    assert body["third_time_line"] == (
+        "Tredje gang: 5 kort, 1 gjort mindre, 1 sluppet, 2 flyttet alligevel"
+    )
+
+
+async def test_review_third_time_line_is_null_without_stop_cards(app: FastAPI) -> None:
+    assert (await get(app)).json()["third_time_line"] is None
+
+
 async def test_review_lists_unprocessed_inbox_items_older_than_a_day(
     app: FastAPI, session: Session
 ) -> None:

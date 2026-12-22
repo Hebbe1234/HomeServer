@@ -30,7 +30,9 @@ GUIDANCE = (
     "present, `bridge_line` (free bridge days ahead and the days off each gives) as one row "
     "when present, and `horizon_line` (the longest stretch with nothing to look forward to) as one "
     "row when present. Add `triage_line` (tasks triaged in the evening and how many were "
-    "buried) as one line under Tasks when present. When `inbox` is not empty add a section "
+    "buried) as one line under Tasks when present, and `third_time_line` (answers to the "
+    "third-time stop card) as one line next to the postponing graveyard when present. "
+    "When `inbox` is not empty add a section "
     '"From your inbox": the shared links and notes still unprocessed after more than a day '
     "(`inbox_total` counts all of them, `inbox` lists the oldest five); suggest turning each "
     "into a task, archiving or dismissing it. Keep it to about "
@@ -177,6 +179,7 @@ class WeeklyReviewOut(BaseModel):
     company_line: str | None = None
     company_nudge: str | None = None
     dead_series: list[DeadSeriesRowOut] = []
+    third_time_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -223,6 +226,7 @@ class WeeklyReviewOut(BaseModel):
             company_line=result.company_line,
             company_nudge=result.company_nudge,
             dead_series=[DeadSeriesRowOut(**r) for r in result.dead_series],
+            third_time_line=result.third_time_line,
         )
 
 

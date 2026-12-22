@@ -5690,6 +5690,56 @@
           "rawSql": "SELECT date_trunc('day', at) AS time,\n       count(*) FILTER (WHERE ok) AS ok,\n       count(*) FILTER (WHERE NOT ok) AS failed\nFROM grafana_backlog_search\nWHERE $__timeFilter(at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 130,
+      "type": "timeseries",
+      "title": "Third-time stop: answers per week",
+      "description": "Answers to the stop card on a task postponed for the third time, per ISO week by kind: shrink (small first step), drop, wait (venter) and move anyway. No task ids or titles.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 592
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time, action AS metric, count(*) AS value\nFROM grafana_triage_stop\nWHERE $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

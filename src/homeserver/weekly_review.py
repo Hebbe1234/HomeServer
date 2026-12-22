@@ -146,6 +146,7 @@ class WeeklyReview:
     company_line: str | None = None  # '2 evenings with company, your median is 3; ...'; or None
     company_nudge: str | None = None  # quiet stretch plus the Circle person longest unseen
     dead_series: list[dict[str, str]] = field(default_factory=list)  # dying series, at most 2
+    third_time_line: str | None = None  # 'Tredje gang: 5 kort, ...'; None without stop answers
 
 
 def last_full_week_start(today: date) -> date:
@@ -430,6 +431,27 @@ def triage_line(repo: Repository, start: datetime, end: datetime) -> str | None:
     tasks = {str(a.payload.get("task_id")) for a in actions}
     buried = {str(a.payload.get("task_id")) for a in actions if a.payload.get("action") == "bury"}
     return f"triaged {len(tasks)} task{'' if len(tasks) == 1 else 's'}, {len(buried)} buried"
+
+
+STOP_ACTIONS = ("shrink", "drop", "wait", "move_anyway")
+
+
+def third_time_line(repo: Repository, start: datetime, end: datetime) -> str | None:
+    """ "Tredje gang: 5 kort, 2 gjort mindre, 1 sluppet, 1 flyttet alligevel"; None when none.
+
+    Counts the answers to the third-time stop card in the week (one triage_action each); the
+    `wait` answers are in the card total only.
+    """
+    actions = repo.list_records_between("todoist", "triage_action", start, end)
+    answers = [
+        str(a.payload.get("action")) for a in actions if a.payload.get("action") in STOP_ACTIONS
+    ]
+    if not answers:
+        return None
+    return (
+        f"Tredje gang: {len(answers)} kort, {answers.count('shrink')} gjort mindre, "
+        f"{answers.count('drop')} sluppet, {answers.count('move_anyway')} flyttet alligevel"
+    )
 
 
 def quest_line(repo: Repository, week_start: date, tz: ZoneInfo) -> str | None:
@@ -810,4 +832,5 @@ def get_weekly_review(
         company.line,
         company.nudge,
         dead_series_review_rows(repo, now),
+        third_time_line(repo, start, end),
     )
