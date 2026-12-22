@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from homeserver.api.guest_mode import GuestOut
 from homeserver.api.pencilled import PencilledOut
+from homeserver.api.tasks import postponement_map
 from homeserver.api.weather import CurrentWeather, get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
@@ -29,6 +30,7 @@ class DayItemOut(BaseModel):
     priority: int | None
     state: Literal["ended", "current", "upcoming"] | None
     hub: bool = False
+    postponements: int = 0  # tasks only: times the due day moved later
 
     @classmethod
     def from_item(cls, item: DayItem) -> "DayItemOut":
@@ -88,6 +90,10 @@ def get_today(
     clock: Clock = request.app.state.clock
     result = get_day(repo, settings, clock, day)
     out = Today.from_result(result)
+    moves = postponement_map(repo, settings, clock)
+    for item in [*out.items, *out.tomorrow_preview]:
+        if item.kind == "task":
+            item.postponements = moves.get(item.id, 0)
     for name in muted_sources(repo):
         if name in out.sources:
             out.sources[name].muted = True

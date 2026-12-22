@@ -122,9 +122,13 @@ async def create_task(
     project_id: str | None = None,
     labels: list[str] | None = None,
     due_date: str | None = None,
+    duration_minutes: int | None = None,
 ) -> str:
     """Create a task (in the inbox unless `project_id` is given) and return its id."""
     payload: dict[str, Any] = {"content": content}
+    if duration_minutes:
+        payload["duration"] = duration_minutes
+        payload["duration_unit"] = "minute"
     if labels:
         payload["labels"] = labels
     if due_date:

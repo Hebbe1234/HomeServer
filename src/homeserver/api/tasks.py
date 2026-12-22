@@ -1,6 +1,7 @@
 import asyncio
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -22,6 +23,7 @@ from homeserver.sources.todoist.client import (
     TodoistTaskGone,
     TodoistWriteError,
     close_task,
+    create_task,
     set_due_date,
     set_labels,
 )
@@ -72,6 +74,7 @@ class TriageTaskOut(BaseModel):
     project_id: str
     labels: list[str]
     suggested: date
+    postponements: int = 0  # times the due day moved later; 0 when unknown
 
 
 class DayLoadOut(BaseModel):
@@ -101,6 +104,12 @@ class Triage(BaseModel):
     tomorrow_first: FixedItemOut | None
 
 
+def postponement_map(repo: Repository, settings: Settings, clock: Clock) -> dict[str, int]:
+    """Task id to how often its due day moved later (recurring and hidden tasks are absent)."""
+    drift = get_task_drift(repo, settings, clock)
+    return {t.id: t.postponements for t in drift.tasks} if drift else {}
+
+
 # Declared before any /tasks/{task_id} route so the literal path is never read as an id.
 @router.get("/tasks/triage")
 def task_triage(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> Triage:
@@ -110,8 +119,9 @@ def task_triage(request: Request, repo: Annotated[Repository, Depends(get_repo)]
     result = get_triage(repo, settings, clock)
     if result is None:
         raise HTTPException(status_code=404, detail="no task data yet")
+    moves = postponement_map(repo, settings, clock)
     return Triage(
-        tasks=[TriageTaskOut(**vars(t)) for t in result.tasks],
+        tasks=[TriageTaskOut(**vars(t), postponements=moves.get(t.id, 0)) for t in result.tasks],
         load=[DayLoadOut(**vars(d)) for d in result.load],
         shortcuts=ShortcutsOut(**vars(result.shortcuts)),
         as_of=result.as_of,
@@ -266,12 +276,16 @@ class Buried(BaseModel):
 
 
 def _add_label_to_snapshot(repo: Repository, task_id: str, label: str) -> None:
-    """Add the label to the task in the latest snapshot, keeping the snapshot's own age."""
+    _add_labels_to_snapshot(repo, task_id, [label])
+
+
+def _add_labels_to_snapshot(repo: Repository, task_id: str, labels: list[str]) -> None:
+    """Add the labels to the task in the latest snapshot, keeping the snapshot's own age."""
     latest = repo.latest_record("todoist", SNAPSHOT_KIND)
     if latest is None:
         return
     tasks = [
-        {**t, "labels": [*t.get("labels", []), label]} if t["id"] == task_id else t
+        {**t, "labels": [*t.get("labels", []), *labels]} if t["id"] == task_id else t
         for t in latest.payload["tasks"]
     ]
     repo.upsert_record(
@@ -431,3 +445,98 @@ async def reschedule_task(
         raise HTTPException(status_code=502, detail="todoist request failed") from None
     await asyncio.to_thread(_store_reschedule, repo, task_id, clock.now(), previous_day, body.due)
     return Rescheduled(id=task_id, due=body.due, previous_due=previous_day)
+
+
+STEP_PREFIX = "Første skridt: "
+STEP_LABEL = "lille-skridt"
+STEP_MINUTES = 10
+
+
+def first_step_content(content: str) -> str:
+    """Title of the small first-step task made from `content` (an existing prefix is kept once)."""
+    text = content.strip()
+    return text if text.startswith(STEP_PREFIX) else f"{STEP_PREFIX}{text}"
+
+
+class StopIn(BaseModel):
+    action: Literal["shrink", "drop", "wait", "anyway"]
+
+
+class Stopped(BaseModel):
+    id: str
+    action: str
+    new_task_id: str | None  # shrink only: the first-step task
+
+
+@router.post("/tasks/{task_id}/stop")
+async def stop_task(
+    task_id: str,
+    body: StopIn,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+) -> Stopped:
+    """Answer the third-time stop on a task that keeps being postponed.
+
+    `shrink` makes a 10 minute "Første skridt" task for today in the same project, `drop` hides
+    the task like /bury, `wait` adds the waiting label ("venter") and hides it too, `anyway`
+    changes nothing in Todoist. Every answer is logged as a triage action. A recurring task is
+    refused with 409, an unknown one is a 404.
+    """
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    if settings.todoist_token is None:
+        raise HTTPException(status_code=503, detail="todoist is not configured")
+    latest = await asyncio.to_thread(repo.latest_record, "todoist", SNAPSHOT_KIND)
+    task = (
+        next((t for t in latest.payload["tasks"] if t["id"] == task_id), None) if latest else None
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="unknown task")
+    if task.get("recurring"):
+        raise HTTPException(
+            status_code=409, detail="recurring tasks cannot be stopped: they repeat anyway"
+        )
+    token = settings.todoist_token.get_secret_value()
+    labels: list[str] = list(task.get("labels", []))
+    now = clock.now()
+    new_task_id: str | None = None
+    logged = "move_anyway" if body.action == "anyway" else body.action
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+            if body.action == "shrink":
+                today = now.astimezone(ZoneInfo(settings.timezone)).date().isoformat()
+                new_task_id = await create_task(
+                    client,
+                    token,
+                    first_step_content(task["content"]),
+                    project_id=task["project_id"],
+                    labels=[STEP_LABEL],
+                    due_date=today,
+                    duration_minutes=STEP_MINUTES,
+                )
+            elif body.action in ("drop", "wait"):
+                wanted = [settings.todoist_hidden_label]
+                if body.action == "wait":
+                    wanted.insert(0, settings.todoist_waiting_label)
+                if not all(wanted):
+                    raise HTTPException(status_code=503, detail=f"{body.action} is not configured")
+                have = {x.casefold() for x in labels}
+                missing = [x for x in wanted if x.casefold() not in have]
+                if missing:
+                    await set_labels(client, token, task_id, [*labels, *missing])
+                    await asyncio.to_thread(_add_labels_to_snapshot, repo, task_id, missing)
+    except TodoistTaskGone:
+        raise HTTPException(status_code=404, detail="unknown task") from None
+    except TodoistWriteError:
+        raise HTTPException(status_code=502, detail="todoist request failed") from None
+    due = task.get("due")
+    await asyncio.to_thread(
+        _log_and_commit,
+        repo,
+        task_id,
+        logged,
+        now,
+        due[:10] if isinstance(due, str) else None,
+        None,
+    )
+    return Stopped(id=task_id, action=body.action, new_task_id=new_task_id)
