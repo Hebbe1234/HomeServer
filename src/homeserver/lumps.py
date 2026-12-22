@@ -10,8 +10,9 @@ Nothing here touches the database.
 import calendar
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
-from homeserver.sources.ynab.client import Transaction
+from homeserver.sources.ynab.client import Transaction, TransactionSplit
 
 # Category names YNAB books under the groups the budget view ignores.
 IGNORED_CATEGORIES = {"internal master category", "credit card payments"}
@@ -147,3 +148,96 @@ def project(
         if expected > best_expected:
             best_expected, best_index = expected, i
     return Projection(False, out, best_expected / best_index if best_index else 0.0)
+
+
+def transactions_from_payloads(payloads: list[dict[str, Any]]) -> list[Transaction]:
+    """Rebuild transactions from stored `ynab/transaction` payloads (no payee, no memo)."""
+    rows: list[Transaction] = []
+    for p in payloads:
+        try:
+            date.fromisoformat(str(p["date"])[:10])
+            splits = [
+                TransactionSplit(float(s["amount"]), s.get("category_id"), s.get("category_name"))
+                for s in p.get("splits") or []
+            ]
+            rows.append(
+                Transaction(
+                    id=str(p.get("id", "")),
+                    date=str(p["date"])[:10],
+                    amount=float(p["amount"]),
+                    category_id=p.get("category_id"),
+                    category_name=p.get("category_name"),
+                    deleted=bool(p.get("deleted")),
+                    splits=splits,
+                )
+            )
+        except (KeyError, ValueError, TypeError):
+            continue
+    return rows
+
+
+@dataclass(frozen=True)
+class LumpCategory:
+    category: str
+    expected: float
+    evidence_dates: list[date]
+    yearly: bool  # confirmed by a match a year apart; otherwise only a possible repeat
+
+
+@dataclass(frozen=True)
+class LumpMonth:
+    month: str
+    low: float
+    high: float
+    expected: float
+    categories: list[LumpCategory]
+
+
+@dataclass(frozen=True)
+class LumpsResult:
+    state: str  # ok | insufficient_history | no_data
+    reason: str | None
+    months: list[LumpMonth]
+    set_aside_per_month: float
+    summary: str
+
+
+def _summary(months: list[LumpMonth], set_aside: float) -> str:
+    peak = max(months, key=lambda m: m.expected, default=None)
+    if peak is None or peak.expected <= 0:
+        return "No lumpy months expected in the next six months."
+    names = ", ".join(c.category for c in peak.categories if c.yearly)
+    return (
+        f"{peak.month} looks lumpy: about {peak.expected:,.0f} kr expected ({names}). "
+        f"Setting aside about {set_aside:,.0f} kr a month covers it."
+    )
+
+
+def build_result(lumps: Lumps, today: date, months: int = 6) -> LumpsResult:
+    """The projection with per-category detail and a plain summary line."""
+    proj = project(lumps, today, months)
+    if proj.insufficient_history:
+        return LumpsResult(
+            "insufficient_history",
+            "Less than 14 months of budget history, too short to see yearly repeats.",
+            [],
+            0.0,
+            "Not enough history yet to spot lumpy months.",
+        )
+    out: list[LumpMonth] = []
+    for mp in proj.months:
+        year, mon = (int(x) for x in mp.month.split("-"))
+        source = year * 12 + mon - 1 - 12
+        cats: dict[tuple[str, bool], list[Lump]] = {}
+        for lump in lumps:
+            if _month_index(lump.date) == source:
+                cats.setdefault((lump.category, lump.yearly), []).append(lump)
+        detail = [
+            LumpCategory(c, sum(x.amount for x in ls), [x.date for x in ls], yearly)
+            for (c, yearly), ls in cats.items()
+        ]
+        detail.sort(key=lambda d: (not d.yearly, -d.expected, d.category))
+        out.append(LumpMonth(mp.month, mp.low, mp.high, mp.expected, detail))
+    return LumpsResult(
+        "ok", None, out, proj.set_aside_per_month, _summary(out, proj.set_aside_per_month)
+    )

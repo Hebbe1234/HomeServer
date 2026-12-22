@@ -23,7 +23,7 @@ from homeserver.api.ark import ArkLinkOut, build_ark_link
 from homeserver.api.arr import ArrShelf
 from homeserver.api.bridge_days import build_bridge_days
 from homeserver.api.brief import build_brief
-from homeserver.api.budget import Budget
+from homeserver.api.budget import Budget, Lumps
 from homeserver.api.checkin import Checkins
 from homeserver.api.circle import circle_body
 from homeserver.api.claude_usage import ClaudeUsage
@@ -132,6 +132,7 @@ from homeserver.queries import (
     get_films,
     get_goal_progress,
     get_library,
+    get_lumps,
     get_personal_inflation,
     get_prices,
     get_server_health,
@@ -1429,6 +1430,22 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return Budget.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY, name="get_lumps")
+    async def get_lumps_tool() -> dict[str, Any]:
+        """Lumpy months ahead: large irregular yearly outflows (insurance, car tax) projected
+        into the next six months from the stored YNAB history. Per month a low/expected/high
+        range and per-category detail (category, expected amount, evidence dates of last year's
+        charge), the monthly set-aside, and a plain summary line. Category names, amounts and
+        dates only, never payees or memos. state is no_data or insufficient_history (under 14
+        months of history) when nothing can be projected."""
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return get_lumps(repo, deps.settings, deps.clock)
+
+        result = await asyncio.to_thread(load)
+        return Lumps.from_result(result).model_dump(mode="json")
 
     @mcp.tool(annotations=READ_ONLY, name="get_personal_inflation")
     async def get_personal_inflation_tool() -> dict[str, Any]:

@@ -39,6 +39,7 @@ from homeserver.loan_forecast import (
     pages_left,
     reading_pace,
 )
+from homeserver.lumps import LumpsResult, build_result, detect, transactions_from_payloads
 from homeserver.news import (
     ACTIVE_WINDOW,
     DISMISS_TTL,
@@ -3880,6 +3881,18 @@ def get_subscriptions(repo: Repository, settings: Settings, clock: Clock) -> Sub
     return SubscriptionsResult(
         items, round(sum(i.monthly_amount for i in items), 2), cost_line(items), as_of, stale
     )
+
+
+def get_lumps(repo: Repository, settings: Settings, clock: Clock) -> LumpsResult:
+    """Lumpy-month projection from the stored YNAB transactions (categories and dates only)."""
+    today = clock.now().astimezone(ZoneInfo(settings.timezone)).date()
+    payloads = [r.payload for r in repo.list_records("ynab", "transaction")]
+    if not payloads:
+        return LumpsResult(
+            "no_data", "No YNAB transactions stored yet.", [], 0.0, "No budget history yet."
+        )
+    rows = transactions_from_payloads(payloads)
+    return build_result(detect(rows, today, settings.lumps_min_amount), today)
 
 
 def _news_candidates(repo: Repository, since: datetime) -> list[BreakingCandidate]:
