@@ -331,6 +331,32 @@ class QuestRow(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
 
 
+class SealedEveningRow(Base):
+    """One sealed evening per month (see sealed.py, sealed_job.py).
+
+    `event` is the picked event snapshot and `alternatives` the runners-up; neither is shown
+    before `reveal_at`.
+    """
+
+    __tablename__ = "sealed_evening"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('sealed', 'revealed', 'swapped', 'vetoed', 'rated')",
+            name="ck_sealed_evening_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    month: Mapped[str] = mapped_column(String(7), unique=True)  # YYYY-MM, home zone
+    event: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    evening: Mapped[date] = mapped_column(Date)
+    reveal_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), server_default="sealed")
+    alternatives: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    rating: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class WelfareStateRow(Base):
     """The single row (id 1) holding the welfare episode state (see welfare_job.py)."""
 
