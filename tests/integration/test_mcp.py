@@ -116,6 +116,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_breaking_news",
         "get_wish_log",
         "get_pruning_review",
+        "search_backlog",
         "get_ship_clock",
         "get_unblock",
         "get_shipped",
@@ -1307,3 +1308,31 @@ async def test_meal_tools(app: FastAPI) -> None:
         assert len(plan.structured_content["recipes"]) >= 1
         # no Todoist token in this app: a clear error, not a crash
         assert (await client.call_tool("push_grocery_list", {"week": "2026-W51"})).is_error is True
+
+
+async def test_search_backlog_tool_matches_endpoint_payload(app: FastAPI, session: Session) -> None:
+    from homeserver.backlog import BacklogIssue, backlog_search_out
+    from homeserver.backlog_job import upsert_backlog
+
+    upsert_backlog(
+        Repository(session),
+        [
+            BacklogIssue(
+                number=9301,
+                title="Solar panel yield forecast",
+                body="Predict the roof yield.",
+                labels=("idea",),
+                state="closed",
+                state_reason="not_planned",
+                closed_at=T0,
+                updated_at=T0,
+            )
+        ],
+    )
+    session.flush()
+    async with connect(app) as client:
+        result = await client.call_tool("search_backlog", {"q": "solar panel yield"})
+
+    assert result.is_error is False
+    assert result.structured_content == backlog_search_out(Repository(session), "solar panel yield")
+    assert result.structured_content["hits"][0]["number"] == 9301  # type: ignore[index]
