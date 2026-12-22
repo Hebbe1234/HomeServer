@@ -1506,8 +1506,8 @@ def test_triage_stop_view_and_panel_show_the_action_and_time_only() -> None:
     for hidden in ("task_id", "from", "to"):
         assert re.search(rf"\b{hidden}\b", columns) is None
     assert "GRANT SELECT ON grafana_triage_stop TO grafana_ro" in sql
-    target = {p["title"]: p for p in _hub_panels()}["Third-time stop: answers per week"][
-        "targets"
-    ][0]
+    target = {p["title"]: p for p in _hub_panels()}["Third-time stop: answers per week"]["targets"][
+        0
+    ]
     assert "FROM grafana_triage_stop" in target["rawSql"]
     assert "$__timeFilter(observed_at)" in target["rawSql"]
