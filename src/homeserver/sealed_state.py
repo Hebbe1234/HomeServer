@@ -38,6 +38,7 @@ class SealedConflict(Exception):
 
 @dataclass(frozen=True)
 class SealedView:
+    id: int
     label: str
     date: date
     reveal_at: datetime
@@ -84,7 +85,9 @@ def _view(repo: Repository, settings: Settings, clock: Clock, row: SealedEvening
     lifted = now >= row.reveal_at
     if not _guest(repo, settings, clock):
         lifted = lifted or row.status in UNSEALED
-    masked = SealedView(SEALED_LABEL, row.evening, row.reveal_at, row.status, len(row.alternatives))
+    masked = SealedView(
+        row.id, SEALED_LABEL, row.evening, row.reveal_at, row.status, len(row.alternatives)
+    )
     if not lifted:
         return masked
     return replace(
