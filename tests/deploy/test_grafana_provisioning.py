@@ -269,6 +269,10 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Hub tasks: created, closed and snoozed per rule",
         "Taps: per tag and week",
         "Contrarian: verdicts per month",
+        "Backlog map: index size by kind and fate",
+        "Backlog map: rejected share",
+        "Backlog map: last sync",
+        "Backlog map: searches per day",
     }
 
 
@@ -319,6 +323,8 @@ READABLE = {
     "grafana_hub_task",
     "grafana_tap_event",
     "grafana_contrarian_pick",
+    "grafana_backlog_index",
+    "grafana_backlog_search",
 }
 
 
@@ -339,7 +345,9 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                 assert (
                     "$__timeFilter(observed_at)" in sql
                     or (
-                        panel["title"].startswith(("Auth:", "What's on events", "Shelf trim:"))
+                        panel["title"].startswith(
+                            ("Auth:", "What's on events", "Shelf trim:", "Backlog map:")
+                        )
                         and "$__timeFilter(at)" in sql
                     )
                     or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
@@ -1458,3 +1466,26 @@ def test_contrarian_view_and_panel_hide_titles() -> None:
     target = {p["title"]: p for p in _hub_panels()}["Contrarian: verdicts per month"]["targets"][0]
     assert "FROM grafana_contrarian_pick" in target["rawSql"]
     assert "$__timeFilter(created_at)" in target["rawSql"]
+
+
+def test_backlog_views_and_panels_hide_text() -> None:
+    sql = VIEW_SQL.read_text()
+    for name, source in (
+        ("grafana_backlog_index", "FROM backlog_index"),
+        ("grafana_backlog_search", "FROM mcp_call"),
+    ):
+        view = sql[sql.index(f"VIEW {name}") :].split(";")[0]
+        assert source in view and "SELECT *" not in view
+        columns = view.split("SELECT", 1)[1].split("FROM")[0]
+        for hidden in ("title", "gist", "number", "args_hash", "token_name"):
+            assert re.search(rf"\b{hidden}\b", columns) is None
+        assert f"GRANT SELECT ON {name} TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title, view in (
+        ("Backlog map: index size by kind and fate", "grafana_backlog_index"),
+        ("Backlog map: rejected share", "grafana_backlog_index"),
+        ("Backlog map: last sync", "grafana_backlog_index"),
+        ("Backlog map: searches per day", "grafana_backlog_search"),
+    ):
+        assert f"FROM {view}" in panels[title]["targets"][0]["rawSql"]
+    assert "$__timeFilter(at)" in panels["Backlog map: searches per day"]["targets"][0]["rawSql"]

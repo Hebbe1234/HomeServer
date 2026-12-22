@@ -5530,6 +5530,166 @@
           "rawSql": "SELECT last_success, last_attempt, last_error,\n       now() - last_success AS since_success\nFROM source_status\nWHERE source = 'news'"
         }
       ]
+    },
+    {
+      "id": 126,
+      "type": "barchart",
+      "title": "Backlog map: index size by kind and fate",
+      "description": "Issues in the backlog index per kind (idea, epic, task) and fate (open, built, rejected). Counts only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 584
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "stacking": "normal",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT kind, count(*) FILTER (WHERE state = 'open') AS open,\n       count(*) FILTER (WHERE state = 'built') AS built,\n       count(*) FILTER (WHERE state = 'rejected') AS rejected\nFROM grafana_backlog_index\nGROUP BY kind\nORDER BY kind"
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "type": "stat",
+      "title": "Backlog map: rejected share",
+      "description": "Share of closed ideas that were rejected (closed as not planned) rather than built.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 584
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT round(100.0 * count(*) FILTER (WHERE state = 'rejected')\n       / NULLIF(count(*) FILTER (WHERE state <> 'open'), 0), 1) AS rejected_percent\nFROM grafana_backlog_index\nWHERE kind = 'idea'"
+        }
+      ]
+    },
+    {
+      "id": 128,
+      "type": "stat",
+      "title": "Backlog map: last sync",
+      "description": "Newest GitHub update time seen by the backlog sync, and how long ago that is.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 584
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT max(updated_at) AS last_updated,\n       count(*) AS indexed\nFROM grafana_backlog_index"
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "type": "timeseries",
+      "title": "Backlog map: searches per day",
+      "description": "search_backlog MCP calls per day (ok and failed). The admin endpoint is not logged.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 592
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', at) AS time,\n       count(*) FILTER (WHERE ok) AS ok,\n       count(*) FILTER (WHERE NOT ok) AS failed\nFROM grafana_backlog_search\nWHERE $__timeFilter(at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
