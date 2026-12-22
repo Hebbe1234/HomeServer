@@ -47,6 +47,7 @@ class SealedView:
     event: dict[str, Any] | None = None
     alternatives: list[dict[str, Any]] | None = None
     travel_seconds: int | None = None
+    rating: int | None = None
 
 
 def _public(snap: dict[str, Any]) -> dict[str, Any]:
@@ -95,6 +96,7 @@ def _view(repo: Repository, settings: Settings, clock: Clock, row: SealedEvening
         event=_public(row.event),
         alternatives=[_public(a) for a in row.alternatives],
         travel_seconds=_travel_seconds(repo, settings, clock),
+        rating=row.rating,
     )
 
 
@@ -132,7 +134,7 @@ def swap_sealed(repo: Repository, settings: Settings, clock: Clock, row_id: int)
     tz = ZoneInfo(settings.timezone)
     nxt, *rest = row.alternatives
     start = datetime.fromisoformat(nxt["starts_at"])
-    row.event = nxt
+    row.event = {**nxt, "swapped": True}  # marks an owner choice: no taste effect when rated
     row.alternatives = rest
     row.evening = start.astimezone(tz).date()
     row.reveal_at = start - REVEAL_LEAD
@@ -151,3 +153,21 @@ def veto_sealed(repo: Repository, settings: Settings, clock: Clock, row_id: int)
         raise SealedConflict("already rated")
     row.status = "vetoed"
     repo.session.flush()
+
+
+def rate_sealed(
+    repo: Repository, settings: Settings, clock: Clock, row_id: int, rating: int
+) -> SealedView:
+    """Store a 1-3 rating once the evening has started; only a revealed evening can be rated,
+    and only once."""
+    row = _open_row(repo, settings, clock, row_id)
+    if row.status == "rated":
+        raise SealedConflict("already rated")
+    if row.status != "revealed":
+        raise SealedConflict(f"cannot rate a {row.status} evening")
+    if clock.now() < datetime.fromisoformat(row.event["starts_at"]):
+        raise SealedConflict("the evening has not started yet")
+    row.rating = rating
+    row.status = "rated"
+    repo.session.flush()
+    return _view(repo, settings, clock, row)

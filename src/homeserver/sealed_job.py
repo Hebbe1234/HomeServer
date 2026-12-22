@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from homeserver.core.clock import Clock
@@ -17,7 +18,7 @@ from homeserver.core.config import Settings
 from homeserver.queries import get_taste_profile, get_whats_on, list_events
 from homeserver.quest import Quest
 from homeserver.quest_state import _done_titles, _history, event_ref
-from homeserver.sealed import SealedPick, free_evenings, pick
+from homeserver.sealed import SealedPick, free_evenings, kind_bonus, pick
 from homeserver.sources.whats_on.event import Event
 from homeserver.store.db import OpenRepo
 from homeserver.store.models import SealedEveningRow
@@ -45,6 +46,19 @@ def _snapshot(q: Quest) -> dict[str, Any]:
         "reasons": list(q.reasons),
         "event_ref": event_ref(e),
     }
+
+
+def _rated(repo: Repository) -> list[tuple[str, int, bool]]:
+    """(kind, rating, swapped) of every rated evening, the taste signal for the next pick."""
+    rows = repo.session.scalars(
+        select(SealedEveningRow).where(
+            SealedEveningRow.status == "rated", SealedEveningRow.rating.is_not(None)
+        )
+    )
+    return [
+        (str(r.event.get("kind", "")), int(r.rating or 0), bool(r.event.get("swapped")))
+        for r in rows
+    ]
 
 
 def choose(repo: Repository, settings: Settings, clock: Clock) -> SealedPick | None:
@@ -79,6 +93,7 @@ def choose(repo: Repository, settings: Settings, clock: Clock) -> SealedPick | N
         history=_history(repo),
         tz=tz,
         done_titles=_done_titles(repo),
+        kind_bonus=kind_bonus(_rated(repo)),
     )
 
 

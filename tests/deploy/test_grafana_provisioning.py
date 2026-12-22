@@ -275,6 +275,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Backlog map: last sync",
         "Backlog map: searches per day",
         "Third-time stop: answers per week",
+        "Sealed evening: status and rating per month",
     }
 
 
@@ -328,6 +329,7 @@ READABLE = {
     "grafana_backlog_index",
     "grafana_backlog_search",
     "grafana_triage_stop",
+    "grafana_sealed_evening",
 }
 
 
@@ -361,7 +363,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(observed_at)" in sql
                     )
                     or (
-                        panel["title"].startswith("Contrarian:")
+                        panel["title"].startswith(("Contrarian:", "Sealed evening:"))
                         and "$__timeFilter(created_at)" in sql
                     )
                     or (
@@ -1472,6 +1474,21 @@ def test_contrarian_view_and_panel_hide_titles() -> None:
     assert "GRANT SELECT ON grafana_contrarian_pick TO grafana_ro" in sql
     target = {p["title"]: p for p in _hub_panels()}["Contrarian: verdicts per month"]["targets"][0]
     assert "FROM grafana_contrarian_pick" in target["rawSql"]
+    assert "$__timeFilter(created_at)" in target["rawSql"]
+
+
+def test_sealed_evening_view_and_panel_hide_the_event() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_sealed_evening") :].split(";")[0]
+    assert "FROM sealed_evening" in view and "SELECT *" not in view
+    columns = view.split("SELECT", 1)[1].split("FROM")[0]
+    for hidden in ("title", "venue", "url", "price", "alternatives", "reasons"):
+        assert re.search(rf"\b{hidden}\b", columns) is None
+    assert "GRANT SELECT ON grafana_sealed_evening TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Sealed evening: status and rating per month"][
+        "targets"
+    ][0]
+    assert "FROM grafana_sealed_evening" in target["rawSql"]
     assert "$__timeFilter(created_at)" in target["rawSql"]
 
 

@@ -73,3 +73,23 @@ def test_sealed_block_has_fixed_label_and_no_title() -> None:
     assert block.hidden
     assert block.label == SEALED_LABEL
     assert "7" in block.task_id and "Dune" not in repr(block)
+
+
+def test_kind_bonus_counts_ratings_and_ignores_swapped_evenings() -> None:
+    from homeserver.sealed import kind_bonus
+
+    assert kind_bonus([("film", 3, False), ("film", 3, False)]) == {"film": 2.0}  # capped
+    assert kind_bonus([("concert", 1, False)]) == {"concert": -1.0}
+    assert kind_bonus([("film", 2, False)]) == {}  # a middling rating changes nothing
+    assert kind_bonus([("film", 3, True)]) == {}  # swapped in by the owner: no taste effect
+
+
+def test_a_liked_kind_wins_a_close_call() -> None:
+    from homeserver.sealed import kind_bonus
+
+    evenings = free_evenings([], TODAY)
+    events = [event("Film", 3, venue="A"), event("Gig", 4, venue="B", kind="concert")]
+    plain = pick(events, evenings, TODAY, tz=TZ)
+    liked = pick(events, evenings, TODAY, tz=TZ, kind_bonus=kind_bonus([("concert", 3, False)] * 2))
+    assert plain is not None and liked is not None
+    assert liked.pick.event.title == "Gig"

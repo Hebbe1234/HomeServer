@@ -71,3 +71,28 @@ test.describe("phone-portrait", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe("phone-portrait rating", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("asks for thumbs after the evening and shows the rating once sent", async ({ page }) => {
+    const rated: unknown[] = [];
+    let done = false;
+    await page.clock.setFixedTime(new Date("2026-12-20T22:00:00Z"));
+    await page.route("**/today*", (route) => route.fulfill({ json: DAY }));
+    await page.route("**/guest-mode", (route) => route.fulfill({ json: { active: false, reason: null, until: null } }));
+    await page.route(/\/sealed$/, (route) =>
+      route.fulfill({ json: { sealed: done ? { ...REVEALED, status: "rated", rating: 3 } : REVEALED } }),
+    );
+    await page.route(/\/sealed\/4\/rate$/, (route) => {
+      rated.push(route.request().postDataJSON());
+      done = true;
+      return route.fulfill({ json: { sealed: { ...REVEALED, status: "rated", rating: 3 } } });
+    });
+    await page.goto("/#/t/home");
+    await page.getByRole("button", { name: "3 tommelfingre op" }).click();
+    await expect(page.getByText(/Din bedømmelse: 👍👍👍/)).toBeVisible();
+    expect(rated).toEqual([{ rating: 3 }]);
+  });
+});
+

@@ -1,6 +1,7 @@
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
@@ -10,6 +11,7 @@ from homeserver.sealed_state import (
     SealedNotFound,
     SealedView,
     get_sealed,
+    rate_sealed,
     reveal_sealed,
     swap_sealed,
     veto_sealed,
@@ -35,6 +37,8 @@ def sealed_body(view: SealedView | None) -> dict[str, Any]:
         body["event"] = view.event
         body["alternatives"] = view.alternatives or []
         body["travel_seconds"] = view.travel_seconds
+        if view.rating is not None:
+            body["rating"] = view.rating
     return {"sealed": body}
 
 
@@ -85,3 +89,19 @@ def veto(
     s, c = request.app.state.settings, request.app.state.clock
 
     return _run(repo, lambda: veto_sealed(repo, s, c, sealed_id))
+
+
+class RateBody(BaseModel):
+    rating: int = Field(ge=1, le=3)
+
+
+@router.post("/{sealed_id}/rate")
+def rate(
+    sealed_id: int,
+    body: RateBody,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+) -> dict[str, Any]:
+    """Rate the evening 1-3 thumbs once it has started (409 unless revealed, 409 when rated)."""
+    s, c = request.app.state.settings, request.app.state.clock
+    return _run(repo, lambda: rate_sealed(repo, s, c, sealed_id, body.rating))

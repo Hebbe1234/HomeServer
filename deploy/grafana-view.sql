@@ -460,3 +460,17 @@ BEGIN
     GRANT SELECT ON grafana_triage_stop TO grafana_ro;
   END IF;
 END $$;
+
+-- Sealed evening (#1617): per month, how the secret evening ended (status) and the 1-3 rating.
+-- The event kind only: no title, venue, url, price or alternatives, so the surprise stays out of
+-- Grafana. The table comes from migration 0064.
+CREATE OR REPLACE VIEW grafana_sealed_evening AS
+  SELECT month, evening, status, rating, event->>'kind' AS kind,
+         (event->>'swapped')::boolean AS swapped, created_at
+  FROM sealed_evening;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_sealed_evening TO grafana_ro;
+  END IF;
+END $$;

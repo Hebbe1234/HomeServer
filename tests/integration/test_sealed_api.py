@@ -181,3 +181,55 @@ async def test_mcp_tool_is_masked_then_full(app: FastAPI, row: int, clock: Fixed
     assert masked.structured_content["sealed"]["label"] == SEALED_LABEL
     assert full.structured_content is not None
     assert full.structured_content["sealed"]["event"]["title"] == "Secret Film"
+
+
+def _json(resp: httpx.Response) -> Any:
+    return resp.json()
+
+
+async def _post(app: FastAPI, url: str, body: dict[str, Any]) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(url, json=body)
+
+
+async def test_rating_after_the_evening_stores_it_and_a_second_rating_is_409(
+    app: FastAPI, row: int, clock: FixedClock, session: Session
+) -> None:
+    await call(app, "POST", f"/sealed/{row}/reveal")
+    clock.advance(timedelta(hours=7))  # evening is over
+    ok = await _post(app, f"/sealed/{row}/rate", {"rating": 3})
+    assert ok.status_code == 200
+    assert ok.json()["sealed"]["status"] == "rated"
+    assert ok.json()["sealed"]["rating"] == 3
+    session.expire_all()
+    stored = session.get(SealedEveningRow, row)
+    assert stored is not None and stored.rating == 3 and stored.status == "rated"
+    again = await _post(app, f"/sealed/{row}/rate", {"rating": 1})
+    assert again.status_code == 409
+
+
+async def test_rating_needs_a_revealed_evening_that_has_started(
+    app: FastAPI, row: int, clock: FixedClock
+) -> None:
+    assert (await _post(app, f"/sealed/{row}/rate", {"rating": 2})).status_code == 409  # sealed
+    await call(app, "POST", f"/sealed/{row}/reveal")
+    assert (await _post(app, f"/sealed/{row}/rate", {"rating": 2})).status_code == 409  # not yet
+    clock.advance(timedelta(hours=7))
+    assert (await _post(app, f"/sealed/{row}/rate", {"rating": 4})).status_code == 422
+    assert (await _post(app, "/sealed/9999/rate", {"rating": 2})).status_code == 404
+
+
+async def test_a_vetoed_evening_cannot_be_rated(app: FastAPI, row: int, clock: FixedClock) -> None:
+    await call(app, "POST", f"/sealed/{row}/veto")
+    clock.advance(timedelta(hours=7))
+    assert (await _post(app, f"/sealed/{row}/rate", {"rating": 3})).status_code == 409
+
+
+async def test_swapping_marks_the_evening_so_it_has_no_taste_effect(
+    app: FastAPI, row: int, session: Session
+) -> None:
+    await call(app, "POST", f"/sealed/{row}/swap")
+    session.expire_all()
+    stored = session.get(SealedEveningRow, row)
+    assert stored is not None and stored.event["swapped"] is True

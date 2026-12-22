@@ -886,9 +886,10 @@ def create_app(
             ("contrarian", make_contrarian_job(resolved, open_repo, app_clock), 7, 20)
         )
         # days 1-3 of a month only (the job checks the local day); one row per month
-        local_daily.append(
-            ("sealed_evening", make_sealed_job(resolved, open_repo, app_clock), 7, 30)
-        )
+        if resolved.sealed_evening_enabled:
+            local_daily.append(
+                ("sealed_evening", make_sealed_job(resolved, open_repo, app_clock), 7, 30)
+            )
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(("lumps", make_lumps_job(open_repo, resolved, app_clock), 5, 25))
         local_daily.append(
