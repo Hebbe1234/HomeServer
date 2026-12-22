@@ -7,6 +7,7 @@ export interface TriageTask {
   priority: number;
   labels: string[];
   suggested: string; // YYYY-MM-DD
+  postponements: number; // times the due day moved later; 0 when unknown
 }
 
 export interface TriageShortcuts {
@@ -80,6 +81,8 @@ export async function fetchTriage(signal?: AbortSignal): Promise<Triage> {
         ? t.labels.filter((l) => typeof l === "string")
         : [],
       suggested: t.suggested,
+      postponements:
+        typeof t.postponements === "number" ? t.postponements : 0,
     })),
     shortcuts: body.shortcuts,
     stale: body.stale === true,

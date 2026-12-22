@@ -9,8 +9,8 @@ import { TriageLink } from "./TriageLink";
 afterEach(() => vi.unstubAllGlobals());
 
 const TASKS: TriageTask[] = [
-  { id: "1", content: "Fix bike", due: "2026-11-20", priority: 1, labels: [], suggested: "2026-12-03" },
-  { id: "2", content: "Call bank", due: "2026-11-25", priority: 1, labels: [], suggested: "2026-12-04" },
+  { id: "1", content: "Fix bike", due: "2026-11-20", priority: 1, labels: [], suggested: "2026-12-03", postponements: 0 },
+  { id: "2", content: "Call bank", due: "2026-11-25", priority: 1, labels: [], suggested: "2026-12-04", postponements: 0 },
 ];
 const SHORTCUTS: TriageShortcuts = { tomorrow: "2026-12-02", weekend: "2026-12-05", next_week: "2026-12-07" };
 
