@@ -8,6 +8,9 @@ import {
   type TriageShortcuts,
   type TriageTask,
 } from "../api/triage";
+import { needsStop, type StopAction } from "../api/stop";
+import { useStopTask } from "../hooks/useStopTask";
+import { StopCard } from "./StopCard";
 
 interface Props {
   tasks: TriageTask[];
@@ -68,8 +71,39 @@ export function TriageCard({ tasks, shortcuts, tomorrowFirst = null }: Props) {
     );
   };
 
-  const moveTo = (t: TriageTask, day: string) =>
+  const [pending, setPending] = useState<{ task: TriageTask; day: string } | null>(null);
+  const stop = useStopTask();
+
+  const doMove = (t: TriageTask, day: string) =>
     run(t, () => rescheduleTask(t.id, day), `Moved to ${dayName(day)}`);
+
+  // The third move of a task asks first; moves one and two stay one tap.
+  const moveTo = (t: TriageTask, day: string) => {
+    if (needsStop(t.postponements)) {
+      stop.reset();
+      setPending({ task: t, day });
+    } else doMove(t, day);
+  };
+
+  const closeStop = () => {
+    stop.reset();
+    setPending(null);
+  };
+
+  const answerStop = async (action: StopAction) => {
+    if (!pending) return;
+    const { task: t, day } = pending;
+    const result = await stop.answer(t.id, action);
+    if (!result) return;
+    setPending(null);
+    if (action === "anyway") doMove(t, day);
+    else {
+      setFailure(null);
+      setRetry(null);
+      setUndo(null);
+      mark(t.id, true);
+    }
+  };
 
   const undoLast = () => {
     if (!undo || !undo.task.due) return;
@@ -120,6 +154,18 @@ export function TriageCard({ tasks, shortcuts, tomorrowFirst = null }: Props) {
         {alert}
         {undoBar}
       </section>
+    );
+  }
+
+  if (pending && pending.task.id === task.id) {
+    return (
+      <StopCard
+        title={task.content}
+        busy={stop.busy}
+        error={stop.error}
+        onAnswer={(a) => void answerStop(a)}
+        onClose={closeStop}
+      />
     );
   }
 

@@ -3868,3 +3868,44 @@ button.gap-cell {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Third-time stop card: four big buttons, no hover-only or :has styling (WebKit-safe). */
+.stop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0;
+  max-width: 28rem;
+}
+
+.stop-lead {
+  margin: 0;
+  color: var(--muted);
+}
+
+.stop-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.stop-btn {
+  appearance: none;
+  flex: 1 1 10rem;
+  min-height: 3.5rem;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.stop-btn:disabled {
+  opacity: 0.5;
+}
+
+.stop-close {
+  align-self: flex-start;
+}
