@@ -6,7 +6,7 @@ start the next morning; `pick` ranks the events that start in them with the ques
 returns the best plus two alternatives.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Protocol
@@ -91,6 +91,24 @@ def _covers(ev: _CalendarEvent, day: date, tz: ZoneInfo) -> bool:
     return parse_iso(ev.start, tz) < end and parse_iso(ev.end, tz) > start
 
 
+RATING_STEP = 1.0  # a 3 adds this to the event kind's score, a 1 subtracts it
+KIND_BONUS_CAP = 2.0
+
+
+def kind_bonus(rated: Iterable[tuple[str, int, bool]]) -> dict[str, float]:
+    """Taste weight per event kind from rated evenings: (kind, rating 1-3, swapped).
+
+    A 3 raises the kind, a 1 lowers it, a 2 is neutral. Evenings the owner swapped to are skipped
+    (the choice was theirs, not the picker's); vetoed evenings carry no rating at all.
+    """
+    totals: dict[str, float] = {}
+    for kind, rating, swapped in rated:
+        if swapped:
+            continue
+        totals[kind] = totals.get(kind, 0.0) + (rating - 2) * RATING_STEP
+    return {k: max(-KIND_BONUS_CAP, min(KIND_BONUS_CAP, v)) for k, v in totals.items() if v != 0.0}
+
+
 def pick(
     candidates: Iterable[Event],
     free: Sequence[Slot],
@@ -100,13 +118,14 @@ def pick(
     kinds: Sequence[str] = QUEST_KINDS,
     tz: ZoneInfo = DEFAULT_TZ,
     done_titles: Iterable[str] = (),
+    kind_bonus: Mapping[str, float] | None = None,
 ) -> SealedPick | None:
     """The best event starting in a free evening plus two alternatives (distinct titles), or None.
 
     `reveal_at` is two hours before the pick starts. Evenings before `today` are ignored.
     """
     slots = [s for s in free if s.start.astimezone(tz).date() >= today]
-    ranked = rank_quests(slots, candidates, taste, {}, history, kinds, tz, done_titles)
+    ranked = rank_quests(slots, candidates, taste, {}, history, kinds, tz, done_titles, kind_bonus)
     if not ranked:
         return None
     best = ranked[0]

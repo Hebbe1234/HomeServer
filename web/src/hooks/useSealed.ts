@@ -1,4 +1,4 @@
-import { fetchSealed, postSealedAction, type Sealed, type SealedAction } from "../api/sealed";
+import { fetchSealed, postSealedAction, rateSealed, type Sealed, type SealedAction } from "../api/sealed";
 import { usePolledWithRefetch } from "./usePolled";
 
 export const SEALED_POLL_MS = 5 * 60_000;
@@ -7,11 +7,16 @@ export const SEALED_POLL_MS = 5 * 60_000;
 export function useSealed(intervalMs: number = SEALED_POLL_MS): {
   sealed: Sealed | null;
   act: (id: number, action: SealedAction) => Promise<void>;
+  rate: (id: number, rating: number) => Promise<void>;
 } {
   const { value, refetch } = usePolledWithRefetch(fetchSealed, intervalMs);
   const act = async (id: number, action: SealedAction) => {
     await postSealedAction(id, action);
     refetch();
   };
-  return { sealed: value, act };
+  const rate = async (id: number, rating: number) => {
+    await rateSealed(id, rating);
+    refetch();
+  };
+  return { sealed: value, act, rate };
 }

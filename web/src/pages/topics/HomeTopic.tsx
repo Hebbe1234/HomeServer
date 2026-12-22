@@ -31,7 +31,7 @@ import { TopicPage } from "../TopicPage";
 export default function HomeTopic() {
   const now = useNow();
   const { shown, guestOn } = useGuest();
-  const { sealed, act: actOnSealed } = useSealed();
+  const { sealed, act: actOnSealed, rate: rateSealed } = useSealed();
   const commute = useCommute();
   const pocket = usePocket();
   const filmNight = useFilmNight();
@@ -70,7 +70,7 @@ export default function HomeTopic() {
       {sealed !== null && (
         <div className="slot" data-slot="sealed">
           <TrackedCard id="sealed">
-            <SealedCard sealed={sealed} now={now} guest={guestOn} onAct={actOnSealed} />
+            <SealedCard sealed={sealed} now={now} guest={guestOn} onAct={actOnSealed} onRate={rateSealed} />
           </TrackedCard>
         </div>
       )}

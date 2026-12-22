@@ -5774,6 +5774,56 @@
           "rawSql": "SELECT payload->>'month' AS month,\n       (payload->>'expected')::numeric AS expected,\n       (payload->>'low')::numeric AS low,\n       (payload->>'high')::numeric AS high\nFROM grafana_records\nWHERE source = 'lumps' AND kind = 'projection'\n  AND (payload->>'month') >= to_char(now(), 'YYYY-MM')\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 132,
+      "type": "timeseries",
+      "title": "Sealed evening: status and rating per month",
+      "description": "The monthly sealed evening: evenings per month by how they ended (sealed, revealed, rated, vetoed) and the average 1-3 rating. Event kind only, no titles or venues.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 600
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('month', created_at) AS time,\n       count(*) FILTER (WHERE status IN ('sealed', 'swapped')) AS \"sealed\",\n       count(*) FILTER (WHERE status = 'revealed') AS \"revealed\",\n       count(*) FILTER (WHERE status = 'rated') AS \"rated\",\n       count(*) FILTER (WHERE status = 'vetoed') AS \"vetoed\",\n       avg(rating) AS \"average rating\"\nFROM grafana_sealed_evening\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

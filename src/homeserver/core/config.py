@@ -351,6 +351,8 @@ class Settings(BaseSettings):
     # fetches per run, and the disk guard (stop below the free space or at the archive size cap).
     archive_hour_utc: int = Field(default=2, ge=0, le=23)
     search_reindex_hour_utc: int = Field(default=3, ge=0, le=23)
+    # Monthly sealed evening (a secret event pick revealed two hours before); off = no pick job.
+    sealed_evening_enabled: bool = True
     # Nightly spoken brief (MP3 via Piper in its own virtualenv): local time, folder, files kept.
     spoken_brief_enabled: bool = True
     spoken_brief_hour_local: int = Field(default=6, ge=0, le=23)

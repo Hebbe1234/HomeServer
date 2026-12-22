@@ -42,12 +42,12 @@ describe("countdownText", () => {
 
 describe("SealedCard", () => {
   it("is hidden when there is no sealed evening", () => {
-    const { container } = render(<SealedCard sealed={null} now={NOW} guest={false} onAct={vi.fn()} />);
+    const { container } = render(<SealedCard sealed={null} now={NOW} guest={false} onAct={vi.fn()} onRate={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("shows the label, the countdown and three buttons while sealed", () => {
-    render(<SealedCard sealed={sealed()} now={NOW} guest={false} onAct={vi.fn()} />);
+    render(<SealedCard sealed={sealed()} now={NOW} guest={false} onAct={vi.fn()} onRate={vi.fn()} />);
     expect(screen.getByText("Forseglet aften, tag en jakke på")).toBeInTheDocument();
     expect(screen.getByText(/2 t 15 min/)).toBeInTheDocument();
     for (const name of ["Åbn nu", "Byt", "Nej tak"]) {
@@ -62,26 +62,26 @@ describe("SealedCard", () => {
     ["Nej tak", "veto"],
   ])("%s calls the %s endpoint for this evening", async (name, action) => {
     const onAct = vi.fn().mockResolvedValue(undefined);
-    render(<SealedCard sealed={sealed()} now={NOW} guest={false} onAct={onAct} />);
+    render(<SealedCard sealed={sealed()} now={NOW} guest={false} onAct={onAct} onRate={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name }));
     expect(onAct).toHaveBeenCalledWith(4, action);
     await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
   });
 
   it("disables Byt when no alternative is left", () => {
-    render(<SealedCard sealed={sealed({ alternatives_left: 0 })} now={NOW} guest={false} onAct={vi.fn()} />);
+    render(<SealedCard sealed={sealed({ alternatives_left: 0 })} now={NOW} guest={false} onAct={vi.fn()} onRate={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Byt" })).toBeDisabled();
   });
 
   it("says so when an action fails and keeps the buttons", async () => {
-    render(<SealedCard sealed={sealed()} now={NOW} guest={false} onAct={vi.fn().mockRejectedValue(new Error("x"))} />);
+    render(<SealedCard sealed={sealed()} now={NOW} guest={false} onAct={vi.fn().mockRejectedValue(new Error("x"))} onRate={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Byt" }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Byt" })).toBeInTheDocument();
   });
 
   it("shows title, venue, time and travel time once revealed, without buttons", () => {
-    render(<SealedCard sealed={REVEALED} now={NOW} guest={false} onAct={vi.fn()} />);
+    render(<SealedCard sealed={REVEALED} now={NOW} guest={false} onAct={vi.fn()} onRate={vi.fn()} />);
     expect(screen.getByText("Secret Film")).toBeInTheDocument();
     expect(screen.getByText(/Biografen/)).toBeInTheDocument();
     expect(screen.getByText(/25 min/)).toBeInTheDocument();
@@ -89,9 +89,43 @@ describe("SealedCard", () => {
   });
 
   it("shows only the label to guests, even when the hub has revealed it", () => {
-    render(<SealedCard sealed={REVEALED} now={NOW} guest={true} onAct={vi.fn()} />);
+    render(<SealedCard sealed={REVEALED} now={NOW} guest={true} onAct={vi.fn()} onRate={vi.fn()} />);
     expect(screen.getByText("Forseglet aften, tag en jakke på")).toBeInTheDocument();
     expect(screen.queryByText("Secret Film")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("SealedCard rating", () => {
+  const AFTER = new Date("2026-12-20T22:00:00Z"); // the evening started 18:30 and is over
+
+  it("asks for one to three thumbs after the evening and sends the tapped rating", async () => {
+    const onRate = vi.fn().mockResolvedValue(undefined);
+    render(<SealedCard sealed={REVEALED} now={AFTER} guest={false} onAct={vi.fn()} onRate={onRate} />);
+    expect(screen.getByRole("button", { name: "1 tommel op" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 tommelfingre op" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "3 tommelfingre op" }));
+    expect(onRate).toHaveBeenCalledWith(4, 3);
+    await waitFor(() => expect(screen.getByRole("button", { name: "1 tommel op" })).toBeEnabled());
+  });
+
+  it("does not ask before the evening has started, or in guest mode", () => {
+    const { rerender } = render(<SealedCard sealed={REVEALED} now={NOW} guest={false} onAct={vi.fn()} onRate={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /tomm/ })).not.toBeInTheDocument();
+    rerender(<SealedCard sealed={REVEALED} now={AFTER} guest={true} onAct={vi.fn()} onRate={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /tomm/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the given rating instead of the buttons once rated", () => {
+    render(<SealedCard sealed={{ ...REVEALED, status: "rated", rating: 2 }} now={AFTER} guest={false} onAct={vi.fn()} onRate={vi.fn()} />);
+    expect(screen.getByText(/Din bedømmelse: 👍👍/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /tomm/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when rating fails and keeps the buttons", async () => {
+    render(<SealedCard sealed={REVEALED} now={AFTER} guest={false} onAct={vi.fn()} onRate={vi.fn().mockRejectedValue(new Error("x"))} />);
+    fireEvent.click(screen.getByRole("button", { name: "1 tommel op" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "1 tommel op" })).toBeInTheDocument();
   });
 });

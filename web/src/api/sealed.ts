@@ -20,6 +20,8 @@ export interface Sealed {
   /** Present only once the evening is unsealed. */
   event?: SealedEvent;
   travel_seconds?: number | null;
+  /** 1-3 thumbs once rated. */
+  rating?: number;
 }
 
 export type SealedAction = "reveal" | "swap" | "veto";
@@ -54,5 +56,15 @@ export async function fetchSealed(signal?: AbortSignal): Promise<Sealed | null> 
 /** Unseal, swap or veto the evening. Rejects when the hub refuses (for example 409). */
 export async function postSealedAction(id: number, action: SealedAction): Promise<void> {
   const response = await fetch(`/sealed/${id}/${action}`, { method: "POST" });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+}
+
+/** Rate a finished evening 1-3 thumbs (409 when it is not rateable or already rated). */
+export async function rateSealed(id: number, rating: number): Promise<void> {
+  const response = await fetch(`/sealed/${id}/rate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rating }),
+  });
   if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
 }

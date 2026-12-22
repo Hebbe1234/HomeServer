@@ -4,7 +4,7 @@ Pure logic, no I/O. Everything depends only on the arguments (including `now`), 
 gives a fixed answer.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Protocol
@@ -178,6 +178,15 @@ def _variety(event: Event, history: Sequence[PastQuest]) -> tuple[float, str | N
     return 0.5, f"a change from {last.kind}"
 
 
+def _kind_bonus(event: Event, kind_bonus: Mapping[str, float] | None) -> tuple[float, str | None]:
+    delta = (kind_bonus or {}).get(event.kind, 0.0)
+    if delta > 0:
+        return delta, f"you enjoyed {event.kind} evenings before"
+    if delta < 0:
+        return delta, f"{event.kind} evenings did not land before"
+    return 0.0, None
+
+
 def _norm_eq(a: str, b: str) -> bool:
     return normalize_title(a) == normalize_title(b)
 
@@ -189,10 +198,15 @@ def _score(
     forecast: dict[date, DayForecast],
     history: Sequence[PastQuest],
     tz: ZoneInfo,
+    kind_bonus: Mapping[str, float] | None = None,
 ) -> Quest:
     score = 1.0
     reasons: list[str] = []
-    for delta, reason in (_taste(event, taste), _variety(event, history)):
+    for delta, reason in (
+        _taste(event, taste),
+        _variety(event, history),
+        _kind_bonus(event, kind_bonus),
+    ):
         score += delta
         if reason:
             reasons.append(reason)
@@ -219,6 +233,7 @@ def rank_quests(
     kinds: Sequence[str] = QUEST_KINDS,
     tz: ZoneInfo = DEFAULT_TZ,
     done_titles: Iterable[str] = (),
+    kind_bonus: Mapping[str, float] | None = None,
 ) -> list[Quest]:
     """Every candidate quest, best first.
 
@@ -238,7 +253,7 @@ def rank_quests(
         day_forecast = forecast.get(event.start.astimezone(tz).date())
         if not _weather_ok(event.kind, day_forecast):
             continue
-        quests.append(_score(event, slot, taste, forecast, history, tz))
+        quests.append(_score(event, slot, taste, forecast, history, tz, kind_bonus))
     quests.sort(key=lambda q: (-q.score, q.event.start.astimezone(UTC), q.event.title))
     return quests
 

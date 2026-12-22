@@ -273,3 +273,12 @@ def test_ynab_discretionary_categories_default_and_override(
     assert default.ynab_discretionary_categories.startswith("Eating out,Fun")
     monkeypatch.setenv("HOMESERVER_YNAB_DISCRETIONARY_CATEGORIES", "Cinema")
     assert Settings(_env_file=None).ynab_discretionary_categories == "Cinema"  # type: ignore[call-arg]
+
+
+def test_sealed_evening_is_on_by_default_and_can_be_switched_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _base_env(monkeypatch)
+    assert Settings(_env_file=None).sealed_evening_enabled is True  # type: ignore[call-arg]
+    monkeypatch.setenv("HOMESERVER_SEALED_EVENING_ENABLED", "false")
+    assert Settings(_env_file=None).sealed_evening_enabled is False  # type: ignore[call-arg]

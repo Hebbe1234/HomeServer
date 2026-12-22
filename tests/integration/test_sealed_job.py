@@ -93,3 +93,29 @@ def test_after_day_three_does_nothing(session: Session) -> None:
         is False
     )
     assert _count(session) == 0
+
+
+def test_rated_evenings_nudge_the_next_pick_towards_the_liked_kind(session: Session) -> None:
+    session.query(SealedEveningRow).delete()
+    for month, rating in (("2026-10", 3), ("2026-11", 3)):
+        session.add(
+            SealedEveningRow(
+                month=month,
+                event={"kind": "concert", "title": "Old gig", "swapped": False},
+                evening=datetime(2026, 10, 1, tzinfo=UTC).date(),
+                reveal_at=NOW,
+                status="rated",
+                alternatives=[],
+                rating=rating,
+                created_at=NOW,
+            )
+        )
+    session.flush()
+    _whats_on(session, "A Film", datetime(2026, 12, 9, 18, 0, tzinfo=UTC))
+    _whats_on(session, "A Gig", datetime(2026, 12, 10, 18, 0, tzinfo=UTC), "concert")
+    repo = Repository(session)
+    settings = Settings(database_url="postgresql://x/y", home_lat=55.68, home_lon=12.57)
+
+    assert run_sealed(repo, settings, FixedClock(NOW)) is True
+    row = session.scalars(select(SealedEveningRow).where(SealedEveningRow.month == "2026-12")).one()
+    assert row.event["title"] == "A Gig"

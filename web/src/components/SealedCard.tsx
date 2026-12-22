@@ -9,6 +9,7 @@ interface Props {
   /** Guest mode: only the label is shown, never the event or the buttons. */
   guest: boolean;
   onAct: (id: number, action: SealedAction) => Promise<void>;
+  onRate: (id: number, rating: number) => Promise<void>;
 }
 
 const BUTTONS: { action: SealedAction; label: string }[] = [
@@ -27,8 +28,12 @@ export function countdownText(revealAt: string, now: Date): string | null {
   return rest === 0 ? `${hours} t` : `${hours} t ${rest} min`;
 }
 
+function started(startsAt: string | null, now: Date): boolean {
+  return startsAt !== null && now.getTime() >= new Date(startsAt).getTime();
+}
+
 /** This month's sealed evening: masked with a countdown and unseal / swap / veto, then the details. */
-export function SealedCard({ sealed, now, guest, onAct }: Props) {
+export function SealedCard({ sealed, now, guest, onAct, onRate }: Props) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   if (sealed === null) return null;
@@ -37,6 +42,18 @@ export function SealedCard({ sealed, now, guest, onAct }: Props) {
     setBusy(true);
     setFailed(false);
     onAct(sealed.id, action).then(
+      () => setBusy(false),
+      () => {
+        setBusy(false);
+        setFailed(true);
+      },
+    );
+  };
+
+  const rate = (rating: number) => {
+    setBusy(true);
+    setFailed(false);
+    onRate(sealed.id, rating).then(
       () => setBusy(false),
       () => {
         setBusy(false);
@@ -59,6 +76,31 @@ export function SealedCard({ sealed, now, guest, onAct }: Props) {
           {[date, start, event.venue].filter(Boolean).join(" · ")}
         </p>
         {travel !== null && <p className="sealed-meta">Kørsel: {travel} min</p>}
+        {sealed.rating != null && (
+          <p className="sealed-meta">Din bedømmelse: {"👍".repeat(sealed.rating)}</p>
+        )}
+        {sealed.rating == null && sealed.status === "revealed" && started(event.starts_at, now) && (
+          <>
+            {failed && (
+              <p className="failure" role="alert">
+                Det lykkedes ikke. Prøv igen.
+              </p>
+            )}
+            <div className="sealed-actions">
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  disabled={busy}
+                  aria-label={n === 1 ? "1 tommel op" : `${n} tommelfingre op`}
+                  onClick={() => rate(n)}
+                >
+                  {"👍".repeat(n)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </section>
     );
   }
