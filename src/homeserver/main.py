@@ -25,6 +25,7 @@ from homeserver.api.ark import router as ark_router
 from homeserver.api.arr import router as arr_router
 from homeserver.api.attention import router as attention_router
 from homeserver.api.auth import router as auth_router
+from homeserver.api.backlog import router as backlog_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
 from homeserver.api.bridge_days import router as bridge_days_router
@@ -1049,6 +1050,7 @@ def create_app(
     app.include_router(papercuts_router)
     app.include_router(pruning_router)
     app.include_router(retyped_router)
+    app.include_router(backlog_router)
     app.include_router(worth_it_router)
     app.include_router(facts_router)
     app.include_router(pencilled_router)

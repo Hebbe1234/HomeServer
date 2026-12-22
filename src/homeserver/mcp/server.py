@@ -90,6 +90,7 @@ from homeserver.api.what_next import build_what_next
 from homeserver.api.whats_on import WhatsOn, check_kind
 from homeserver.api.wish_log import build_wish_log_out
 from homeserver.api.worth_it import build_worth_it
+from homeserver.backlog import backlog_search_out
 from homeserver.circle import circle_notes as compute_circle_notes
 from homeserver.circle import get_circle as compute_circle
 from homeserver.contrarian_job import current_pick as _current_pick
@@ -677,6 +678,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return build_pruning_review(repo, deps.clock.now().date())
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def search_backlog(q: str, limit: int = 5) -> dict[str, Any]:
+        """Search the backlog map (ideas, epics and tasks, open or closed) before proposing
+        something new. Returns `hits`, best first, each with `number`, `title`, `kind`, `fate`
+        (open, built or "rejected <date>"), `gist`, `similarity` (0-1) and a `warning` for
+        ideas that were rejected before. Empty when nothing is close enough."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return backlog_search_out(repo, q, limit)
 
         return await asyncio.to_thread(load)
 

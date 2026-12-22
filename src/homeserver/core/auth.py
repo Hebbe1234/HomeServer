@@ -100,6 +100,8 @@ PAPERCUT_DISMISS_RE = re.compile(r"^/papercuts/\d+/dismiss$")
 PRUNING_RE = re.compile(r"^/admin/pruning(/.*)?$")
 # Retyped (repeated-instruction candidates) is owner-only too.
 RETYPED_RE = re.compile(r"^/admin/retyped(/.*)?$")
+# The backlog map search is owner-only too.
+BACKLOG_RE = re.compile(r"^/admin/backlog(/.*)?$")
 PROXY_HEADERS = frozenset(
     {
         "forwarded",
@@ -150,6 +152,7 @@ def required_scope(method: str, path: str) -> AuthScope:
         PAPERCUT_DISMISS_RE.match(clean)
         or PRUNING_RE.match(clean)
         or RETYPED_RE.match(clean)
+        or BACKLOG_RE.match(clean)
         or (clean == PAPERCUTS_PATH and method.upper() in ("GET", "HEAD"))
     ):
         override = AuthScope.ADMIN
