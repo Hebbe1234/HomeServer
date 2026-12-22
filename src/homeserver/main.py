@@ -140,6 +140,7 @@ from homeserver.errata_grading import make_grading_job
 from homeserver.field_fill_job import make_field_fill_job
 from homeserver.gap_healer import make_gap_healer_job
 from homeserver.hub_tasks_job import make_hub_tasks_job
+from homeserver.lumps_job import make_lumps_job
 from homeserver.mail_capture_job import MAIL_CAPTURE_MINUTES, make_mail_capture_job
 from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
@@ -889,6 +890,7 @@ def create_app(
             ("sealed_evening", make_sealed_job(resolved, open_repo, app_clock), 7, 30)
         )
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
+        local_daily.append(("lumps", make_lumps_job(open_repo, resolved, app_clock), 5, 25))
         local_daily.append(
             (
                 "almanac_verification",

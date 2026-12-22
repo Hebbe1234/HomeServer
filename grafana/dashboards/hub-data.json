@@ -5740,6 +5740,40 @@
           "rawSql": "SELECT date_trunc('week', observed_at) AS time, action AS metric, count(*) AS value\nFROM grafana_triage_stop\nWHERE $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 131,
+      "type": "table",
+      "title": "Lumps: projected expensive months",
+      "description": "The projected lumpy months from the nightly YNAB look-ahead: month, expected total and the low and high range in kr. Totals only, no categories or transactions.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 600
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'month' AS month,\n       (payload->>'expected')::numeric AS expected,\n       (payload->>'low')::numeric AS low,\n       (payload->>'high')::numeric AS high\nFROM grafana_records\nWHERE source = 'lumps' AND kind = 'projection'\n  AND (payload->>'month') >= to_char(now(), 'YYYY-MM')\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

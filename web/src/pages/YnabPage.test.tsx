@@ -34,13 +34,20 @@ function budget(over: Partial<Budget> = {}): Budget {
   };
 }
 
-function serve(body: unknown, status = 200, inflation: { line: string | null } = { line: null }) {
+function serve(
+  body: unknown,
+  status = 200,
+  inflation: { line: string | null } = { line: null },
+  lumps: { state: string; review_line: string | null } = { state: "no_data", review_line: null },
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) =>
       url === "/inflation"
         ? new Response(JSON.stringify(inflation))
-        : new Response(JSON.stringify(body), { status }),
+        : url === "/budget/lumps"
+          ? new Response(JSON.stringify(lumps))
+          : new Response(JSON.stringify(body), { status }),
     ),
   );
 }
@@ -79,6 +86,26 @@ describe("YnabPage", () => {
     render(<YnabPage />);
     await screen.findByText("Day 15 of 30");
     expect(screen.queryByLabelText("Personal inflation")).not.toBeInTheDocument();
+  });
+
+  it("shows the lumpy-month line when the hub has one", async () => {
+    const review_line = "Næste store udgiftsmåned: marts ca. 2 520 kr (Insurance); læg ca. 630 kr/md til side";
+    serve(budget(), 200, { line: null }, { state: "ok", review_line });
+    render(<YnabPage />);
+    expect(await screen.findByLabelText("Lumpy months")).toHaveTextContent(review_line);
+  });
+
+  it("hides the lumpy-month line on insufficient history or when no month is lumpy", async () => {
+    serve(budget(), 200, { line: null }, { state: "insufficient_history", review_line: "stale text" });
+    const { unmount } = render(<YnabPage />);
+    await screen.findByText("Day 15 of 30");
+    expect(screen.queryByLabelText("Lumpy months")).not.toBeInTheDocument();
+    unmount();
+
+    serve(budget(), 200, { line: null }, { state: "ok", review_line: null });
+    render(<YnabPage />);
+    await screen.findByText("Day 15 of 30");
+    expect(screen.queryByLabelText("Lumpy months")).not.toBeInTheDocument();
   });
 
   it("shows a hero with the total left to spend", async () => {

@@ -6,6 +6,7 @@ import { fetchBudget, formatMoney, type Budget, type BudgetCategory } from "../a
 import { SourcePage } from "../components/SourcePage";
 import { WishDrawer } from "../components/WishDrawer";
 import { formatDayMonth, isoDate } from "../format";
+import { useLumps } from "../hooks/useLumps";
 import { useNow } from "../hooks/useNow";
 import { useWishes } from "../hooks/useWishes";
 
@@ -37,6 +38,7 @@ function CategoryBar({ category: c }: { category: BudgetCategory }) {
 export default function YnabPage() {
   const now = useNow();
   const { wishes, refresh: refreshWishes } = useWishes();
+  const lumps = useLumps();
   const [data, setData] = useState<Budget | null>(null);
   const [failed, setFailed] = useState(false);
   const [inflation, setInflation] = useState<string | null>(null);
@@ -96,6 +98,12 @@ export default function YnabPage() {
           {inflation && (
             <p className="ynab-inflation" aria-label="Personal inflation">
               {inflation}
+            </p>
+          )}
+
+          {lumps && (
+            <p className="ynab-inflation" aria-label="Lumpy months">
+              {lumps}
             </p>
           )}
 

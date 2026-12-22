@@ -419,3 +419,45 @@ async def test_review_lists_dying_series_candidates_and_hides_answered(
     repo.set_series_answer("gym", "keep", NOW)
     session.flush()
     assert (await get(app, {})).json()["dead_series"] == []
+
+
+def _lump_tx(session: Session, d: str, amount: float, cat: str) -> None:
+    payload = {
+        "id": f"{d}-{cat}",
+        "date": d,
+        "amount": amount,
+        "category_id": cat,
+        "category_name": cat,
+        "deleted": False,
+        "splits": [],
+    }
+    Repository(session).upsert_record(Record("ynab", "transaction", f"{d}-{cat}", payload, NOW))
+
+
+def _lumpy_history(session: Session, lumpy: bool) -> None:
+    y, m = 2025, 1
+    while (y, m) <= (2026, 11):
+        _lump_tx(session, f"{y}-{m:02d}-01", -9500, "Rent")
+        y, m = (y, m + 1) if m < 12 else (y + 1, 1)
+    if lumpy:
+        _lump_tx(session, "2025-03-12", -2400, "Insurance")
+        _lump_tx(session, "2026-03-10", -2520, "Insurance")
+    session.flush()
+
+
+async def test_review_has_a_lumps_line_for_a_lumpy_history(app: FastAPI, session: Session) -> None:
+    _lumpy_history(session, lumpy=True)
+
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    assert body["lumps_line"] == (
+        "Næste store udgiftsmåned: marts ca. 2 520 kr (Insurance); læg ca. 630 kr/md til side"
+    )
+
+
+async def test_review_has_no_lumps_line_for_a_flat_history(app: FastAPI, session: Session) -> None:
+    _lumpy_history(session, lumpy=False)
+
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    assert body["lumps_line"] is None

@@ -241,3 +241,32 @@ def build_result(lumps: Lumps, today: date, months: int = 6) -> LumpsResult:
     return LumpsResult(
         "ok", None, out, proj.set_aside_per_month, _summary(out, proj.set_aside_per_month)
     )
+
+
+LUMPY_FACTOR = 1.5
+_DA_MONTHS = [
+    "januar", "februar", "marts", "april", "maj", "juni",
+    "juli", "august", "september", "oktober", "november", "december",
+]  # fmt: skip
+
+
+def _kr(n: float) -> str:
+    return f"{n:,.0f}".replace(",", " ")
+
+
+def review_line(result: LumpsResult) -> str | None:
+    """One Danish line on the lumpiest coming month; None unless it is 1.5x the median month."""
+    if result.state != "ok" or not result.months:
+        return None
+    expected = sorted(m.expected for m in result.months)
+    mid = len(expected) // 2
+    median = expected[mid] if len(expected) % 2 else (expected[mid - 1] + expected[mid]) / 2
+    peak = max(result.months, key=lambda m: m.expected)
+    if peak.expected <= 0 or peak.expected < LUMPY_FACTOR * median:
+        return None
+    names = ", ".join(c.category for c in peak.categories if c.yearly)
+    month = _DA_MONTHS[int(peak.month[5:7]) - 1]
+    return (
+        f"Næste store udgiftsmåned: {month} ca. {_kr(peak.expected)} kr ({names}); "
+        f"læg ca. {_kr(result.set_aside_per_month)} kr/md til side"
+    )

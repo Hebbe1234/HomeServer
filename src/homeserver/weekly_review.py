@@ -27,6 +27,7 @@ from homeserver.horizon import longest_empty_stretch, nice_days
 from homeserver.inflation import inflation_sentence
 from homeserver.light import weekly_outdoor_minutes
 from homeserver.line_report import line_review_line
+from homeserver.lumps import review_line as lumps_review_line
 from homeserver.nature import nature_line
 from homeserver.normals import observed_unusual_line
 from homeserver.novelty_view import novelty_line
@@ -39,6 +40,7 @@ from homeserver.queries import (
     GRAVEYARD_THRESHOLD,
     get_agent_yield,
     get_completion_history,
+    get_lumps,
     get_personal_inflation,
     get_ship_clock,
     get_task_drift,
@@ -147,6 +149,7 @@ class WeeklyReview:
     company_nudge: str | None = None  # quiet stretch plus the Circle person longest unseen
     dead_series: list[dict[str, str]] = field(default_factory=list)  # dying series, at most 2
     third_time_line: str | None = None  # 'Tredje gang: 5 kort, ...'; None without stop answers
+    lumps_line: str | None = None  # 'Næste store udgiftsmåned: ...'; None unless a month is lumpy
 
 
 def last_full_week_start(today: date) -> date:
@@ -833,4 +836,5 @@ def get_weekly_review(
         company.nudge,
         dead_series_review_rows(repo, now),
         third_time_line(repo, start, end),
+        lumps_review_line(get_lumps(repo, settings, clock)),
     )
