@@ -35,6 +35,8 @@ Edit `.env`:
   for 30+ minutes (gaps under 20 minutes ignored). Blank: status `unknown`.
 - `HOMESERVER_TODOIST_HIDDEN_LABEL` (optional): Todoist tasks with this label are left out of `GET /today`
   and the screens (default `gemt`; blank hides nothing). `GET /tasks` still lists them, with their labels.
+- `HOMESERVER_TODOIST_WAITING_LABEL` (optional): label that `POST /tasks/{id}/stop` with `wait` adds (default `venter`);
+  the task is hidden like `gemt` too.
 - `HOMESERVER_PENCIL_LABEL_DURATIONS` (optional): default task length in minutes per Todoist label, for example
   `quick=15,admin=30`. Applies to tasks without a Todoist duration of their own (the first matching label wins;
   day durations are ignored). Blank: no defaults. A malformed value stops startup.

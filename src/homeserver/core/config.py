@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     todoist_max_age_minutes: int = Field(default=45, gt=0)
     # Tasks with this Todoist label stay out of /today and the screens ("gemt"). Blank: none.
     todoist_hidden_label: str = personal("gemt")
+    # Label the "wait" answer of the third-time stop adds (the task is hidden like "gemt" too).
+    todoist_waiting_label: str = "venter"
     # Default task length in minutes per Todoist label, "quick=15,admin=30" (blank: none). Used when
     # a task has no duration of its own; the first matching label wins.
     pencil_label_durations: str = ""

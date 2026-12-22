@@ -650,3 +650,143 @@ async def test_triage_exposes_trigger_time_and_tomorrow_first(
 
     assert body["trigger_time"] == "16:30"
     assert body["tomorrow_first"] == {"summary": "Dentist", "start": "08:15"}
+
+
+# --- postponements on the triage and Day payloads ------------------------------------------------
+
+
+async def test_triage_and_today_carry_postponements(app: FastAPI, session: Session) -> None:
+    _drift_history(session, ["2026-11-20", "2026-11-21", "2026-11-22"])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        triage = (await client.get("/tasks/triage")).json()
+        today = (await client.get("/today", params={"date": "2026-11-22"})).json()
+
+    assert [(t["id"], t["postponements"]) for t in triage["tasks"]] == [("1", 2)]
+    assert [(i["id"], i["postponements"]) for i in today["items"] if i["kind"] == "task"] == [
+        ("1", 2)
+    ]
+
+
+async def test_postponements_is_zero_for_an_unmoved_task(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_task("1", "2026-11-21", 2)])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        triage = (await client.get("/tasks/triage")).json()
+
+    assert triage["tasks"][0]["postponements"] == 0
+
+
+# --- POST /tasks/{id}/stop ----------------------------------------------------------------------
+
+CREATE = "https://api.todoist.com/api/v1/tasks"
+
+
+async def stop(app: FastAPI, task_id: str, action: str) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(f"/tasks/{task_id}/stop", json={"action": action})
+
+
+def _stop_actions(session: Session) -> list[tuple[str, str]]:
+    records = Repository(session).list_records("todoist", "triage_action")
+    return [(r.payload["task_id"], r.payload["action"]) for r in records]
+
+
+async def test_stop_shrink_creates_a_first_step_task(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [{**_open_task("1", "Skriv rapport"), "labels": ["work"]}])
+
+    with respx.mock:
+        route = respx.post(CREATE).respond(200, json={"id": "77"})
+        response = await stop(app, "1", "shrink")
+
+    assert response.status_code == 200
+    assert response.json() == {"id": "1", "action": "shrink", "new_task_id": "77"}
+    assert json.loads(route.calls[0].request.content) == {
+        "content": "Første skridt: Skriv rapport",
+        "labels": ["lille-skridt"],
+        "due_date": "2026-11-22",
+        "project_id": "p",
+        "duration": 10,
+        "duration_unit": "minute",
+    }
+    assert _stop_actions(session) == [("1", "shrink")]
+
+
+async def test_stop_drop_adds_the_hidden_label_once(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [{**_open_task("1"), "labels": ["home"]}])
+
+    with respx.mock:
+        route = respx.post(UPDATE.format("1")).respond(200, json={})
+        first = await stop(app, "1", "drop")
+        second = await stop(app, "1", "drop")
+
+    assert first.json() == {"id": "1", "action": "drop", "new_task_id": None}
+    assert second.status_code == 200
+    assert route.call_count == 1
+    assert json.loads(route.calls[0].request.content) == {"labels": ["home", "gemt"]}
+    assert _stop_actions(session) == [("1", "drop")]  # frozen clock: same key
+
+
+async def test_stop_wait_adds_waiting_and_hidden_labels_once(
+    app: FastAPI, session: Session
+) -> None:
+    _store(session, T0, [{**_open_task("1"), "labels": ["home"]}])
+
+    with respx.mock:
+        route = respx.post(UPDATE.format("1")).respond(200, json={})
+        await stop(app, "1", "wait")
+        again = await stop(app, "1", "wait")
+
+    assert again.status_code == 200
+    assert route.call_count == 1
+    assert json.loads(route.calls[0].request.content) == {"labels": ["home", "venter", "gemt"]}
+    assert _stop_actions(session) == [("1", "wait")]  # frozen clock: same key
+    assert (await listed(app)).json()["tasks"][0]["labels"] == ["home", "venter", "gemt"]
+
+
+async def test_stop_anyway_only_logs(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock(assert_all_called=False) as mock:
+        route = mock.route(url__regex=r"https://api\.todoist\.com/.*").respond(200, json={})
+        response = await stop(app, "1", "anyway")
+
+    assert response.status_code == 200
+    assert route.call_count == 0
+    assert _stop_actions(session) == [("1", "move_anyway")]
+
+
+async def test_stop_unknown_action_is_422(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    assert (await stop(app, "1", "nope")).status_code == 422
+
+
+async def test_stop_missing_task_is_404(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    response = await stop(app, "999", "drop")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "unknown task"}
+
+
+async def test_stop_recurring_task_is_409(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [{**_open_task("1"), "recurring": True}])
+
+    response = await stop(app, "1", "shrink")
+
+    assert response.status_code == 409
+    assert "recurring" in response.json()["detail"]
+
+
+async def test_stop_todoist_failure_is_502_and_logs_nothing(app: FastAPI, session: Session) -> None:
+    _store(session, T0, [_open_task("1")])
+
+    with respx.mock:
+        respx.post(CREATE).respond(500, text="tok")
+        response = await stop(app, "1", "shrink")
+
+    assert response.status_code == 502
+    assert _stop_actions(session) == []

@@ -322,6 +322,18 @@ async def test_create_task_sends_label_description_and_due_date() -> None:
     }
 
 
+async def test_create_task_sends_duration_in_minutes() -> None:
+    from homeserver.sources.todoist.client import create_task
+
+    with respx.mock:
+        route = respx.post(URL).respond(json={"id": "9002"})
+        async with httpx.AsyncClient() as client:
+            await create_task(client, TOKEN, "x", due_date="2026-12-20", duration_minutes=10)
+    body = json.loads(route.calls.last.request.content)
+    assert body["duration"] == 10
+    assert body["duration_unit"] == "minute"
+
+
 async def test_create_task_error_hides_token() -> None:
     from homeserver.sources.todoist.client import create_task
 
