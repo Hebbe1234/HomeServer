@@ -419,3 +419,29 @@ BEGIN
     GRANT SELECT ON grafana_contrarian_pick TO grafana_ro;
   END IF;
 END $$;
+
+-- Backlog map (#1609): how big the backlog index is and how its issues ended. Kind, fate and times
+-- only: no issue number, title, gist or parent. The table comes from migration 0063.
+CREATE OR REPLACE VIEW grafana_backlog_index AS
+  SELECT kind, state, closed_at, updated_at
+  FROM backlog_index;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_backlog_index TO grafana_ro;
+  END IF;
+END $$;
+
+-- Backlog map searches (#1609): when `search_backlog` was called over MCP and whether it worked.
+-- No token name, argument hash, rows or timings. The admin endpoint is not logged, so it is not
+-- counted.
+CREATE OR REPLACE VIEW grafana_backlog_search AS
+  SELECT at, ok
+  FROM mcp_call
+  WHERE tool = 'search_backlog';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_backlog_search TO grafana_ro;
+  END IF;
+END $$;
