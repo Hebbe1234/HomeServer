@@ -89,6 +89,7 @@ from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
 from homeserver.api.retyped import router as retyped_router
 from homeserver.api.rhythms import router as rhythms_router
+from homeserver.api.sealed import router as sealed_router
 from homeserver.api.search import router as search_router
 from homeserver.api.server_health import router as server_health_router
 from homeserver.api.shelf_trim import router as shelf_trim_router
@@ -1054,6 +1055,7 @@ def create_app(
     app.include_router(worth_it_router)
     app.include_router(facts_router)
     app.include_router(pencilled_router)
+    app.include_router(sealed_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
     app.include_router(checkin_router)

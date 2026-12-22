@@ -58,7 +58,7 @@ def _sealed_blocks(repo: Repository, clock: Clock, days: int) -> list[PencilledB
     now = clock.now()
     rows = repo.session.scalars(
         select(SealedEveningRow).where(
-            SealedEveningRow.status.in_(("sealed", "revealed")),
+            SealedEveningRow.status.in_(("sealed", "swapped", "revealed")),
             SealedEveningRow.reveal_at + timedelta(hours=2) > now,
         )
     )

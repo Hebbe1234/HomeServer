@@ -67,6 +67,7 @@ from homeserver.api.quest import build_quest
 from homeserver.api.reading_list import ReadingList
 from homeserver.api.reentry import ReentryOut, build_reentry
 from homeserver.api.rhythms import overdue_body
+from homeserver.api.sealed import sealed_body
 from homeserver.api.search import build_search
 from homeserver.api.server_health import DataDietOut, RunwayItemOut, ServerHealth
 from homeserver.api.shelf_trim import ShelfTrimOut
@@ -170,6 +171,7 @@ from homeserver.queries import (
 from homeserver.rhythms import get_overdue_rhythms as compute_overdue_rhythms
 from homeserver.rhythms import rhythm_notes as compute_rhythm_notes
 from homeserver.runway import runway
+from homeserver.sealed_state import get_sealed as _get_sealed
 from homeserver.shipped_job import load_shipped
 from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Source
@@ -368,6 +370,18 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             with deps.open_repo() as repo:
                 blocks = _get_pencilled(repo, deps.settings, deps.clock)
             return {"blocks": [PencilledOut.from_block(b).model_dump(mode="json") for b in blocks]}
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_sealed() -> dict[str, Any]:
+        """This month's sealed evening, masked like GET /sealed: only the label, date, reveal
+        time and status until the reveal (no title, venue, price or url, also not in the
+        alternatives), then the full event with travel time. `sealed` is null when none."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return sealed_body(_get_sealed(repo, deps.settings, deps.clock))
 
         return await asyncio.to_thread(load)
 
