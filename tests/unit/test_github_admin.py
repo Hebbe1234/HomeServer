@@ -305,3 +305,43 @@ async def test_list_open_issues_skips_prs() -> None:
     async with GithubAdminClient(TOKEN, REPO) as client:
         found = await client.list_open_issues()
     assert [i.number for i in found] == [1, 3]
+
+
+@respx.mock
+async def test_list_all_issues_maps_fields_skips_prs_and_sends_since() -> None:
+    from datetime import UTC, datetime
+
+    rows = [
+        {
+            **_issue(1, ["idea"], body="hello"),
+            "state": "closed",
+            "state_reason": "not_planned",
+            "closed_at": "2026-12-02T10:00:00Z",
+            "updated_at": "2026-12-02T10:00:01Z",
+        },
+        {**_issue(2, []), "updated_at": "2026-12-03T10:00:00Z", "pull_request": {}},
+        {**_issue(3, ["epic"]), "updated_at": "2026-12-04T10:00:00Z"},
+    ]
+    route = respx.get("https://api.github.com/repos/o/r/issues").mock(
+        return_value=httpx.Response(200, json=rows)
+    )
+    since = datetime(2026, 12, 1, tzinfo=UTC)
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        result = await client.list_all_issues(since)
+    params = route.calls[0].request.url.params
+    assert params["state"] == "all" and params["since"].startswith("2026-12-01")
+    assert [i.number for i in result] == [1, 3]
+    first = result[0]
+    assert first.state == "closed" and first.state_reason == "not_planned"
+    assert first.closed_at is not None and first.labels == ("idea",) and first.body == "hello"
+    assert first.updated_at == datetime(2026, 12, 2, 10, 0, 1, tzinfo=UTC)
+    assert result[1].closed_at is None
+
+
+@respx.mock
+async def test_list_all_issues_error_hides_token() -> None:
+    respx.get("https://api.github.com/repos/o/r/issues").mock(return_value=httpx.Response(500))
+    async with GithubAdminClient(TOKEN, REPO) as client:
+        with pytest.raises(GithubAdminError) as err:
+            await client.list_all_issues()
+    assert TOKEN not in str(err.value)

@@ -118,6 +118,7 @@ from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
 from homeserver.api.wish_log import router as wish_log_router
 from homeserver.api.worth_it import router as worth_it_router
+from homeserver.backlog_job import make_backlog_job
 from homeserver.box_pet_job import make_box_pet_job
 from homeserver.capture_archive import make_capture_archiver
 from homeserver.company_job import make_company_job
@@ -849,6 +850,7 @@ def create_app(
             local_daily.append(("edition", make_edition_job(resolved, open_repo, app_clock), 6, 30))
         if resolved.github_token is not None:
             local_daily.append(("taste", make_taste_job(resolved, open_repo, app_clock), 3, 30))
+            local_daily.append(("backlog_map", make_backlog_job(resolved, open_repo), 3, 45))
             local_daily.append(
                 ("ship_clock", make_ship_clock_job(resolved, open_repo, app_clock), 4, 0)
             )
