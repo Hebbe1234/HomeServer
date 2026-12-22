@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 import httpx
 
+from homeserver.backlog import BacklogIssue
 from homeserver.ship_clock import ClosedIssue, CreatedIssue, MergedPr, ShipFacts
 from homeserver.taste import TasteIssue, tag_themes, trim_quote
 from homeserver.unblock import OpenIssue
@@ -19,6 +20,7 @@ from homeserver.unblock import OpenIssue
 API_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 15.0
 MAX_PAGES = 5
+ALL_ISSUES_MAX_PAGES = 50
 _CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)", re.IGNORECASE)
 _BRANCH_RE = re.compile(r"issue-(\d+)")
 _TASK_RE = re.compile(r"^\s*[-*]\s+\[[ xX]\]\s+#(\d+)\b", re.MULTILINE)
@@ -236,9 +238,11 @@ class GithubAdminClient:
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         return await self._request("GET", path, params=params)
 
-    async def _issue_pages(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    async def _issue_pages(
+        self, path: str, params: dict[str, Any], max_pages: int = MAX_PAGES
+    ) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        for page in range(1, MAX_PAGES + 1):
+        for page in range(1, max_pages + 1):
             data = await self._get(path, {**params, "per_page": 100, "page": page})
             if not isinstance(data, list):
                 raise GithubAdminError("github returned an unexpected response")
@@ -257,6 +261,29 @@ class GithubAdminClient:
         """Every open non-PR issue (bodies kept in memory only, for the Unblock desk)."""
         raw = await self._issue_pages(f"/repos/{self._repo}/issues", {"state": "open"})
         return [_to_open_issue(r) for r in raw if "pull_request" not in r]
+
+    async def list_all_issues(self, since: datetime | None = None) -> list[BacklogIssue]:
+        """Open and closed non-PR issues (changed after `since` when given), for the backlog map."""
+        params: dict[str, Any] = {"state": "all", "sort": "updated", "direction": "asc"}
+        if since is not None:
+            params["since"] = since.isoformat()
+        raw = await self._issue_pages(
+            f"/repos/{self._repo}/issues", params, max_pages=ALL_ISSUES_MAX_PAGES
+        )
+        return [
+            BacklogIssue(
+                number=int(r["number"]),
+                title=str(r.get("title", "")),
+                body=str(r.get("body") or ""),
+                labels=tuple(str(x["name"]) for x in r.get("labels", []) if "name" in x),
+                state=str(r.get("state", "open")),
+                state_reason=r.get("state_reason"),
+                closed_at=_ts(r["closed_at"]) if r.get("closed_at") else None,
+                updated_at=_ts(r["updated_at"]),
+            )
+            for r in raw
+            if "pull_request" not in r
+        ]
 
     async def list_needs_human(self) -> list[OpenIssue]:
         """Open issues labelled `needs-human` with their bodies."""
