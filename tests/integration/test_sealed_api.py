@@ -87,8 +87,9 @@ async def test_three_hours_before_the_event_nothing_leaks(app: FastAPI, row: int
     res = await call(app, "GET", "/sealed")
     body = res.json()["sealed"]
     assert body["label"] == SEALED_LABEL
-    assert set(body) == {"label", "date", "reveal_at", "status", "alternatives_left"}
+    assert set(body) == {"id", "label", "date", "reveal_at", "status", "alternatives_left"}
     assert body["status"] == "sealed"
+    assert body["id"] == row
     text = json.dumps(res.json())
     assert not any(s in text for s in SECRETS)
 
@@ -165,7 +166,7 @@ async def test_guest_mode_shows_the_label_only_until_the_reveal_time(
         clock.advance(timedelta(hours=1, minutes=30))
         later = await client.get("/sealed")
     body = early.json()["sealed"]
-    assert set(body) == {"label", "date", "reveal_at", "status", "alternatives_left"}
+    assert set(body) == {"id", "label", "date", "reveal_at", "status", "alternatives_left"}
     assert not any(s in early.text for s in SECRETS)
     assert later.json()["sealed"]["event"]["title"] == "Secret Film"
 

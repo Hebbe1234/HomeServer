@@ -24,6 +24,7 @@ def sealed_body(view: SealedView | None) -> dict[str, Any]:
     if view is None:
         return {"sealed": None}
     body: dict[str, Any] = {
+        "id": view.id,
         "label": view.label,
         "date": view.date.isoformat(),
         "reveal_at": view.reveal_at.isoformat(),

@@ -7,6 +7,7 @@ import {
 } from "../../components/FilmNightCard";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
 import { DinnerLine } from "../../components/DinnerLine";
+import { SealedCard } from "../../components/SealedCard";
 import { PocketCard } from "../../components/PocketCard";
 import { ShippedCard, hasShipped, shippedDue } from "../../components/ShippedCard";
 import { TrackedCard } from "../../components/TrackedCard";
@@ -19,6 +20,7 @@ import { useGuest } from "../../hooks/useGuest";
 import { useMealsToday } from "../../hooks/useMealsToday";
 import { useNow } from "../../hooks/useNow";
 import { usePocket } from "../../hooks/usePocket";
+import { useSealed } from "../../hooks/useSealed";
 import { useShelfTrim } from "../../hooks/useShelfTrim";
 import { useShipped } from "../../hooks/useShipped";
 import { useStreamingNow } from "../../hooks/useStreamingNow";
@@ -28,7 +30,8 @@ import { TopicPage } from "../TopicPage";
 
 export default function HomeTopic() {
   const now = useNow();
-  const { shown } = useGuest();
+  const { shown, guestOn } = useGuest();
+  const { sealed, act: actOnSealed } = useSealed();
   const commute = useCommute();
   const pocket = usePocket();
   const filmNight = useFilmNight();
@@ -61,6 +64,13 @@ export default function HomeTopic() {
         <div className="slot" data-slot="pocket">
           <TrackedCard id="pocket">
             <PocketCard pocket={pocket} now={now} />
+          </TrackedCard>
+        </div>
+      )}
+      {sealed !== null && (
+        <div className="slot" data-slot="sealed">
+          <TrackedCard id="sealed">
+            <SealedCard sealed={sealed} now={now} guest={guestOn} onAct={actOnSealed} />
           </TrackedCard>
         </div>
       )}

@@ -34,6 +34,7 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   price: "public",
   commute: "public",
   "film-night": "public",
+  sealed: "public", // a masked label; the card itself hides the event from guests
   "arr-shelf": "public",
   "fresh-air": "public",
   light: "public",
