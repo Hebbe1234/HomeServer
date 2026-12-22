@@ -64,6 +64,8 @@ GUIDANCE = (
     "Add `dead_series` (at most two recurring calendar series that are dying quietly, each with "
     '`name` and an `evidence` line) as one row each headed "Series going quiet" when present; '
     "the owner answers keep, fortnightly or end on the Admin page. "
+    "Add `lumps_line` (the next month with a big yearly expense, such as insurance, and what to "
+    "set aside each month) as one line under Spending when present. "
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
     "line when present. "
     "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
@@ -180,6 +182,7 @@ class WeeklyReviewOut(BaseModel):
     company_nudge: str | None = None
     dead_series: list[DeadSeriesRowOut] = []
     third_time_line: str | None = None
+    lumps_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -227,6 +230,7 @@ class WeeklyReviewOut(BaseModel):
             company_nudge=result.company_nudge,
             dead_series=[DeadSeriesRowOut(**r) for r in result.dead_series],
             third_time_line=result.third_time_line,
+            lumps_line=result.lumps_line,
         )
 
 

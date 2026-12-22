@@ -218,6 +218,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Edition: headlines per day",
         "Edition: last fetch",
         "News: last run and staleness",
+        "Lumps: projected expensive months",
         "Wish log: events per outcome per day",
         "Taste ledger: idea outcomes per week",
         "Taste ledger: approval rate per theme",
@@ -1511,3 +1512,16 @@ def test_triage_stop_view_and_panel_show_the_action_and_time_only() -> None:
     ]
     assert "FROM grafana_triage_stop" in target["rawSql"]
     assert "$__timeFilter(observed_at)" in target["rawSql"]
+
+
+def test_lumps_projection_is_whitelisted_and_charted_without_categories() -> None:
+    assert "lumps" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels()}
+    target = panels["Lumps: projected expensive months"]["targets"][0]
+    sql = target["rawSql"]
+    assert target["format"] == "table"
+    assert "FROM grafana_records" in sql
+    assert "source = 'lumps'" in sql and "kind = 'projection'" in sql
+    for column in ("month", "expected", "low", "high"):
+        assert f"payload->>'{column}'" in sql
+    assert "category" not in sql

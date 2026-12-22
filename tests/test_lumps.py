@@ -107,3 +107,42 @@ def test_split_uses_split_categories() -> None:
     split = [TransactionSplit(-4000, "a", "Holiday"), TransactionSplit(-100, "b", "Fun")]
     rows = [*fixture(), tx("2025-06-10", -4100, None, splits=split)]
     assert "Holiday" in {lump.category for lump in detect(rows, TODAY, 500)}
+
+
+def _result(expected: list[float], cats: list[list[tuple[str, bool]]] | None = None) -> object:
+    from homeserver.lumps import LumpCategory, LumpMonth, LumpsResult
+
+    months = []
+    for i, e in enumerate(expected):
+        names = (cats or [[("Insurance", True)] if e else [] for _ in expected])[i]
+        months.append(
+            LumpMonth(
+                f"2027-{i + 1:02d}",
+                e * 0.75,
+                e * 1.25,
+                e,
+                [LumpCategory(c, e, [date(2026, i + 1, 5)], y) for c, y in names],
+            )
+        )
+    return LumpsResult("ok", None, months, 600.0, "x")
+
+
+def test_review_line_names_the_lumpy_month_and_the_set_aside() -> None:
+    from homeserver.lumps import review_line
+
+    result = _result(
+        [0, 0, 2520, 0, 3600, 0],
+        [[], [], [("Insurance", True)], [], [("Car tax", True), ("Maybe", False)], []],
+    )
+    assert review_line(result) == (  # type: ignore[arg-type]
+        "Næste store udgiftsmåned: maj ca. 3 600 kr (Car tax); læg ca. 600 kr/md til side"
+    )
+
+
+def test_review_line_is_none_for_a_flat_or_unusable_projection() -> None:
+    from homeserver.lumps import LumpsResult, review_line
+
+    assert review_line(_result([1000, 1000, 1100, 900, 1000, 1000])) is None  # type: ignore[arg-type]
+    assert review_line(_result([0, 0, 0, 0, 0, 0])) is None  # type: ignore[arg-type]
+    assert review_line(LumpsResult("insufficient_history", "r", [], 0.0, "s")) is None
+    assert review_line(LumpsResult("no_data", "r", [], 0.0, "s")) is None

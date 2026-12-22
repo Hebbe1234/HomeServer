@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.lumps import LumpsResult
+from homeserver.lumps import LumpsResult, review_line
 from homeserver.queries import BudgetSummary, get_budget_summary, get_lumps
 from homeserver.store.repo import Repository
 
@@ -95,10 +95,13 @@ class Lumps(BaseModel):
     months: list[LumpMonthOut]
     set_aside_per_month: float
     summary: str
+    review_line: str | None = None  # the short Danish line, null unless a month is lumpy
 
     @classmethod
     def from_result(cls, result: LumpsResult) -> "Lumps":
-        return cls.model_validate(result, from_attributes=True)
+        out = cls.model_validate(result, from_attributes=True)
+        out.review_line = review_line(result)
+        return out
 
 
 @router.get("/budget/lumps")
