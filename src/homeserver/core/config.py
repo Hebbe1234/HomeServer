@@ -266,6 +266,8 @@ class Settings(BaseSettings):
     ynab_discretionary_categories: str = personal(
         "Eating out,Fun,Entertainment,Restaurants,Hobbies"
     )
+    # Lumpy months (#1618): the smallest outflow (main currency unit) that counts as a lump.
+    lumps_min_amount: float = Field(default=500, gt=0)
     # "Worth it?" cards (#1086): a past purchase at or above the amount (kroner), in one of the
     # comma-listed YNAB categories (case-insensitive) and at least this many days old.
     worthit_min_amount: int = personal(default=300, gt=0)
