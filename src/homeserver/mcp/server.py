@@ -33,6 +33,7 @@ from homeserver.api.contrarian import ContrarianPickOut
 from homeserver.api.cooling_off import UnknownWish, WishIn, build_wishes_out
 from homeserver.api.cooling_off import add_wish as add_cooling_wish
 from homeserver.api.cooling_off import answer_wish as answer_cooling_wish
+from homeserver.api.dark_launches import DarkLaunchesOut, build_dark_launches
 from homeserver.api.day_kinds import build_day_kinds
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.edition import build_edition_out
@@ -743,6 +744,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> FjordOut:
             with deps.open_repo() as repo:
                 return build_fjord(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_dark_launches() -> DarkLaunchesOut:
+        """Features that are built but not running because settings are missing, from the latest
+        start-up snapshot. Each entry has the `missing` setting names (never values), `dark_days`
+        (how long it has been dark), `regressed` (it was on once and went dark), the one-time
+        `owner_step` and the `issue` number when one is linked. `parked` counts entries switched
+        off on purpose; `total` is a one-line summary."""
+
+        def load() -> DarkLaunchesOut:
+            with deps.open_repo() as repo:
+                return build_dark_launches(repo)
 
         return await asyncio.to_thread(load)
 

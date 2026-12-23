@@ -86,6 +86,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_dev_activity": ToolTag("personal", ("github",)),
     "get_ship_clock": ToolTag("personal", ("github",)),
     "get_unblock": ToolTag("personal", ("github",)),
+    "get_dark_launches": ToolTag("public", ("dark_launches",)),
     "get_shipped": ToolTag("personal", ("github",)),
     "get_agent_yield": ToolTag("personal", ("agent_runs", "claude_usage", "github")),
     "get_taste": ToolTag("personal", ("github",)),
