@@ -6127,6 +6127,40 @@
           "rawSql": "SELECT observed_at AS time,\n       build_cache_bytes AS \"build cache\",\n       build_cache_reclaimable_bytes AS \"reclaimable\",\n       10000000000 AS \"cap (default 10 GB)\"\nFROM grafana_squeeze\nWHERE kind = 'ledger' AND $__timeFilter(observed_at)\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 141,
+      "type": "barchart",
+      "title": "Idea autopsy: verdicts per epic",
+      "description": "How many shipped epics the nightly idea autopsy judged keep, unused or too early (latest run). Counts only, no titles.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 650
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'label' AS verdict, count(*) AS epics\nFROM grafana_records\nWHERE source = 'autopsy' AND kind = 'verdict'\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

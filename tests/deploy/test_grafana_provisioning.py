@@ -284,6 +284,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Squeeze: memory pressure (PSI)",
         "Squeeze: swap used and agent processes",
         "Squeeze: Docker build cache against cap",
+        "Idea autopsy: verdicts per epic",
     }
 
 
@@ -1618,3 +1619,13 @@ def test_squeeze_view_and_panels_expose_numbers_only() -> None:
     assert (
         "10000000000" in panels["Squeeze: Docker build cache against cap"]["targets"][0]["rawSql"]
     )
+
+
+def test_autopsy_is_whitelisted_and_its_panel_shows_verdict_counts_only() -> None:
+    assert "autopsy" in _whitelisted_sources()
+    sql = VIEW_SQL.read_text()
+    assert "source = 'autopsy' THEN payload - 'title' - 'keys'" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    raw = panels["Idea autopsy: verdicts per epic"]["targets"][0]["rawSql"]
+    assert "FROM grafana_records" in raw and "source = 'autopsy'" in raw
+    assert "payload->>'label'" in raw and "title" not in raw
