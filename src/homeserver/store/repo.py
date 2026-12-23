@@ -45,6 +45,7 @@ from homeserver.store.models import (
     PapercutClusterRow,
     PapercutRow,
     PersonRow,
+    PlaceRow,
     PurchaseVerdictRow,
     QuestRow,
     RecordRow,
@@ -2185,6 +2186,39 @@ class Repository:
         return int(getattr(result, "rowcount", 0) or 0)
 
     # --- contrarian pick -------------------------------------------------------------------
+
+    def get_place(self, norm_name: str) -> PlaceRow | None:
+        return self._session.scalar(select(PlaceRow).where(PlaceRow.norm_name == norm_name))
+
+    def known_place_names(self) -> set[str]:
+        """Normalised names of the places that have a coordinate."""
+        return set(
+            self._session.scalars(select(PlaceRow.norm_name).where(PlaceRow.lat.is_not(None)))
+        )
+
+    def save_place(
+        self,
+        norm_name: str,
+        name: str,
+        source: str,
+        lat: float | None,
+        lon: float | None,
+        at: datetime,
+    ) -> PlaceRow | None:
+        """Insert or refresh a place (a miss has no coordinate); returns it only when found."""
+        stmt = insert(PlaceRow).values(
+            norm_name=norm_name, name=name, source=source, lat=lat, lon=lon, geocoded_at=at
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["norm_name"],
+            set_={"lat": lat, "lon": lon, "geocoded_at": at},
+        )
+        self._session.execute(stmt)
+        self._session.flush()
+        place = self.get_place(norm_name)
+        if place is not None:
+            self._session.refresh(place)
+        return place if place is not None and place.lat is not None else None
 
     def contrarian_for_month(self, month: str) -> ContrarianPickRow | None:
         return self._session.scalar(

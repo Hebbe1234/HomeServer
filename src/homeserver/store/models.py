@@ -1011,3 +1011,22 @@ class ContrarianPickRow(Base):
             name="ck_contrarian_pick_verdict",
         ),
     )
+
+
+class PlaceRow(Base):
+    """A shop or place with its coordinate (detour price, #1553). `lat`/`lon` are null for a name
+    Nominatim did not know; the miss is retried after 30 days (`geocoded_at`)."""
+
+    __tablename__ = "place"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(Text)
+    norm_name: Mapped[str] = mapped_column(String(128), unique=True)
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(8))  # ynab | task | manual
+    geocoded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("source IN ('ynab', 'task', 'manual')", name="ck_place_source"),
+    )
