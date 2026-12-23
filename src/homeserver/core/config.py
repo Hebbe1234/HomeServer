@@ -307,6 +307,10 @@ class Settings(BaseSettings):
     library_branches: str = personal("")
     # Host metrics (disk, memory, load, database size). Disk paths are comma separated.
     server_health_interval_minutes: int = Field(default=5, gt=0)
+    # Squeeze gauge: hourly memory/IO pressure (PSI), swap and agent processes. On by default.
+    squeeze_enabled: bool = True
+    squeeze_interval_minutes: int = Field(default=60, gt=0)
+    squeeze_max_age_minutes: int = Field(default=180, gt=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
     server_health_disk_paths: str = "/,/data"
     # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.

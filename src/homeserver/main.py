@@ -207,6 +207,7 @@ from homeserver.sources.run_log import make_run_prune_job
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
 from homeserver.sources.space_weather.source import SpaceWeatherSource
+from homeserver.sources.squeeze.source import SqueezeSource
 from homeserver.sources.storygraph import build_storygraph_client
 from homeserver.sources.storygraph.source import StoryGraphSource
 from homeserver.sources.streaming.source import KIND as STREAMING_KIND
@@ -619,6 +620,10 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             settings.backup_dir,
         )
     )
+    if settings.squeeze_enabled:
+        registry.register(
+            SqueezeSource(settings.squeeze_interval_minutes, settings.squeeze_max_age_minutes)
+        )
     if open_repo is not None:
         registry.register(
             RunwaySource(
