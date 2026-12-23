@@ -1,6 +1,7 @@
 import { dismissAlmanac, snoozeAlmanac } from "../../api/almanac";
 import { confirmFact } from "../../api/facts";
 import { AlmanacCard, ALMANAC_URGENT_DAYS, almanacCards } from "../../components/AlmanacCard";
+import DarkLaunches from "../../components/DarkLaunches";
 import { EditionCard } from "../../components/EditionCard";
 import { GraveyardCard } from "../../components/GraveyardCard";
 import { NightShiftCard } from "../../components/NightShiftCard";
@@ -93,6 +94,7 @@ export default function UpkeepTopic() {
         </TrackedCard>
       )}
       <NoteBudget budget={budget} />
+      {shown("sources") && <DarkLaunches />}
     </TopicPage>
   );
 }

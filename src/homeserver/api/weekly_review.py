@@ -91,6 +91,8 @@ GUIDANCE = (
     'approximate) as one row "Agent yield" when present, with its idle-burn count as written. '
     "Add `shipped` (plain sentences about what the builders shipped this week) as a section "
     '"Shipped this week", one bullet per sentence, only when the list is not empty. '
+    "Add `dark_launch_line` (features built but not running that newly went dark or came on "
+    'since last week) as one row "Built, not running" when present. '
     "End with a few questions to reflect on."
 )
 
@@ -183,6 +185,7 @@ class WeeklyReviewOut(BaseModel):
     dead_series: list[DeadSeriesRowOut] = []
     third_time_line: str | None = None
     lumps_line: str | None = None
+    dark_launch_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -231,6 +234,7 @@ class WeeklyReviewOut(BaseModel):
             dead_series=[DeadSeriesRowOut(**r) for r in result.dead_series],
             third_time_line=result.third_time_line,
             lumps_line=result.lumps_line,
+            dark_launch_line=result.dark_launch_line,
         )
 
 

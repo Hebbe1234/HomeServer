@@ -18,6 +18,7 @@ from homeserver.company_review import review_company
 from homeserver.cooling_off import saved_line
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.dark_launches import review_line as dark_launch_review_line
 from homeserver.dead_series_admin import dead_series_review_rows
 from homeserver.errata import review_errata_line
 from homeserver.fjord import review_month_line
@@ -150,6 +151,7 @@ class WeeklyReview:
     dead_series: list[dict[str, str]] = field(default_factory=list)  # dying series, at most 2
     third_time_line: str | None = None  # 'Tredje gang: 5 kort, ...'; None without stop answers
     lumps_line: str | None = None  # 'Næste store udgiftsmåned: ...'; None unless a month is lumpy
+    dark_launch_line: str | None = None  # 'Built, not running: newly dark X'; None unless changed
 
 
 def last_full_week_start(today: date) -> date:
@@ -837,4 +839,5 @@ def get_weekly_review(
         dead_series_review_rows(repo, now),
         third_time_line(repo, start, end),
         lumps_review_line(get_lumps(repo, settings, clock)),
+        dark_launch_review_line(repo, week_start, today),
     )

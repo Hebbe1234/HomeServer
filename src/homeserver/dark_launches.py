@@ -9,7 +9,7 @@ off" can be shown.
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -296,3 +296,33 @@ def latest_report(repo: Repository) -> DarkReport:
         )
     items.sort(key=lambda i: (-i.dark_days, i.name))
     return DarkReport(tuple(items), parked, total_line(items))
+
+
+def _dark_names_on(repo: Repository, day: date) -> set[str] | None:
+    """Names dark and not parked in the latest snapshot on or before `day`; None without any."""
+    latest: dict[str, tuple[str, dict[str, Any]]] = {}
+    for rec in repo.list_records(SOURCE, KIND):
+        name, _, snap_day = rec.external_id.partition("|")
+        if (
+            snap_day
+            and snap_day <= day.isoformat()
+            and (name not in latest or snap_day > latest[name][0])
+        ):
+            latest[name] = (snap_day, rec.payload)
+    if not latest:
+        return None
+    return {n for n, (_, p) in latest.items() if not p.get("registered") and not p.get("parked")}
+
+
+def review_line(repo: Repository, week_start: date, today: date) -> str | None:
+    """One weekly-review line when the set of dark entries changed since the week before."""
+    before = _dark_names_on(repo, week_start - timedelta(days=1))
+    after = _dark_names_on(repo, min(week_start + timedelta(days=6), today))
+    if before is None or after is None or before == after:
+        return None
+    parts: list[str] = []
+    if after - before:
+        parts.append("newly dark " + ", ".join(sorted(after - before)))
+    if before - after:
+        parts.append("no longer dark " + ", ".join(sorted(before - after)))
+    return "Built, not running: " + "; ".join(parts)
