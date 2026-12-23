@@ -62,6 +62,7 @@ NON_REPLAYABLE_REASONS = {
     "network": "observes only the current state of the network",
     "line": "measures only the line as it is right now",
     "server": "observes only the current health of the server",
+    "squeeze": "observes only the current pressure on the server",
     "commute": "observes only the current travel time",
     "space_weather": "observes only the current conditions",
     "todoist": "the task list is a live snapshot; history cannot be asked for",
