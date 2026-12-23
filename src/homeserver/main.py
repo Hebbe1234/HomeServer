@@ -46,6 +46,7 @@ from homeserver.api.cooling_off import router as cooling_off_router
 from homeserver.api.dark_launches import router as dark_launches_router
 from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dead_series import router as dead_series_router
+from homeserver.api.detour import router as detour_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.edition import router as edition_router
 from homeserver.api.errata import router as errata_router
@@ -178,6 +179,7 @@ from homeserver.sources.climate.source import ClimateSource
 from homeserver.sources.commute.source import CommuteSource
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.data_diet.source import DataDietSource
+from homeserver.sources.detour.source import DetourSource
 from homeserver.sources.edition.source import EditionSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fjord.client import parse_stations
@@ -653,6 +655,23 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.data_diet_max_age_minutes,
             )
         )
+        if (
+            settings.tomtom_api_key is not None
+            and settings.commute_home is not None
+            and settings.commute_work is not None
+        ):
+            registry.register(
+                DetourSource(
+                    settings,
+                    settings.tomtom_api_key.get_secret_value(),
+                    settings.commute_home,
+                    settings.commute_work,
+                    open_repo,
+                    SystemClock(),
+                    settings.detour_interval_minutes,
+                    settings.detour_max_age_minutes,
+                )
+            )
     return registry
 
 
@@ -1038,6 +1057,7 @@ def create_app(
     app.include_router(weather_router)
     app.include_router(prices_router)
     app.include_router(commute_router)
+    app.include_router(detour_router)
     app.include_router(day_kinds_router)
     app.include_router(bridge_days_router)
     app.include_router(films_router)
