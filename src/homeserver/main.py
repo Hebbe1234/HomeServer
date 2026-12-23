@@ -134,6 +134,7 @@ from homeserver.core.logging import configure_logging
 from homeserver.core.loop_watchdog import LoopWatchdog
 from homeserver.core.ratelimit import FailureLimiter, RateLimiter
 from homeserver.core.scheduler import build_scheduler
+from homeserver.dark_launches import record_snapshot
 from homeserver.dead_series_admin import make_dead_series_job
 from homeserver.edition_job import make_edition_job
 from homeserver.errata_grading import make_grading_job
@@ -820,6 +821,10 @@ def create_app(
         if rulebook is not None:
             with open_repo() as repo:
                 rulebook.check_goal_ids(g.id for g in repo.list_goals(include_archived=True))
+        try:
+            record_snapshot(resolved, open_repo, app_clock.now())
+        except Exception:
+            logger.exception("dark launch snapshot failed")
         nightly = []
         if resolved.instapaper_access_token is not None:
             nightly.append(

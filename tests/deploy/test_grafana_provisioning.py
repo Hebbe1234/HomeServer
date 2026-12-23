@@ -257,6 +257,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Line: latency per target",
         "Line: failure rate per target",
         "Line: nightly download speed",
+        "Dark launches: optional features and what they lack",
         "Worth it?: verdicts per category",
         "Box pet: mood per day",
         "Box pet: streak length",
@@ -1542,3 +1543,11 @@ def test_lumps_projection_is_whitelisted_and_charted_without_categories() -> Non
     for column in ("month", "expected", "low", "high"):
         assert f"payload->>'{column}'" in sql
     assert "category" not in sql
+
+
+def test_dark_launches_panel_reads_the_latest_snapshot_per_feature() -> None:
+    panels = {p["title"]: p for p in _hub_panels()}
+    sql = panels["Dark launches: optional features and what they lack"]["targets"][0]["rawSql"]
+    assert "source = 'dark_launches'" in sql and "kind = 'snapshot'" in sql
+    assert "DISTINCT ON" in sql and "dark_days" in sql and "missing" in sql
+    assert "dark_launches" in _whitelisted_sources()
