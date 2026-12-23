@@ -281,6 +281,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Agent skips: per day by reason class",
         "Dark launches: entries dark over time",
         "Dark launches: longest dark in days",
+        "Squeeze: memory pressure (PSI)",
+        "Squeeze: swap used and agent processes",
+        "Squeeze: Docker build cache against cap",
     }
 
 
@@ -336,6 +339,7 @@ READABLE = {
     "grafana_triage_stop",
     "grafana_sealed_evening",
     "grafana_dark_launch",
+    "grafana_squeeze",
     "grafana_agent_skip",
 }
 
@@ -1591,3 +1595,26 @@ def test_dark_launch_view_and_panels_read_the_view_without_setting_names() -> No
         assert "$__timeFilter(observed_at)" in target["rawSql"]
         assert "NOT parked" in target["rawSql"]
     assert "count(" in over_time["rawSql"] and "max(dark_days)" in longest["rawSql"]
+
+
+def test_squeeze_view_and_panels_expose_numbers_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_squeeze") :].split("DO $$")[0]
+    view = "\n".join(line for line in view.splitlines() if not line.lstrip().startswith("--"))
+    assert "source = 'squeeze'" in view and "SELECT *" not in view
+    for banned in ("containers", "name", "command", "path", "payload,"):
+        assert banned not in view.replace("grafana_squeeze", "")
+    assert "GRANT SELECT ON grafana_squeeze TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels() if p["title"].startswith("Squeeze:")}
+    assert len(panels) == 3
+    for panel in panels.values():
+        target = panel["targets"][0]
+        assert target["format"] == "time_series"
+        assert "FROM grafana_squeeze" in target["rawSql"]
+        assert "$__timeFilter(observed_at)" in target["rawSql"]
+    assert (
+        "swap_used_pct" in panels["Squeeze: swap used and agent processes"]["targets"][0]["rawSql"]
+    )
+    assert (
+        "10000000000" in panels["Squeeze: Docker build cache against cap"]["targets"][0]["rawSql"]
+    )
