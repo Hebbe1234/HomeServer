@@ -412,3 +412,13 @@ def test_brief_text_includes_the_unblock_line() -> None:
     text = render_brief_text(brief(unblock=f"Waiting on you: {TOTAL}."))
     assert f"Waiting on you: {TOTAL}." in text
     assert "Waiting on you" not in render_brief_text(brief())
+
+
+def test_detour_clause_included_when_present() -> None:
+    line = "Detour: Netto +3 min on the drive home, 4 errands in one stop."
+    assert line in render_brief_text(brief(detour=line)).splitlines()
+    assert line in brief_heads_up(brief(detour=line))
+
+
+def test_no_detour_clause_when_absent() -> None:
+    assert render_brief_text(brief(detour=None)) == render_brief_text(brief())

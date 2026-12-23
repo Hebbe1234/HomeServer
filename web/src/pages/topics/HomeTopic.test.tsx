@@ -50,6 +50,7 @@ const BODIES: Record<string, unknown> = {
     as_of: "2026-12-07T10:55:00Z",
     stale: false,
   },
+  "/detour": [{ place: "Netto", tasks: ["Batterier"], extra_minutes: 3, stop: ["Netto"] }],
   "/arr": {
     arrived: [{ service: "radarr", title: "Heat", subtitle: "1995", at: null }],
     upcoming: [],
@@ -122,6 +123,11 @@ describe("Today & home topic page", () => {
     expect(screen.getByRole("region", { name: "New this week" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="pet"]')).toBeNull(); // the pet lives on the Hub page only
     expect(document.querySelector('[data-slot="prices"]')).toBeNull(); // the prices live on the first page
+  });
+
+  it("shows the detour card", async () => {
+    await open("#/t/home");
+    expect(await screen.findByText("Netto: +3 min on today's drive home, 1 errand in one stop")).toBeInTheDocument();
   });
 
   it("shows tonight's dinner with a link to the meal plan", async () => {

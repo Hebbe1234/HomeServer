@@ -1,5 +1,6 @@
 import { ArrShelfNote, arrDiskText, arrShelfText } from "../../components/ArrShelfNote";
 import { CommuteNote } from "../../components/CommuteNote";
+import { DetourCard, detourLine } from "../../components/DetourCard";
 import {
   FilmNightCard,
   visibleFilmNightText,
@@ -13,6 +14,7 @@ import { ShippedCard, hasShipped, shippedDue } from "../../components/ShippedCar
 import { TrackedCard } from "../../components/TrackedCard";
 import { useArrShelf } from "../../hooks/useArrShelf";
 import { useCommute } from "../../hooks/useCommute";
+import { useDetours } from "../../hooks/useDetours";
 import { useEngagement } from "../../hooks/useEngagement";
 import { useContrarian } from "../../hooks/useContrarian";
 import { useFilmNight } from "../../hooks/useFilmNight";
@@ -33,6 +35,7 @@ export default function HomeTopic() {
   const { shown, guestOn } = useGuest();
   const { sealed, act: actOnSealed, rate: rateSealed } = useSealed();
   const commute = useCommute();
+  const detours = useDetours();
   const pocket = usePocket();
   const filmNight = useFilmNight();
   const contrarian = useContrarian();
@@ -48,6 +51,7 @@ export default function HomeTopic() {
     visibleStreamingText(streamingNow, now) !== null;
   const budgetNotes: BudgetNote[] = [
     { id: "commute", present: !!commute && commute.directions.length > 0 },
+    { id: "detour", present: detourLine(detours) !== null },
     { id: "film-night", present: hasFilmNight },
     {
       id: "arr-shelf",
@@ -78,6 +82,13 @@ export default function HomeTopic() {
         <div className="slot" data-slot="commute">
           <TrackedCard id="commute">
             <CommuteNote commute={commute} now={now} />
+          </TrackedCard>
+        </div>
+      )}
+      {detourLine(detours) !== null && budget.show("detour") && (
+        <div className="slot" data-slot="detour">
+          <TrackedCard id="detour">
+            <DetourCard detours={detours} />
           </TrackedCard>
         </div>
       )}

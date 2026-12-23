@@ -310,6 +310,7 @@ Privacy: the archive holds full copies of pages you read, including pages that w
 `compose.llm.yaml` is an optional Ollama overlay (`COMPOSE_FILE=compose.yaml:compose.llm.yaml`), capped by `LLM_MEM_LIMIT` (default 3g), port bound to loopback. Settings, all off or inert until enabled: `HOMESERVER_LLM_ENABLED` (default false), `HOMESERVER_LLM_BASE_URL`, `HOMESERVER_LLM_MODEL`, `HOMESERVER_LLM_GIST_HOUR_UTC` (default 4), `HOMESERVER_LLM_MAX_PER_NIGHT` (default 50). Measurement procedure and go/no-go checklist: `docs/llm-spike.md`.
 
 Ark (offline Wikipedia via `compose.kiwix.yaml`, `deploy/ark-fetch.sh`, `HOMESERVER_ARK_URL`, blank = off): `docs/ark.md`.
+Detour price (cheap errands on the drive home; Day card, brief line, Hub data panels): `docs/detour.md`, wiki page `Detour price`.
 
 ### Plain-text life (daily markdown files)
 

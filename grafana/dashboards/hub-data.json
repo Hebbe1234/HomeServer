@@ -6161,6 +6161,76 @@
           "rawSql": "SELECT payload->>'label' AS verdict, count(*) AS epics\nFROM grafana_records\nWHERE source = 'autopsy' AND kind = 'verdict'\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 142,
+      "type": "timeseries",
+      "title": "Detour: places priced per day",
+      "description": "Errand places the afternoon job priced against the drive home, per day, and how many of them were cheap enough to show (at or under the threshold, 6 min by default). Counts only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 650
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) AS \"priced\",\n       count(*) FILTER (WHERE (payload->>'extra_seconds')::numeric <= 360) AS \"cheap (6 min or less)\"\nFROM grafana_records\nWHERE source = 'detour' AND kind = 'detour' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 143,
+      "type": "timeseries",
+      "title": "Detour: median extra minutes",
+      "description": "Median extra drive time on the way home for the errand places priced each day. Minutes only, no place names.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 658
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "m"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY (payload->>'extra_seconds')::numeric / 60) AS \"median extra minutes\"\nFROM grafana_records\nWHERE source = 'detour' AND kind = 'detour' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

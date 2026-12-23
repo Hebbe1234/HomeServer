@@ -101,3 +101,18 @@ def get_detours(repo: Repository, settings: Settings, clock: Clock) -> list[Deto
     except Exception:
         logger.warning("detour: could not load today's detours", exc_info=True)
         return []
+
+
+def detour_line(stops: list[DetourStop]) -> str | None:
+    """One brief line about the cheapest detour; None when there is none."""
+    if not stops:
+        return None
+    best = min(stops, key=lambda s: (s.extra_minutes, s.place))
+    errands = sum(len(s.tasks) for s in stops if s.place in best.stop)
+    minutes = round(best.extra_minutes)
+    errand_text = "1 errand" if errands == 1 else f"{errands} errands"
+    return f"Detour: {best.place} +{minutes} min on the drive home, {errand_text} in one stop."
+
+
+def get_detour_line(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    return detour_line(get_detours(repo, settings, clock))
