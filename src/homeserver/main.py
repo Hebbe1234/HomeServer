@@ -100,6 +100,7 @@ from homeserver.api.shipped import router as shipped_router
 from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
+from homeserver.api.squeeze import router as squeeze_router
 from homeserver.api.streaming import router as streaming_router
 from homeserver.api.subscriptions import router as subscriptions_router
 from homeserver.api.tap import router as tap_router
@@ -625,7 +626,11 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
     )
     if settings.squeeze_enabled:
         registry.register(
-            SqueezeSource(settings.squeeze_interval_minutes, settings.squeeze_max_age_minutes)
+            SqueezeSource(
+                settings.squeeze_interval_minutes,
+                settings.squeeze_max_age_minutes,
+                squeeze_dir=Path(settings.squeeze_dir) if settings.squeeze_dir else None,
+            )
         )
     if open_repo is not None:
         registry.register(
@@ -1121,6 +1126,7 @@ def create_app(
     app.include_router(source_badges_router)
     app.include_router(sources_router)
     app.include_router(server_health_router)
+    app.include_router(squeeze_router)
     app.include_router(oauth_google_router)
     app.include_router(auth_router)
     app.include_router(admin_router)

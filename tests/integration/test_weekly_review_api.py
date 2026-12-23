@@ -461,3 +461,23 @@ async def test_review_has_no_lumps_line_for_a_flat_history(app: FastAPI, session
     body = (await get(app, {"week_start": "2026-11-16"})).json()
 
     assert body["lumps_line"] is None
+
+
+async def test_review_names_the_top_squeezer(app: FastAPI, session: Session) -> None:
+    repo = Repository(session)
+    for h in range(8):
+        at = NOW - timedelta(hours=h)
+        payload = {"swap_total_bytes": 4_000_000_000, "swap_used_bytes": 3_800_000_000}
+        repo.upsert_record(Record("squeeze", "pressure", at.isoformat(), payload, at))
+    session.flush()
+
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    assert body["squeeze_line"].startswith("Top squeezer: swap above 80% for 6 h")
+    assert "cheapest fix" in body["squeeze_line"]
+
+
+async def test_review_has_no_squeeze_line_on_a_healthy_box(app: FastAPI) -> None:
+    body = (await get(app, {"week_start": "2026-11-16"})).json()
+
+    assert body["squeeze_line"] is None

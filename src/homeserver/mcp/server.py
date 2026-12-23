@@ -76,6 +76,7 @@ from homeserver.api.ship_clock import ShipClockOut
 from homeserver.api.shipped import WEEK_PATTERN, ShippedOut
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
+from homeserver.api.squeeze import build_squeeze
 from homeserver.api.streaming import StreamingNow
 from homeserver.api.subscriptions import Subscriptions
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
@@ -1608,6 +1609,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         result = await asyncio.to_thread(load)
         return ServerHealth.from_result(result).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_squeeze() -> dict[str, Any]:
+        """How squeezed the home server is: the newest memory/IO pressure, swap and agent numbers
+        (`pressure`), the Docker build cache and per-container memory against its limit
+        (`ledger`, null until the daily sampler has run), the 7-day swap and build cache `trend`,
+        and `verdict` (the top squeezer, such as swap or build cache, with its cheapest fix; null
+        when the box is healthy). Numbers and container names only."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return build_squeeze(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_runway() -> list[dict[str, Any]]:

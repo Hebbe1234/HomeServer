@@ -104,6 +104,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_commute": ToolTag("personal", ("commute",)),
     "get_commute_causes": ToolTag("personal", ("commute",)),
     "get_server_health_status": ToolTag("public", ("server",)),
+    "get_squeeze": ToolTag("public", ("squeeze",)),
     "get_runway": ToolTag("public", ("runway",)),
     "get_box_pet": ToolTag("public", ("server",)),
     "get_company": ToolTag("personal", ("network", "gcal")),
