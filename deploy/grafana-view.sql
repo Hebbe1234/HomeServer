@@ -234,6 +234,23 @@ BEGIN
   END IF;
 END $$;
 
+-- Agent traffic light (#1642): one row per tick a cron agent skipped (records agent_runs /
+-- agent_skip from gate-skips.log). Time, agent, level and the reason class only; the reason
+-- text itself is never stored in the record and is not selected here.
+CREATE OR REPLACE VIEW grafana_agent_skip AS
+  SELECT observed_at,
+         payload->>'agent' AS agent,
+         payload->>'level' AS level,
+         payload->>'reason_class' AS reason_class
+  FROM records
+  WHERE source = 'agent_runs' AND kind = 'agent_skip';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_agent_skip TO grafana_ro;
+  END IF;
+END $$;
+
 -- Slow drives (#1221): one row per explained slow drive from the nightly job (records
 -- commute / slow_drive). Direction, minutes lost, cause kind and venue only; the cause label (it
 -- can carry an event title) stays out.

@@ -5858,6 +5858,74 @@
           "rawSql": "SELECT payload->>'name' AS feature,\n       (payload->>'registered')::boolean AS registered,\n       (payload->>'parked')::boolean AS parked,\n       (payload->>'regressed')::boolean AS regressed,\n       (payload->>'dark_days')::int AS dark_days,\n       payload->>'first_dark' AS first_dark,\n       payload->'missing' AS missing\nFROM (SELECT DISTINCT ON (payload->>'name') payload\n      FROM grafana_records\n      WHERE source = 'dark_launches' AND kind = 'snapshot'\n      ORDER BY payload->>'name', observed_at DESC) s\nORDER BY registered, dark_days DESC, feature"
         }
       ]
+    },
+    {
+      "id": 134,
+      "type": "timeseries",
+      "title": "Agent skips: per day by agent",
+      "description": "Ticks a cron agent skipped because the traffic light was not green, per day and agent.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 618
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       agent AS metric,\n       count(*) AS skips\nFROM grafana_agent_skip\nWHERE $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 135,
+      "type": "timeseries",
+      "title": "Agent skips: per day by reason class",
+      "description": "The same skips per day by reason class (memory, swap, deploy, running, budget); never the reason text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 618
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       reason_class AS metric,\n       count(*) AS skips\nFROM grafana_agent_skip\nWHERE $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
