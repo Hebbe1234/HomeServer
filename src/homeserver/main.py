@@ -42,6 +42,7 @@ from homeserver.api.commute import router as commute_router
 from homeserver.api.company import router as company_router
 from homeserver.api.contrarian import router as contrarian_router
 from homeserver.api.cooling_off import router as cooling_off_router
+from homeserver.api.dark_launches import router as dark_launches_router
 from homeserver.api.day_kinds import router as day_kinds_router
 from homeserver.api.dead_series import router as dead_series_router
 from homeserver.api.dev_activity import router as dev_activity_router
@@ -1048,6 +1049,7 @@ def create_app(
     app.include_router(dev_activity_router)
     app.include_router(ship_clock_router)
     app.include_router(unblock_router)
+    app.include_router(dark_launches_router)
     app.include_router(shipped_router)
     app.include_router(agent_yield_router)
     app.include_router(agent_gate_router)

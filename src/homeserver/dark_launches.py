@@ -10,12 +10,14 @@ off" can be shown.
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from homeserver.core.config import Settings
 from homeserver.sources.base import Record
 from homeserver.sources.garmin.auth import garmin_enabled
 from homeserver.store.db import OpenRepo
+from homeserver.store.repo import Repository
 
 SOURCE = "dark_launches"
 KIND = "snapshot"
@@ -233,3 +235,64 @@ def record_snapshot(
             records.append(rec)
         repo.session.commit()
     return records
+
+
+@dataclass(frozen=True)
+class DarkItem:
+    name: str
+    missing: tuple[str, ...]
+    dark_days: int
+    regressed: bool
+    owner_step: str
+    issue: int | None
+
+
+@dataclass(frozen=True)
+class DarkReport:
+    items: tuple[DarkItem, ...]
+    parked: int
+    total: str
+
+
+NO_SNAPSHOT = "No snapshot yet: the hub records one at start-up."
+NOTHING_DARK = "Nothing built is waiting to be switched on."
+
+
+def total_line(items: Sequence[DarkItem]) -> str:
+    if not items:
+        return NOTHING_DARK
+    longest = max(i.dark_days for i in items)
+    unit = "day" if longest == 1 else "days"
+    return f"{len(items)} built but not running; longest dark {longest} {unit}"
+
+
+def latest_report(repo: Repository) -> DarkReport:
+    """Dark entries of the newest snapshot, longest dark first; parked ones only count."""
+    latest: dict[str, tuple[str, dict[str, Any]]] = {}
+    for rec in repo.list_records(SOURCE, KIND):
+        name, _, day = rec.external_id.partition("|")
+        if day and (name not in latest or day > latest[name][0]):
+            latest[name] = (day, rec.payload)
+    if not latest:
+        return DarkReport((), 0, NO_SNAPSHOT)
+    newest = max(day for day, _ in latest.values())
+    items: list[DarkItem] = []
+    parked = 0
+    for name, (day, p) in latest.items():
+        if day != newest or p.get("registered"):
+            continue
+        if p.get("parked"):
+            parked += 1
+            continue
+        items.append(
+            DarkItem(
+                name,
+                tuple(p.get("missing", [])),
+                int(p.get("dark_days", 0)),
+                bool(p.get("regressed")),
+                str(p.get("owner_step", "")),
+                p.get("issue"),
+            )
+        )
+    items.sort(key=lambda i: (-i.dark_days, i.name))
+    return DarkReport(tuple(items), parked, total_line(items))

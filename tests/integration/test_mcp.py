@@ -119,6 +119,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "search_backlog",
         "get_ship_clock",
         "get_unblock",
+        "get_dark_launches",
         "get_shipped",
         "get_agent_yield",
         "get_fjord",
