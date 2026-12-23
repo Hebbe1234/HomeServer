@@ -5994,6 +5994,139 @@
           "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       COALESCE(max(dark_days) FILTER (WHERE dark AND NOT parked), 0) AS longest_dark_days\nFROM grafana_dark_launch\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 138,
+      "type": "timeseries",
+      "title": "Squeeze: memory pressure (PSI)",
+      "description": "Linux memory pressure (PSI avg10, percent of time stalled) per hour: some = at least one task waited, full = all tasks waited. Numbers only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 634
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       memory_some_avg10 AS \"some\",\n       memory_full_avg10 AS \"full\"\nFROM grafana_squeeze\nWHERE kind = 'pressure' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 139,
+      "type": "timeseries",
+      "title": "Squeeze: swap used and agent processes",
+      "description": "Swap in use per hour (percent of swap; the squeezer rule flags 80% for 6 hours) and the number of running claude agent processes on the right axis.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 634
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "agent processes"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "max",
+                "value": null
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       swap_used_pct AS \"swap used %\",\n       agent_processes AS \"agent processes\"\nFROM grafana_squeeze\nWHERE kind = 'pressure' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 140,
+      "type": "timeseries",
+      "title": "Squeeze: Docker build cache against cap",
+      "description": "Docker build cache and the part of it that is reclaimable, sampled daily, against the default 10 GB cap (BUILD_CACHE_CAP_GB; the line is the default, not your .env value). Bytes only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 642
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decbytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       build_cache_bytes AS \"build cache\",\n       build_cache_reclaimable_bytes AS \"reclaimable\",\n       10000000000 AS \"cap (default 10 GB)\"\nFROM grafana_squeeze\nWHERE kind = 'ledger' AND $__timeFilter(observed_at)\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

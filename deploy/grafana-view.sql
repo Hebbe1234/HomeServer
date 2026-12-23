@@ -511,3 +511,34 @@ BEGIN
     GRANT SELECT ON grafana_dark_launch TO grafana_ro;
   END IF;
 END $$;
+
+-- Squeeze gauge (#1533): numbers only. Hourly pressure rows (kind 'pressure': memory PSI some/full
+-- avg10, swap used %, agent process count) and daily Docker ledger rows (kind 'ledger': build cache
+-- bytes and reclaimable bytes). The ledger's per-container memory is left out on purpose, so no
+-- container name, command line or path can reach Grafana.
+CREATE OR REPLACE VIEW grafana_squeeze AS
+  SELECT date_trunc('hour', observed_at) AS observed_at,
+         'pressure'::text AS kind,
+         (payload->>'memory_some_avg10')::float AS memory_some_avg10,
+         (payload->>'memory_full_avg10')::float AS memory_full_avg10,
+         round((100.0 * (payload->>'swap_used_bytes')::numeric
+                / NULLIF((payload->>'swap_total_bytes')::numeric, 0)), 1)::float AS swap_used_pct,
+         (payload->>'claude_processes')::int AS agent_processes,
+         NULL::bigint AS build_cache_bytes,
+         NULL::bigint AS build_cache_reclaimable_bytes
+  FROM records
+  WHERE source = 'squeeze' AND kind = 'pressure'
+  UNION ALL
+  SELECT date_trunc('day', observed_at),
+         'ledger',
+         NULL, NULL, NULL, NULL,
+         (payload->>'build_cache_bytes')::bigint,
+         (payload->>'build_cache_reclaimable_bytes')::bigint
+  FROM records
+  WHERE source = 'squeeze' AND kind = 'docker_ledger';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_squeeze TO grafana_ro;
+  END IF;
+END $$;
