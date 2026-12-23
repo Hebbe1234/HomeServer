@@ -11,6 +11,7 @@ export interface AgentYieldRow {
   created_issues: number;
   tokens_per_merged_pr: number | null;
   idle_burn_runs: number;
+  skipped_ticks?: number;
 }
 export interface AgentYield {
   approximate: boolean;

@@ -50,6 +50,7 @@ class AgentYieldOut(BaseModel):
     created_issues: int
     tokens_per_merged_pr: int | None
     idle_burn_runs: int
+    skipped_ticks: int
     weeks: list[WeekYieldOut]
 
 

@@ -14,6 +14,7 @@ from homeserver.agent_gate import WEEK, BudgetVerdict, UsageBucket, budget_verdi
 from homeserver.agent_yield import (
     MEDIAN_WINDOW,
     RunWindow,
+    SkipTick,
     UsageHour,
     YieldEvent,
     YieldResult,
@@ -1568,6 +1569,10 @@ def get_agent_yield(
         YieldEvent(e.kind, e.number, e.occurred_at, e.needs_human)
         for e in repo.list_ship_events(since)
     ]
+    skips = [
+        SkipTick(str(r.payload.get("agent", "")), r.observed_at)
+        for r in repo.list_records("agent_runs", "agent_skip", since=since)
+    ]
     return compute_yield(
         runs,
         [UsageHour(h, n) for h, n in usage.items()],
@@ -1575,6 +1580,7 @@ def get_agent_yield(
         now,
         days,
         ZoneInfo(settings.timezone),
+        skips,
     )
 
 

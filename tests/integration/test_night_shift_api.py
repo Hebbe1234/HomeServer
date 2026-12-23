@@ -109,3 +109,19 @@ async def test_field_warnings_listed_when_a_field_went_empty(
     [w] = body["field_warnings"]
     assert w["text"] == "garmin: resting_hr empty for 3 days, was 97% filled"
     assert w["source"] == "garmin"
+
+
+async def test_agent_skips_give_one_line_and_no_new_records_row(
+    database_url: str, session: Session
+) -> None:
+    repo = Repository(session)
+    for i, cls in enumerate(["swap", "swap", "memory"]):
+        at = NOW - timedelta(hours=i + 1)
+        payload = {"agent": "autopilot", "at": at.isoformat(), "level": "red", "reason_class": cls}
+        repo.upsert_record(Record("agent_runs", "agent_skip", f"autopilot|{at}", payload, at))
+    session.flush()
+    app = _app(database_url, session)
+    body = (await get(app)).json()
+    app.state.engine.dispose()
+    assert [x["text"] for x in body["agent_skips"]] == ["autopilot skipped 3 ticks: swap, memory"]
+    assert "new_records" not in body

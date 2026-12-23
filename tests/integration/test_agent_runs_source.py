@@ -47,3 +47,31 @@ async def test_missing_directory_is_idle_not_an_error(session: Session, tmp_path
     assert repo.list_records("agent_runs", "agent_run") == []
     status = repo.get_status("agent_runs")
     assert status is not None and status.last_error is None
+
+
+async def test_skip_log_becomes_agent_skip_records_once(session: Session, tmp_path: Path) -> None:
+    repo = Repository(session)
+    shutil.copytree(FIXTURES, tmp_path, dirs_exist_ok=True)
+    source = AgentRunsSource(tmp_path, 60, 240)
+
+    await run_source(source, repo, FixedClock(NOW))
+    await run_source(source, repo, FixedClock(NOW))
+    rows = repo.list_records("agent_runs", "agent_skip")
+    assert len(rows) == 4  # malformed lines ignored, re-poll adds nothing
+    by_key = {r.external_id: r.payload for r in rows}
+    assert by_key["autopilot|2026-12-09T10:00:02+00:00"] == {
+        "agent": "autopilot",
+        "at": "2026-12-09T10:00:02+00:00",
+        "level": "red",
+        "reason_class": "swap",
+    }
+    assert {p["reason_class"] for p in by_key.values()} == {"memory", "swap", "running"}
+    assert len(repo.list_records("agent_runs", "agent_run")) == 8  # the log is not a run
+
+
+async def test_missing_skip_log_is_not_a_failure(session: Session, tmp_path: Path) -> None:
+    repo = Repository(session)
+    await run_source(AgentRunsSource(tmp_path, 60, 240), repo, FixedClock(NOW))
+    assert repo.list_records("agent_runs", "agent_skip") == []
+    status = repo.get_status("agent_runs")
+    assert status is not None and status.last_error is None

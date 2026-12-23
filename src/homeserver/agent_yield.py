@@ -7,6 +7,8 @@ timestamps fall inside the run window plus a short grace for the janitor/merger 
 never text.
 """
 
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -52,6 +54,14 @@ class YieldEvent:
 
 
 @dataclass(frozen=True)
+class SkipTick:
+    """A tick the traffic light skipped (time only; the reason class is not needed here)."""
+
+    agent: str
+    at: datetime
+
+
+@dataclass(frozen=True)
 class RunYield:
     agent: str
     start: datetime
@@ -91,6 +101,7 @@ class AgentYield:
     tokens_per_merged_pr: int | None
     idle_burn_runs: int
     weeks: list[WeekYield] = field(default_factory=list)
+    skipped_ticks: int = 0  # ticks the traffic light skipped inside the window
 
 
 @dataclass(frozen=True)
@@ -129,6 +140,7 @@ def compute_yield(
     now: datetime,
     days: int,
     tz: ZoneInfo,
+    skips: Sequence[SkipTick] = (),
 ) -> YieldResult:
     """Per-run yield for the last `days`, plus per-agent and per-week aggregates.
 
@@ -186,7 +198,8 @@ def compute_yield(
     rows.sort(key=lambda x: (x.start, x.agent))
 
     agents: list[AgentYield] = []
-    for agent in sorted({x.agent for x in rows}):
+    skipped = Counter(k.agent for k in skips if since <= k.at <= now)
+    for agent in sorted({x.agent for x in rows} | set(skipped)):
         mine = [x for x in rows if x.agent == agent]
         weeks: list[WeekYield] = []
         for wk in sorted({_week_start(x.start, tz) for x in mine}):
@@ -216,6 +229,7 @@ def compute_yield(
                 _ratio(total, merged),
                 sum(1 for x in mine if x.idle_burn),
                 weeks,
+                skipped[agent],
             )
         )
     return YieldResult(rows, agents, True, NOTE)

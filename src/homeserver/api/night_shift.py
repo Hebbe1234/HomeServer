@@ -59,6 +59,13 @@ class ExposureOut(BaseModel):
     text: str
 
 
+class SkipLineOut(BaseModel):
+    agent: str
+    ticks: int
+    reasons: list[str]
+    text: str
+
+
 class NightShiftOut(BaseModel):
     """Empty groups are left out of the response."""
 
@@ -71,6 +78,7 @@ class NightShiftOut(BaseModel):
     failing: list[FailingOut] | None = None
     field_warnings: list[FieldWarningOut] | None = None
     exposure: list[ExposureOut] | None = None
+    agent_skips: list[SkipLineOut] | None = None
 
     @classmethod
     def from_result(cls, r: NightShift) -> "NightShiftOut":
@@ -98,6 +106,11 @@ class NightShiftOut(BaseModel):
                     client=t.client, tool=t.tool, sensitivity=t.sensitivity, at=t.at, text=t.text
                 )
                 for t in r.exposure
+            ]
+            or None,
+            agent_skips=[
+                SkipLineOut(agent=k.agent, ticks=k.ticks, reasons=k.reasons, text=k.text)
+                for k in r.agent_skips
             ]
             or None,
         )
