@@ -172,6 +172,51 @@ test_prune_failure_does_not_fail_deploy() {
   assert_err_has "image prune failed" || return 1
 }
 
+test_builder_prune_runs_with_default_cap_after_deploy() {
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_has '^docker builder prune -f --keep-storage 10GB$' || return 1
+  assert_out_has 'pruned build cache: 2500000000 bytes' || return 1
+  local up bp
+  up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
+  bp=$(grep -n '^docker builder prune' "$LOG" | head -1 | cut -d: -f1)
+  [ "$up" -lt "$bp" ] || fail "builder prune must follow compose up" || return 1
+}
+
+test_builder_prune_cap_read_from_env_file() {
+  echo 'BUILD_CACHE_CAP_GB=4' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  assert_log_has '^docker builder prune -f --keep-storage 4GB$' || return 1
+}
+
+test_builder_prune_cap_zero_skips() {
+  echo 'BUILD_CACHE_CAP_GB=0' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_lacks 'builder prune' || return 1
+}
+
+test_builder_prune_junk_cap_falls_back_to_default() {
+  echo 'BUILD_CACHE_CAP_GB=lots' >"$DEPLOY_DIR/.env"
+  run_deploy "$NEW"
+  assert_log_has '^docker builder prune -f --keep-storage 10GB$' || return 1
+}
+
+test_builder_prune_failure_does_not_fail_or_roll_back() {
+  export BUILDER_PRUNE_FAIL=1
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
+  assert_out_has "deployed $NEW" || return 1
+  assert_err_has "builder prune failed" || return 1
+  assert_log_lacks "^git checkout --detach $PREV_SHA$" || return 1
+}
+
+test_builder_prune_not_called_when_deploy_fails() {
+  export HEALTH_BODY=''
+  run_deploy "$NEW"
+  assert_log_lacks 'builder prune' || return 1
+}
+
 test_git_unreadable_mentions_runner_user() {
   export GIT_BROKEN=1
   run_deploy "$NEW"
