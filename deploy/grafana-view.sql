@@ -491,3 +491,23 @@ BEGIN
     GRANT SELECT ON grafana_sealed_evening TO grafana_ro;
   END IF;
 END $$;
+
+-- Dark launches (#1544): one row per optional feature and start-up snapshot (dark_launches /
+-- snapshot). The feature name, whether it is dark (not registered), how long, whether it went
+-- dark after being on, and whether the owner parked it. Never the missing setting names, the
+-- owner step or the issue number.
+CREATE OR REPLACE VIEW grafana_dark_launch AS
+  SELECT payload->>'name' AS name,
+         observed_at,
+         NOT COALESCE((payload->>'registered')::boolean, false) AS dark,
+         COALESCE((payload->>'dark_days')::int, 0) AS dark_days,
+         COALESCE((payload->>'regressed')::boolean, false) AS regressed,
+         COALESCE((payload->>'parked')::boolean, false) AS parked
+  FROM records
+  WHERE source = 'dark_launches' AND kind = 'snapshot';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_dark_launch TO grafana_ro;
+  END IF;
+END $$;

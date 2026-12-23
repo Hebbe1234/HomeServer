@@ -279,6 +279,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Sealed evening: status and rating per month",
         "Agent skips: per day by agent",
         "Agent skips: per day by reason class",
+        "Dark launches: entries dark over time",
+        "Dark launches: longest dark in days",
     }
 
 
@@ -333,6 +335,7 @@ READABLE = {
     "grafana_backlog_search",
     "grafana_triage_stop",
     "grafana_sealed_evening",
+    "grafana_dark_launch",
     "grafana_agent_skip",
 }
 
@@ -1570,3 +1573,21 @@ def test_agent_skip_view_and_panels_expose_no_reason_text() -> None:
         assert "FROM grafana_agent_skip" in target["rawSql"]
         assert "$__timeFilter(observed_at)" in target["rawSql"]
     assert "agent" in by_agent["rawSql"] and "reason_class" in by_reason["rawSql"]
+
+
+def test_dark_launch_view_and_panels_read_the_view_without_setting_names() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_dark_launch") :].split(";")[0]
+    assert "source = 'dark_launches'" in view and "SELECT *" not in view
+    for banned in ("missing", "owner_step", "issue", "payload,"):
+        assert banned not in view
+    assert "GRANT SELECT ON grafana_dark_launch TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    over_time = panels["Dark launches: entries dark over time"]["targets"][0]
+    longest = panels["Dark launches: longest dark in days"]["targets"][0]
+    for target in (over_time, longest):
+        assert target["format"] == "time_series"
+        assert "FROM grafana_dark_launch" in target["rawSql"]
+        assert "$__timeFilter(observed_at)" in target["rawSql"]
+        assert "NOT parked" in target["rawSql"]
+    assert "count(" in over_time["rawSql"] and "max(dark_days)" in longest["rawSql"]
