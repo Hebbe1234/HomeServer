@@ -2409,6 +2409,7 @@ class BriefResult:
     horizon: "Horizon | None" = None  # None without fresh calendar data
     tripwires: list[str] = field(default_factory=list)  # texts of fired, not yet shown tripwires
     errand_walk: str | None = None  # library errand walk suggestion, only when there is one
+    detour: str | None = None  # best drive-home detour line (#1553), only when there is one
     unusual: str | None = None  # 'Unusual for the season: ...', only when today is unusual
     library_event: str | None = None  # best free library event matched to pickups or reading
     library_renew: list[str] = field(default_factory=list)  # behind loans that can be renewed
@@ -2559,6 +2560,16 @@ def _brief_errand_walk(repo: Repository, settings: Settings, clock: Clock) -> st
         return get_errand_walk_text(repo, settings, clock)
     except Exception:  # optional garnish: never reported as a missing section
         logger.warning("brief: errand walk failed", exc_info=True)
+        return None
+
+
+def _brief_detour(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    from homeserver.detour_today import get_detour_line  # detour_today imports this module
+
+    try:
+        return get_detour_line(repo, settings, clock)
+    except Exception:  # optional garnish: never reported as a missing section
+        logger.warning("brief: detour failed", exc_info=True)
         return None
 
 
@@ -2739,6 +2750,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         sky=extras["sky"],
         quest=_brief_quest(repo, settings, clock),
         errand_walk=_brief_errand_walk(repo, settings, clock),
+        detour=_brief_detour(repo, settings, clock),
         dossier_lines=_safe_dossier_lines(repo, settings, clock),
         horizon=_safe_horizon(repo, settings, clock),
         tripwires=_safe_tripwire_texts(repo),

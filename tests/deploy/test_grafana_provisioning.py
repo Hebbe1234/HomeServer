@@ -285,6 +285,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Squeeze: swap used and agent processes",
         "Squeeze: Docker build cache against cap",
         "Idea autopsy: verdicts per epic",
+        "Detour: places priced per day",
+        "Detour: median extra minutes",
     }
 
 
@@ -1629,3 +1631,15 @@ def test_autopsy_is_whitelisted_and_its_panel_shows_verdict_counts_only() -> Non
     raw = panels["Idea autopsy: verdicts per epic"]["targets"][0]["rawSql"]
     assert "FROM grafana_records" in raw and "source = 'autopsy'" in raw
     assert "payload->>'label'" in raw and "title" not in raw
+
+
+def test_detour_panels_read_the_whitelisted_daily_record_without_place_names() -> None:
+    assert "detour" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title in ("Detour: places priced per day", "Detour: median extra minutes"):
+        target = panels[title]["targets"][0]
+        assert target["format"] == "time_series"
+        assert "FROM grafana_records" in target["rawSql"]
+        assert "source = 'detour'" in target["rawSql"]
+        assert "payload->>'place'" not in target["rawSql"]
+        assert "$__timeFilter(observed_at)" in target["rawSql"]

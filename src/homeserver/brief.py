@@ -214,6 +214,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((2.2, renew_line))
     if brief.errand_walk is not None:
         out.append((2.5, brief.errand_walk))
+    if brief.detour is not None:
+        out.append((2.6, brief.detour))
     if brief.library_event is not None:
         out.append((3.8, brief.library_event))
     if brief.unblock is not None:
