@@ -87,3 +87,21 @@ async def test_mcp_matches_rest(app: FastAPI, session: Session) -> None:  # noqa
     assert tools["get_agent_yield"].annotations is not None
     assert tools["get_agent_yield"].annotations.read_only_hint is True
     assert datetime(2026, 1, 1, tzinfo=UTC) < NOW
+
+
+async def test_skipped_ticks_counted_per_agent(app: FastAPI, session: Session) -> None:  # noqa: F811
+    seed(session)
+    repo = Repository(session)
+    for h in (1, 2, 3):
+        at = NOW - timedelta(hours=h)
+        payload = {
+            "agent": "autopilot",
+            "at": at.isoformat(),
+            "level": "red",
+            "reason_class": "swap",
+        }
+        repo.upsert_record(Record("agent_runs", "agent_skip", f"autopilot|{at}", payload, at))
+    session.flush()
+    body = (await get(app, "/agents/yield?days=7")).json()
+    assert body["agents"][0]["skipped_ticks"] == 3
+    assert len(body["runs"]) == 1

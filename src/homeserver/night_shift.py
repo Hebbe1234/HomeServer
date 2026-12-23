@@ -6,6 +6,7 @@ New records leave out housekeeping kinds (samples, snapshots, run logs, readings
 Empty groups stay empty lists here; the API layer omits them.
 """
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -25,8 +26,8 @@ MAX_SHIPPED = 50
 # stay in the database but never count as "new" for the owner.
 HOUSEKEEPING_KINDS = frozenset(
     {
-        "agent_run", "backup_size_sample", "current", "days_left", "dev_activity", "device",
-        "drive_time", "kp", "merged_pr", "metrics", "observation", "observed_hours",
+        "agent_run", "agent_skip", "backup_size_sample", "current", "days_left", "dev_activity",
+        "device", "drive_time", "kp", "merged_pr", "metrics", "observation", "observed_hours",
         "presence_change", "spot_price", "usage_hour", "usage_offset",
     }
 )  # fmt: skip
@@ -84,6 +85,27 @@ class FirstTouch:
 
 
 @dataclass(frozen=True)
+class AgentSkip:
+    """A tick an agent skipped because the traffic light was not green (reason class only)."""
+
+    agent: str
+    at: datetime
+    reason_class: str
+
+
+@dataclass(frozen=True)
+class SkipLine:
+    agent: str
+    ticks: int
+    reasons: list[str]  # classes, most frequent first
+
+    @property
+    def text(self) -> str:
+        noun = "tick" if self.ticks == 1 else "ticks"
+        return f"{self.agent} skipped {self.ticks} {noun}: {', '.join(self.reasons)}"
+
+
+@dataclass(frozen=True)
 class NightShift:
     since: datetime  # effective start, after clamping
     until: datetime
@@ -94,6 +116,7 @@ class NightShift:
     failing: list[Failure] = field(default_factory=list)
     field_warnings: list[FieldWarning] = field(default_factory=list)
     exposure: list[FirstTouch] = field(default_factory=list)
+    agent_skips: list[SkipLine] = field(default_factory=list)
 
 
 def clamp_since(since: datetime, now: datetime) -> tuple[datetime, bool]:
@@ -118,6 +141,17 @@ def failing_now(statuses: Sequence[SourceStatus]) -> list[Failure]:
     ]
 
 
+def skip_lines(skips: Sequence[AgentSkip], since: datetime, now: datetime) -> list[SkipLine]:
+    by_agent: dict[str, Counter[str]] = {}
+    for k in skips:
+        if since < k.at <= now:
+            by_agent.setdefault(k.agent, Counter())[k.reason_class] += 1
+    return [
+        SkipLine(a, sum(c.values()), [r for r, _ in sorted(c.items(), key=lambda x: (-x[1], x[0]))])
+        for a, c in sorted(by_agent.items())
+    ]
+
+
 def build_night_shift(
     since: datetime,
     now: datetime,
@@ -127,6 +161,7 @@ def build_night_shift(
     statuses: Sequence[SourceStatus],
     field_warnings: Sequence[FieldWarning] = (),
     first_touches: Sequence[FirstTouch] = (),
+    agent_skips: Sequence[AgentSkip] = (),
 ) -> NightShift:
     effective, clamped = clamp_since(since, now)
     failing = failing_now(statuses)
@@ -152,6 +187,7 @@ def build_night_shift(
         exposure=sorted(
             (t for t in first_touches if effective < t.at <= now), key=lambda t: (t.at, t.client)
         ),
+        agent_skips=skip_lines(agent_skips, effective, now),
     )
 
 
@@ -191,6 +227,15 @@ def _recoveries(repo: Repository, since: datetime) -> list[Recovery]:
     return found
 
 
+def _skips(repo: Repository, since: datetime) -> list[AgentSkip]:
+    found: list[AgentSkip] = []
+    for r in repo.list_records("agent_runs", "agent_skip", since=since):
+        agent, cls = r.payload.get("agent"), r.payload.get("reason_class")
+        if isinstance(agent, str) and isinstance(cls, str):
+            found.append(AgentSkip(agent, r.observed_at, cls))
+    return found
+
+
 def get_night_shift(
     repo: Repository, settings: Settings, clock: Clock, since: datetime
 ) -> NightShift:
@@ -208,4 +253,5 @@ def get_night_shift(
             FirstTouch(p.token_name, p.tool, p.sensitivity, p.first_at)
             for p in repo.new_mcp_pairs(effective, now, SENSITIVE)
         ],
+        _skips(repo, effective),
     )

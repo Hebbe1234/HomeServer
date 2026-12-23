@@ -95,3 +95,28 @@ def test_housekeeping_records_are_not_news() -> None:
         ("ynab", "transaction"),
         ("storygraph", "book"),
     ]
+
+
+def test_skips_become_one_line_per_agent_since_the_window_start() -> None:
+    from homeserver.night_shift import AgentSkip
+
+    def skip(agent: str, hours_ago: float, cls: str) -> AgentSkip:
+        return AgentSkip(agent, NOW - timedelta(hours=hours_ago), cls)
+
+    skips = [
+        skip("autopilot", 1, "swap"),
+        skip("autopilot", 2, "swap"),
+        skip("autopilot", 3, "memory"),
+        skip("autopilot", 30, "deploy"),  # before the window
+        skip("ideas", 4, "running"),
+    ]
+    result = build_night_shift(SINCE, NOW, [], [], [], [], agent_skips=skips)
+    assert [s.text for s in result.agent_skips] == [
+        "autopilot skipped 3 ticks: swap, memory",
+        "ideas skipped 1 tick: running",
+    ]
+
+
+def test_no_skips_no_line_and_skip_records_are_not_news() -> None:
+    result = build_night_shift(SINCE, NOW, [], [("agent_runs", "agent_skip", 3)], [], [])
+    assert result.agent_skips == [] and result.new_records == []

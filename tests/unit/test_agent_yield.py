@@ -148,3 +148,24 @@ def test_review_line_none_without_runs_and_mentions_idle_burn() -> None:
     usage = [UsageHour(t(2 + i, 4), 1_000_000) for i in range(3)] + [UsageHour(t(8, 4), 4_000_000)]
     line = yield_review_text(compute_yield(runs, usage, [], NOW, 28, TZ))
     assert line is not None and line.endswith("1 idle-burn run")
+
+
+def test_skipped_ticks_per_agent_within_the_window() -> None:
+    from homeserver.agent_yield import SkipTick
+
+    skips = [
+        SkipTick("autopilot", t(9, 8)),
+        SkipTick("autopilot", t(9, 9)),
+        SkipTick("autopilot", t(9, 10)),
+        SkipTick("autopilot", t(1, 10)),  # before the 7-day window
+        SkipTick("ideas", t(8, 10)),
+    ]
+    out = compute_yield([run("autopilot", t(9, 10))], [], [], NOW, 7, TZ, skips)
+    by = {a.agent: a for a in out.agents}
+    assert by["autopilot"].skipped_ticks == 3 and by["autopilot"].runs == 1
+    assert by["ideas"].skipped_ticks == 1 and by["ideas"].runs == 0
+
+
+def test_no_skips_gives_zero() -> None:
+    out = compute_yield([run("autopilot", t(9, 10))], [], [], NOW, 7, TZ)
+    assert out.agents[0].skipped_ticks == 0

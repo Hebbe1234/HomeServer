@@ -76,3 +76,48 @@ def parse_run(name: str, lines: Iterable[str], tz: ZoneInfo | None = None) -> Ag
             if at is not None:
                 end, code = at, int(e.group(2))
     return AgentRun(agent, start.astimezone(UTC), end and end.astimezone(UTC), code)
+
+
+# gate-skips.log lines (deploy/agent-gate.sh): "<ISO time> skip <agent> <level> <reason>"
+SKIP_LOG_NAME = "gate-skips.log"
+SKIP_CLASSES = ("memory", "swap", "deploy", "running", "budget")
+_SKIP = re.compile(r"^(\S+) skip ([a-z][a-z0-9_-]{0,30}) (amber|red) (.+?)\s*$")
+# First matching phrase wins; the reason text is reduced to the class, numbers are dropped.
+_REASON_CLASSES = (
+    ("deploy", "deploy"),
+    ("budget", "budget"),
+    ("memory pressure", "memory"),
+    ("swap", "swap"),
+    ("claude process", "running"),
+)
+
+
+@dataclass(frozen=True)
+class AgentSkip:
+    """One tick an agent skipped because the traffic light was not green. No reason text."""
+
+    agent: str
+    at: datetime
+    level: str
+    reason_class: str
+
+
+def reason_class(reason: str) -> str | None:
+    """memory|swap|deploy|running|budget from the first recognisable reason, else None."""
+    for part in reason.split(","):
+        low = part.lower()
+        for needle, cls in _REASON_CLASSES:
+            if needle in low:
+                return cls
+    return None
+
+
+def parse_skip_line(line: str) -> AgentSkip | None:
+    m = _SKIP.match(line)
+    if m is None:
+        return None
+    at = _iso(m.group(1))
+    cls = reason_class(m.group(4))
+    if at is None or cls is None:
+        return None
+    return AgentSkip(m.group(2), at.astimezone(UTC), m.group(3), cls)
