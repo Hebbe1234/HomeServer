@@ -1,0 +1,49 @@
+# Shipped epics and the cards / MCP tools they put in front of the owner (#1550, idea autopsy).
+# card names are the `card` ids in ui_event_daily; tool names as in mcp_call_daily.
+epics:
+  - epic: 1526
+    title: Sealed evening
+    closed: 2026-12-23
+    keys:
+      - {kind: card, name: sealed}
+      - {kind: mcp_tool, name: get_sealed}
+  - epic: 1533
+    title: Squeeze gauge
+    closed: 2026-12-23
+    keys:
+      - {kind: mcp_tool, name: get_squeeze}
+  - epic: 1544
+    title: Dark launches
+    closed: 2026-12-23
+    keys:
+      - {kind: mcp_tool, name: get_dark_launches}
+  - epic: 1489
+    title: Unblock desk
+    closed: 2026-12-15
+    keys:
+      - {kind: mcp_tool, name: get_unblock}
+  - epic: 1437
+    title: Contrarian pick
+    closed: 2026-12-14
+    keys:
+      - {kind: mcp_tool, name: get_contrarian_pick}
+  - epic: 1348
+    title: Company ledger
+    closed: 2026-12-12
+    keys:
+      - {kind: mcp_tool, name: get_company}
+  - epic: 1275
+    title: Dead series
+    closed: 2026-12-12
+    keys:
+      - {kind: mcp_tool, name: get_dead_series}
+  - epic: 1531
+    title: Lumpy months
+    closed: 2026-12-22
+    keys:
+      - {kind: mcp_tool, name: get_lumps}
+  - epic: 1293
+    title: Subscription pulse
+    closed: 2026-12-13
+    keys:
+      - {kind: mcp_tool, name: get_subscriptions}
