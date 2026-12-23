@@ -66,6 +66,12 @@ class SkipLineOut(BaseModel):
     text: str
 
 
+class SqueezeOut(BaseModel):
+    kind: str
+    name: str
+    text: str
+
+
 class NightShiftOut(BaseModel):
     """Empty groups are left out of the response."""
 
@@ -79,6 +85,7 @@ class NightShiftOut(BaseModel):
     field_warnings: list[FieldWarningOut] | None = None
     exposure: list[ExposureOut] | None = None
     agent_skips: list[SkipLineOut] | None = None
+    squeeze: SqueezeOut | None = None
 
     @classmethod
     def from_result(cls, r: NightShift) -> "NightShiftOut":
@@ -113,6 +120,9 @@ class NightShiftOut(BaseModel):
                 for k in r.agent_skips
             ]
             or None,
+            squeeze=SqueezeOut(kind=r.squeeze.kind, name=r.squeeze.name, text=r.squeeze.text)
+            if r.squeeze
+            else None,
         )
 
 

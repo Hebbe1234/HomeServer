@@ -51,6 +51,7 @@ from homeserver.shipped_job import load_shipped, week_key
 from homeserver.slow_drives_job import get_commute_causes
 from homeserver.sources.base import Record
 from homeserver.sources.commute.windows import parse_windows
+from homeserver.squeeze import get_squeeze
 from homeserver.store.repo import Repository
 from homeserver.week_margin import review_margin_line, stored_history
 from homeserver.week_plans import week_plans_line
@@ -152,6 +153,7 @@ class WeeklyReview:
     third_time_line: str | None = None  # 'Tredje gang: 5 kort, ...'; None without stop answers
     lumps_line: str | None = None  # 'Næste store udgiftsmåned: ...'; None unless a month is lumpy
     dark_launch_line: str | None = None  # 'Built, not running: newly dark X'; None unless changed
+    squeeze_line: str | None = None  # 'Top squeezer: swap ...; cheapest fix: ...'; None if healthy
 
 
 def last_full_week_start(today: date) -> date:
@@ -526,6 +528,12 @@ def slow_drive_review_line(repo: Repository, clock: Clock) -> str | None:
     return "Repeat slow drives: " + "; ".join(parts)
 
 
+def squeeze_review_line(repo: Repository, settings: Settings, clock: Clock) -> str | None:
+    """The top squeezer of the box and its cheapest fix; None when nothing squeezes."""
+    verdict = get_squeeze(repo, settings, clock).verdict
+    return f"Top squeezer: {verdict.text}" if verdict else None
+
+
 def horizon_review_line(
     snapshots: list[Record], repo: Repository, settings: Settings, week_start: date
 ) -> str | None:
@@ -840,4 +848,5 @@ def get_weekly_review(
         third_time_line(repo, start, end),
         lumps_review_line(get_lumps(repo, settings, clock)),
         dark_launch_review_line(repo, week_start, today),
+        squeeze_review_line(repo, settings, clock),
     )

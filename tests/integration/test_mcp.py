@@ -96,6 +96,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_task_history",
         "get_electricity_prices",
         "get_server_health_status",
+        "get_squeeze",
         "get_runway",
         "get_data_diet",
         "get_daily_brief",
@@ -642,6 +643,17 @@ async def test_get_server_health_status_without_data_is_warn(app: FastAPI) -> No
     assert result.structured_content is not None
     assert result.structured_content["status"] == "warn"
     assert result.structured_content["problems"][0]["message"] == "no metrics yet"
+
+
+async def test_get_squeeze_on_an_empty_box_has_no_verdict(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_squeeze", {})
+
+    assert result.is_error is False
+    body = result.structured_content
+    assert body is not None
+    assert body["verdict"] is None
+    assert body["pressure"] is None and body["ledger"] is None
 
 
 async def test_get_daily_brief_with_no_data_is_not_an_error(app: FastAPI) -> None:

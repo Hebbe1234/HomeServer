@@ -16,6 +16,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.field_warnings import FieldWarning, get_field_warnings
 from homeserver.sources.base import SourceStatus
+from homeserver.squeeze import Squeezer, new_squeezer
 from homeserver.store.repo import RECOVERY_KIND, RECOVERY_SOURCE, Repository
 
 MAX_LOOKBACK = timedelta(days=14)
@@ -117,6 +118,7 @@ class NightShift:
     field_warnings: list[FieldWarning] = field(default_factory=list)
     exposure: list[FirstTouch] = field(default_factory=list)
     agent_skips: list[SkipLine] = field(default_factory=list)
+    squeeze: Squeezer | None = None  # the top squeezer, only when it is new since `since`
 
 
 def clamp_since(since: datetime, now: datetime) -> tuple[datetime, bool]:
@@ -162,6 +164,7 @@ def build_night_shift(
     field_warnings: Sequence[FieldWarning] = (),
     first_touches: Sequence[FirstTouch] = (),
     agent_skips: Sequence[AgentSkip] = (),
+    squeeze: Squeezer | None = None,
 ) -> NightShift:
     effective, clamped = clamp_since(since, now)
     failing = failing_now(statuses)
@@ -188,6 +191,7 @@ def build_night_shift(
             (t for t in first_touches if effective < t.at <= now), key=lambda t: (t.at, t.client)
         ),
         agent_skips=skip_lines(agent_skips, effective, now),
+        squeeze=squeeze,
     )
 
 
@@ -254,4 +258,5 @@ def get_night_shift(
             for p in repo.new_mcp_pairs(effective, now, SENSITIVE)
         ],
         _skips(repo, effective),
+        new_squeezer(repo, settings, now, effective),
     )

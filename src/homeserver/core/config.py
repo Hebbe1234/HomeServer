@@ -319,6 +319,12 @@ class Settings(BaseSettings):
     squeeze_dir: str | None = None
     # Build cache cap in GB: the deploy prunes down to it; the squeezer rule flags a cache above it.
     build_cache_cap_gb: int = Field(default=10, ge=0)
+    # Squeezer rule: swap at or above squeeze_swap_pct for squeeze_swap_hours; a container above
+    # squeeze_container_pct of its mem_limit; agents holding squeeze_agent_share_pct of tracked RAM.
+    squeeze_swap_hours: int = Field(default=6, gt=0)
+    squeeze_swap_pct: int = Field(default=80, gt=0, le=100)
+    squeeze_container_pct: int = Field(default=90, gt=0, le=100)
+    squeeze_agent_share_pct: int = Field(default=50, gt=0, le=100)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
     server_health_disk_paths: str = "/,/data"
     # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.

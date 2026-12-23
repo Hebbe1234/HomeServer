@@ -125,3 +125,44 @@ async def test_agent_skips_give_one_line_and_no_new_records_row(
     app.state.engine.dispose()
     assert [x["text"] for x in body["agent_skips"]] == ["autopilot skipped 3 ticks: swap, memory"]
     assert "new_records" not in body
+
+
+def _swap_series(session: Session, pct: float, hours: int = 8, end: datetime = NOW) -> None:
+    repo = Repository(session)
+    for h in range(hours):
+        at = end - timedelta(hours=h)
+        used = int(4_000_000_000 * pct / 100)
+        payload = {"swap_total_bytes": 4_000_000_000, "swap_used_bytes": used}
+        repo.upsert_record(Record("squeeze", "pressure", at.isoformat(), payload, at))
+    session.flush()
+
+
+async def test_healthy_box_has_no_squeeze_line(database_url: str, session: Session) -> None:
+    _swap_series(session, 20)
+    app = _app(database_url, session)
+    response = await get(app, "?since=2026-12-01T00:00:00Z")
+    app.state.engine.dispose()
+
+    assert "squeeze" not in response.json()
+
+
+async def test_new_swap_squeeze_gets_a_line(database_url: str, session: Session) -> None:
+    _swap_series(session, 90)
+    app = _app(database_url, session)
+    response = await get(app, "?since=2026-12-01T00:00:00Z")
+    app.state.engine.dispose()
+
+    squeeze = response.json()["squeeze"]
+    assert squeeze["kind"] == "swap"
+    assert "swap above 80% for 6 h" in squeeze["text"]
+
+
+async def test_squeeze_that_was_already_there_is_not_repeated(
+    database_url: str, session: Session
+) -> None:
+    _swap_series(session, 90, hours=40)  # high for the whole window, also at `since`
+    app = _app(database_url, session)
+    response = await get(app, "?since=2026-12-01T04:00:00Z")
+    app.state.engine.dispose()
+
+    assert "squeeze" not in response.json()
