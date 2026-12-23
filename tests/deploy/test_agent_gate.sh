@@ -12,7 +12,11 @@ setup_gate_env() {
   : >"$LOG"
   export PROC_DIR="$TMP/proc" DEPLOY_LOCK="$TMP/deploy.lock" AGENT_LOG_DIR="$TMP/logs"
   export PGREP="$TMP/pgrep" CLAUDE_COUNT=0
-  unset AGENT_GATE_LIGHT AGENT_GATE_ALWAYS
+  unset AGENT_GATE_LIGHT AGENT_GATE_ALWAYS AGENT_GATE_BUDGET_URL
+  export CURL="$TMP/curl" CURL_BODY='' CURL_RC=0
+  # shellcheck disable=SC2016 # expanded when the stub runs
+  printf '#!/usr/bin/env bash\necho "$*" >>"$LOG"\nprintf "%%s" "$CURL_BODY"\nexit "$CURL_RC"\n' >"$CURL"
+  chmod +x "$CURL"
   mkdir -p "$PROC_DIR/pressure"
   : >"$DEPLOY_LOCK"
   # shellcheck disable=SC2016 # expanded when the stub runs
@@ -147,6 +151,58 @@ test_thresholds_from_env() {
 test_requires_agent_name() {
   run_gate
   [ "$RC" -eq 2 ] || fail "rc $RC" || return 1
+}
+
+test_budget_url_unset_never_calls_curl() {
+  export CURL_BODY='{"verdict":"red","reason":"x"}'
+  run_gate autopilot
+  [ "$RC" -eq 0 ] || fail "rc $RC" || return 1
+  [ ! -s "$LOG" ] || fail "curl was called" || return 1
+}
+
+test_budget_red_blocks_and_logs_reason() {
+  export AGENT_GATE_BUDGET_URL=http://hub/agent-gate/budget
+  export CURL_BODY='{"verdict":"red","reason":"5-hour token budget used 120% (limit reached)","five_hour_tokens":1,"week_tokens":2}'
+  run_gate autopilot
+  [ "$RC" -eq 1 ] || fail "rc $RC" || return 1
+  grep -q '^red .*5-hour token budget' "$TMP/out" || fail "not red/budget" || return 1
+  grep -q -- '--max-time 2 http://hub/agent-gate/budget' "$LOG" || fail "curl args" || return 1
+  grep -q ' skip autopilot red .*budget' "$AGENT_LOG_DIR/gate-skips.log" || fail "log" || return 1
+}
+
+test_budget_amber_skips_heavy_but_not_light() {
+  export AGENT_GATE_BUDGET_URL=http://hub/b
+  export CURL_BODY='{"verdict":"amber","reason":"7-day token budget used 85%"}'
+  run_gate autopilot
+  [ "$RC" -eq 1 ] || fail "heavy rc $RC" || return 1
+  grep -q '^amber .*budget' "$TMP/out" || fail "not amber" || return 1
+  run_gate janitor
+  [ "$RC" -eq 0 ] || fail "light rc $RC" || return 1
+}
+
+test_budget_worse_of_two_wins() {
+  export AGENT_GATE_BUDGET_URL=http://hub/b
+  export CURL_BODY='{"verdict":"amber","reason":"7-day token budget used 85%"}'
+  set_psi 40.00
+  run_gate autopilot
+  grep -q '^red .*pressure' "$TMP/out" || fail "not red" || return 1
+}
+
+test_budget_green_and_failures_do_not_block() {
+  export AGENT_GATE_BUDGET_URL=http://hub/b
+  export CURL_BODY='{"verdict":"green","reason":"budget check off"}'
+  run_gate autopilot
+  [ "$RC" -eq 0 ] || fail "green rc $RC" || return 1
+  export CURL_BODY='not json at all' 
+  run_gate autopilot
+  [ "$RC" -eq 0 ] || fail "bad json rc $RC" || return 1
+  export CURL_BODY='' CURL_RC=7
+  run_gate autopilot
+  [ "$RC" -eq 0 ] || fail "hub down rc $RC" || return 1
+  export CURL_BODY='{"verdict":"purple","reason":"?"}' CURL_RC=0
+  run_gate autopilot
+  [ "$RC" -eq 0 ] || fail "unknown verdict rc $RC" || return 1
+  [ "$(skip_lines)" -eq 0 ] || fail "logged" || return 1
 }
 
 failed=0

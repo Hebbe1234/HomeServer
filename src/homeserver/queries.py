@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from homeserver.agent_gate import WEEK, BudgetVerdict, UsageBucket, budget_verdict
 from homeserver.agent_yield import (
     MEDIAN_WINDOW,
     RunWindow,
@@ -1574,6 +1575,22 @@ def get_agent_yield(
         now,
         days,
         ZoneInfo(settings.timezone),
+    )
+
+
+def get_agent_gate_budget(repo: Repository, settings: Settings, clock: Clock) -> BudgetVerdict:
+    """Traffic-light verdict from the stored hourly Claude usage against the optional limits."""
+    now = clock.now()
+    hours: dict[datetime, int] = {}
+    for r in repo.list_records("claude_usage", "usage_hour", since=now - WEEK):
+        c = _usage_counts(r.payload)
+        n = c["input"] + c["output"] + c["cache_write"]
+        hours[r.observed_at] = hours.get(r.observed_at, 0) + n
+    return budget_verdict(
+        [UsageBucket(h, n) for h, n in hours.items()],
+        now,
+        settings.agent_gate_5h_tokens,
+        settings.agent_gate_7d_tokens,
     )
 
 

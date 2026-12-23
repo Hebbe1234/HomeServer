@@ -220,6 +220,9 @@ class Settings(BaseSettings):
     agent_log_dir: str | None = None
     agent_runs_interval_minutes: int = Field(default=60, gt=0)
     agent_runs_max_age_minutes: int = Field(default=240, gt=0)
+    # Optional token budget for the agent traffic light (#1639); unset = the check is off.
+    agent_gate_5h_tokens: int | None = Field(default=None, gt=0)
+    agent_gate_7d_tokens: int | None = Field(default=None, gt=0)
     claude_usage_interval_minutes: int = Field(default=10, gt=0)
     claude_usage_max_age_minutes: int = Field(default=120, gt=0)
     # Price overrides for the usage cost ESTIMATE, as JSON in HOMESERVER_CLAUDE_USAGE_PRICES:
