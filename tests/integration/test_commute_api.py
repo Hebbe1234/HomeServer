@@ -172,7 +172,10 @@ async def test_mcp_matches_rest(app: FastAPI, session: Session) -> None:
         result = await client.call_tool("get_commute", {"days": 15})
 
     assert result.is_error is False
-    assert result.structured_content == rest
+    assert result.structured_content is not None
+    mcp = dict(result.structured_content)
+    assert mcp.pop("detours") == []  # the optional MCP-only field; /commute is unchanged
+    assert mcp == rest
 
 
 async def test_mcp_unavailable_when_empty(app: FastAPI) -> None:
@@ -289,7 +292,8 @@ async def test_rest_cause_from_stored_record_and_mcp_same(app: FastAPI, session:
     assert rest["directions"][0]["cause"] == "Ice hockey at Gigantium 17:30"
     async with connect(app) as client:
         result = await client.call_tool("get_commute", {})
-    assert result.structured_content == rest
+    assert result.structured_content is not None
+    assert {k: v for k, v in result.structured_content.items() if k != "detours"} == rest
 
 
 async def test_causes_empty_history(app: FastAPI) -> None:

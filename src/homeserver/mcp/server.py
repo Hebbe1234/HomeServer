@@ -35,6 +35,7 @@ from homeserver.api.cooling_off import add_wish as add_cooling_wish
 from homeserver.api.cooling_off import answer_wish as answer_cooling_wish
 from homeserver.api.dark_launches import DarkLaunchesOut, build_dark_launches
 from homeserver.api.day_kinds import build_day_kinds
+from homeserver.api.detour import build_detours
 from homeserver.api.dev_activity import DevActivity
 from homeserver.api.edition import build_edition_out
 from homeserver.api.errata import ErrataOut, build_errata
@@ -1559,25 +1560,28 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         much_slower, lighter; null when not live) and next_typical (what the next commute window
         usually takes and its worst half hour), with as_of and a stale flag. Each direction also
         has `cause` (why a slow drive is slow, "no known cause" when nothing matches, null when
-        the drive is not slow) and `minutes_lost`."""
+        the drive is not slow) and `minutes_lost`. `detours` lists errands that cost almost
+        nothing on today's drive home (place, tasks, extra_minutes, stop); empty when none."""
         if not 1 <= days <= 90:
             raise ValueError("days must be between 1 and 90")
 
-        def load() -> tuple[Any, dict[str, Any], str | None]:
+        def load() -> tuple[Any, dict[str, Any], str | None, list[Any]]:
             with deps.open_repo() as repo:
                 status = repo.get_status("commute")
                 error = status.last_error if status else None
                 found = get_commute(repo, deps.settings, deps.clock, days)
                 causes = commute_causes(repo, deps.settings, found) if found else {}
-                return found, causes, error
+                detours = build_detours(repo, deps.settings, deps.clock)
+                return found, causes, error, detours
 
-        result, causes, last_error = await asyncio.to_thread(load)
+        result, causes, last_error, detours = await asyncio.to_thread(load)
         if result is None:
             unavailable: dict[str, Any] = {"available": False, "reason": "no commute data yet"}
             if last_error:
                 unavailable["last_error"] = last_error
             return unavailable
         data = Commute.from_result(result, causes).model_dump(mode="json")
+        data["detours"] = [d.model_dump(mode="json") for d in detours]
         if last_error:
             data["last_error"] = last_error
         return data
