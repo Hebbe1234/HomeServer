@@ -19,6 +19,7 @@ from homeserver.almanac_job import make_almanac_verification_job
 from homeserver.api.activities import router as activities_router
 from homeserver.api.admin import router as admin_router
 from homeserver.api.admin_tap import router as admin_tap_router
+from homeserver.api.agent_gate import router as agent_gate_router
 from homeserver.api.agent_yield import router as agent_yield_router
 from homeserver.api.almanac import router as almanac_router
 from homeserver.api.ark import router as ark_router
@@ -1049,6 +1050,7 @@ def create_app(
     app.include_router(unblock_router)
     app.include_router(shipped_router)
     app.include_router(agent_yield_router)
+    app.include_router(agent_gate_router)
     app.include_router(taste_router)
     app.include_router(claude_usage_router)
     app.include_router(budget_router)

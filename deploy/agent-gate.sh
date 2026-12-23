@@ -7,7 +7,10 @@
 #        claude processes. Light agents (AGENT_GATE_LIGHT) still run; heavy ones skip.
 # AGENT_GATE_ALWAYS agents treat red as green. Every non-green decision is appended to
 # $AGENT_LOG_DIR/gate-skips.log as "<ISO time> skip <agent> <level> <reason>".
-# Test overrides: PROC_DIR, DEPLOY_LOCK, PGREP.
+# Optional token budget: when AGENT_GATE_BUDGET_URL is set (e.g. http://127.0.0.1:8000/agent-gate/budget)
+# the hub's verdict is fetched with curl --max-time 2 and the worse of the two lights wins; an
+# unreachable hub or unreadable JSON counts as green.
+# Test overrides: PROC_DIR, DEPLOY_LOCK, PGREP, CURL.
 set -uo pipefail
 
 agent=${1:-}
@@ -16,6 +19,8 @@ agent=${1:-}
 PROC_DIR=${PROC_DIR:-/proc}
 DEPLOY_LOCK=${DEPLOY_LOCK:-/opt/homeserver/.deploy.lock}
 PGREP=${PGREP:-pgrep}
+CURL=${CURL:-curl}
+AGENT_GATE_BUDGET_URL=${AGENT_GATE_BUDGET_URL:-}
 GATE_PSI_RED=${GATE_PSI_RED:-25}
 GATE_PSI_AMBER=${GATE_PSI_AMBER:-10}
 GATE_SWAP_RED=${GATE_SWAP_RED:-90}
@@ -67,6 +72,18 @@ n=$("$PGREP" -c -x claude 2>/dev/null || true)
 n=${n:-0}
 [[ "$n" =~ ^[0-9]+$ ]] || n=0
 [ "$n" -lt "$GATE_CLAUDE_AMBER" ] || amber+=("$n claude processes running")
+
+# optional token budget from the hub (fails open)
+if [ -n "$AGENT_GATE_BUDGET_URL" ]; then
+  body=$("$CURL" -s -f --max-time 2 "$AGENT_GATE_BUDGET_URL" 2>/dev/null || true)
+  b_level=$(printf '%s' "$body" | sed -n 's/.*"verdict" *: *"\([a-z]*\)".*/\1/p')
+  b_reason=$(printf '%s' "$body" | sed -n 's/.*"reason" *: *"\([^"]*\)".*/\1/p')
+  b_reason=${b_reason:-token budget}
+  case "$b_level" in
+    red) red+=("$b_reason") ;;
+    amber) amber+=("$b_reason") ;;
+  esac
+fi
 
 join() { local IFS=,; echo "$*"; }
 
