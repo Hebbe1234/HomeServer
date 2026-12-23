@@ -5926,6 +5926,74 @@
           "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       reason_class AS metric,\n       count(*) AS skips\nFROM grafana_agent_skip\nWHERE $__timeFilter(observed_at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 136,
+      "type": "timeseries",
+      "title": "Dark launches: entries dark over time",
+      "description": "Number of optional features built but not running per day (parked ones left out), from the start-up snapshots.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 626
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) FILTER (WHERE dark AND NOT parked) AS dark_entries\nFROM grafana_dark_launch\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 137,
+      "type": "timeseries",
+      "title": "Dark launches: longest dark in days",
+      "description": "Days the longest-dark feature (parked ones left out) had been dark at each start-up snapshot.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 626
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       COALESCE(max(dark_days) FILTER (WHERE dark AND NOT parked), 0) AS longest_dark_days\nFROM grafana_dark_launch\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

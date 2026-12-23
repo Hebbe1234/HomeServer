@@ -11,7 +11,9 @@ says whether the feature is registered, or dark with the missing setting names (
   The payload holds `registered`, `missing`, `parked`, `owner_step`, `first_dark`, `dark_days`
   (days since the current dark streak began) and `regressed` (dark now, registered in an
   earlier snapshot).
-- The Hub data dashboard shows the latest snapshot per entry.
+- The Hub data dashboard shows the latest snapshot per entry, plus the number of dark entries and
+  the longest dark over time (view `grafana_dark_launch`, no setting names).
+  Wiki page: Source-Dark-launches.
 - Adding an optional source: add an `Entry` here; the guard test in
   `tests/unit/test_dark_launches.py` fails when the entry and `main.py` disagree.
 - `GET /dark-launches` and the MCP tool `get_dark_launches` return the dark entries of the newest
