@@ -1,0 +1,17 @@
+{
+  "formatVersion": "0.0.12",
+  "routes": [
+    {
+      "summary": {
+        "lengthInMeters": 18912,
+        "travelTimeInSeconds": 1440,
+        "trafficDelayInSeconds": 180,
+        "trafficLengthInMeters": 2100,
+        "departureTime": "2026-11-24T16:00:00+01:00",
+        "arrivalTime": "2026-11-24T16:24:00+01:00",
+        "noTrafficTravelTimeInSeconds": 1260
+      },
+      "legs": []
+    }
+  ]
+}
