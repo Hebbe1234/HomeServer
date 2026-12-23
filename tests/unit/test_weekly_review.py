@@ -1023,3 +1023,42 @@ def test_dead_series_rows_come_from_the_pending_candidates(
 
 def test_dead_series_is_empty_without_candidates() -> None:
     assert _review([]).dead_series == []
+
+
+def _dark_snap(name: str, day: str, registered: bool, parked: bool = False) -> Record:
+    payload = {"name": name, "registered": registered, "parked": parked, "missing": []}
+    at = datetime.fromisoformat(f"{day}T07:00:00+00:00")
+    return Record("dark_launches", "snapshot", f"{name}|{day}", payload, at)
+
+
+def test_dark_launch_line_names_newly_dark_and_newly_lit_entries() -> None:
+    records = [
+        _dark_snap("garmin", "2026-11-15", registered=True),  # day before the review week
+        _dark_snap("ark", "2026-11-15", registered=False),
+        _dark_snap("garmin", "2026-11-22", registered=False),
+        _dark_snap("ark", "2026-11-22", registered=True),
+    ]
+    assert _review(records).dark_launch_line == (
+        "Built, not running: newly dark garmin; no longer dark ark"
+    )
+
+
+def test_dark_launch_line_omitted_when_the_dark_set_is_unchanged() -> None:
+    records = [
+        _dark_snap("garmin", "2026-11-15", registered=False),
+        _dark_snap("garmin", "2026-11-22", registered=False),
+        _dark_snap("ark", "2026-11-15", registered=True),
+        _dark_snap("ark", "2026-11-22", registered=True),
+    ]
+    assert _review(records).dark_launch_line is None
+    assert _review([]).dark_launch_line is None
+
+
+def test_dark_launch_line_needs_a_snapshot_from_before_the_week_and_ignores_parked() -> None:
+    first = [_dark_snap("garmin", "2026-11-22", registered=False)]
+    assert _review(first).dark_launch_line is None  # nothing to compare with yet
+    parked = [
+        _dark_snap("ark", "2026-11-15", registered=False),
+        _dark_snap("ark", "2026-11-22", registered=False, parked=True),
+    ]
+    assert _review(parked).dark_launch_line == "Built, not running: no longer dark ark"
