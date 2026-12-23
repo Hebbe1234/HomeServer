@@ -277,6 +277,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Backlog map: searches per day",
         "Third-time stop: answers per week",
         "Sealed evening: status and rating per month",
+        "Agent skips: per day by agent",
+        "Agent skips: per day by reason class",
     }
 
 
@@ -331,6 +333,7 @@ READABLE = {
     "grafana_backlog_search",
     "grafana_triage_stop",
     "grafana_sealed_evening",
+    "grafana_agent_skip",
 }
 
 
@@ -1551,3 +1554,19 @@ def test_dark_launches_panel_reads_the_latest_snapshot_per_feature() -> None:
     assert "source = 'dark_launches'" in sql and "kind = 'snapshot'" in sql
     assert "DISTINCT ON" in sql and "dark_days" in sql and "missing" in sql
     assert "dark_launches" in _whitelisted_sources()
+
+
+def test_agent_skip_view_and_panels_expose_no_reason_text() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_agent_skip") :].split(";")[0]
+    assert "kind = 'agent_skip'" in view and "SELECT *" not in view
+    assert "'reason'" not in view
+    assert "GRANT SELECT ON grafana_agent_skip TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    by_agent = panels["Agent skips: per day by agent"]["targets"][0]
+    by_reason = panels["Agent skips: per day by reason class"]["targets"][0]
+    for target in (by_agent, by_reason):
+        assert target["format"] == "time_series"
+        assert "FROM grafana_agent_skip" in target["rawSql"]
+        assert "$__timeFilter(observed_at)" in target["rawSql"]
+    assert "agent" in by_agent["rawSql"] and "reason_class" in by_reason["rawSql"]
