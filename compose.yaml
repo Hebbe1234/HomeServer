@@ -97,6 +97,9 @@ services:
       HOMESERVER_CLAUDE_USAGE_DIR: ${HOMESERVER_CLAUDE_USAGE_DIR:+/claude-projects}
       HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES: ${HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES:-10}
       HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES: ${HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES:-120}
+      # Squeeze gauge: daily Docker ledger written by deploy/squeeze-sample.sh; unset means idle.
+      HOMESERVER_SQUEEZE_DIR: ${HOMESERVER_SQUEEZE_DIR:+/squeeze}
+      HOMESERVER_BUILD_CACHE_CAP_GB: ${BUILD_CACHE_CAP_GB:-10}
       # Retyped (weekly local scan of your own typed prompts); off unless set to true in .env.
       HOMESERVER_RETYPED_ENABLED: ${HOMESERVER_RETYPED_ENABLED:-false}
       # The scheduled agents' run logs (mounted read-only below); the agent_runs source is idle
@@ -172,6 +175,8 @@ services:
       - ${HOMESERVER_VAULT_HOST_DIR:-/opt/homeserver-vault}:/data/vault
       # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
       - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
+      # Squeeze gauge Docker ledger (squeeze-docker.json), read-only. Off unless the variable is set.
+      - ${HOMESERVER_SQUEEZE_DIR:-/dev/null}:/squeeze:ro
       # Run logs of the scheduled Claude agents, read-only, for the agent_runs source.
       - ${HOMESERVER_AGENT_LOG_DIR_HOST:-/var/log/homeserver-agents}:/agent-logs:ro
     depends_on:

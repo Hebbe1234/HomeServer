@@ -311,6 +311,11 @@ class Settings(BaseSettings):
     squeeze_enabled: bool = True
     squeeze_interval_minutes: int = Field(default=60, gt=0)
     squeeze_max_age_minutes: int = Field(default=180, gt=0)
+    # Dir with squeeze-docker.json, written daily by deploy/squeeze-sample.sh (read-only mount).
+    # Unset means the Docker ledger is idle.
+    squeeze_dir: str | None = None
+    # Build cache cap in GB: the deploy prunes down to it; the squeezer rule flags a cache above it.
+    build_cache_cap_gb: int = Field(default=10, ge=0)
     server_health_max_age_minutes: int = Field(default=15, gt=0)
     server_health_disk_paths: str = "/,/data"
     # Hourly snapshot of the runway (days left per expirable), kept for the Grafana chart.
@@ -538,6 +543,7 @@ class Settings(BaseSettings):
         "garmin_email",
         "garmin_password",
         "claude_usage_dir",
+        "squeeze_dir",
         "mail_imap_host",
         "mail_imap_user",
         "mail_imap_password",

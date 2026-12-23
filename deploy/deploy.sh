@@ -170,11 +170,31 @@ apply_grafana_view() {
     echo "warning: grafana view refresh failed (panels for new sources may show No data; run deploy/grafana-db-reader.sh)" >&2
 }
 
+# Keep the build cache under BUILD_CACHE_CAP_GB (default 10; 0 disables). Never fails a good deploy.
+prune_build_cache() {
+  local cap out total bytes
+  cap=$(env_value BUILD_CACHE_CAP_GB)
+  [[ $cap =~ ^[0-9]+$ ]] || cap=10
+  [ "$cap" -gt 0 ] || return 0
+  if ! out=$(docker builder prune -f --keep-storage "${cap}GB"); then
+    echo "warning: docker builder prune failed (build cache is not reclaimed)" >&2
+    return 0
+  fi
+  total=$(printf '%s\n' "$out" | awk '/^Total:/ {print $2}' | tail -n 1)
+  bytes=$(awk -v t="${total:-0}" 'BEGIN {
+    match(t, /[A-Za-z]+$/); u = tolower(substr(t, RSTART)); n = t + 0
+    if (u == "kb") n *= 1000; else if (u == "mb") n *= 1000^2; else if (u == "gb") n *= 1000^3; else if (u == "tb") n *= 1000^4
+    else if (u == "kib") n *= 1024; else if (u == "mib") n *= 1024^2; else if (u == "gib") n *= 1024^3; else if (u == "tib") n *= 1024^4
+    printf "%.0f", n }') || bytes=0
+  echo "pruned build cache: ${bytes:-0} bytes"
+}
+
 if git checkout --detach "$sha" && pull_images && compose_up && healthy; then
   apply_grafana_view
   echo "deployed $sha"
   # Reclaim the dangling image the rebuild left behind; never fails a good deploy.
   docker image prune -f >/dev/null || echo "warning: docker image prune failed (disk is not reclaimed)" >&2
+  prune_build_cache || true
   exit 0
 fi
 
