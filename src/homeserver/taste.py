@@ -176,6 +176,7 @@ class TasteDecision:
     days_waited: int
     owner_quote: str | None
     sort_at: datetime
+    used: str = "-"  # idea autopsy verdict: keep | unused | too_early | -
 
 
 def render_taste_md(stats: list[ThemeStat], decisions: list[TasteDecision]) -> str:
@@ -205,8 +206,9 @@ def render_taste_md(stats: list[ThemeStat], decisions: list[TasteDecision]) -> s
             lines.append(f"reasons: {counted}")
         for d in notable[:MD_PER_THEME]:
             quote = f' - "{trim_quote(d.owner_quote)}"' if d.owner_quote else ""
+            used = f" [used: {d.used}]" if d.outcome == "approved" else ""
             lines.append(
-                f"- #{d.issue_number} {d.outcome} after {d.days_waited}d: {d.title}{quote}"
+                f"- #{d.issue_number} {d.outcome} after {d.days_waited}d: {d.title}{used}{quote}"
             )
         lines.append("")
     out = ""

@@ -187,3 +187,25 @@ async def test_mcp_matches_rest(app: FastAPI, session: Session) -> None:
     assert result.structured_content == rest
     assert tools["get_taste"].annotations is not None
     assert tools["get_taste"].annotations.read_only_hint is True
+
+
+async def test_used_column_from_autopsy_verdicts(app: FastAPI, session: Session) -> None:
+    from homeserver.sources.base import Record
+
+    seed(session)
+    Repository(session).upsert_record(
+        Record(
+            "autopsy",
+            "verdict",
+            "1",
+            {"epic": 1, "title": "Fuel", "closed": "2026-11-01", "label": "unused", "keys": []},
+            NOW,
+        )
+    )
+    session.commit()
+    data = (await call(app, "GET", "/taste")).json()
+    used = {d["issue_number"]: d["used"] for d in data["recent"]}
+    assert used == {1: "unused", 2: "-", 3: "-", 4: "-"}
+    md = (await call(app, "GET", "/taste.md")).text
+    assert "#1 approved after 5d: Fuel budget card [used: unused]" in md
+    assert "#3 approved after 5d: Cheap spend view [used: -]" in md

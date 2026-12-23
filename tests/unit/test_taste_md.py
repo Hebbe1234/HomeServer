@@ -76,3 +76,11 @@ def test_reasons_are_counted_per_theme_next_to_the_rate() -> None:
 def test_no_reasons_line_without_reasons() -> None:
     md = render_taste_md([stat("money")], [decision(1, "rejected", "nope")])
     assert "reasons:" not in md
+
+
+def test_approved_rows_carry_used_verdict_and_default_dash() -> None:
+    kept = TasteDecision(1, "idea 1", "approved", ["money"], 3, None, T0, "keep")
+    md = render_taste_md([stat("money")], [kept, decision(2, "approved"), decision(3, "rejected")])
+    assert "#1 approved after 3d: idea 1 [used: keep]" in md
+    assert "#2 approved after 3d: idea 2 [used: -]" in md
+    assert "#3 rejected after 3d: idea 3\n" in md

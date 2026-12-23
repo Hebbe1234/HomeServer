@@ -38,3 +38,30 @@ def test_grafana_taste_view_has_outcome_themes_and_dates_only(session: Session) 
     assert all(r.themes == ["money", "brief"] for r in rows)
     flat = repr(rows)
     assert "Secret" not in flat
+
+
+def test_grafana_records_hides_autopsy_titles_and_keys(session: Session) -> None:
+    from homeserver.sources.base import Record
+    from homeserver.store.repo import Repository
+
+    Repository(session).upsert_record(
+        Record(
+            "autopsy",
+            "verdict",
+            "7",
+            {
+                "epic": 7,
+                "title": "Secret epic",
+                "closed": "2026-11-01",
+                "label": "keep",
+                "keys": [{"name": "secret_tool"}],
+            },
+            T,
+        )
+    )
+    session.flush()
+    session.execute(text(Path("deploy/grafana-view.sql").read_text()))
+    row = session.execute(
+        text("SELECT payload FROM grafana_records WHERE source = 'autopsy'")
+    ).one()
+    assert row.payload == {"epic": 7, "closed": "2026-11-01", "label": "keep"}

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, Re
 from pydantic import BaseModel
 
 from homeserver.api.dev_activity import get_repo
+from homeserver.autopsy_job import load_verdicts
 from homeserver.core.clock import Clock
 from homeserver.store.repo import Repository
 from homeserver.taste import (
@@ -45,6 +46,7 @@ class DecisionOut(BaseModel):
     days_waited: int
     owner_quote: str | None
     struck: bool = False
+    used: str = "-"
 
 
 class TasteOut(BaseModel):
@@ -62,6 +64,7 @@ def load(
     stats = theme_stats(TasteRow(list(r.themes), r.outcome, False) for r in live)
     rows = all_rows if include_struck else live
     struck = {r.issue_number for r in all_rows if r.struck}
+    verdicts = {v.epic: v.label for v in load_verdicts(repo)}
     decisions = [
         TasteDecision(
             r.issue_number,
@@ -71,6 +74,7 @@ def load(
             r.days_waited,
             r.owner_quote,
             r.decided_at or r.created_at,
+            verdicts.get(r.issue_number, "-") if r.outcome == "approved" else "-",
         )
         for r in rows
     ]
@@ -94,6 +98,7 @@ def get_taste(repo: Repository, include_struck: bool = False) -> TasteOut:
                 days_waited=d.days_waited,
                 owner_quote=d.owner_quote,
                 struck=d.issue_number in struck,
+                used=d.used,
             )
             for d in recent
         ],

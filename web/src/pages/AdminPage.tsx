@@ -43,6 +43,7 @@ import Papercuts from "../components/Papercuts";
 import TapTags from "../components/TapTags";
 import CirclePeople from "../components/CirclePeople";
 import PruningReview from "../components/PruningReview";
+import IdeaAutopsy from "../components/IdeaAutopsy";
 import Retyped from "../components/Retyped";
 import ShipClockPanel from "../components/ShipClockPanel";
 import UnblockDesk from "../components/UnblockDesk";
@@ -573,6 +574,7 @@ export default function AdminPage() {
       <Papercuts />
       <TapTags />
       <PruningReview />
+      <IdeaAutopsy />
       <Retyped />
       <CirclePeople />
       <UnblockDesk />
