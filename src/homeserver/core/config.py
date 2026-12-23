@@ -121,6 +121,8 @@ class Settings(BaseSettings):
     commute_idle_interval_minutes: int = Field(default=10, gt=0)
     commute_windows: str = personal(DEFAULT_WINDOWS_SPEC)
     commute_max_age_minutes: int = Field(default=1440, gt=0)
+    # Detour price (#1553): show an errand only if the drive home grows by at most this many min.
+    detour_threshold_minutes: int = Field(default=6, gt=0)
     # Eloverblik (Energinet's customer API) smart-meter readings. The refresh token comes from
     # eloverblik.dk (valid one year); both it and the metering point id are needed, blank: off.
     # `meter_extra_dkk_per_kwh` is added per kWh when the tariffs are not known.

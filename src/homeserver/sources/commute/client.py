@@ -28,6 +28,21 @@ async def fetch_drive_time(
 ) -> DriveTime:
     """Current drive time from origin to destination ("lat,lon" strings) with live traffic."""
     url = TOMTOM_ROUTE_URL.format(origin=origin, destination=destination)
+    return _parse(await _get_json(client, url, api_key))
+
+
+async def fetch_route_summary(
+    client: httpx.AsyncClient, api_key: str, points: list[str]
+) -> tuple[int, int]:
+    """(travel seconds with live traffic, length in metres) of a route through the "lat,lon"
+    points in order (first = origin, last = destination, any in between are waypoints)."""
+    url = TOMTOM_ROUTE_URL.format(origin=points[0], destination=":".join(points[1:]))
+    body = await _get_json(client, url, api_key)
+    summary = _route_summary(body)
+    return _seconds(summary, "travelTimeInSeconds"), _seconds(summary, "lengthInMeters")
+
+
+async def _get_json(client: httpx.AsyncClient, url: str, api_key: str) -> object:
     params = {
         "key": api_key,
         "traffic": "true",
@@ -44,16 +59,21 @@ async def fetch_drive_time(
         raise CommuteFetchError(f"tomtom request failed: {type(exc).__name__}") from None
     except ValueError as exc:
         raise CommuteFetchError("tomtom returned a non-JSON body") from exc
-    return _parse(body)
+    return body
 
 
-def _parse(body: object) -> DriveTime:
+def _route_summary(body: object) -> dict[str, object]:
     routes = body.get("routes") if isinstance(body, dict) else None
     if not isinstance(routes, list) or not routes or not isinstance(routes[0], dict):
         raise CommuteFetchError("tomtom response has no routes")
     summary = routes[0].get("summary")
     if not isinstance(summary, dict):
         raise CommuteFetchError("tomtom route has no summary")
+    return summary
+
+
+def _parse(body: object) -> DriveTime:
+    summary = _route_summary(body)
     return DriveTime(
         travel_seconds=_seconds(summary, "travelTimeInSeconds"),
         no_traffic_seconds=_seconds(summary, "noTrafficTravelTimeInSeconds"),
