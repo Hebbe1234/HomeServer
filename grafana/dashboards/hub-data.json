@@ -5824,6 +5824,40 @@
           "rawSql": "SELECT date_trunc('month', created_at) AS time,\n       count(*) FILTER (WHERE status IN ('sealed', 'swapped')) AS \"sealed\",\n       count(*) FILTER (WHERE status = 'revealed') AS \"revealed\",\n       count(*) FILTER (WHERE status = 'rated') AS \"rated\",\n       count(*) FILTER (WHERE status = 'vetoed') AS \"vetoed\",\n       avg(rating) AS \"average rating\"\nFROM grafana_sealed_evening\nWHERE $__timeFilter(created_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 133,
+      "type": "table",
+      "title": "Dark launches: optional features and what they lack",
+      "description": "Latest start-up snapshot per optional feature: whether it is on, the setting names it is missing (never values), how many days it has been dark, whether it was on before and is dark now, and whether the owner parked it.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 608
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'name' AS feature,\n       (payload->>'registered')::boolean AS registered,\n       (payload->>'parked')::boolean AS parked,\n       (payload->>'regressed')::boolean AS regressed,\n       (payload->>'dark_days')::int AS dark_days,\n       payload->>'first_dark' AS first_dark,\n       payload->'missing' AS missing\nFROM (SELECT DISTINCT ON (payload->>'name') payload\n      FROM grafana_records\n      WHERE source = 'dark_launches' AND kind = 'snapshot'\n      ORDER BY payload->>'name', observed_at DESC) s\nORDER BY registered, dark_days DESC, feature"
+        }
+      ]
     }
   ]
 }

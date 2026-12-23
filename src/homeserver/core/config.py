@@ -388,6 +388,9 @@ class Settings(BaseSettings):
     # Ark (issue #1174): offline Wikipedia via kiwix-serve (compose.kiwix.yaml), see docs/ark.md.
     # Base URL of the kiwix-serve instance; blank: Ark is off.
     ark_url: str | None = None
+    # Dark launches (issue #1643): comma separated optional feature names the owner has parked on
+    # purpose; they are reported with parked=true and not counted as dark.
+    dark_launch_parked: str = ""
     # Daily catalog poll (zim size and age); 1440 is the minimum, stale after two days.
     ark_interval_minutes: int = Field(default=1440, ge=1440)
     ark_max_age_minutes: int = Field(default=2880, gt=0)
@@ -508,6 +511,10 @@ class Settings(BaseSettings):
     @property
     def trusted_proxy_host_list(self) -> list[str]:
         return [h.strip() for h in self.trusted_proxy_hosts.split(",") if h.strip()]
+
+    @property
+    def dark_launch_parked_list(self) -> list[str]:
+        return [p.strip() for p in self.dark_launch_parked.split(",") if p.strip()]
 
     @property
     def streaming_my_service_ids(self) -> frozenset[int]:
