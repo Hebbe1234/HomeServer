@@ -1920,6 +1920,13 @@ class Repository:
         )
         return [(d, c, k, int(n)) for d, c, k, n in self._session.execute(stmt)]
 
+    def first_ui_event_day(self) -> date | None:
+        """The earliest day with any UI event roll-up, None when there is none."""
+        return self._session.scalar(select(func.min(UiEventDailyRow.day)))
+
+    def first_mcp_daily_day(self) -> date | None:
+        return self._session.scalar(select(func.min(McpCallDailyRow.day)))
+
     def list_ship_events(self, since: datetime) -> list[AgentShipEventRow]:
         """Merged PRs and closed/created issues from `since` (inclusive), oldest first."""
         stmt = (

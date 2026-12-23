@@ -26,6 +26,7 @@ from homeserver.api.ark import router as ark_router
 from homeserver.api.arr import router as arr_router
 from homeserver.api.attention import router as attention_router
 from homeserver.api.auth import router as auth_router
+from homeserver.api.autopsy import router as autopsy_router
 from homeserver.api.backlog import router as backlog_router
 from homeserver.api.birthdays import router as birthdays_router
 from homeserver.api.books import router as books_router
@@ -123,6 +124,7 @@ from homeserver.api.what_next import router as what_next_router
 from homeserver.api.whats_on import router as whats_on_router
 from homeserver.api.wish_log import router as wish_log_router
 from homeserver.api.worth_it import router as worth_it_router
+from homeserver.autopsy_job import make_autopsy_job
 from homeserver.backlog_job import make_backlog_job
 from homeserver.box_pet_job import make_box_pet_job
 from homeserver.capture_archive import make_capture_archiver
@@ -849,6 +851,7 @@ def create_app(
         if resolved.line_enabled:
             nightly.append(("line_rollup", make_line_rollup_job(open_repo, app_clock), 3))
         nightly.append(("exposure_rollup", make_exposure_job(open_repo, app_clock), 3))
+        nightly.append(("idea_autopsy", make_autopsy_job(resolved, open_repo, app_clock), 5))
         nightly.append(("novelty", make_novelty_job(resolved, open_repo, app_clock), 5))
         nightly.append(("errata_grading", make_grading_job(resolved, open_repo, app_clock), 5))
         nightly.append(("field_fill", make_field_fill_job(resolved, open_repo, app_clock), 6))
@@ -1056,6 +1059,7 @@ def create_app(
     app.include_router(unblock_router)
     app.include_router(dark_launches_router)
     app.include_router(shipped_router)
+    app.include_router(autopsy_router)
     app.include_router(agent_yield_router)
     app.include_router(agent_gate_router)
     app.include_router(taste_router)
