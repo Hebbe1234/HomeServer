@@ -145,6 +145,7 @@ from homeserver.dead_series_admin import make_dead_series_job
 from homeserver.edition_job import make_edition_job
 from homeserver.errata_grading import make_grading_job
 from homeserver.field_fill_job import make_field_fill_job
+from homeserver.folketing import parse_topics
 from homeserver.gap_healer import make_gap_healer_job
 from homeserver.hub_tasks_job import make_hub_tasks_job
 from homeserver.lumps_job import make_lumps_job
@@ -184,6 +185,7 @@ from homeserver.sources.edition.source import EditionSource
 from homeserver.sources.electricity.source import ElectricitySource
 from homeserver.sources.fjord.client import parse_stations
 from homeserver.sources.fjord.source import FjordSource
+from homeserver.sources.folketing.source import FolketingSource
 from homeserver.sources.fuel.source import FuelSource
 from homeserver.sources.garmin.auth import garmin_enabled
 from homeserver.sources.garmin.client import GarminClient
@@ -349,6 +351,17 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.nature_radius_km,
                 settings.nature_interval_minutes,
                 settings.nature_max_age_minutes,
+            )
+        )
+    if settings.folketing_enabled and open_repo is not None:
+        registry.register(
+            FolketingSource(
+                parse_topics(settings.folketing_topics),
+                settings.folketing_interval_minutes,
+                settings.folketing_max_age_minutes,
+                open_repo,
+                SystemClock(),
+                settings.timezone,
             )
         )
     if settings.todoist_token is not None:

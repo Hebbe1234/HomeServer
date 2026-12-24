@@ -357,6 +357,12 @@ class Settings(BaseSettings):
     nature_radius_km: float = Field(default=10.0, gt=0, le=50)
     nature_interval_minutes: int = Field(default=1440, ge=1440)
     nature_max_age_minutes: int = Field(default=2880, gt=0)
+    # Danish Parliament open data (oda.ft.dk, no key): bills touching these topics (comma
+    # separated, case-insensitive substring match; YNAB category names are added). One poll a day.
+    folketing_enabled: bool = True
+    folketing_topics: str = "elafgift,energi,registreringsafgift,bil,bibliotek,Aalborg,husleje"
+    folketing_interval_minutes: int = Field(default=1440, ge=1440)
+    folketing_max_age_minutes: int = Field(default=2880, gt=0)
     # Calendar feed (GET /feed/calendar.ics): which hub-derived events it carries. Library titles
     # are personal, so they stay out of the feed unless feed_include_titles is set.
     feed_include_birthdays: bool = True
