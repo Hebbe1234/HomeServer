@@ -107,6 +107,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_light",
         "get_pocket",
         "get_nature",
+        "get_folketing",
         "get_errata",
         "get_almanac",
         "get_dead_series",
@@ -1350,3 +1351,11 @@ async def test_search_backlog_tool_matches_endpoint_payload(app: FastAPI, sessio
     assert result.is_error is False
     assert result.structured_content == backlog_search_out(Repository(session), "solar panel yield")
     assert result.structured_content["hits"][0]["number"] == 9301  # type: ignore[index]
+
+
+async def test_get_folketing_returns_rest_shape(app: FastAPI) -> None:
+    async with connect(app) as client:
+        result = await client.call_tool("get_folketing", {})
+
+    assert result.is_error is False
+    assert result.structured_content == {"bills": [], "as_of": None}

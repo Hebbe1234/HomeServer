@@ -481,3 +481,48 @@ async def test_review_has_no_squeeze_line_on_a_healthy_box(app: FastAPI) -> None
     body = (await get(app, {"week_start": "2026-11-16"})).json()
 
     assert body["squeeze_line"] is None
+
+
+def _bill(session: Session, bill_id: int, title: str, day: datetime) -> None:
+    payload = {
+        "id": bill_id,
+        "number": f"L {bill_id}",
+        "title": title,
+        "status": "Fremsat",
+        "status_id": 12,
+        "next_vote": "2026-12-02",
+        "matched_topics": ["elafgift"],
+        "changed_at": day.isoformat(),
+    }
+    repo = Repository(session)
+    repo.upsert_record(Record("folketing", "bill", str(bill_id), payload, day))
+
+
+async def test_review_has_no_folketing_line_without_changed_bills(
+    app: FastAPI, session: Session
+) -> None:
+    _bill(session, 1, "Gammelt forslag", datetime(2026, 11, 2, tzinfo=UTC))  # before the week
+
+    assert (await get(app)).json()["folketing_line"] is None
+
+
+async def test_review_folketing_line_for_one_bill(app: FastAPI, session: Session) -> None:
+    _bill(session, 1, "Lov om elafgift", datetime(2026, 11, 18, tzinfo=UTC))
+
+    body = (await get(app)).json()
+
+    assert body["folketing_line"] == (
+        "Folketinget: 1 sag rører dine emner, Lov om elafgift er i Fremsat, "
+        "næste afstemning 2026-12-02"
+    )
+
+
+async def test_review_folketing_line_names_two_of_three(app: FastAPI, session: Session) -> None:
+    for i, day in enumerate((17, 18, 19)):
+        _bill(session, i + 1, f"Forslag {i + 1}", datetime(2026, 11, day, tzinfo=UTC))
+
+    line = (await get(app)).json()["folketing_line"]
+
+    assert line.startswith("Folketinget: 3 sager rører dine emner, Forslag 3 er i Fremsat")
+    assert "Forslag 2" in line and "Forslag 1" not in line
+    assert line.endswith("(+1 flere)")

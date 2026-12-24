@@ -57,6 +57,7 @@ from homeserver.api.feed import router as feed_router
 from homeserver.api.film_night import router as film_night_router
 from homeserver.api.films import router as films_router
 from homeserver.api.fjord import router as fjord_router
+from homeserver.api.folketing import router as folketing_router
 from homeserver.api.fuel import router as fuel_router
 from homeserver.api.gap_reads import router as gap_reads_router
 from homeserver.api.garmin_sleep import router as garmin_sleep_router
@@ -1135,6 +1136,7 @@ def create_app(
     app.include_router(light_router)
     app.include_router(pocket_router)
     app.include_router(nature_router)
+    app.include_router(folketing_router)
     app.include_router(errata_router)
     app.include_router(almanac_router)
     app.include_router(dead_series_router)

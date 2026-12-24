@@ -40,6 +40,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_pocket": ToolTag("personal", ("library", "weather", "todoist", "gcal")),
     "log_papercut": ToolTag("personal", ()),
     "get_nature": ToolTag("public", ("nature",)),
+    "get_folketing": ToolTag("public", ("folketing",)),
     "get_errata": ToolTag("personal", ()),
     "get_almanac": ToolTag("personal", ()),
     "get_dead_series": ToolTag("personal", ("gcal",)),

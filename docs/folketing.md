@@ -38,3 +38,12 @@ Nothing forbids automated use. How the hub complies:
   `$expand=Sagstrin` the stages (`titel`, `dato`).
 - `Afstemning` (vote): `id`, `konklusion`, `vedtaget`, `sagstrinid`, `opdateringsdato`.
 - Next vote date = earliest `Sagstrin` dated today or later whose title contains "behandling".
+
+## Reading it
+
+- `GET /folketing` and MCP `get_folketing` return the same data: watched bills newest change first
+  (title, number, stage, next vote date, matched topics, stage history). An empty list until the
+  first poll found a match.
+- The weekly review has `folketing_line`: "Folketinget: n sager rører dine emner, <title> er i
+  <stage>, næste afstemning <date>" for bills whose stage changed in the review week, at most two
+  named and "(+n flere)" for the rest; absent when nothing changed.

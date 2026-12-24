@@ -68,6 +68,8 @@ GUIDANCE = (
     "set aside each month) as one line under Spending when present. "
     "Add `squeeze_line` (what is squeezing the home server most, such as swap or the Docker "
     'build cache, and the cheapest fix) as one row "Server squeeze" when present. '
+    "Add `folketing_line` (Danish Parliament bills touching the owner's topics that moved to a "
+    'new stage this week; source Folketinget) as one row "Folketinget" when present. '
     "Add `margin_line` (how many waking hours the week left free, against a normal week) as one "
     "line when present. "
     "Add `wish_line` (what the owner asked the hub for that it could not give, and any silently "
@@ -189,6 +191,7 @@ class WeeklyReviewOut(BaseModel):
     lumps_line: str | None = None
     dark_launch_line: str | None = None
     squeeze_line: str | None = None
+    folketing_line: str | None = None
 
     @classmethod
     def from_result(cls, result: WeeklyReview) -> "WeeklyReviewOut":
@@ -239,6 +242,7 @@ class WeeklyReviewOut(BaseModel):
             lumps_line=result.lumps_line,
             dark_launch_line=result.dark_launch_line,
             squeeze_line=result.squeeze_line,
+            folketing_line=result.folketing_line,
         )
 
 
