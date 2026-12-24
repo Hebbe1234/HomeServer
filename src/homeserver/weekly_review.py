@@ -22,6 +22,8 @@ from homeserver.dark_launches import review_line as dark_launch_review_line
 from homeserver.dead_series_admin import dead_series_review_rows
 from homeserver.errata import review_errata_line
 from homeserver.fjord import review_month_line
+from homeserver.folketing import changed_between
+from homeserver.folketing import review_line as folketing_review_line
 from homeserver.forecast_skill import ForecastSkill, get_forecast_skill
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.horizon import longest_empty_stretch, nice_days
@@ -154,6 +156,7 @@ class WeeklyReview:
     lumps_line: str | None = None  # 'Næste store udgiftsmåned: ...'; None unless a month is lumpy
     dark_launch_line: str | None = None  # 'Built, not running: newly dark X'; None unless changed
     squeeze_line: str | None = None  # 'Top squeezer: swap ...; cheapest fix: ...'; None if healthy
+    folketing_line: str | None = None  # 'Folketinget: 2 sager rører dine emner, ...'; None if none
 
 
 def last_full_week_start(today: date) -> date:
@@ -849,4 +852,5 @@ def get_weekly_review(
         lumps_review_line(get_lumps(repo, settings, clock)),
         dark_launch_review_line(repo, week_start, today),
         squeeze_review_line(repo, settings, clock),
+        folketing_review_line(changed_between(repo, start, end)),
     )

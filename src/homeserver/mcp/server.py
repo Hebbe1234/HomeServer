@@ -44,6 +44,7 @@ from homeserver.api.facts import build_facts
 from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.fjord import FjordOut, build_fjord
+from homeserver.api.folketing import FolketingOut, build_folketing
 from homeserver.api.gap_reads import GapReadOut
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
@@ -571,6 +572,19 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> NatureOut:
             with deps.open_repo() as repo:
                 return build_nature(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_folketing() -> FolketingOut:
+        """Danish Parliament bills that touch the owner's topics (energy tax, car, library,
+        Aalborg, rent and their budget categories), newest change first. Each has the stage
+        (`status`), the next vote date when known, the matched topics and the `history` of stage
+        changes. Empty until the daily poll found a match. Source: Folketinget (oda.ft.dk)."""
+
+        def load() -> FolketingOut:
+            with deps.open_repo() as repo:
+                return build_folketing(repo)
 
         return await asyncio.to_thread(load)
 
