@@ -6231,6 +6231,74 @@
           "rawSql": "SELECT date_trunc('day', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY (payload->>'extra_seconds')::numeric / 60) AS \"median extra minutes\"\nFROM grafana_records\nWHERE source = 'detour' AND kind = 'detour' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 144,
+      "type": "timeseries",
+      "title": "Folketing: stage changes per week",
+      "description": "Stage or next-vote changes of the watched Danish Parliament bills per week, and how many different bills moved. Counts only, no titles. Source: Folketinget (oda.ft.dk).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 658
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) AS \"changes\",\n       count(DISTINCT payload->>'id') AS \"bills\"\nFROM grafana_records\nWHERE source = 'folketing' AND kind = 'stage_change' AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "type": "table",
+      "title": "Folketing: watched bills and last poll",
+      "description": "How many bills the Folketing watch holds, and when the daily poll last ran, last succeeded and what its last error was.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 666
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT (SELECT count(*) FROM grafana_records WHERE source = 'folketing' AND kind = 'bill') AS watched_bills,\n       s.last_success, s.last_attempt, s.last_error\nFROM source_status s\nWHERE s.source = 'folketing'"
+        }
+      ]
     }
   ]
 }

@@ -47,3 +47,13 @@ Nothing forbids automated use. How the hub complies:
 - The weekly review has `folketing_line`: "Folketinget: n sager rører dine emner, <title> er i
   <stage>, næste afstemning <date>" for bills whose stage changed in the review week, at most two
   named and "(+n flere)" for the rest; absent when nothing changed.
+
+## Setting and Grafana
+
+- `HOMESERVER_FOLKETING_TOPICS` (comma separated, default `elafgift,energi,registreringsafgift,bil,bibliotek,Aalborg,husleje`):
+  case-insensitive substring match on title and summary. YNAB category names of four or more
+  characters are added automatically. `HOMESERVER_FOLKETING_ENABLED=false` switches the source off.
+- Hub data dashboard: "Folketing: stage changes per week" and "Folketing: watched bills and last
+  poll". The `folketing` source is in the `grafana_records` view whitelist (`deploy/grafana-view.sql`);
+  the records hold public bill data only.
+- The wiki page is `Source-Folketing`.

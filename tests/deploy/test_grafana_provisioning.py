@@ -287,6 +287,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Idea autopsy: verdicts per epic",
         "Detour: places priced per day",
         "Detour: median extra minutes",
+        "Folketing: stage changes per week",
+        "Folketing: watched bills and last poll",
     }
 
 
@@ -1643,3 +1645,19 @@ def test_detour_panels_read_the_whitelisted_daily_record_without_place_names() -
         assert "source = 'detour'" in target["rawSql"]
         assert "payload->>'place'" not in target["rawSql"]
         assert "$__timeFilter(observed_at)" in target["rawSql"]
+
+
+def test_folketing_panels_read_the_whitelisted_bill_records_and_the_poll_status() -> None:
+    assert "folketing" in _whitelisted_sources()
+    panels = {p["title"]: p for p in _hub_panels()}
+    changes = panels["Folketing: stage changes per week"]["targets"][0]
+    assert changes["format"] == "time_series"
+    assert "FROM grafana_records" in changes["rawSql"]
+    assert (
+        "source = 'folketing'" in changes["rawSql"] and "kind = 'stage_change'" in changes["rawSql"]
+    )
+    assert "$__timeFilter(observed_at)" in changes["rawSql"]
+    assert "payload->>'title'" not in changes["rawSql"]
+    watched = panels["Folketing: watched bills and last poll"]["targets"][0]["rawSql"]
+    assert "kind = 'bill'" in watched and "grafana_records" in watched
+    assert "source_status" in watched and "last_success" in watched and "last_error" in watched
