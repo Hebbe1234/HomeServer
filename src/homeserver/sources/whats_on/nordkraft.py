@@ -29,7 +29,7 @@ _SPAN = re.compile(
 )
 _LINK = re.compile(r'class="enEventLink"[^>]*href="([^"]+)"')
 _DATE = re.compile(r"^(\d{1,2})\.(\d{1,2})$")
-_TIME = re.compile(r"^(\d{1,2})\.(\d{2})(?: til (\d{1,2})\.(\d{2}))?$")
+_TIME = re.compile(r"^(\d{1,2})[.:](\d{2})(?: til (\d{1,2})[.:](\d{2}))?$")
 
 
 def _fold(text: str) -> str:
