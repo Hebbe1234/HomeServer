@@ -21,3 +21,10 @@ def test_duplicate_id_rejected() -> None:
     reg.register_badge("a", "A")
     with pytest.raises(ValueError):
         reg.register_badge("a", "A again")
+
+
+def test_default_registry_has_a_books_badge_for_storygraph() -> None:
+    from homeserver.source_pages import default_badges
+
+    books = [b for b in default_badges.all() if b.id == "storygraph"]
+    assert [(b.label, b.entry) for b in books] == [("Books", "badge")]
