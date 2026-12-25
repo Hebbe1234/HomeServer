@@ -40,10 +40,10 @@
 - [ ] **Step 3: Implement** `api/books.ts` (copy the `fetchFilms` structure and `isBooks` guard checking both arrays and `as_of`) and `BooksPage.tsx`: `BooksView` renders `SourcePage label="Books"` with a `lib-summary` line "N book(s) finished in the last year, average X.XX of 5" (average omitted when null), then sections "Currently reading" and "Finished" using `lib-section`/`lib-list`/`lib-item`; finished dates via `formatDate`; dedupe by `title|authors` inside each section. `BooksPage` fetches in an effect (abort on unmount), 404 → `SourcePage empty emptyText="No books imported yet"`, failure → `error`. End with `registerSourcePage({ id: "storygraph", label: "Books", Page: BooksPage })`.
 - [ ] **Step 4:** Re-run the vitest command. Expected: PASS. Then `npx tsc --noEmit` and `npx eslint src/api/books.ts src/pages/BooksPage.tsx src/pages/BooksPage.test.tsx`. Expected: no output.
 - [ ] **Step 5:** Run `npx vitest run src/App.nav.test.tsx src/pages/registry.test.ts` to confirm registration did not break navigation tests. Expected: PASS.
-- [ ] **Step 6: Commit** `git add web docs && git commit -m "Books page for StoryGraph (#<issue>)"` with the Co-Authored-By trailer.
+- [ ] **Step 6: Commit** `git add web docs && git commit -m "Books page for StoryGraph (#1686)"` with the Co-Authored-By trailer.
 
 ### Task 2: Wiki and PR
 
 - [ ] **Step 1:** Create GitHub issue "Show StoryGraph books in the web app" (via `~/…/scratchpad/gh.sh`) and use its number in the commit and PR.
 - [ ] **Step 2:** Update the wiki page "StoryGraph" with one paragraph: the Books page (`#/storygraph`) shows currently reading and the last 365 days of finished books.
-- [ ] **Step 3:** Push `books-page`, open the PR (`Closes #<issue>`, list the local checks run), squash-merge. Deploy needs the owner's approval (the earlier deploy attempt was denied): ask before running it.
+- [ ] **Step 3:** Push `books-page`, open the PR (`Closes #1686`, list the local checks run), squash-merge. Deploy needs the owner's approval (the earlier deploy attempt was denied): ask before running it.
