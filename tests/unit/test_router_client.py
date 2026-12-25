@@ -58,10 +58,16 @@ def test_parse_devices_fails_loudly_on_a_wrong_shape(mutate) -> None:  # type: i
         parse_devices(body)
 
 
-def _router(login_status: str = "1", seen: list[str] | None = None) -> RouterClient:
+def _router(
+    login_status: str = "1", seen: list[str] | None = None, drop_first: bool = False
+) -> RouterClient:
     calls = seen if seen is not None else []
+    dropped = [not drop_first]
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if not dropped[0]:
+            dropped[0] = True
+            raise httpx.ReadError("connection dropped")
         body = request.content.decode()
         calls.append(body)
         # The router answers with its HTML page unless a form Content-Type is sent.
@@ -80,7 +86,9 @@ def _router(login_status: str = "1", seen: list[str] | None = None) -> RouterCli
             payload = {"logged": "0", "resp_t": "error", "resp_body": {"errcode": "2301"}}
         return httpx.Response(200, json=payload, headers=headers)
 
-    return RouterClient("http://router.test", "reader", SECRET, httpx.MockTransport(handler))
+    return RouterClient(
+        "http://router.test", "reader", SECRET, httpx.MockTransport(handler), retry_delay=0
+    )
 
 
 async def test_list_devices_logs_in_reads_and_logs_out() -> None:
@@ -116,6 +124,39 @@ async def test_http_failure_is_a_clean_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("no route to 10.0.0.1")
 
-    client = RouterClient("http://router.test", "u", "p", httpx.MockTransport(handler))
+    client = RouterClient(
+        "http://router.test", "u", "p", httpx.MockTransport(handler), retry_delay=0
+    )
     with pytest.raises(RouterError, match="ConnectError"):
         await client.list_devices()
+
+
+async def test_one_transient_failure_after_startup_is_retried() -> None:
+    # Seen live twice (2026-12-25): the first fetch after an app restart got a ReadError or a
+    # non-JSON body, and every later fetch worked.
+    client = _router(drop_first=True)
+    assert len(await client.list_devices()) == 3
+
+
+async def test_a_second_failure_is_raised() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ReadError("connection dropped")
+
+    client = RouterClient(
+        "http://router.test", "u", "p", httpx.MockTransport(handler), retry_delay=0
+    )
+    with pytest.raises(RouterError, match="ReadError"):
+        await client.list_devices()
+    assert calls == 2
+
+
+async def test_a_refused_login_is_not_retried() -> None:
+    seen: list[str] = []
+    client = _router(login_status="0", seen=seen)
+    with pytest.raises(RouterBusyError):
+        await client.list_devices()
+    assert [c.split("req=")[1].split("&")[0] for c in seen].count("log_in") == 1

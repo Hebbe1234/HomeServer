@@ -4,6 +4,7 @@ One run is: bootstrap a session, log in, read the connected devices, log out. Cr
 password hash and the CSRF token are never logged or put in error messages.
 """
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from typing import Any
 import httpx
 
 TIMEOUT_SECONDS = 15.0
+RETRY_DELAY_SECONDS = 20.0
 # The i4882 (firmware 1.1.1) only answers the request with the page id and the menu path together.
 CONNECTED_DEVICES_PAGE = "curpg=connecteddevices.info&curmenu=STATUS/CONNECTED_DEVICES"
 FORCE_LOGOUT_CODES = {"2301", "2309"}
@@ -97,13 +99,27 @@ class RouterClient:
         username: str,
         password: str,
         transport: httpx.AsyncBaseTransport | None = None,
+        retry_delay: float = RETRY_DELAY_SECONDS,
     ) -> None:
+        self._retry_delay = retry_delay
         self._base_url = base_url.rstrip("/")
         self._username = username
         self._password = password
         self._transport = transport
 
     async def list_devices(self) -> list[RouterDevice]:
+        """One retry after a short pause: the first fetch after an app restart is often dropped or
+        garbled by the router. A refused login or a busy session is not retried."""
+        try:
+            return await self._list_devices_once()
+        except RouterBusyError:
+            raise
+        except RouterError as exc:
+            logging.getLogger(__name__).warning("router fetch failed, retrying once: %s", exc)
+            await asyncio.sleep(self._retry_delay)
+            return await self._list_devices_once()
+
+    async def _list_devices_once(self) -> list[RouterDevice]:
         async with httpx.AsyncClient(
             base_url=self._base_url, timeout=TIMEOUT_SECONDS, transport=self._transport
         ) as http:
