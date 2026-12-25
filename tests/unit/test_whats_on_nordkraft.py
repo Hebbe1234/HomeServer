@@ -60,3 +60,16 @@ async def test_adapter_fetches_and_maps_errors() -> None:
         with pytest.raises(AdapterError) as exc:
             await NordkraftAdapter(TZ).fetch(client)
         assert "secret" not in str(exc.value)
+
+
+def test_colon_time_separator_is_accepted() -> None:
+    # Seen live 2026-12-25: one row said "16:00", the rest "16.00"; it failed the whole fetch.
+    row = (
+        '<div class="enEvent item_1"><span class="enEventDato">29.12</span>'
+        '<span class="enEventTid">16:00 til 17:30</span>'
+        '<span class="thumbBillede">Kolon</span>'
+        '<span class="enEventAuthor">Teater Nordkraft</span></div>'
+    )
+    (event,) = parse_calendar(row, TZ, TODAY)
+    assert event.start.isoformat() == "2030-12-29T16:00:00+01:00"
+    assert event.end is not None and event.end.isoformat() == "2030-12-29T17:30:00+01:00"
