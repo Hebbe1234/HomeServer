@@ -47,6 +47,14 @@ class StoryGraphSource:
         except Exception as exc:
             raise RuntimeError(self._scrub(str(exc) or type(exc).__name__)) from None
         observed_at = self._now()
+        # One book can be listed under several edition ids; keep the first per title+authors+list.
+        seen: set[tuple[str, tuple[str, ...], str]] = set()
+        unique: list[ListedBook] = []
+        for b in books:
+            key = (" ".join(b.title.casefold().split()), tuple(b.authors), b.status)
+            if key not in seen:
+                seen.add(key)
+                unique.append(b)
         return [
             Record(
                 source=self.name,
@@ -61,5 +69,5 @@ class StoryGraphSource:
                 },
                 observed_at=observed_at,
             )
-            for b in books
+            for b in unique
         ]

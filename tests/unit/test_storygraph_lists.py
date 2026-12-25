@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from homeserver.sources.storygraph.lists import (
+    ListedBook,
     StoryGraphAuthError,
     StoryGraphClient,
     StoryGraphFetchError,
@@ -166,3 +167,20 @@ async def test_source_scrubs_cookie_from_errors(caplog: pytest.LogCaptureFixture
         await source.fetch()
     assert COOKIE not in str(exc.value)
     assert exc.value.__cause__ is None
+
+
+async def test_same_book_under_two_editions_yields_one_record() -> None:
+    class TwoEditions:
+        async def fetch(self) -> list[ListedBook]:
+            return [
+                ListedBook("id-a", "Monstre", ["Mathias Clasen"], None, None, "read"),
+                ListedBook("id-b", "monstre ", ["Mathias Clasen"], None, None, "read"),
+                ListedBook("id-c", "Monstre", ["Mathias Clasen"], None, None, "to-read"),
+            ]
+
+    source = StoryGraphSource(TwoEditions(), [COOKIE], 360, 1440, now=lambda: NOW)  # type: ignore[arg-type]
+    records = await source.fetch()
+    assert [(r.external_id, r.payload["read_status"]) for r in records] == [
+        ("id-a", "read"),
+        ("id-c", "to-read"),
+    ]
