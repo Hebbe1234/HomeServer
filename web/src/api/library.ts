@@ -20,6 +20,7 @@ export interface Loan {
   loan_type?: string | null; // "loan" or "interlibrary"
   author?: string | null;
   loan_forecast?: LoanForecast | null;
+  missing_on_storygraph?: boolean | null; // true: borrowed recently, on no StoryGraph shelf
 }
 
 export interface Reservation {

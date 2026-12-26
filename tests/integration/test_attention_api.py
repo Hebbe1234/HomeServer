@@ -195,3 +195,48 @@ async def test_attention_guest_mode_drops_private_items(
     session.flush()
     # birthday, welfare and reentry are private cards (web/src/sensitivity.ts); almanac is public
     assert ids(await get(app)) == ["almanac"]
+
+
+def library_loans(session: Session, titles: list[str], on_storygraph: list[str]) -> None:
+    repo = Repository(session)
+    loans = [{"id": t, "title": t, "due": "2026-12-30", "loan_date": "2026-12-10"} for t in titles]
+    repo.upsert_record(
+        Record(
+            "library",
+            "library_snapshot",
+            "s",
+            {"loans": loans, "reservations": []},
+            NOW - timedelta(hours=1),
+        )
+    )
+    for t in on_storygraph:
+        repo.upsert_record(
+            Record("storygraph", "book", t, {"title": t, "read_status": "currently-reading"}, NOW)
+        )
+    session.flush()
+
+
+async def test_attention_names_loans_missing_from_storygraph(
+    app: FastAPI, session: Session
+) -> None:
+    library_loans(session, ["Dune", "Piranesi", "Emma"], on_storygraph=["Emma"])
+    body = (await get(app)).json()
+    assert [(i["id"], i["topic"]) for i in body["items"]] == [("storygraph-shelf", "me")]
+    text = body["items"][0]["text"]
+    assert text.startswith("2 borrowed books aren't on StoryGraph yet")
+    assert "Dune" in text and "Piranesi" in text and "Emma" not in text
+
+
+async def test_attention_storygraph_singular_and_quiet(app: FastAPI, session: Session) -> None:
+    library_loans(session, ["Dune"], on_storygraph=["Piranesi"])
+    text = (await get(app)).json()["items"][0]["text"]
+    assert text == "A borrowed book isn't on StoryGraph yet: Dune"
+    library_loans(session, ["Dune"], on_storygraph=["Dune"])
+    assert ids(await get(app)) == []
+
+
+async def test_attention_storygraph_dropped_in_guest_mode(app: FastAPI, session: Session) -> None:
+    library_loans(session, ["Dune"], on_storygraph=["Piranesi"])
+    save_manual(Repository(session), ManualGuest(True, NOW + timedelta(hours=1)), NOW)
+    session.flush()
+    assert "storygraph-shelf" not in ids(await get(app))

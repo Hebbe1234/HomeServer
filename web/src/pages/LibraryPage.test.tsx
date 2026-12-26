@@ -38,6 +38,16 @@ function lib(extra: Partial<Library> = {}): Library {
 afterEach(() => vi.restoreAllMocks());
 
 describe("LibraryView", () => {
+  it("tags only loans that are missing from StoryGraph", () => {
+    const loans = [
+      { id: "a", title: "Fresh", due: "2026-12-07", overdue: false, missing_on_storygraph: true },
+      { id: "b", title: "Shelved", due: "2026-12-08", overdue: false, missing_on_storygraph: false },
+      { id: "c", title: "Unknown", due: "2026-12-09", overdue: false },
+    ];
+    render(<LibraryView library={lib({ loans, reservations: [], reservations_total: 0 })} now={NOW} />);
+    expect(screen.getAllByText("Not on StoryGraph yet")).toHaveLength(1);
+  });
+
   it("summarises loans, next due and reservations", () => {
     render(
       <LibraryView

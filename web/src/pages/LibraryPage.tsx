@@ -84,6 +84,11 @@ function LoanItem({ loan, today }: { loan: Loan; today: string }) {
           <span className="lib-tag">Interlibrary loan</span>
         </p>
       )}
+      {loan.missing_on_storygraph && (
+        <p>
+          <span className="lib-tag">Not on StoryGraph yet</span>
+        </p>
+      )}
       {chip && (
         <p>
           <span className={chip.cls}>{chip.text}</span>

@@ -10,15 +10,16 @@ NOW = datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
 
 
 class StubRepo:
-    def __init__(self, record: Record | None) -> None:
+    def __init__(self, record: Record | None, books: list[dict[str, Any]] | None = None) -> None:
         self._record = record
+        self._books = books or []
 
     def latest_record(self, source: str, kind: str) -> Record | None:
         assert (source, kind) == ("library", "library_snapshot")
         return self._record
 
     def list_records(self, source: str, kind: str) -> list[Record]:
-        return []
+        return [Record("storygraph", "book", str(i), b, NOW) for i, b in enumerate(self._books)]
 
 
 def settings() -> Settings:
@@ -167,3 +168,50 @@ def test_details_pass_through_and_old_payloads_give_none() -> None:
     assert (r.number_in_queue, r.pickup_branch, r.reserved_on) == (3, "FAKE", date(2026, 11, 12))
     assert (s.number_in_queue, s.pickup_branch, s.reserved_on) == (None, None, None)
     assert result.loans_total == 2
+
+
+def sg(title: str, status: str = "currently-reading") -> dict[str, Any]:
+    return {"title": title, "read_status": status}
+
+
+def missing(loans: list[dict[str, Any]], books: list[dict[str, Any]] | None) -> list[bool | None]:
+    result = get_library(
+        StubRepo(record(loans=loans), books),
+        settings(),
+        FixedClock(NOW),  # type: ignore[arg-type]
+    )
+    assert result is not None
+    return [x.missing_on_storygraph for x in result.loans]
+
+
+def recent(title: str, days_ago: int = 2) -> dict[str, Any]:
+    borrowed = (NOW.date() - timedelta(days=days_ago)).isoformat()
+    return {**loan(title, title, "2026-12-10"), "loan_date": borrowed}
+
+
+def test_recent_loan_missing_from_storygraph_is_flagged() -> None:
+    assert missing([recent("Dune")], [sg("Piranesi")]) == [True]
+
+
+def test_loan_on_any_shelf_is_not_flagged() -> None:
+    assert missing([recent("Dune")], [sg("Dune", "read")]) == [False]
+    assert missing([recent("Dune")], [sg("Dune")]) == [False]
+
+
+def test_match_ignores_case_punctuation_and_subtitle() -> None:
+    assert missing([recent("The Hobbit")], [sg("the hobbit!")]) == [False]
+    assert missing([recent("Piranesi")], [sg("Piranesi: A Novel")]) == [False]
+
+
+def test_one_word_title_does_not_match_a_longer_title() -> None:
+    assert missing([recent("Dune")], [sg("Dune Messiah")]) == [True]
+
+
+def test_no_storygraph_data_means_unknown() -> None:
+    assert missing([recent("Dune")], None) == [None]
+
+
+def test_old_or_undated_loans_are_not_flagged() -> None:
+    old = recent("Dune", days_ago=30)
+    undated = loan("2", "Emma", "2026-12-10")
+    assert missing([old, undated], [sg("Piranesi")]) == [False, False]
