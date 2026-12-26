@@ -11,8 +11,9 @@ services:
     volumes:
       - jellyfinconfig:/config
       - jellyfincache:/cache
-      # Read-only: Jellyfin never needs to write to the library.
-      - ${MEDIA_DIR:-./media}:/media:ro
+      # Writable so "Delete media" in the Jellyfin UI works (owner request 2026-12-26). Jellyfin runs
+      # as root and /srv/media is owned by uid 1000, so no ownership change is needed.
+      - ${MEDIA_DIR:-./media}:/media
     ports:
       # Same pattern as the app: host side follows JELLYFIN_HOST/JELLYFIN_PORT (default loopback only).
       - "${JELLYFIN_HOST:-127.0.0.1}:${JELLYFIN_PORT:-8096}:8096"

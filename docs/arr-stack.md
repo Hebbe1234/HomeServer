@@ -12,7 +12,7 @@ Then deploy as usual. All three UIs listen on loopback only: Sonarr 8989, Radarr
 
 ## Download client and shared media tree
 
-The overlay also runs qBittorrent (web UI on loopback 8080, peer port 6881). Sonarr, Radarr and qBittorrent all mount `${MEDIA_DIR}` (set it in `/opt/homeserver/.env`, e.g. `/srv/media`) as `/data`, so imports are hardlinks: `/data/downloads`, `/data/movies`, `/data/tv`. Jellyfin (`compose.media.yaml`) mounts the same `MEDIA_DIR` read-only. The prowlarr container uses public DNS because some Danish ISP resolvers block indexer hosts.
+The overlay also runs qBittorrent (web UI on loopback 8080, peer port 6881). Sonarr, Radarr and qBittorrent all mount `${MEDIA_DIR}` (set it in `/opt/homeserver/.env`, e.g. `/srv/media`) as `/data`, so imports are hardlinks: `/data/downloads`, `/data/movies`, `/data/tv`. Jellyfin (`compose.media.yaml`) mounts the same `MEDIA_DIR` read-write, so a delete in its UI removes the file from disk. The prowlarr container uses public DNS because some Danish ISP resolvers block indexer hosts.
 
 ## VPN (PIA via gluetun)
 

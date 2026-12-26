@@ -20,7 +20,7 @@ docker compose exec jellyfin ls -l /dev/dri   # renderD128 must be visible
 
 Open `http://127.0.0.1:8096` (or tunnel to it), run the setup wizard, add `/media` as a library.
 Under Dashboard > Playback > Transcoding choose **Intel QuickSync (QSV)** (or VAAPI), enable hardware decoding for H.264,
-and tick "Enable hardware encoding". The media mount is read-only; the config lives in the `jellyfinconfig` volume.
+and tick "Enable hardware encoding". The media mount is writable (so deleting an item in the UI works); the config lives in the `jellyfinconfig` volume.
 
 ## Measure
 
@@ -54,7 +54,7 @@ falls back to software decode and will pin the CPU; test it once to document the
 - [ ] One hardware transcode of 1080p H.264 keeps Jellyfin CPU below about 100% of one core (`docker stats` shows 100% = 1 core).
 - [ ] Software transcode is understood as the fallback cost and is acceptable for occasional use.
 - [ ] `db` and `app` stay healthy during the stream (no restarts, page loads still fast).
-- [ ] The media mount is read-only and nothing is published beyond the loopback/LAN bind.
+- [ ] Nothing is published beyond the loopback/LAN bind.
 - [ ] Remaining host RAM after Jellyfin is enough for the planned *arr services.
 
 Decision: go / no-go, with the filled table, goes in a comment on #574. To tear down: `docker compose rm -sf jellyfin`
