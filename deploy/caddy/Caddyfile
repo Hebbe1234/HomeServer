@@ -12,7 +12,7 @@
 
 # Media apps on sub-domains of the same host (DuckDNS resolves *.<host> to the same address).
 # One wildcard certificate via the DNS challenge. Each app has its own login: Jellyfin and Jellyseerr
-# (Jellyfin accounts), Sonarr/Radarr/Prowlarr (forms login), qBittorrent (password). Apps that are not
+# (Jellyfin accounts), Sonarr/Radarr/Prowlarr/Bazarr (forms login), qBittorrent (password). Apps that are not
 # running just answer 502. Unknown sub-domains get nothing.
 *.{$HOMESERVER_PUBLIC_HOST} {
 	tls {
@@ -37,6 +37,10 @@
 	@prowlarr host prowlarr.{$HOMESERVER_PUBLIC_HOST}
 	handle @prowlarr {
 		reverse_proxy prowlarr:9696
+	}
+	@bazarr host bazarr.{$HOMESERVER_PUBLIC_HOST}
+	handle @bazarr {
+		reverse_proxy bazarr:6767
 	}
 	@qbit host qbit.{$HOMESERVER_PUBLIC_HOST}
 	handle @qbit {
