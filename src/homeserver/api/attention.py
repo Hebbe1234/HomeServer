@@ -13,7 +13,7 @@ from homeserver.api.welfare import _status as welfare_status
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.guest_mode import current_status
-from homeserver.queries import get_arr_shelf, upcoming_birthdays
+from homeserver.queries import get_arr_shelf, get_library, upcoming_birthdays
 from homeserver.store.repo import Repository
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ ALMANAC_URGENT_DAYS = 7  # AlmanacCard.tsx: ALMANAC_URGENT_DAYS
 # Attention ids whose Day-screen card is private, mirroring web/src/sensitivity.ts
 # (SENSITIVITY: birthday, welfare, reentry are "private"; almanac and arr-shelf are "public").
 # Dropped while guest mode is on, the same flag /today reports as `guest`.
-PRIVATE_ATTENTION_IDS = frozenset({"birthday", "welfare", "reentry"})
+PRIVATE_ATTENTION_IDS = frozenset({"birthday", "welfare", "reentry", "storygraph-shelf"})
 
 
 class AttentionItem(BaseModel):
@@ -117,6 +117,20 @@ def _arr_disk(repo: Repository, settings: Settings, clock: Clock) -> AttentionIt
     return AttentionItem(id="arr-disk", text=text, topic="home")
 
 
+def _storygraph_shelf(repo: Repository, settings: Settings, clock: Clock) -> AttentionItem | None:
+    library = get_library(repo, settings, clock)
+    if library is None:
+        return None
+    titles = [x.title for x in library.loans if x.missing_on_storygraph]
+    if not titles:
+        return None
+    shown = ", ".join(titles[:3]) + (f" and {len(titles) - 3} more" if len(titles) > 3 else "")
+    lead = "A borrowed book isn't" if len(titles) == 1 else f"{len(titles)} borrowed books aren't"
+    return AttentionItem(
+        id="storygraph-shelf", text=f"{lead} on StoryGraph yet: {shown}", topic="me"
+    )
+
+
 def build_attention(request: Request, repo: Repository) -> Attention:
     """What is urgent enough for the first page, most urgent first. Each source is independent:
     one that fails is logged and left out, the rest still answer."""
@@ -128,6 +142,7 @@ def build_attention(request: Request, repo: Repository) -> Attention:
         ("birthday", lambda: _birthday(repo, settings, clock)),
         ("almanac", lambda: _almanac(repo, clock)),
         ("arr-disk", lambda: _arr_disk(repo, settings, clock)),
+        ("storygraph-shelf", lambda: _storygraph_shelf(repo, settings, clock)),
     )
     items: list[AttentionItem] = []
     for name, source in sources:

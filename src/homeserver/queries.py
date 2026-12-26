@@ -38,6 +38,7 @@ from homeserver.loan_forecast import (
     LoanForecast,
     finished_books,
     forecast_loan,
+    on_storygraph,
     pages_left,
     reading_pace,
 )
@@ -593,6 +594,9 @@ def away_windows(repo: Repository, settings: Settings, clock: Clock) -> list[Awa
     )
 
 
+NEW_LOAN_DAYS = 14  # a loan this young is expected to be on the StoryGraph shelf by now
+
+
 @dataclass(frozen=True)
 class LoanResult:
     id: str
@@ -605,6 +609,9 @@ class LoanResult:
     loan_type: str | None = None  # "loan" or "interlibrary"
     author: str | None = None
     loan_forecast: LoanForecast | None = None  # None when there is no StoryGraph data at all
+    # True when a loan from the last NEW_LOAN_DAYS days is on none of the StoryGraph shelves;
+    # None when there is no StoryGraph data at all.
+    missing_on_storygraph: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -651,10 +658,19 @@ def get_library(repo: Repository, settings: Settings, clock: Clock) -> LibraryRe
         left, known = pages_left(book_payloads, x["title"])
         return forecast_loan(pace, left, known, date.fromisoformat(x["due"]), today)
 
+    def missing(x: dict[str, Any]) -> bool | None:
+        if not book_payloads:
+            return None
+        borrowed = _opt_date(x.get("loan_date"))
+        if borrowed is None or (today - borrowed).days > NEW_LOAN_DAYS:
+            return False
+        return not on_storygraph(book_payloads, x["title"])
+
     loans = sorted(
         (
             LoanResult(
                 loan_forecast=forecast(x),
+                missing_on_storygraph=missing(x),
                 id=x["id"],
                 title=x["title"],
                 due=date.fromisoformat(x["due"]),

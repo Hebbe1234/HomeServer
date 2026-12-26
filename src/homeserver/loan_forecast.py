@@ -128,3 +128,24 @@ def pages_left(payloads: list[dict[str, Any]], title: str) -> tuple[int | None, 
     if isinstance(percent, (int, float)) and 0 <= percent <= 100:
         return math.ceil(total * (1 - percent / 100)), True
     return total, False
+
+
+def on_storygraph(payloads: list[dict[str, Any]], title: str) -> bool:
+    """Whether a StoryGraph book (any shelf) matches a library loan title.
+
+    Equal after normalising, equal before a ":" subtitle, or one is a word-wise prefix of the
+    other with two or more words in the shorter, so "Dune" does not match "Dune Messiah".
+    """
+    key = _norm(title).split()
+    head = _norm(title.split(":")[0]).split()
+    for p in payloads:
+        raw = str(p.get("title", ""))
+        other = _norm(raw).split()
+        if not other:
+            continue
+        if key == other or (head and head == _norm(raw.split(":")[0]).split()):
+            return True
+        short, long = sorted((key, other), key=len)
+        if len(short) >= 2 and long[: len(short)] == short:
+            return True
+    return False

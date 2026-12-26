@@ -34,6 +34,7 @@ class LoanOut(BaseModel):
     loan_type: str | None = None
     author: str | None = None
     loan_forecast: LoanForecastOut | None = None
+    missing_on_storygraph: bool | None = None
 
 
 class ReservationOut(BaseModel):
@@ -47,7 +48,11 @@ class ReservationOut(BaseModel):
 
 
 def _loan_out(loan: LoanResult) -> LoanOut:
-    fields = {k: v for k, v in vars(loan).items() if k != "loan_forecast"}
+    fields = {
+        k: v
+        for k, v in vars(loan).items()
+        if k != "loan_forecast" and not (k == "missing_on_storygraph" and v is None)
+    }
     if loan.loan_forecast is not None:
         fields["loan_forecast"] = LoanForecastOut(**vars(loan.loan_forecast))
     return LoanOut(**fields)
