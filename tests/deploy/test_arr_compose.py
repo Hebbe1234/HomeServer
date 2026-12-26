@@ -93,3 +93,11 @@ def test_logged_and_restarted_like_the_others(tmp_path: Path) -> None:
     for name in ARR:
         assert services[name]["logging"]["driver"] == "json-file"
         assert services[name]["restart"] == "unless-stopped"
+
+
+def test_bazarr_shares_the_media_tree_and_stays_on_loopback(tmp_path: Path) -> None:
+    bazarr = _services(tmp_path, overlay=True)["bazarr"]
+    assert bazarr["image"].rsplit(":", 1)[-1][0].isdigit()
+    assert {v["target"] for v in bazarr["volumes"]} == {"/config", "/data"}
+    (port,) = bazarr["ports"]
+    assert port["host_ip"] == "127.0.0.1" and port["target"] == 6767

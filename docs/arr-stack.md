@@ -46,12 +46,16 @@ Each app generates its own key on first start. It is under Settings > General > 
 
 Prowlarr is only used to feed indexers to the other two.
 
+## Subtitles (Bazarr)
+
+Bazarr (loopback 6767, `bazarr.` sub-domain) watches Sonarr and Radarr and downloads subtitle files next to the video, which Jellyfin picks up. One-time setup in its UI (or via its API): Settings > Sonarr / Radarr (host `sonarr`/`radarr`, port, API key), Settings > Languages (a language profile, set as the default for series and movies), Settings > Providers (OpenSubtitles.com needs an account; free ones such as Podnapisi work without), and Settings > General > Security = Forms. Existing titles are picked up on the next sync; use Wanted > Search All to fetch missing subtitles at once.
+
 ## Memory budget
 
-`mem_limit` totals 1 GB: Sonarr 384m, Radarr 384m, Prowlarr 256m. Jellyfin (`compose.media.yaml`) adds up to 1536m on top, so enabling both needs about 2.5 GB headroom; check `docker stats` after enabling.
+`mem_limit` totals 1.25 GB: Sonarr 384m, Radarr 384m, Prowlarr 256m, Bazarr 256m. Jellyfin (`compose.media.yaml`) adds up to 1536m on top, so enabling both needs about 2.5 GB headroom; check `docker stats` after enabling.
 
 Gluetun's built-in PIA server list was stale (connections failed with `Host is unreachable`). The `gluetundata` volume holds a refreshed `servers.json` and `UPDATER_PERIOD=24h` keeps it fresh. To seed it on a new host: `docker run --rm -v homeserver_gluetundata:/gluetun qmcgaw/gluetun:v3.40.0 update -enduser -providers "private internet access"`.
 
 ## Reaching the UIs (Caddy sub-domains)
 
-With `compose.https.yaml` enabled, Caddy serves the apps on sub-domains of `HOMESERVER_PUBLIC_HOST`: `requests.` (Jellyseerr), `jellyfin.`, `sonarr.`, `radarr.`, `prowlarr.`, `qbit.`, over HTTPS with one wildcard certificate. Every app must have its own login before this is used (Sonarr and Radarr: Settings > General > Authentication = Forms; qBittorrent: no subnet bypass, so Sonarr/Radarr store its credentials in their download client). The loopback ports stay available for SSH tunnels.
+With `compose.https.yaml` enabled, Caddy serves the apps on sub-domains of `HOMESERVER_PUBLIC_HOST`: `requests.` (Jellyseerr), `jellyfin.`, `sonarr.`, `radarr.`, `prowlarr.`, `bazarr.`, `qbit.`, over HTTPS with one wildcard certificate. Every app must have its own login before this is used (Sonarr and Radarr: Settings > General > Authentication = Forms; qBittorrent: no subnet bypass, so Sonarr/Radarr store its credentials in their download client). The loopback ports stay available for SSH tunnels.
