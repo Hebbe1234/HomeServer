@@ -85,14 +85,14 @@ def _forget_relabelled(repo: Repository, tasks: list[HomeworkTask], label: str) 
         repo.session.commit()
 
 
-def _answered(repo: Repository) -> set[str]:
+def answered_ids(repo: Repository) -> set[str]:
     return set(repo.session.scalars(select(HomeworkAnswerRow.task_id)))
 
 
 def _load(repo: Repository, settings: Settings) -> tuple[list[HomeworkTask], set[str]]:
     tasks = _snapshot_tasks(repo)
     _forget_relabelled(repo, tasks, settings.homework_label)
-    return tasks, _answered(repo)
+    return tasks, answered_ids(repo)
 
 
 @router.get("")

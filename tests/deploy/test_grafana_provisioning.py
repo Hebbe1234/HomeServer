@@ -107,7 +107,9 @@ def test_grafana_mounts_provisioning_and_dashboards_read_only_and_sets_home() ->
     assert home == "/var/lib/grafana/dashboards/agent-runs.json"
 
 
-@pytest.mark.parametrize("job", ["implementer", "breakdown", "janitor", "merger", "ideas"])
+@pytest.mark.parametrize(
+    "job", ["implementer", "breakdown", "janitor", "merger", "ideas", "homework"]
+)
 def test_known_jobs_are_shipped(job: str) -> None:
     assert f"job: {job}" in (ROOT / "grafana" / "promtail.yaml").read_text()
 
@@ -300,6 +302,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Standing orders: verdict changes per week",
         "Standing orders: promises by verdict",
         "Standing orders: not armed now",
+        "Homework desk: answers per week",
+        "Homework desk: tasks labelled lektie",
     }
 
 
@@ -363,6 +367,7 @@ READABLE = {
     "grafana_agent_skip",
     "grafana_moot",
     "grafana_ui_card_day",
+    "grafana_homework_answer",
 }
 
 
@@ -575,6 +580,7 @@ AGENT_COLOURS = {
     "janitor": "#B6FF00",
     "merger": "#FF9100",
     "ideas": "#9D4DFF",
+    "homework": "#FFD400",
 }
 
 
@@ -1788,3 +1794,18 @@ def test_standing_order_view_and_panels_leave_out_text_key_and_link() -> None:
     for title in ("Standing orders: promises by verdict", "Standing orders: not armed now"):
         assert "FROM grafana_standing_order" in panels[title]["targets"][0]["rawSql"]
     assert "verdict <> 'armed'" in panels["Standing orders: not armed now"]["targets"][0]["rawSql"]
+
+
+def test_homework_view_and_panels_show_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_homework_answer") :].split(";")[0]
+    assert "FROM homework_answer" in view and "SELECT *" not in view
+    for private in ("task_id", "comment_id"):
+        assert private not in view
+    assert "GRANT SELECT ON grafana_homework_answer TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    answers = panels["Homework desk: answers per week"]["targets"][0]["rawSql"]
+    assert "FROM grafana_homework_answer" in answers and "$__timeFilter(observed_at)" in answers
+    queue = panels["Homework desk: tasks labelled lektie"]["targets"][0]["rawSql"]
+    assert "FROM grafana_records" in queue and "kind = 'task_snapshot'" in queue
+    assert "lektie" in queue and "content" not in queue

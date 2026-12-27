@@ -171,6 +171,21 @@ function HubMark({ item }: { item: DayItem }) {
   );
 }
 
+function HomeworkMark({ item }: { item: DayItem }) {
+  if (item.kind !== "task" || !item.homework_ready) return null;
+  return (
+    <a
+      className="tl-homework"
+      href={`https://todoist.com/showTask?id=${encodeURIComponent(item.id)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Homework ready: ${item.title}`}
+    >
+      lektie klar
+    </a>
+  );
+}
+
 export function Timeline({
   items,
   now,
@@ -253,6 +268,7 @@ export function Timeline({
                 <HubMark item={item} />
               </div>
             )}
+            <HomeworkMark item={item} />
           </li>
         );
       })}

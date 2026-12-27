@@ -444,6 +444,13 @@ body {
   margin-left: 0.4em;
 }
 
+.tl-homework {
+  color: var(--muted);
+  font-size: 0.8em;
+  margin-left: 0.4em;
+  white-space: nowrap;
+}
+
 .tl-prio {
   color: var(--accent);
   font-weight: 700;

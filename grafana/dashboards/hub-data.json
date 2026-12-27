@@ -6779,6 +6779,108 @@
           "rawSql": "SELECT kind, verdict, depends_on_source, observed_at AS since\nFROM grafana_standing_order\nWHERE verdict <> 'armed'\nORDER BY observed_at"
         }
       ]
+    },
+    {
+      "id": 157,
+      "type": "timeseries",
+      "title": "Homework desk: answers per week",
+      "description": "Todoist tasks labelled lektie that the homework desk answered with a comment, per week. Counts only, never task text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 730
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time, count(*) AS \"answers\"\nFROM grafana_homework_answer\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 158,
+      "type": "timeseries",
+      "title": "Homework desk: tasks labelled lektie",
+      "description": "Tasks carrying the lektie label in each Todoist snapshot (answered ones included until the label is removed): the length of the queue plus the waiting answers. Counts only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 730
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT observed_at AS time,\n       jsonb_array_length(jsonb_path_query_array(payload->'tasks', '$[*] ? (@.labels[*] like_regex \"^lektie$\" flag \"i\")')) AS \"labelled\"\nFROM grafana_records\nWHERE source = 'todoist' AND kind = 'task_snapshot' AND $__timeFilter(observed_at)\nORDER BY observed_at"
+        }
+      ]
     }
   ]
 }

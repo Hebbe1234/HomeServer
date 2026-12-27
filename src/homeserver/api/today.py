@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from homeserver.api.guest_mode import GuestOut
+from homeserver.api.homework import answered_ids
 from homeserver.api.pencilled import PencilledOut
 from homeserver.api.tasks import postponement_map
 from homeserver.api.weather import CurrentWeather, get_repo
@@ -31,6 +32,7 @@ class DayItemOut(BaseModel):
     state: Literal["ended", "current", "upcoming"] | None
     hub: bool = False
     postponements: int = 0  # tasks only: times the due day moved later
+    homework_ready: bool = False  # tasks only: the homework desk left a `lektie` comment
 
     @classmethod
     def from_item(cls, item: DayItem) -> "DayItemOut":
@@ -91,9 +93,11 @@ def get_today(
     result = get_day(repo, settings, clock, day)
     out = Today.from_result(result)
     moves = postponement_map(repo, settings, clock)
+    homework = answered_ids(repo)
     for item in [*out.items, *out.tomorrow_preview]:
         if item.kind == "task":
             item.postponements = moves.get(item.id, 0)
+            item.homework_ready = item.id in homework
     for name in muted_sources(repo):
         if name in out.sources:
             out.sources[name].muted = True

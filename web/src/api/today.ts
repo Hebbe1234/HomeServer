@@ -17,6 +17,7 @@ export interface DayItem {
   priority: number | null; // tasks only, 1 (normal) .. 4 (urgent)
   state: ItemState | null; // timed items on today only
   hub?: boolean; // a task the hub made (Todoist label `hub`)
+  homework_ready?: boolean; // the homework desk left its `lektie` answer as a Todoist comment
 }
 
 /** A task the hub suggests for a free gap (read-only; GET /today `pencilled`). */
