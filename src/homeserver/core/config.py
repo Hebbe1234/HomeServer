@@ -168,6 +168,12 @@ class Settings(BaseSettings):
     # Comma separated Radarr/Sonarr tag ids (the id of the `never-trim` tag) whose titles shelf trim
     # never proposes. The arr inventory stores tag ids, not names.
     shelf_trim_protect_tag_ids: str = ""
+    # Rainy-day stockpile: lets the hub add films to Radarr (and undo an add). Off by default; the
+    # write client methods refuse to run unless enabled. Profile id / root folder default to the
+    # first one Radarr reports.
+    rainy_stockpile_enabled: bool = False
+    rainy_stockpile_quality_profile_id: int | None = None
+    rainy_stockpile_root_folder: str | None = None
     # The Edition: morning headlines (title, link, outlet, time; no bodies) from public RSS feeds.
     # Off unless enabled. One request per feed per day; terms in docs/news-sources.md.
     edition_enabled: bool = False

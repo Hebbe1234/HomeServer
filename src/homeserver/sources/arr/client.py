@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 import httpx
 
+from homeserver.core.config import Settings
+
 TIMEOUT_SECONDS = 15.0
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -237,3 +239,117 @@ async def delete_item(client: httpx.AsyncClient, service: ArrService, item_id: i
         ) from None
     except httpx.HTTPError as exc:
         raise ArrFetchError(f"{service.kind} delete failed: {type(exc).__name__}") from None
+
+
+class StockpileDisabledError(ArrFetchError):
+    """The rainy-day stockpile write setting is off."""
+
+
+class StockpileRefusedError(ArrFetchError):
+    """An undo was refused because the film already has a downloaded file."""
+
+
+def _require_enabled(settings: Settings) -> None:
+    if not settings.rainy_stockpile_enabled:
+        raise StockpileDisabledError("rainy-day stockpile writes are disabled")
+
+
+async def _send(
+    client: httpx.AsyncClient,
+    service: ArrService,
+    method: str,
+    path: str,
+    body: dict[str, Any],
+) -> Any:
+    try:
+        response = await client.request(
+            method,
+            f"{service.url.rstrip('/')}/api/v3/{path}",
+            json=body,
+            headers={"X-Api-Key": service.api_key},
+            timeout=TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        return response.json() if response.content else None
+    except httpx.HTTPStatusError as exc:
+        raise ArrFetchError(
+            f"{service.kind} {method.lower()} failed: HTTP {exc.response.status_code}"
+        ) from None
+    except (httpx.HTTPError, ValueError) as exc:
+        raise ArrFetchError(
+            f"{service.kind} {method.lower()} failed: {type(exc).__name__}"
+        ) from None
+
+
+async def lookup_movie(
+    client: httpx.AsyncClient, service: ArrService, tmdb_id: int
+) -> dict[str, Any] | None:
+    """Radarr's own description of a film by TMDB id, or None when it knows no such film."""
+    found = _list(await _get(client, service, "movie/lookup", {"term": f"tmdb:{tmdb_id}"}), service)
+    return found[0] if found else None
+
+
+async def fetch_quality_profiles(
+    client: httpx.AsyncClient, service: ArrService
+) -> list[dict[str, Any]]:
+    return _list(await _get(client, service, "qualityprofile"), service)
+
+
+async def fetch_root_folders(
+    client: httpx.AsyncClient, service: ArrService
+) -> list[dict[str, Any]]:
+    return _list(await _get(client, service, "rootfolder"), service)
+
+
+async def add_movie(
+    client: httpx.AsyncClient,
+    service: ArrService,
+    settings: Settings,
+    tmdb_id: int,
+    *,
+    search: bool = True,
+) -> dict[str, Any]:
+    """Add a film to Radarr (monitored, optionally searching at once). Returns Radarr's record."""
+    _require_enabled(settings)
+    found = await lookup_movie(client, service, tmdb_id)
+    if found is None:
+        raise ArrFetchError(f"{service.kind} does not know tmdb {tmdb_id}")
+    profile_id = settings.rainy_stockpile_quality_profile_id
+    if profile_id is None:
+        profiles = await fetch_quality_profiles(client, service)
+        if not profiles:
+            raise ArrFetchError(f"{service.kind} has no quality profile")
+        profile_id = int(profiles[0]["id"])
+    root = settings.rainy_stockpile_root_folder
+    if root is None:
+        folders = await fetch_root_folders(client, service)
+        if not folders:
+            raise ArrFetchError(f"{service.kind} has no root folder")
+        root = str(folders[0]["path"])
+    body = {
+        "tmdbId": tmdb_id,
+        "title": str(found.get("title") or ""),
+        "qualityProfileId": profile_id,
+        "rootFolderPath": root,
+        "monitored": True,
+        "addOptions": {"searchForMovie": search},
+    }
+    created = await _send(client, service, "POST", "movie", body)
+    if not isinstance(created, dict):
+        raise ArrFetchError(f"{service.kind} returned an unexpected response")
+    return created
+
+
+async def undo_add(
+    client: httpx.AsyncClient, service: ArrService, settings: Settings, movie_id: int
+) -> None:
+    """Unmonitor and remove a film, but only while nothing was downloaded for it."""
+    _require_enabled(settings)
+    movie = await _get(client, service, f"movie/{movie_id}")
+    if not isinstance(movie, dict):
+        raise ArrFetchError(f"{service.kind} returned an unexpected response")
+    size = movie.get("sizeOnDisk")
+    if movie.get("hasFile") or (isinstance(size, int | float) and size > 0):
+        raise StockpileRefusedError(f"{service.kind} film {movie_id} already has a file")
+    await _send(client, service, "PUT", f"movie/{movie_id}", {**movie, "monitored": False})
+    await delete_item(client, service, movie_id)
