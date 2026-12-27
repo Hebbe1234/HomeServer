@@ -275,6 +275,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Backlog map: rejected share",
         "Backlog map: last sync",
         "Backlog map: searches per day",
+        "Starting context: reads per resource per day",
         "Third-time stop: answers per week",
         "Sealed evening: status and rating per month",
         "Agent skips: per day by agent",
@@ -341,6 +342,7 @@ READABLE = {
     "grafana_contrarian_pick",
     "grafana_backlog_index",
     "grafana_backlog_search",
+    "grafana_context_read",
     "grafana_triage_stop",
     "grafana_sealed_evening",
     "grafana_dark_launch",
@@ -367,7 +369,13 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                     "$__timeFilter(observed_at)" in sql
                     or (
                         panel["title"].startswith(
-                            ("Auth:", "What's on events", "Shelf trim:", "Backlog map:")
+                            (
+                                "Auth:",
+                                "What's on events",
+                                "Shelf trim:",
+                                "Backlog map:",
+                                "Starting context:",
+                            )
                         )
                         and "$__timeFilter(at)" in sql
                     )
@@ -1661,3 +1669,19 @@ def test_folketing_panels_read_the_whitelisted_bill_records_and_the_poll_status(
     watched = panels["Folketing: watched bills and last poll"]["targets"][0]["rawSql"]
     assert "kind = 'bill'" in watched and "grafana_records" in watched
     assert "source_status" in watched and "last_success" in watched and "last_error" in watched
+
+
+def test_context_read_view_and_panel_show_resource_and_time_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_context_read") :].split(";")[0]
+    assert "FROM mcp_call" in view and "SELECT *" not in view
+    assert "hub://%" in view
+    columns = view.split("SELECT", 1)[1].split("FROM")[0]
+    for hidden in ("token_name", "args_hash", "bytes", "duration_ms", "sources"):
+        assert re.search(rf"\b{hidden}\b", columns) is None
+    assert "GRANT SELECT ON grafana_context_read TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Starting context: reads per resource per day"][
+        "targets"
+    ][0]
+    assert "FROM grafana_context_read" in target["rawSql"]
+    assert "$__timeFilter(at)" in target["rawSql"]

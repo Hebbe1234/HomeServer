@@ -130,8 +130,16 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
 }
 
 
+# The hub:// resources (#1565). A resource read is logged like a tool call with the URI as `tool`.
+RESOURCE_TAGS: Final[dict[str, ToolTag]] = {
+    "hub://today": ToolTag("personal", ("todoist", "gcal", "weather")),
+    "hub://week": ToolTag("health", ("gcal", "garmin", "todoist")),
+    "hub://rules": ToolTag("personal", ()),
+}
+
+
 def tag_for(tool: str) -> ToolTag:
-    found = TOOL_TAGS.get(tool)
+    found = TOOL_TAGS.get(tool) or RESOURCE_TAGS.get(tool)
     return found if found is not None else ToolTag(UNTAGGED, ())  # type: ignore[arg-type]
 
 

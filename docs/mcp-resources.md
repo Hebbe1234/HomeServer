@@ -17,7 +17,7 @@ async def today_resource() -> str: ...
 ## Reading as a client
 
 ```python
-await client.list_resources()              # -> resources[].uri == "hub://today"
+await client.list_resources()  # -> resources[].uri == "hub://today"
 await client.read_resource("hub://today")  # -> contents[0].text (markdown)
 ```
 
@@ -38,8 +38,17 @@ sections are omitted.
 `# Standing rules`: one line per Facts ledger fact that has been confirmed (label, where it
 lives, confirmed date). Unconfirmed facts are left out.
 
+## Exposure ledger and guest mode
+
+- `LedgerMCPServer.read_resource` writes one exposure-ledger row per read, like a tool call: the
+  URI (`hub://today`, ...) is stored as `tool`, tagged in `RESOURCE_TAGS`
+  (`src/homeserver/mcp/exposure.py`), so reads show up in the nightly rollup and the Exposure
+  panel. Metadata only, never the text.
+- Guest mode: while visitors are present all three resources return an empty text (the read is
+  still logged).
+- Grafana: the view `grafana_context_read` (resource, time, ok) feeds the Hub data panel
+  "Starting context: reads per resource per day". Wiki page: Starting-context.
+
 ## Gotchas
 
-- `LedgerMCPServer` only overrides `call_tool`, so resource reads are not written to the exposure
-  ledger yet. Add an override of `read_resource` if resources should be audited.
 - The `/mcp` endpoint's auth and allowed-host checks apply to resources as to tools.
