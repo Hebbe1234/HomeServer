@@ -45,6 +45,7 @@ from homeserver.api.film_night import FilmNight
 from homeserver.api.films import Films
 from homeserver.api.fjord import FjordOut, build_fjord
 from homeserver.api.folketing import FolketingOut, build_folketing
+from homeserver.api.fresh_start import fresh_start_body
 from homeserver.api.gap_reads import GapReadOut
 from homeserver.api.garmin_sleep import SleepOut
 from homeserver.api.goals import GoalProgressOut
@@ -107,6 +108,7 @@ from homeserver.data_diet import get_data_diet as load_data_diet
 from homeserver.dead_series_admin import pending as pending_dead_series
 from homeserver.errand_walk import get_errand_walk_text
 from homeserver.forecast_skill import get_forecast_skill as compute_forecast_skill
+from homeserver.fresh_start_state import current_offer as _current_offer
 from homeserver.gapreads import get_gap_reads as _get_gap_reads
 from homeserver.mcp.exposure import args_hash, count_rows, tag_for
 from homeserver.meals.grocery import (
@@ -506,6 +508,20 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
                 return sealed_body(_get_sealed(repo, deps.settings, deps.clock))
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_fresh_start() -> dict[str, Any]:
+        """Today's fresh-start offer: a lapsed goal or rhythm that may be restarted at a smaller
+        size on a landmark (new week, month, year, birthday, back from a break). Same as
+        GET /fresh-start but nothing is stored; `offer` is null when nothing is due."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return fresh_start_body(
+                    _current_offer(repo, deps.settings, deps.clock, store=False)
+                )
 
         return await asyncio.to_thread(load)
 

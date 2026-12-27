@@ -12,7 +12,7 @@ import re
 import statistics
 from collections import Counter
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -235,4 +235,21 @@ def get_overdue_rhythms(
         skips["calendar"] | holidays,
         skips["todoist"] | holidays,
     )
-    return [r for r in found if r.key not in muted]
+    restarts = {
+        o.item_id: o.resolved_at.astimezone(tz).date()
+        for o in repo.list_fresh_start_offers()
+        if o.item_kind == "rhythm" and o.status == "restarted" and o.resolved_at is not None
+    }
+    out = []
+    for r in found:
+        if r.key in muted:
+            continue
+        since = restarts.get(r.key)
+        if since is not None and since > r.last_seen:  # a fresh start reset the clock
+            ratio = (today - since).days / r.typical_days
+            if ratio <= min_ratio:
+                continue
+            r = replace(r, last_seen=since, overdue_ratio=ratio)
+        out.append(r)
+    out.sort(key=lambda r: (-r.overdue_ratio, r.title))
+    return out

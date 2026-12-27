@@ -28,6 +28,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_data_gaps": ToolTag("public", ()),
     "get_pencilled": ToolTag("personal", ("gcal",)),
     "get_sealed": ToolTag("personal", ("gcal", "whats_on")),
+    "get_fresh_start": ToolTag("personal", ("gcal", "todoist")),
     "get_gap_reads": ToolTag("personal", ("gcal", "instapaper")),
     "list_tasks": ToolTag("personal", ("todoist",)),
     "get_task_history": ToolTag("personal", ("todoist",)),
