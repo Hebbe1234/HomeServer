@@ -114,6 +114,7 @@ async def test_lists_tools(app: FastAPI) -> None:
         "get_dead_series",
         "get_novelty",
         "get_box_pet",
+        "get_standing_orders",
         "get_company",
         "get_edition",
         "get_breaking_news",
@@ -1284,6 +1285,24 @@ async def test_get_box_pet_matches_rest(app: FastAPI) -> None:
     assert body is not None
     assert set(body) >= {"mood", "cause", "meters", "streak", "longest_streak", "accessories"}
     assert body == rest
+
+
+async def test_get_standing_orders_matches_rest(app: FastAPI, session: Session) -> None:
+    from homeserver.standing_orders_check import run_check
+    from tests.helpers import T0
+
+    repo = Repository(session)
+    repo.add_cooling_item("Headphones", 900, None, T0, 14)
+    run_check(repo, app.state.settings, FixedClock(T0), [])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/standing-orders")).json()
+    async with connect(app) as client:
+        result = await client.call_tool("get_standing_orders", {})
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert [g["kind"] for g in rest["groups"]] == ["cooling_off"]
 
 
 async def test_get_company_matches_rest(app: FastAPI) -> None:

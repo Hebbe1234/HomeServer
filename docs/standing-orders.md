@@ -31,6 +31,29 @@ repairs anything.
 
 Not yet registered (module absent on master): letters to future me, loan ledger, finite counts.
 
+## Nightly check and verdicts
+
+`standing_orders_check.py` runs nightly (05:35 local, job `standing_orders`) and stores one verdict
+per promise key in `standing_order_verdict` (`since` = when the verdict last changed, `checked_at`
+= last night checked). Report only, nothing is repaired.
+
+| Verdict | Meaning |
+| --- | --- |
+| `armed` | nothing wrong found |
+| `waiting_on_stale_source` | `depends_on_source` is stale under the normal source freshness rule |
+| `overdue` | `next_fire_at` is in the past and it has not fired (`rhythm` is exempt: it only exists once due) |
+| `orphaned` | its source is not registered, its provider failed, or its owning row was deleted |
+
+A key that vanished because its row was closed, fired or cancelled is dropped; one whose row no longer
+exists stays as `orphaned`. `GET /standing-orders` and MCP `get_standing_orders` return the stored
+verdicts grouped by kind (`groups`, `not_armed`); an empty hub gives `groups: []`.
+
+## Completeness
+
+`tests/unit/test_standing_orders_completeness.py` fails when a table with a `due_at`, `remind_at` or
+`next_fire_at` column is in neither `TIMER_TABLE_PROVIDERS` (table -> registered kind) nor
+`TIMER_TABLE_ALLOWLIST` (table -> reason) in `standing_orders.py`.
+
 ## Registering a new kind
 
 Write one function and make one call at the bottom of `standing_orders.py`:

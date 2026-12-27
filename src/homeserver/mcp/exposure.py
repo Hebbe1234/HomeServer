@@ -112,6 +112,7 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_squeeze": ToolTag("public", ("squeeze",)),
     "get_runway": ToolTag("public", ("runway",)),
     "get_box_pet": ToolTag("public", ("server",)),
+    "get_standing_orders": ToolTag("personal", ()),
     "get_company": ToolTag("personal", ("network", "gcal")),
     "get_data_diet": ToolTag("public", ("data_diet",)),
     "get_today": ToolTag("personal", ("todoist", "gcal", "weather")),

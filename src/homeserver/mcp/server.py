@@ -82,6 +82,7 @@ from homeserver.api.shipped import WEEK_PATTERN, ShippedOut
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.squeeze import build_squeeze
+from homeserver.api.standing_orders import StandingOrdersOut, build_standing_orders_out
 from homeserver.api.stockpile import stockpile_body
 from homeserver.api.streaming import StreamingNow
 from homeserver.api.subscriptions import Subscriptions
@@ -880,6 +881,21 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         def load() -> PetOut:
             with deps.open_repo() as repo:
                 return build_pet_out(repo, deps.settings, deps.clock, deps.sources())
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_standing_orders() -> StandingOrdersOut:
+        """What are you watching for me? Everything the hub has promised to do, grouped by `kind`
+        (tripwire, cooling_off, rhythm, tap_timer, hub_task), each with owner-facing `text`, the
+        `next_fire_at` time if it has one, the source it depends on and a nightly `verdict`:
+        armed, waiting_on_stale_source, overdue or orphaned (its row or source is gone). `since`
+        is when the verdict last changed. `not_armed` counts the ones needing a look. Report
+        only; nothing is repaired."""
+
+        def load() -> StandingOrdersOut:
+            with deps.open_repo() as repo:
+                return build_standing_orders_out(repo)
 
         return await asyncio.to_thread(load)
 
