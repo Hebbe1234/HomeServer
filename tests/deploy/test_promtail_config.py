@@ -17,6 +17,7 @@ PREFIX = {
     "janitor": "janitor",
     "merger": "merger",
     "ideas": "ideas",
+    "homework": "homework",
 }
 JOBS = list(PREFIX)
 
@@ -87,6 +88,9 @@ def test_run_label_comes_from_the_timestamp_in_the_file_name(job: str) -> None:
         ("ideas-20261123-083001.log", "0"),
         ("ideas-20261123-093001.log", "1"),
         ("ideas-20261123-103001.log", "124"),
+        ("homework-20261123-083001.log", "0"),
+        ("homework-20261123-093001.log", "1"),
+        ("homework-20261123-103001.log", "124"),
     ],
 )
 def test_exit_marker_parsed_from_the_last_line(name: str, code: str) -> None:

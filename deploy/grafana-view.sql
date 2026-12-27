@@ -635,3 +635,14 @@ BEGIN
     GRANT SELECT ON grafana_standing_order TO grafana_ro;
   END IF;
 END $$;
+
+-- Homework desk (#1749): one row per `lektie` task the agent answered, when only. Not the task id
+-- (it points at a Todoist task) and not the comment id. The table comes from migration 0069.
+CREATE OR REPLACE VIEW grafana_homework_answer AS
+  SELECT answered_at AS observed_at FROM homework_answer;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_homework_answer TO grafana_ro;
+  END IF;
+END $$;

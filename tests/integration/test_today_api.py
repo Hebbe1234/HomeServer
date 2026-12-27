@@ -12,6 +12,7 @@ from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import Record
+from homeserver.store.models import HomeworkAnswerRow
 from homeserver.store.repo import Repository
 from homeserver.tripwires import create_tripwire
 from tests.helpers import FixedClock
@@ -204,6 +205,19 @@ async def test_today_marks_tasks_the_hub_made_with_the_hub_label(
 
     items = {i["id"]: i for i in (await get_today(app)).json()["items"]}
     assert items["a"]["hub"] is True and items["b"]["hub"] is False
+
+
+async def test_today_flags_tasks_with_a_homework_answer(app: FastAPI, session: Session) -> None:
+    tasks = [
+        {"id": "a", "content": "Find tyres", "due": "2026-11-22", "priority": 1, "project_id": "p"},
+        {"id": "b", "content": "Mine", "due": "2026-11-22", "priority": 1, "project_id": "p"},
+    ]
+    store(session, "todoist", "task_snapshot", {"tasks": tasks})
+    session.add(HomeworkAnswerRow(task_id="a", answered_at=T0, comment_id="c1"))
+    session.flush()
+
+    items = {i["id"]: i for i in (await get_today(app)).json()["items"]}
+    assert items["a"]["homework_ready"] is True and items["b"]["homework_ready"] is False
 
 
 async def test_today_lists_fired_tripwires_until_shown(app: FastAPI, session: Session) -> None:

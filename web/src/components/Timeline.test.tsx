@@ -264,3 +264,22 @@ describe("Timeline pencilled blocks", () => {
     expect(screen.queryByText(/Pencilled/)).toBeNull();
   });
 });
+
+describe("Timeline homework mark", () => {
+  it("shows 'lektie klar' linking to the task only when the answer is ready", () => {
+    render(
+      <Timeline
+        items={[
+          item({ id: "7", kind: "task", title: "Find tyres", group: "anytime", start: "2026-11-23", priority: 1, homework_ready: true }),
+          item({ id: "8", kind: "task", title: "My task", group: "anytime", start: "2026-11-23", priority: 1 }),
+        ]}
+        now={NOW}
+        showNow={false}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Homework ready: Find tyres" });
+    expect(link).toHaveTextContent("lektie klar");
+    expect(link).toHaveAttribute("href", "https://todoist.com/showTask?id=7");
+    expect(screen.getAllByText("lektie klar")).toHaveLength(1);
+  });
+});
