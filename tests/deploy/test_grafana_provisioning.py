@@ -285,6 +285,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Squeeze: memory pressure (PSI)",
         "Squeeze: swap used and agent processes",
         "Squeeze: Docker build cache against cap",
+        "Stockpile: films added and undone per week",
+        "Stockpile: GB added per week",
         "Idea autopsy: verdicts per epic",
         "Detour: places priced per day",
         "Detour: median extra minutes",
@@ -352,6 +354,7 @@ READABLE = {
     "grafana_sealed_evening",
     "grafana_dark_launch",
     "grafana_squeeze",
+    "grafana_stockpile",
     "grafana_fresh_start_offer",
     "grafana_agent_skip",
     "grafana_moot",
@@ -1750,3 +1753,17 @@ def test_person_card_view_and_panel_count_views_without_devices() -> None:
     assert "FROM grafana_ui_card_day" in target["rawSql"]
     assert "card_id = 'person'" in target["rawSql"] and "kind = 'view'" in target["rawSql"]
     assert "$__timeFilter(day)" in target["rawSql"]
+
+
+def test_stockpile_view_and_panels_show_counts_and_sizes_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_stockpile") :].split(";")[0]
+    assert "FROM stockpile_add" in view and "SELECT *" not in view
+    for private in ("title", "tmdb_id", "radarr_id"):
+        assert private not in view
+    assert "GRANT SELECT ON grafana_stockpile TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title in ("Stockpile: films added and undone per week", "Stockpile: GB added per week"):
+        target = panels[title]["targets"][0]
+        assert "FROM grafana_stockpile" in target["rawSql"]
+        assert "$__timeFilter(observed_at)" in target["rawSql"]

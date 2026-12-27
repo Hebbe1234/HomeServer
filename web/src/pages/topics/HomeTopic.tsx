@@ -9,6 +9,7 @@ import {
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
 import { DinnerLine } from "../../components/DinnerLine";
 import { SealedCard } from "../../components/SealedCard";
+import { StockpileLine } from "../../components/StockpileLine";
 import { PocketCard } from "../../components/PocketCard";
 import { ShippedCard, hasShipped, shippedDue } from "../../components/ShippedCard";
 import { TrackedCard } from "../../components/TrackedCard";
@@ -25,6 +26,7 @@ import { usePocket } from "../../hooks/usePocket";
 import { useSealed } from "../../hooks/useSealed";
 import { useShelfTrim } from "../../hooks/useShelfTrim";
 import { useShipped } from "../../hooks/useShipped";
+import { useStockpile } from "../../hooks/useStockpile";
 import { useStreamingNow } from "../../hooks/useStreamingNow";
 import { inPocketWindow } from "../../pocket";
 import { MEALS_HREF } from "../../route";
@@ -42,6 +44,7 @@ export default function HomeTopic() {
   const streamingNow = useStreamingNow();
   const arrShelf = useArrShelf();
   const shelfTrim = useShelfTrim();
+  const { stockpile, add: addStockpile, undo: undoStockpile } = useStockpile();
   const { shipped, dismiss: dismissShipped } = useShipped();
   const engagement = useEngagement();
   const meals = useMealsToday();
@@ -103,6 +106,13 @@ export default function HomeTopic() {
         <div className="slot" data-slot="arr-shelf">
           <TrackedCard id="arr-shelf">
             <ArrShelfNote shelf={arrShelf} trim={shelfTrim} />
+          </TrackedCard>
+        </div>
+      )}
+      {(stockpile?.offer || (stockpile?.added.length ?? 0) > 0) && (
+        <div className="slot" data-slot="stockpile">
+          <TrackedCard id="stockpile">
+            <StockpileLine stockpile={stockpile} onAdd={addStockpile} onUndo={undoStockpile} />
           </TrackedCard>
         </div>
       )}

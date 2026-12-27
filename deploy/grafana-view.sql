@@ -609,3 +609,16 @@ BEGIN
     GRANT SELECT ON grafana_ui_card_day TO grafana_ro;
   END IF;
 END $$;
+
+-- Rainy-day stockpile (#1581): one row per film the stockpile added to Radarr after a tap: when,
+-- the estimated size, whether it was undone or kept (already downloaded) and when that happened.
+-- Not the title, TMDB id or Radarr id.
+CREATE OR REPLACE VIEW grafana_stockpile AS
+  SELECT added_at AS observed_at, status, size_gb, resolved_at
+  FROM stockpile_add;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_stockpile TO grafana_ro;
+  END IF;
+END $$;

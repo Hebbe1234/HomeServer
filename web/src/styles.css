@@ -3956,6 +3956,7 @@ button.gap-cell {
   font-size: 0.85em;
 }
 
+<<<<<<< HEAD
 .fresh-start {
   border-top: 2px solid var(--ink);
   padding-top: 0.5em;
@@ -3977,6 +3978,33 @@ button.gap-cell {
   min-width: var(--touch);
   padding: 0 1.2em;
   font: inherit;
+=======
+/* Rainy-day stockpile line (Today & home): one sentence and one big button, fine in portrait. */
+.stockpile {
+  border-top: 1px solid var(--rule, #ddd);
+  padding: 0.75rem 0;
+}
+
+.stockpile-text {
+  margin: 0 0 0.25rem;
+}
+
+.stockpile-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.stockpile-actions button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.stockpile-error {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+>>>>>>> 425ad1e (Rainy-day stockpile: Day-screen line, Hub data panels and view whitelist (#1709))
 }
 
 /* Moot card in the evening triage: stacks on a phone, no :has or hover-only styling. */
