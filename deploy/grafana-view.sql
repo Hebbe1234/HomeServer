@@ -622,3 +622,16 @@ BEGIN
     GRANT SELECT ON grafana_stockpile TO grafana_ro;
   END IF;
 END $$;
+
+-- Standing orders (#1742): the nightly verdict of each promise by kind, verdict, source it waits on
+-- and since when (exposed as observed_at for time filters). Never the key, the promise text, the
+-- link or the fire time (they quote the owner's own words). The table comes from migration 0070.
+CREATE OR REPLACE VIEW grafana_standing_order AS
+  SELECT kind, verdict, depends_on_source, since AS observed_at, checked_at
+  FROM standing_order_verdict;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_standing_order TO grafana_ro;
+  END IF;
+END $$;

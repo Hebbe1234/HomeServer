@@ -71,3 +71,9 @@ Rules: return only open promises (closed, cancelled and fired ones are not promi
 unique and stable; only read, never write. A provider that raises is skipped and shown as an
 error entry (`error=True`, key `error:<kind>`); the other providers still answer. Registering the
 same kind twice raises `ValueError`.
+
+## Web page, Day note and Grafana
+
+- `#/s/standing-orders` (linked from the admin page) lists every promise: text, next time it can fire and the verdict badge; a row opens the owning feature through `link`.
+- The Day screen shows one line, "N promises are not armed", linking to the page; nothing when all are armed.
+- Hub data dashboard: three panels over the view `grafana_standing_order` (kind, verdict, source waited on, since, last check; never key, text or link): verdict changes per week, promises by verdict, and the not-armed list.

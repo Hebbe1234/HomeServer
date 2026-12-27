@@ -297,6 +297,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Moot: suggestions per week by signal",
         "Moot: answers by signal",
         "Person card: views per day",
+        "Standing orders: verdict changes per week",
+        "Standing orders: promises by verdict",
+        "Standing orders: not armed now",
     }
 
 
@@ -355,6 +358,7 @@ READABLE = {
     "grafana_dark_launch",
     "grafana_squeeze",
     "grafana_stockpile",
+    "grafana_standing_order",
     "grafana_fresh_start_offer",
     "grafana_agent_skip",
     "grafana_moot",
@@ -1767,3 +1771,20 @@ def test_stockpile_view_and_panels_show_counts_and_sizes_only() -> None:
         target = panels[title]["targets"][0]
         assert "FROM grafana_stockpile" in target["rawSql"]
         assert "$__timeFilter(observed_at)" in target["rawSql"]
+
+
+def test_standing_order_view_and_panels_leave_out_text_key_and_link() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_standing_order") :].split(";")[0]
+    assert "FROM standing_order_verdict" in view and "SELECT *" not in view
+    for private in ("text", "key", "link", "next_fire_at"):
+        assert not re.search(rf"\b{private}\b", view.split("FROM")[0].split("SELECT")[1])
+    assert "GRANT SELECT ON grafana_standing_order TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Standing orders: verdict changes per week"]["targets"][0]
+    assert weekly["format"] == "time_series"
+    assert "FROM grafana_standing_order" in weekly["rawSql"]
+    assert "$__timeFilter(observed_at)" in weekly["rawSql"]
+    for title in ("Standing orders: promises by verdict", "Standing orders: not armed now"):
+        assert "FROM grafana_standing_order" in panels[title]["targets"][0]["rawSql"]
+    assert "verdict <> 'armed'" in panels["Standing orders: not armed now"]["targets"][0]["rawSql"]
