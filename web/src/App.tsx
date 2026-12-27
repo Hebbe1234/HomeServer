@@ -38,6 +38,7 @@ import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
 import InboxPage from "./pages/InboxPage";
 import EditionPage from "./pages/EditionPage";
+import PersonPage from "./pages/PersonPage";
 import MealsPage from "./pages/MealsPage";
 import MediaPage from "./pages/MediaPage";
 import TriagePage from "./pages/TriagePage";
@@ -353,6 +354,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "media") return <MediaPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
+  if (route.kind === "person") return <PersonPage name={route.name} />;
   if (route.kind === "topic") return <TopicRoute id={route.id} />;
   return <SourceRoute id={route.id} />;
 }

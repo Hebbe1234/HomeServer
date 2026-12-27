@@ -38,6 +38,13 @@ function install(opts: { entries?: unknown[]; people?: unknown[]; failWrites?: b
 afterEach(() => vi.unstubAllGlobals());
 
 describe("CirclePeople", () => {
+  it("links each name to the person page", async () => {
+    install();
+    render(<CirclePeople />);
+    expect(await screen.findByRole("link", { name: "Mette" })).toHaveAttribute("href", "#/p/Mette");
+    expect(screen.getByRole("link", { name: "Pia" })).toHaveAttribute("href", "#/p/Pia");
+  });
+
   it("lists tracked, muted and settings-only people", async () => {
     install({ people: [PIA_ROW, LARS_ROW, { ...PIA_ROW, id: 4, name: "Dorthe", aliases: ["Do"], target_gap_days: null }] });
     render(<CirclePeople />);

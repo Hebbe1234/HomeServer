@@ -6527,6 +6527,40 @@
           "rawSql": "SELECT signal, count(*) AS suggestions,\n       count(*) FILTER (WHERE status = 'closed') AS accepted,\n       count(*) FILTER (WHERE status = 'kept') AS kept,\n       count(*) FILTER (WHERE status = 'open') AS open\nFROM grafana_moot\nGROUP BY signal\nORDER BY signal"
         }
       ]
+    },
+    {
+      "id": 151,
+      "type": "timeseries",
+      "title": "Person card: views per day",
+      "description": "How often the person page was seen per day (a card counts as seen after a second on screen), summed over devices. Counts only, no names.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 706
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time, sum(events) AS \"views\"\nFROM grafana_ui_card_day\nWHERE card_id = 'person' AND kind = 'view' AND $__timeFilter(day)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

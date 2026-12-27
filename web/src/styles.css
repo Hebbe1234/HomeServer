@@ -4006,3 +4006,33 @@ button.gap-cell {
   min-height: 3rem;
   min-width: 44px;
 }
+
+.person-link {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.person-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.person-section h2 {
+  font-size: 1rem;
+  margin: 0 0 0.25rem;
+}
+
+.person-section ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.person-aliases,
+.person-notes {
+  color: var(--muted, #666);
+  margin: 0;
+}

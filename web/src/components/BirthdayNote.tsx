@@ -1,3 +1,4 @@
+import { PersonLink } from "./PersonLink";
 import type { Birthday } from "../api/birthdays";
 
 export function dayLabel(daysUntil: number): string {
@@ -16,7 +17,7 @@ export function BirthdayNote({ birthdays }: { birthdays: Birthday[] }) {
         {birthdays.map((b) => (
           <li key={`${b.name}-${b.date}`} className="birthday">
             <span className="birthday-when">{dayLabel(b.days_until)}</span>{" "}
-            <span className="birthday-name">{b.name}</span>
+            <PersonLink className="birthday-name" name={b.name} />
             {b.turning !== null && <span className="birthday-age"> · turns {b.turning}</span>}
             {b.gift_ideas.length > 0 && <span className="birthday-gift"> · gift idea</span>}
           </li>

@@ -597,3 +597,15 @@ BEGIN
     GRANT SELECT ON grafana_moot TO grafana_ro;
   END IF;
 END $$;
+
+-- Web card usage (#1713, person card views per day): events per day, card and kind, summed over
+-- devices. The hashed device ids stay out. The table comes from the UI events work (ui_event_daily).
+CREATE OR REPLACE VIEW grafana_ui_card_day AS
+  SELECT day, card_id, kind, sum(count)::int AS events
+  FROM ui_event_daily GROUP BY day, card_id, kind;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_ui_card_day TO grafana_ro;
+  END IF;
+END $$;
