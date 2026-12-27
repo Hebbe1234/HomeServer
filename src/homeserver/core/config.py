@@ -492,6 +492,10 @@ class Settings(BaseSettings):
     # errand task (case insensitive).
     pocket_always: str = ""
     pocket_errand_label: str = "errand"
+    # Fresh start: a goal with no progress for fresh_start_goal_lapse_days has lapsed; a restart is
+    # offered at fresh_start_restart_factor of the previous load (0.5 = half).
+    fresh_start_goal_lapse_days: int = Field(default=14, ge=1)
+    fresh_start_restart_factor: float = Field(default=0.5, gt=0, le=1)
     # Day screen note budget: when on, the web app shows at most ui_note_budget unsolicited notes
     # (protected and urgent ones always) ranked by action rate and folds the rest behind "More".
     ui_collapse_enabled: bool = False
