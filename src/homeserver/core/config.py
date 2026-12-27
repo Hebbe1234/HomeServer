@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     todoist_hidden_label: str = personal("gemt")
     # Label the "wait" answer of the third-time stop adds (the task is hidden like "gemt" too).
     todoist_waiting_label: str = "venter"
+    # Homework desk: label that hands a research errand to the agent, and extra words (comma
+    # separated, case-insensitive, e.g. family names) that keep a task out of the queue.
+    homework_label: str = "lektie"
+    homework_skip_words: str = ""
     # Default task length in minutes per Todoist label, "quick=15,admin=30" (blank: none). Used when
     # a task has no duration of its own; the first matching label wins.
     pencil_label_durations: str = ""

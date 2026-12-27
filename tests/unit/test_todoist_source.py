@@ -164,3 +164,19 @@ async def test_snapshot_payload_carries_each_tasks_labels() -> None:
         records = await TodoistSource("tok", 15, 45).fetch()
 
     assert records[0].payload["tasks"][0]["labels"] == ["gemt"]
+
+
+async def test_snapshot_marks_tasks_with_a_description_without_storing_it() -> None:
+    source = TodoistSource("tok", 15, 45, now=lambda: NOW)
+    body = {
+        "results": [
+            {"id": "1", "content": "A", "priority": 1, "project_id": "p", "description": "secret"},
+            {"id": "2", "content": "B", "priority": 1, "project_id": "p", "description": " "},
+        ]
+    }
+    with respx.mock:
+        respx.get(URL).respond(json=body)
+        records = await source.fetch()
+    first, second = records[0].payload["tasks"]
+    assert first["has_description"] is True and "description" not in first
+    assert "has_description" not in second

@@ -48,7 +48,9 @@ class TodoistSource:
 
 
 def _snapshot(task: TodoistTask) -> dict[str, Any]:
-    """The stored form: the free-text description is not kept in the snapshot."""
+    """The stored form: the free-text description is not kept, only that there is one."""
     data = asdict(task)
     del data["description"]
+    if task.description.strip():
+        data["has_description"] = True  # lets the homework desk skip tasks with private notes
     return data

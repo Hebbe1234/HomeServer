@@ -6,6 +6,7 @@ from urllib.parse import quote
 import httpx
 
 TODOIST_TASKS_URL = "https://api.todoist.com/api/v1/tasks"
+TODOIST_COMMENTS_URL = "https://api.todoist.com/api/v1/comments"
 TIMEOUT_SECONDS = 10.0
 MAX_PAGES = 50  # safety net against a cursor that never ends
 
@@ -151,6 +152,30 @@ async def create_task(
     if not isinstance(task_id, str) or not task_id:
         raise TodoistWriteError("todoist create failed: no task id in the answer")
     return task_id
+
+
+async def add_comment(client: httpx.AsyncClient, token: str, task_id: str, content: str) -> str:
+    """Add a comment to a task and return the comment id."""
+    try:
+        response = await client.post(
+            TODOIST_COMMENTS_URL,
+            headers={"Authorization": f"Bearer {token}"},
+            json={"task_id": task_id, "content": content},
+        )
+        response.raise_for_status()
+        comment_id = response.json().get("id")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise TodoistTaskGone("todoist does not know this task") from None
+        raise TodoistWriteError(
+            f"todoist comment failed: HTTP {exc.response.status_code}"
+        ) from None
+    except (httpx.HTTPError, ValueError, AttributeError) as exc:
+        # The chained exception text may echo request details, so it is not kept.
+        raise TodoistWriteError(f"todoist comment failed: {type(exc).__name__}") from None
+    if not isinstance(comment_id, str) or not comment_id:
+        raise TodoistWriteError("todoist comment failed: no comment id in the answer")
+    return comment_id
 
 
 async def set_labels(
