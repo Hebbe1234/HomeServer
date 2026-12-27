@@ -274,9 +274,35 @@ class LedgerMCPServer(MCPServer):
             log.exception("exposure ledger write failed for tool %s", name)
 
 
+TODAY_MAX_LINES = 25
+
+
+def render_today_resource(day: str, brief_text: str) -> str:
+    """Markdown for the `hub://today` resource: a heading plus the brief text, at most 25 lines."""
+    lines = [f"# Today, {day}", "", *brief_text.splitlines()]
+    return "\n".join(lines[:TODAY_MAX_LINES])
+
+
 def build_mcp(deps: McpDeps) -> MCPServer:
     """Read-only MCP tools over the same query layer the REST API uses."""
     mcp = LedgerMCPServer("homeserver", deps)
+
+    @mcp.resource(
+        "hub://today",
+        name="today",
+        title="Today",
+        description="Today's brief (weather, schedule, heads-up) as short markdown.",
+        mime_type="text/markdown",
+    )
+    async def today_resource() -> str:
+        line = await sunday_unblock_line(deps.settings, deps.clock.now())
+
+        def load() -> Any:
+            with deps.open_repo() as repo:
+                return build_brief(repo, deps.settings, deps.clock, line)
+
+        brief = await asyncio.to_thread(load)
+        return render_today_resource(brief.date.isoformat(), brief.text)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_weather() -> dict[str, Any]:
