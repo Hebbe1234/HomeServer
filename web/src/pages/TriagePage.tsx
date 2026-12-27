@@ -1,3 +1,4 @@
+import { MootCard } from "../components/MootCard";
 import { TriageCard } from "../components/TriageCard";
 import { BackLink } from "../components/SourcePage";
 import { useTriage } from "../hooks/useTriage";
@@ -11,6 +12,7 @@ export default function TriagePage() {
         <BackLink />
         <h1 className="source-title">Triage</h1>
       </header>
+      <MootCard />
       {triage === null ? (
         <p className="empty">Loading</p>
       ) : triage.tasks.length === 0 ? (

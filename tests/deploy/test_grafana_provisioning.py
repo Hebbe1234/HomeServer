@@ -292,6 +292,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Folketing: watched bills and last poll",
         "Fresh start: offers and answers per week",
         "Fresh start: restarts still alive after 4 weeks",
+        "Moot: suggestions per week by signal",
+        "Moot: answers by signal",
     }
 
 
@@ -351,6 +353,7 @@ READABLE = {
     "grafana_squeeze",
     "grafana_fresh_start_offer",
     "grafana_agent_skip",
+    "grafana_moot",
 }
 
 
@@ -390,7 +393,7 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         and "$__timeFilter(observed_at)" in sql
                     )
                     or (
-                        panel["title"].startswith(("Contrarian:", "Sealed evening:"))
+                        panel["title"].startswith(("Contrarian:", "Sealed evening:", "Moot:"))
                         and "$__timeFilter(created_at)" in sql
                     )
                     or (
@@ -1711,3 +1714,21 @@ def test_fresh_start_view_and_panels_expose_counts_only() -> None:
         "alive_after_4w"
         in panels["Fresh start: restarts still alive after 4 weeks"]["targets"][0]["rawSql"]
     )
+
+
+def test_moot_view_and_panels_show_signal_status_and_times_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_moot") :].split(";")[0]
+    assert "FROM moot_suggestion" in view and "SELECT *" not in view
+    columns = view.split("SELECT", 1)[1].split("FROM")[0]
+    for hidden in ("task_id", "title", "why"):
+        assert re.search(rf"\b{hidden}\b", columns) is None
+    assert "GRANT SELECT ON grafana_moot TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    weekly = panels["Moot: suggestions per week by signal"]["targets"][0]
+    assert "FROM grafana_moot" in weekly["rawSql"]
+    assert "$__timeFilter(created_at)" in weekly["rawSql"]
+    answers = panels["Moot: answers by signal"]["targets"][0]
+    assert answers["format"] == "table"
+    for word in ("accepted", "kept", "GROUP BY signal"):
+        assert word in answers["rawSql"]

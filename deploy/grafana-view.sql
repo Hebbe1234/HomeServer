@@ -584,3 +584,16 @@ BEGIN
     GRANT SELECT ON grafana_fresh_start_offer TO grafana_ro;
   END IF;
 END $$;
+
+-- Moot detector (#1705): one row per suggestion that an open task is already done, so a bad signal
+-- rule is visible (suggested, closed = accepted, kept = rejected, by signal). Signal, status and
+-- times only: never the task id, title or the why text. The table comes from migration 0067.
+CREATE OR REPLACE VIEW grafana_moot AS
+  SELECT created_at, answered_at, signal, status
+  FROM moot_suggestion;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_moot TO grafana_ro;
+  END IF;
+END $$;
