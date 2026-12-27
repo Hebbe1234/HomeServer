@@ -357,6 +357,37 @@ class SealedEveningRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class FreshStartOfferRow(Base):
+    """A fresh-start offer (see fresh_start_state.py): a lapsed goal or rhythm and the landmark.
+
+    `item_id` is the goal id or the rhythm key. A `dropped` item is never offered again.
+    """
+
+    __tablename__ = "fresh_start_offer"
+    __table_args__ = (
+        CheckConstraint("item_kind IN ('goal', 'rhythm')", name="ck_fresh_start_offer_kind"),
+        CheckConstraint(
+            "status IN ('offered', 'restarted', 'dropped')", name="ck_fresh_start_offer_status"
+        ),
+        UniqueConstraint(
+            "item_kind", "item_id", "landmark_date", name="uq_fresh_start_offer_item_landmark"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    item_kind: Mapped[str] = mapped_column(String(8))
+    item_id: Mapped[str] = mapped_column(String(200))
+    item_name: Mapped[str] = mapped_column(Text)
+    days: Mapped[int] = mapped_column(Integer)
+    restart_target: Mapped[float] = mapped_column(Float)
+    landmark_kind: Mapped[str] = mapped_column(String(8))
+    landmark_date: Mapped[date] = mapped_column(Date, index=True)
+    landmark_label: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), server_default="offered")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class WelfareStateRow(Base):
     """The single row (id 1) holding the welfare episode state (see welfare_job.py)."""
 

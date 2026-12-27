@@ -32,6 +32,7 @@ from homeserver.store.models import (
     CoolingItemRow,
     FactConfirmationRow,
     FieldFillRow,
+    FreshStartOfferRow,
     GapReadFeedbackRow,
     GiftIdeaRow,
     GoalEntryRow,
@@ -302,6 +303,39 @@ GOAL_METRICS = ("manual", "films_watched", "library_loans")
 
 _UNSET: Any = object()
 _LEAP_YEAR = 2000  # a leap year, so 29 Feb is valid when no birth year is known
+
+
+@dataclass(frozen=True)
+class FreshStartOffer:
+    id: int
+    item_kind: str
+    item_id: str
+    item_name: str
+    days: int
+    restart_target: float
+    landmark_kind: str
+    landmark_date: date
+    landmark_label: str
+    status: str
+    created_at: datetime
+    resolved_at: datetime | None
+
+
+def _fresh_start_offer(row: FreshStartOfferRow) -> FreshStartOffer:
+    return FreshStartOffer(
+        row.id,
+        row.item_kind,
+        row.item_id,
+        row.item_name,
+        row.days,
+        row.restart_target,
+        row.landmark_kind,
+        row.landmark_date,
+        row.landmark_label,
+        row.status,
+        row.created_at,
+        row.resolved_at,
+    )
 
 
 @dataclass(frozen=True)
@@ -1515,6 +1549,62 @@ class Repository:
         }
         stmt = insert(WelfareStateRow).values(id=1, **values)
         self._session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=values))
+
+    def add_fresh_start_offer(
+        self,
+        item_kind: str,
+        item_id: str,
+        item_name: str,
+        days: int,
+        restart_target: float,
+        landmark_kind: str,
+        landmark_date: date,
+        landmark_label: str,
+        at: datetime,
+    ) -> FreshStartOffer:
+        """Record an offer; offering the same item at the same landmark again returns the row."""
+        stmt = insert(FreshStartOfferRow).values(
+            item_kind=item_kind,
+            item_id=item_id,
+            item_name=item_name,
+            days=days,
+            restart_target=restart_target,
+            landmark_kind=landmark_kind,
+            landmark_date=landmark_date,
+            landmark_label=landmark_label,
+            status="offered",
+            created_at=at,
+        )
+        self._session.execute(
+            stmt.on_conflict_do_nothing(constraint="uq_fresh_start_offer_item_landmark")
+        )
+        row = self._session.scalars(
+            select(FreshStartOfferRow).where(
+                FreshStartOfferRow.item_kind == item_kind,
+                FreshStartOfferRow.item_id == item_id,
+                FreshStartOfferRow.landmark_date == landmark_date,
+            )
+        ).one()
+        return _fresh_start_offer(row)
+
+    def get_fresh_start_offer(self, offer_id: int) -> FreshStartOffer | None:
+        row = self._session.get(FreshStartOfferRow, offer_id)
+        return None if row is None else _fresh_start_offer(row)
+
+    def list_fresh_start_offers(self) -> list[FreshStartOffer]:
+        rows = self._session.scalars(select(FreshStartOfferRow).order_by(FreshStartOfferRow.id))
+        return [_fresh_start_offer(r) for r in rows]
+
+    def resolve_fresh_start_offer(self, offer_id: int, status: str, at: datetime) -> bool:
+        """Mark an `offered` offer `restarted` or `dropped`; False when it is not open."""
+        if status not in ("restarted", "dropped"):
+            raise ValueError("status must be restarted or dropped")
+        result = self._session.execute(
+            update(FreshStartOfferRow)
+            .where(FreshStartOfferRow.id == offer_id, FreshStartOfferRow.status == "offered")
+            .values(status=status, resolved_at=at)
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
 
     def list_muted_rhythms(self) -> set[str]:
         return set(self._session.scalars(select(RhythmMuteRow.key)))
