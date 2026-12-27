@@ -5,6 +5,7 @@ new is collected. Each section is None when empty, so a person with only a birth
 card and a person with nothing known gets a minimal one. Muted Circle people have no card.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from zoneinfo import ZoneInfo
@@ -12,10 +13,13 @@ from zoneinfo import ZoneInfo
 from homeserver.circle import Person, _matches, build_roster, get_circle
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.guest_mode import current_status
 from homeserver.queries import upcoming_birthdays
 from homeserver.store.repo import Repository
 
 RECENT_EVENTS = 3
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,15 @@ class Found:
     person: Person
     person_id: int | None
     birthday_id: int | None
+
+
+def guests_present(repo: Repository, settings: Settings, clock: Clock) -> bool:
+    """True while guest mode is on; when the check fails, behave as if guests are present."""
+    try:
+        return current_status(repo, settings, clock.now()).active
+    except Exception:
+        log.exception("person card guest check failed; treating as guest")
+        return True
 
 
 def find_person(

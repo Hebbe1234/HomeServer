@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
+from homeserver.guest_mode import ManualGuest, save_manual
 from homeserver.main import create_app
 from homeserver.sources.base import Record, SourceRegistry, run_source
 from homeserver.sources.weather.source import WeatherSource
@@ -1359,3 +1360,57 @@ async def test_get_folketing_returns_rest_shape(app: FastAPI) -> None:
 
     assert result.is_error is False
     assert result.structured_content == {"bills": [], "as_of": None}
+
+
+def _mette_with_gift(session: Session) -> None:
+    repo = Repository(session)
+    p = repo.add_person("Mette Hansen", 5, 17, None, None, T0)
+    repo.add_gift_idea(p.id, "Teapot", T0)
+    session.flush()
+
+
+async def test_get_person_matches_the_rest_endpoint(app: FastAPI, session: Session) -> None:
+    _mette_with_gift(session)
+    async with connect(app) as client:
+        result = await client.call_tool("get_person", {"name": "mette"})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        rest = (await http.get("/people", params={"name": "Mette"})).json()
+
+    assert result.is_error is False
+    assert result.structured_content == rest
+    assert rest["gift_ideas"] == ["Teapot"]
+
+
+async def test_get_person_ambiguous_and_unknown_are_clear_errors(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    repo.add_person("Anna Berg", 1, 2, None, None, T0)
+    repo.add_person("Anna Sand", 3, 4, None, None, T0)
+    session.flush()
+    async with connect(app) as client:
+        ambiguous = await client.call_tool("get_person", {"name": "anna"})
+        unknown = await client.call_tool("get_person", {"name": "zed"})
+
+    assert ambiguous.is_error is True
+    assert "several people" in ambiguous.content[0].text  # type: ignore[union-attr]
+    assert unknown.is_error is True
+    assert "no person named" in unknown.content[0].text  # type: ignore[union-attr]
+
+
+async def test_get_person_returns_nothing_in_guest_mode(app: FastAPI, session: Session) -> None:
+    _mette_with_gift(session)
+    save_manual(Repository(session), ManualGuest(True, T0 + timedelta(hours=8)), T0)
+    session.flush()
+    async with connect(app) as client:
+        result = await client.call_tool("get_person", {"name": "Mette"})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        by_name = await http.get("/people", params={"name": "Mette"})
+        by_id = await http.get("/people/1")
+
+    assert result.is_error is False
+    assert result.structured_content == {}
+    assert by_name.status_code == 404
+    assert by_id.status_code == 404
