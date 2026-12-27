@@ -294,6 +294,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Fresh start: restarts still alive after 4 weeks",
         "Moot: suggestions per week by signal",
         "Moot: answers by signal",
+        "Person card: views per day",
     }
 
 
@@ -354,6 +355,7 @@ READABLE = {
     "grafana_fresh_start_offer",
     "grafana_agent_skip",
     "grafana_moot",
+    "grafana_ui_card_day",
 }
 
 
@@ -385,7 +387,10 @@ def test_hub_time_series_queries_use_the_time_filter_macro() -> None:
                         )
                         and "$__timeFilter(at)" in sql
                     )
-                    or (panel["title"].startswith("Exposure:") and "$__timeFilter(day)" in sql)
+                    or (
+                        panel["title"].startswith(("Exposure:", "Person card:"))
+                        and "$__timeFilter(day)" in sql
+                    )
                     or (panel["title"].startswith("Meals:") and "$__timeFilter(" in sql)
                     or (panel["title"].startswith("Taps:") and "$__timeFilter(at)" in sql)
                     or (
@@ -1732,3 +1737,16 @@ def test_moot_view_and_panels_show_signal_status_and_times_only() -> None:
     assert answers["format"] == "table"
     for word in ("accepted", "kept", "GROUP BY signal"):
         assert word in answers["rawSql"]
+
+
+def test_person_card_view_and_panel_count_views_without_devices() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_ui_card_day") :].split(";")[0]
+    assert "FROM ui_event_daily" in view and "SELECT *" not in view
+    assert "device_id" not in view  # hashed device ids stay out of Grafana
+    assert "GRANT SELECT ON grafana_ui_card_day TO grafana_ro" in sql
+    target = {p["title"]: p for p in _hub_panels()}["Person card: views per day"]["targets"][0]
+    assert target["format"] == "time_series"
+    assert "FROM grafana_ui_card_day" in target["rawSql"]
+    assert "card_id = 'person'" in target["rawSql"] and "kind = 'view'" in target["rawSql"]
+    assert "$__timeFilter(day)" in target["rawSql"]

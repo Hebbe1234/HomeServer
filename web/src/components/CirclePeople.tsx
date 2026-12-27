@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { PersonLink } from "./PersonLink";
 import { Fold } from "./Fold";
 import {
   addCirclePerson,
@@ -62,7 +63,9 @@ function Row({
 
   return (
     <li className="net-item">
-      <strong>{name}</strong> <span className="adm-sub">{detail}</span>
+      <strong>
+        <PersonLink name={name} />
+      </strong> <span className="adm-sub">{detail}</span>
       <div className="net-edit">
         <input
           className="net-input"
