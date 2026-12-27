@@ -285,6 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
     imp = sub.add_parser("impacted", help="tests and checks a git diff can touch")
     imp.add_argument("--base", default="origin/master")
     imp.add_argument("--map", type=Path, help="impact map JSON (default $HUB_IMPACT_MAP)")
+    imp.add_argument("--stats", action="store_true", help="weekly hit rate and misses")
     for name in COMMANDS:
         p = sub.add_parser(name)
         p.add_argument("--json", action="store_true", help="print the raw JSON response")
@@ -310,6 +311,18 @@ def git_changed_files(base: str) -> list[str]:
 def run_impacted(args: argparse.Namespace, env: dict[str, str], git_diff: Any) -> int:
     from homeserver.impact import impacted, load_map
 
+    if args.stats:
+        from datetime import UTC, datetime
+
+        from homeserver.impact_tools import agent_run_seconds, read_runs, stats_line
+
+        state = Path(env.get("HUB_IMPACT_DIR") or Path.home() / ".local/state/hub-impact")
+        now = datetime.now(UTC)
+        log_dir = Path(env.get("HUB_AGENT_LOG_DIR", "/var/log/homeserver-agents"))
+        print(
+            stats_line(read_runs(state / "impact-runs.jsonl"), agent_run_seconds(log_dir, now), now)
+        )
+        return EXIT_OK
     map_path = args.map or (Path(env["HUB_IMPACT_MAP"]) if env.get("HUB_IMPACT_MAP") else None)
     res = impacted(git_diff(args.base), load_map(map_path) if map_path else None)
     for t in res.tests:
