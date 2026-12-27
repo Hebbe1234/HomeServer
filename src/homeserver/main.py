@@ -82,6 +82,7 @@ from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.papercuts import router as papercuts_router
 from homeserver.api.pencilled import make_weekly_job as make_pencilled_job
 from homeserver.api.pencilled import router as pencilled_router
+from homeserver.api.people import router as people_router
 from homeserver.api.pet import router as pet_router
 from homeserver.api.pocket import router as pocket_router
 from homeserver.api.podcast import router as podcast_router
@@ -1125,6 +1126,7 @@ def create_app(
     app.include_router(tasks_router)
     app.include_router(rhythms_router)
     app.include_router(circle_router)
+    app.include_router(people_router)
     app.include_router(library_router)
     app.include_router(events_router)
     app.include_router(today_router)
