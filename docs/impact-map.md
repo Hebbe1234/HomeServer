@@ -58,3 +58,23 @@ A ~75 % cut for typical diffs and ~99 % for leaf diffs is worth building, and a 
 Web changes (`web/**`) are not covered by this map; they get tsc, eslint and the touched vitest files.
 
 Build the map nightly from a green run on a host with a real Postgres (pg_trgm), not the dev host.
+
+## Nightly rebuild and miss detection (#1745)
+
+`deploy/impact-map-build.sh` is the nightly job. Run it on the home server from the repo (for example from a systemd timer or cron entry; installing it is a human step):
+
+```
+STATE_DIR=~/.local/state/hub-impact deploy/impact-map-build.sh
+```
+
+What it does:
+1. Runs the full suite with coverage contexts (the command from the Engine section) and times it.
+2. Converts the coverage JSON into the map (`python -m homeserver.impact_tools build-map`) and writes it to `$STATE_DIR/map.json.new`, then renames it over `map.json`. If the run produces no coverage or the conversion fails, the old map stays and the script exits 1.
+3. Before replacing the map, compares the failing test files of the full run with what the **old** map selected for the commits merged since the last build (`$STATE_DIR/last-sha`). A failing test file that no commit selected is a miss and is appended to `$STATE_DIR/impact-misses.jsonl` as `{at, commit, test, reason}`. A diff the map calls `unknown` counts as caught, because the agents run the full suite for it. The first build has no commit range, so nothing is audited.
+4. Appends `{at, full_seconds, caught, missed}` to `$STATE_DIR/impact-runs.jsonl`.
+
+Point the agents at the map with `HUB_IMPACT_MAP=$STATE_DIR/map.json`.
+
+`hub impacted --stats` prints one line for the last 7 days: hit rate (caught / (caught + missed)), number of misses, and minutes saved per autopilot run. The savings figure is an approximation: the full-suite time of the last build minus the average autopilot run time from `/var/log/homeserver-agents/run-*.log` (override with `HUB_AGENT_LOG_DIR`), never below zero. State directory for the stats: `HUB_IMPACT_DIR` (default `~/.local/state/hub-impact`).
+
+Tests: `bash tests/deploy/test_impact_map_build.sh` and `tests/test_impact_tools.py`.
