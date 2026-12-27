@@ -388,6 +388,34 @@ class FreshStartOfferRow(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class MootSuggestionRow(Base):
+    """One suggestion that an open task is moot (see moot.py, moot_state.py).
+
+    At most one row is open (partial unique index); `kept` rows are never suggested again.
+    """
+
+    __tablename__ = "moot_suggestion"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'closed', 'kept')", name="ck_moot_suggestion_status"),
+        Index(
+            "uq_moot_suggestion_open",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index("ix_moot_suggestion_task", "task_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    task_id: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(Text, server_default="")
+    signal: Mapped[str] = mapped_column(String(16))
+    why: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(8), server_default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class WelfareStateRow(Base):
     """The single row (id 1) holding the welfare episode state (see welfare_job.py)."""
 

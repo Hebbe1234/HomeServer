@@ -73,6 +73,7 @@ from homeserver.api.line import router as line_router
 from homeserver.api.meals import router as meals_router
 from homeserver.api.media import router as media_router
 from homeserver.api.meter import router as meter_router
+from homeserver.api.moot import router as moot_router
 from homeserver.api.nature import router as nature_router
 from homeserver.api.network import router as network_router
 from homeserver.api.news import router as news_router
@@ -155,6 +156,7 @@ from homeserver.lumps_job import make_lumps_job
 from homeserver.mail_capture_job import MAIL_CAPTURE_MINUTES, make_mail_capture_job
 from homeserver.mcp.exposure_rollup import make_exposure_job
 from homeserver.mcp.server import McpDeps, build_mcp, build_mcp_app
+from homeserver.moot_state import make_moot_job
 from homeserver.novelty_job import make_novelty_job
 from homeserver.papercut_job import make_papercut_job
 from homeserver.priorities import load_rulebook
@@ -945,6 +947,8 @@ def create_app(
             local_daily.append(
                 ("sealed_evening", make_sealed_job(resolved, open_repo, app_clock), 7, 30)
             )
+        # nightly: suggest at most one open task the world has already finished (never closes)
+        local_daily.append(("moot", make_moot_job(resolved, open_repo, app_clock), 5, 5))
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(("lumps", make_lumps_job(open_repo, resolved, app_clock), 5, 25))
         local_daily.append(
@@ -1119,6 +1123,7 @@ def create_app(
     app.include_router(pencilled_router)
     app.include_router(sealed_router)
     app.include_router(fresh_start_router)
+    app.include_router(moot_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
     app.include_router(checkin_router)
