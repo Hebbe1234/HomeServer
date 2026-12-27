@@ -283,6 +283,62 @@ def render_today_resource(day: str, brief_text: str) -> str:
     return "\n".join(lines[:TODAY_MAX_LINES])
 
 
+def render_week_resource(margin: dict[str, Any] | None, review: dict[str, Any] | None) -> str:
+    """Markdown for `hub://week`: week margin and open loops from the existing builders' output.
+    Empty sections are omitted."""
+    out = ["# This week"]
+    margin_lines: list[str] = []
+    if margin:
+        hours = round(margin["total_minutes"] / 60)
+        line = f"- {hours} h free in the next 7 days"
+        if margin.get("baseline_minutes"):
+            line += f" (usual {round(margin['baseline_minutes'] / 60)} h)"
+        if margin.get("squeezed"):
+            line += ", squeezed"
+        margin_lines.append(line)
+        if margin.get("overloaded_day"):
+            margin_lines.append(f"- Most overloaded day: {margin['overloaded_day']}")
+        margin_lines += [
+            f"- Blocker: {b['title']}, {b['day']} ({round(b['minutes'] / 60, 1)} h)"
+            for b in margin.get("blockers") or []
+        ]
+        margin_lines += [
+            f"- Cheap to drop: {c['title']} ({c['reason']})" for c in margin.get("candidates") or []
+        ]
+        if margin.get("plans_line"):
+            margin_lines.append(f"- {margin['plans_line']}")
+    loops: list[str] = []
+    if review:
+        grave = review.get("graveyard") or {}
+        loops += [
+            f"- Task postponed {t['postponements']}x: {t['content']}"
+            for t in grave.get("tasks") or []
+        ]
+        loops += [f"- Overdue rhythm: {r['title']}" for r in review.get("overdue_rhythms") or []]
+        if review.get("inbox_total"):
+            loops.append(f"- {review['inbox_total']} inbox items")
+        for key in ("triage_line", "margin_line", "squeeze_line"):
+            if review.get(key):
+                loops.append(f"- {review[key]}")
+    for title, lines in (("Margin", margin_lines), ("Open loops", loops)):
+        if lines:
+            out += ["", f"## {title}", *lines]
+    return "\n".join(out)
+
+
+def render_rules_resource(facts: list[dict[str, Any]]) -> str:
+    """Markdown for `hub://rules`: the confirmed facts of the Facts ledger, one line each."""
+    out = ["# Standing rules"]
+    confirmed = [f for f in facts if f.get("last_confirmed_at")]
+    if confirmed:
+        out.append("")
+    out += [
+        f"- {f['label']} ({f['where']}), confirmed {str(f['last_confirmed_at'])[:10]}"
+        for f in confirmed
+    ]
+    return "\n".join(out)
+
+
 def build_mcp(deps: McpDeps) -> MCPServer:
     """Read-only MCP tools over the same query layer the REST API uses."""
     mcp = LedgerMCPServer("homeserver", deps)
@@ -303,6 +359,42 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         brief = await asyncio.to_thread(load)
         return render_today_resource(brief.date.isoformat(), brief.text)
+
+    @mcp.resource(
+        "hub://week",
+        name="week",
+        title="This week",
+        description="Week margin and open loops as short markdown.",
+        mime_type="text/markdown",
+    )
+    async def week_resource() -> str:
+        def load() -> tuple[dict[str, Any], dict[str, Any] | None]:
+            with deps.open_repo() as repo:
+                margin = build_week_margin(repo, deps.settings, deps.clock)
+                try:
+                    review = build_weekly_review(repo, deps.settings, deps.clock, None)
+                    return margin, review.model_dump(mode="json")
+                except ValueError:
+                    return margin, None
+
+        margin, review = await asyncio.to_thread(load)
+        return render_week_resource(margin, review)
+
+    @mcp.resource(
+        "hub://rules",
+        name="rules",
+        title="Standing rules",
+        description="Confirmed standing facts and preferences from the Facts ledger.",
+        mime_type="text/markdown",
+    )
+    async def rules_resource() -> str:
+        def load() -> list[dict[str, Any]]:
+            with deps.open_repo() as repo:
+                facts: list[dict[str, Any]] = build_facts(repo, deps.clock.now())["facts"]
+                return facts
+
+        facts = await asyncio.to_thread(load)
+        return render_rules_resource(facts)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_weather() -> dict[str, Any]:

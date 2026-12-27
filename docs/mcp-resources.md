@@ -26,6 +26,18 @@ await client.read_resource("hub://today")  # -> contents[0].text (markdown)
 Heading `# Today, <date>` followed by the daily brief `text` (the same text `get_daily_brief`
 returns), cut to at most 25 lines (`TODAY_MAX_LINES`).
 
+## hub://week
+
+`# This week` with a `## Margin` section (free hours, usual, squeezed, overloaded day, blockers,
+cheap-to-drop candidates, plans line from `build_week_margin`) and `## Open loops` (graveyard
+tasks, overdue rhythms, inbox, triage/margin/squeeze lines from `build_weekly_review`). Empty
+sections are omitted.
+
+## hub://rules
+
+`# Standing rules`: one line per Facts ledger fact that has been confirmed (label, where it
+lives, confirmed date). Unconfirmed facts are left out.
+
 ## Gotchas
 
 - `LedgerMCPServer` only overrides `call_tool`, so resource reads are not written to the exposure
