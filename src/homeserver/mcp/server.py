@@ -62,6 +62,7 @@ from homeserver.api.novelty import NoveltyOut, build_novelty_out
 from homeserver.api.papercuts import PapercutIn, PapercutOut
 from homeserver.api.papercuts import log_papercut as log_papercut_row
 from homeserver.api.pencilled import PencilledOut
+from homeserver.api.people import card_body
 from homeserver.api.pet import PetOut, build_pet_out
 from homeserver.api.pocket import PocketOut, build_pocket
 from homeserver.api.presence import IndoorStreakOut
@@ -120,6 +121,7 @@ from homeserver.meals.repo import Ingredient, MealsRepo, UnknownRecipeError
 from homeserver.normals import MAX_DAYS
 from homeserver.normals import get_unusual as compute_unusual
 from homeserver.pencilled import get_pencilled as _get_pencilled
+from homeserver.person_card import find_person, guests_present, person_card
 from homeserver.presence import IndoorStreak
 from homeserver.presence import get_indoor_streak as compute_indoor_streak
 from homeserver.priorities import Rulebook
@@ -610,6 +612,37 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         entries, notes = await asyncio.to_thread(load)
         return circle_body(entries, notes).model_dump(mode="json")
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_person(name: str) -> dict[str, Any]:
+        """Everything the hub holds about one person: birthday, open gift ideas, how long since
+        you last met (Circle stats) and the latest calendar events that mention them. `name` is
+        a first name, alias or full birthday name, ignoring case (a unique part of a birthday
+        name also works); an unknown or ambiguous name is an error listing the candidates.
+        Sections without data are left out. Returns an empty object while guests are present or
+        for a muted person."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                if guests_present(repo, deps.settings, deps.clock):
+                    return {}
+                try:
+                    found = find_person(
+                        repo, birthday_id=_match_person(repo.list_people(), name).id
+                    )
+                except ToolError as exc:
+                    if "several" in str(exc):
+                        raise
+                    # Not a birthday person: an alias or a Circle-only person, else the error.
+                    found = find_person(repo, name=name)
+                    if found is None:
+                        raise
+                if found is None:
+                    return {}  # muted
+                card = person_card(repo, deps.settings, deps.clock, found)
+                return card_body(card).model_dump(mode="json")
+
+        return await asyncio.to_thread(load)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_daily_brief() -> dict[str, Any]:

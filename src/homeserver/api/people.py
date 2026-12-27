@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.person_card import Found, PersonCard, find_person, person_card
+from homeserver.person_card import Found, PersonCard, find_person, guests_present, person_card
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -62,10 +62,11 @@ def card_body(card: PersonCard) -> PersonCardOut:
 
 
 def _render(request: Request, repo: Repository, found: Found | None) -> PersonCardOut:
-    if found is None:
-        raise HTTPException(status_code=404, detail="no such person")
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
+    # Same answer as an unknown person, so guests cannot tell the hub tracks anyone.
+    if found is None or guests_present(repo, settings, clock):
+        raise HTTPException(status_code=404, detail="no such person")
     return card_body(person_card(repo, settings, clock, found))
 
 
@@ -77,7 +78,7 @@ def person_by_name(
     birthday_id: int | None = None,
 ) -> PersonCardOut:
     """The card of the person with this name (first name, alias or full birthday name) or
-    birthday id; 404 when unknown or muted. Sections without data are left out."""
+    birthday id; 404 when unknown, muted or while guest mode is on. Empty sections are left out."""
     if name is None and birthday_id is None:
         raise HTTPException(status_code=422, detail="give name or birthday_id")
     return _render(request, repo, find_person(repo, name=name, birthday_id=birthday_id))
@@ -87,5 +88,5 @@ def person_by_name(
 def person_by_id(
     person_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
 ) -> PersonCardOut:
-    """The card of the Circle person with this id; 404 when unknown or muted."""
+    """The card of the Circle person with this id; 404 when unknown, muted or in guest mode."""
     return _render(request, repo, find_person(repo, circle_id=person_id))
