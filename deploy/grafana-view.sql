@@ -556,3 +556,31 @@ BEGIN
     GRANT SELECT ON grafana_squeeze TO grafana_ro;
   END IF;
 END $$;
+
+-- Fresh start (#1557): offers shown, restarts and whether a restart was still alive 4 weeks later.
+-- Kinds, status and times only; the goal or rhythm name, its id and the landmark label stay out.
+-- `alive_after_4w` is null until a restart is 4 weeks old (and for everything that is not a
+-- restart); false when the same item was offered again within 4 weeks of the restart (it lapsed
+-- again), true otherwise.
+CREATE OR REPLACE VIEW grafana_fresh_start_offer AS
+  SELECT o.item_kind,
+         o.landmark_kind,
+         o.status,
+         o.created_at AS observed_at,
+         o.resolved_at,
+         CASE
+           WHEN o.status <> 'restarted' OR o.resolved_at IS NULL
+                OR o.resolved_at > now() - interval '28 days' THEN NULL
+           ELSE NOT EXISTS (
+             SELECT 1 FROM fresh_start_offer n
+             WHERE n.item_kind = o.item_kind AND n.item_id = o.item_id
+               AND n.created_at > o.resolved_at
+               AND n.created_at <= o.resolved_at + interval '28 days')
+         END AS alive_after_4w
+  FROM fresh_start_offer o;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_fresh_start_offer TO grafana_ro;
+  END IF;
+END $$;

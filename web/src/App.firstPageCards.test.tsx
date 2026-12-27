@@ -6,6 +6,18 @@ import App from "./App";
 // The owner wants the Library, the mood/energy check-in and the electricity and petrol prices on the first page.
 let guestActive: boolean;
 
+const FRESH_START = {
+  offer: {
+    id: 7,
+    kind: "goal",
+    name: "Run",
+    days: 20,
+    restart_target: 1,
+    landmark: { kind: "month", date: "2026-12-11", label: "A new month" },
+    message: "Today is a clean page. Restart 'Run' at half the old target?",
+  },
+};
+
 const BODIES: Record<string, unknown> = {
   "/prices": {
     hours: [{ start: "2026-12-11T12:00:00+01:00", dkk_per_kwh: 1.234 }],
@@ -37,6 +49,7 @@ const BODIES: Record<string, unknown> = {
 
 beforeEach(() => {
   guestActive = false;
+  BODIES["/fresh-start"] = FRESH_START;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
   vi.stubGlobal(
@@ -97,5 +110,23 @@ describe("the first page sidebar cards", () => {
     expect(screen.getByRole("region", { name: "Library" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
     expect(document.querySelector('[data-slot="checkin"]')).toBeNull();
+  });
+
+  it("shows the fresh-start card in the main column and hides it in guest mode", async () => {
+    await open();
+    expect(screen.getByText("Today is a clean page. Restart 'Run' at half the old target?")).toBeInTheDocument();
+    expect(document.querySelector('main [data-slot="fresh-start"]')).not.toBeNull();
+  });
+
+  it("has no fresh-start card when the hub has no offer", async () => {
+    BODIES["/fresh-start"] = { offer: null };
+    await open();
+    expect(screen.queryByRole("region", { name: "Fresh start" })).toBeNull();
+  });
+
+  it("hides the fresh-start card in guest mode", async () => {
+    guestActive = true;
+    await open();
+    expect(screen.queryByRole("region", { name: "Fresh start" })).toBeNull();
   });
 });

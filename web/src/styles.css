@@ -3955,3 +3955,26 @@ button.gap-cell {
   color: var(--muted);
   font-size: 0.85em;
 }
+
+.fresh-start {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  min-width: 0;
+}
+
+.fresh-start-text {
+  margin: 0 0 0.5em;
+}
+
+.fresh-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.fresh-start-button {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 0 1.2em;
+  font: inherit;
+}

@@ -17,6 +17,7 @@ import { BreakingBanner } from "./components/BreakingBanner";
 import { HubBanner } from "./components/HubBanner";
 import { SearchBox } from "./components/SearchBox";
 import { LibraryNote } from "./components/LibraryNote";
+import { FreshStartCard } from "./components/FreshStartCard";
 import { PriceCard } from "./components/PriceCard";
 import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
@@ -54,6 +55,7 @@ import { TRIAGE_HREF, useEscapeToDay, useRoute, type Route } from "./route";
 import { NotFoundPage } from "./components/SourcePage";
 import { useAttention } from "./hooks/useAttention";
 import { useCheckins } from "./hooks/useCheckins";
+import { useFreshStart } from "./hooks/useFreshStart";
 import { useFuel } from "./hooks/useFuel";
 import { useLibrary } from "./hooks/useLibrary";
 import { useBreakingNews } from "./hooks/useBreakingNews";
@@ -84,6 +86,7 @@ function DayScreen() {
   const library = useLibrary();
   const checkins = useCheckins();
   const prices = usePrices();
+  const freshStart = useFreshStart();
   const breaking = useBreakingNews();
   const fuel = useFuel();
   const { items: attention, refetch: refetchAttention } = useAttention();
@@ -271,6 +274,13 @@ function DayScreen() {
             )}
           </div>
           {offset === 0 && <AttentionLine items={attentionShown} />}
+          {offset === 0 && shown("fresh-start") && freshStart.offer !== null && (
+            <div className="slot" data-slot="fresh-start">
+              <TrackedCard id="fresh-start">
+                <FreshStartCard offer={freshStart.offer} onAct={freshStart.act} />
+              </TrackedCard>
+            </div>
+          )}
           <DayNav offset={offset} onChange={(next) => move(next - offset)} />
           <GuestChip active={guestOn} toggle={toggleGuest} />
           {failure && (

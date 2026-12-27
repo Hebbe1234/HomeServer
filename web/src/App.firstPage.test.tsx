@@ -20,6 +20,7 @@ const ALLOWED = new Set([
   "/fuel", // petrol price
   "/news/breaking", // the breaking-news banner (one small request, no banner when empty)
   "/tasks/triage", // the evening triage auto-open (Day screen behaviour, not the card)
+  "/fresh-start", // the fresh-start card on a landmark day (one small request, no card when empty)
 ]);
 const MAX_DISTINCT = 14;
 

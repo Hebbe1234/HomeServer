@@ -29,6 +29,7 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   "worth-it": "private", // purchases and amounts
   pocket: "private", // errand tasks and gift ideas
   detour: "private", // errand task titles
+  "fresh-start": "private", // names of lapsed goals and rhythms
   "tomorrow-preview": "private", // may list tasks
   // public: everything else on the screen
   weather: "public",
