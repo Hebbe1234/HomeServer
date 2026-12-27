@@ -583,6 +583,9 @@ export default function AdminPage() {
       <p className="adm-sub">
         <a href="#/s/gaps">Data completeness</a>: which days each source collected data
       </p>
+      <p className="adm-sub">
+        <a href="#/s/standing-orders">Standing orders</a>: everything the hub has promised and whether it is armed
+      </p>
       <Fold title="Undo and token" status={last ? `last: ${last}` : "nothing to undo"}>
         <div className="adm-bar">
           <button className="adm-btn" type="button" onClick={undo} disabled={last === null || undoing}>

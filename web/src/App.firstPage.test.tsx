@@ -21,8 +21,9 @@ const ALLOWED = new Set([
   "/news/breaking", // the breaking-news banner (one small request, no banner when empty)
   "/tasks/triage", // the evening triage auto-open (Day screen behaviour, not the card)
   "/fresh-start", // the fresh-start card on a landmark day (one small request, no card when empty)
+  "/standing-orders", // the one-line note when a promise is not armed (hidden when all are)
 ]);
-const MAX_DISTINCT = 14;
+const MAX_DISTINCT = 15;
 
 let requested: string[];
 

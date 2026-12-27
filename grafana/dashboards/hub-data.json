@@ -6661,6 +6661,124 @@
           "rawSql": "SELECT date_trunc('week', observed_at) AS time,\n       sum(size_gb) AS \"added GB\",\n       COALESCE(sum(size_gb) FILTER (WHERE status = 'undone'), 0) AS \"undone GB\"\nFROM grafana_stockpile\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 154,
+      "type": "timeseries",
+      "title": "Standing orders: verdict changes per week",
+      "description": "Promises whose current verdict began in each week, by verdict. The hub stores only the latest verdict, so this shows when today's verdicts started, not a full history. Counts only, never the promise text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 722
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time,\n       count(*) FILTER (WHERE verdict = 'armed') AS \"armed\",\n       count(*) FILTER (WHERE verdict = 'waiting_on_stale_source') AS \"waiting on stale source\",\n       count(*) FILTER (WHERE verdict = 'overdue') AS \"overdue\",\n       count(*) FILTER (WHERE verdict = 'orphaned') AS \"orphaned\"\nFROM grafana_standing_order\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 155,
+      "type": "table",
+      "title": "Standing orders: promises by verdict",
+      "description": "How many promises the hub holds per kind and verdict after the last nightly check.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 722
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT kind, verdict, count(*) AS promises, max(checked_at) AS last_checked\nFROM grafana_standing_order\nGROUP BY kind, verdict\nORDER BY kind, verdict"
+        }
+      ]
+    },
+    {
+      "id": 156,
+      "type": "table",
+      "title": "Standing orders: not armed now",
+      "description": "Promises that are not armed: kind, verdict, the source they wait on and since when. The promise text stays out; open /standing-orders for it.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 722
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT kind, verdict, depends_on_source, observed_at AS since\nFROM grafana_standing_order\nWHERE verdict <> 'armed'\nORDER BY observed_at"
+        }
+      ]
     }
   ]
 }

@@ -27,6 +27,7 @@ import { TopicRoute } from "./pages/TopicRoute";
 import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
 import { TrackedCard } from "./components/TrackedCard";
+import { StandingOrdersNote } from "./components/StandingOrdersNote";
 import { WeatherNote } from "./components/WeatherNote";
 import { addDays, formatDate, isoDate } from "./format";
 import { useAutoReload } from "./hooks/useAutoReload";
@@ -63,6 +64,7 @@ import { useBreakingNews } from "./hooks/useBreakingNews";
 import { usePrices } from "./hooks/usePrices";
 import { useBrief } from "./hooks/useBrief";
 import { useSourceBadges } from "./hooks/useSourceBadges";
+import { useStandingOrders } from "./hooks/useStandingOrders";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { useNewSources } from "./hooks/useNewSources";
 import { useNow } from "./hooks/useNow";
@@ -83,6 +85,7 @@ function DayScreen() {
     offset === 0 ? undefined : addDays(isoDate(now), offset),
   );
   const serverHealth = useServerHealth();
+  const standingOrders = useStandingOrders();
   const brief = useBrief();
   const library = useLibrary();
   const checkins = useCheckins();
@@ -203,6 +206,7 @@ function DayScreen() {
       <TrackedCard id="health">
         <HealthNote health={serverHealth} />
       </TrackedCard>
+      <StandingOrdersNote orders={standingOrders} />
       <div className="screen">
         <aside className="side" aria-label="Date and weather">
           <div className="when">
