@@ -1089,3 +1089,28 @@ class PlaceRow(Base):
     __table_args__ = (
         CheckConstraint("source IN ('ynab', 'task', 'manual')", name="ck_place_source"),
     )
+
+
+class StockpileAddRow(Base):
+    """A watchlist film the rainy-day stockpile added to Radarr (see rainy_stockpile_state.py).
+
+    `added` rows can still be undone; `undone` ones were removed again; `kept` ones had already
+    been downloaded when the undo came, so they stay.
+    """
+
+    __tablename__ = "stockpile_add"
+    __table_args__ = (
+        CheckConstraint("status IN ('added', 'undone', 'kept')", name="ck_stockpile_add_status"),
+        Index("ix_stockpile_add_batch", "batch"),
+        Index("ix_stockpile_add_tmdb", "tmdb_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    batch: Mapped[str] = mapped_column(String(32))
+    tmdb_id: Mapped[int] = mapped_column(Integer)
+    radarr_id: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)
+    size_gb: Mapped[float] = mapped_column(Float, server_default="0")
+    status: Mapped[str] = mapped_column(String(8), server_default="added")
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
