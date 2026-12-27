@@ -1114,3 +1114,16 @@ class StockpileAddRow(Base):
     status: Mapped[str] = mapped_column(String(8), server_default="added")
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class HomeworkAnswerRow(Base):
+    """A `lektie` task the homework desk has answered with a Todoist comment (see homework.py).
+
+    The row is dropped again when the task loses its label, so relabelling re-queues it.
+    """
+
+    __tablename__ = "homework_answer"
+
+    task_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    comment_id: Mapped[str] = mapped_column(String(32))

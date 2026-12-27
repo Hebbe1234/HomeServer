@@ -386,3 +386,40 @@ async def test_description_is_parsed_and_hub_tasks_found_by_key() -> None:
     assert tasks[0].description.endswith("hub-key: backup-old")
     assert tasks[2].description == ""
     assert set(hub_tasks_by_key(tasks)) == {"backup-old"}  # needs the hub label
+
+
+async def test_add_comment_posts_task_id_and_content() -> None:
+    from homeserver.sources.todoist.client import TODOIST_COMMENTS_URL, add_comment
+
+    with respx.mock:
+        route = respx.post(TODOIST_COMMENTS_URL).respond(json={"id": "c1"})
+        async with httpx.AsyncClient() as client:
+            comment_id = await add_comment(client, TOKEN, "42", "Lektie: svar")
+    assert comment_id == "c1"
+    request = route.calls.last.request
+    assert json.loads(request.content) == {"task_id": "42", "content": "Lektie: svar"}
+    assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+
+
+async def test_add_comment_errors_are_typed_and_hide_the_token() -> None:
+    from homeserver.sources.todoist.client import (
+        TODOIST_COMMENTS_URL,
+        TodoistTaskGone,
+        TodoistWriteError,
+        add_comment,
+    )
+
+    async with httpx.AsyncClient() as client:
+        with respx.mock:
+            respx.post(TODOIST_COMMENTS_URL).respond(404)
+            with pytest.raises(TodoistTaskGone):
+                await add_comment(client, TOKEN, "42", "x")
+        with respx.mock:
+            respx.post(TODOIST_COMMENTS_URL).respond(500)
+            with pytest.raises(TodoistWriteError, match="HTTP 500") as err:
+                await add_comment(client, TOKEN, "42", "x")
+        with respx.mock:
+            respx.post(TODOIST_COMMENTS_URL).respond(json={"nope": 1})
+            with pytest.raises(TodoistWriteError, match="no comment id"):
+                await add_comment(client, TOKEN, "42", "x")
+    assert TOKEN not in str(err.value)
