@@ -56,6 +56,7 @@ from homeserver.api.light import LightOut, build_light
 from homeserver.api.line import LineOut, build_line
 from homeserver.api.meals import IngredientModel, PlanOut, RecipeIn, RecipeOut
 from homeserver.api.meter import MeterOut, build_meter
+from homeserver.api.moot import moot_body
 from homeserver.api.nature import NatureOut, build_nature
 from homeserver.api.network import NetworkAggregates
 from homeserver.api.night_shift import build_night_shift
@@ -120,6 +121,7 @@ from homeserver.meals.grocery import (
     week_range,
 )
 from homeserver.meals.repo import Ingredient, MealsRepo, UnknownRecipeError
+from homeserver.moot_state import get_open as _get_moot
 from homeserver.normals import MAX_DAYS
 from homeserver.normals import get_unusual as compute_unusual
 from homeserver.pencilled import get_pencilled as _get_pencilled
@@ -496,6 +498,18 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             with deps.open_repo() as repo:
                 blocks = _get_pencilled(repo, deps.settings, deps.clock)
             return {"blocks": [PencilledOut.from_block(b).model_dump(mode="json") for b in blocks]}
+
+        return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_moot() -> dict[str, Any]:
+        """The one open task the hub thinks is already done (event over, loan returned, film
+        logged, date passed) with the reason, or `moot: null`. Read-only: closing or keeping the
+        task is a POST on /moot/{id}/close or /keep, never done by this tool."""
+
+        def load() -> dict[str, Any]:
+            with deps.open_repo() as repo:
+                return moot_body(_get_moot(repo))
 
         return await asyncio.to_thread(load)
 
