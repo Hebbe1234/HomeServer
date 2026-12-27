@@ -110,7 +110,7 @@ async function open(hash: string) {
   });
 }
 
-const HOME_PATHS = ["/pocket", "/commute", "/film-night", "/streaming/now", "/arr", "/shelf-trim", "/shipped"];
+const HOME_PATHS = ["/pocket", "/commute", "/film-night", "/streaming/now", "/arr", "/shelf-trim", "/shipped", "/stockpile"];
 
 describe("Today & home topic page", () => {
   it("shows its cards when data is present", async () => {

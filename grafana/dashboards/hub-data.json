@@ -6561,6 +6561,106 @@
           "rawSql": "SELECT day::timestamp AS time, sum(events) AS \"views\"\nFROM grafana_ui_card_day\nWHERE card_id = 'person' AND kind = 'view' AND $__timeFilter(day)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 152,
+      "type": "timeseries",
+      "title": "Stockpile: films added and undone per week",
+      "description": "Watchlist films the rainy-day stockpile put into Radarr after a tap, per week of the add, and how many of them were undone or kept because they had already downloaded. Counts only, never titles. Offers are not stored: nothing is added without the tap.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 714
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time,\n       count(*) AS \"added\",\n       count(*) FILTER (WHERE status = 'undone') AS \"undone\",\n       count(*) FILTER (WHERE status = 'kept') AS \"kept (already downloaded)\"\nFROM grafana_stockpile\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 153,
+      "type": "timeseries",
+      "title": "Stockpile: GB added per week",
+      "description": "Estimated size of the films the stockpile added per week (the offer's cap is 15 GB), and the part undone again. Gigabytes only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 714
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "decgbytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at) AS time,\n       sum(size_gb) AS \"added GB\",\n       COALESCE(sum(size_gb) FILTER (WHERE status = 'undone'), 0) AS \"undone GB\"\nFROM grafana_stockpile\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }
