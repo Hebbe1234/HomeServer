@@ -6443,6 +6443,90 @@
           "rawSql": "SELECT date_trunc('week', resolved_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) AS \"restarts judged\",\n       count(*) FILTER (WHERE alive_after_4w) AS \"still alive after 4 weeks\"\nFROM grafana_fresh_start_offer\nWHERE alive_after_4w IS NOT NULL AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 149,
+      "type": "timeseries",
+      "title": "Moot: suggestions per week by signal",
+      "description": "Suggestions that an open task is already done, per ISO week by signal (calendar, library, film, date). No task ids, titles or reasons.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 690
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', created_at) AS time, signal AS metric, count(*) AS value\nFROM grafana_moot\nWHERE $__timeFilter(created_at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 150,
+      "type": "table",
+      "title": "Moot: answers by signal",
+      "description": "Per signal: suggestions made, closed (accepted), kept (rejected) and still open. A signal with mostly kept answers is a bad rule and can be retired.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 698
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT signal, count(*) AS suggestions,\n       count(*) FILTER (WHERE status = 'closed') AS accepted,\n       count(*) FILTER (WHERE status = 'kept') AS kept,\n       count(*) FILTER (WHERE status = 'open') AS open\nFROM grafana_moot\nGROUP BY signal\nORDER BY signal"
+        }
+      ]
     }
   ]
 }
