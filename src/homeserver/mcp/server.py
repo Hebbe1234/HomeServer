@@ -244,18 +244,46 @@ class LedgerMCPServer(MCPServer):
             elapsed = int((time.monotonic() - started) * 1000)
             await self._record(name, arguments, context, result, ok, elapsed)
 
+    async def read_resource(self, uri: Any, context: Any = None) -> Any:
+        """Read a resource and write one exposure-ledger row, the URI standing in for the tool."""
+        started = time.monotonic()
+        ok = False
+        contents: Any = None
+        try:
+            contents = await super().read_resource(uri, context)
+            ok = True
+            return contents
+        finally:
+            elapsed = int((time.monotonic() - started) * 1000)
+            size = 0
+            if isinstance(contents, list):
+                size = sum(len(str(getattr(c, "content", "")).encode()) for c in contents)
+            await self._record(
+                str(uri), {}, context, None, ok, elapsed, rows=1 if ok else 0, size=size
+            )
+
     async def _record(
-        self, name: str, arguments: dict[str, Any], context: Any, result: Any, ok: bool, ms: int
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        context: Any,
+        result: Any,
+        ok: bool,
+        ms: int,
+        rows: int | None = None,
+        size: int | None = None,
     ) -> None:
         """Never raises: a ledger failure must not break the tool call."""
         try:
             tag = tag_for(name)
             request = getattr(getattr(context, "request_context", None), "request", None)
             principal = getattr(request, "scope", {}).get("homeserver_principal")
-            size = 0
-            if result is not None:
-                size = len(result.model_dump_json(by_alias=True, exclude_none=True).encode())
-            rows = count_rows(getattr(result, "structured_content", None))
+            if size is None:
+                size = 0
+                if result is not None:
+                    size = len(result.model_dump_json(by_alias=True, exclude_none=True).encode())
+            if rows is None:
+                rows = count_rows(getattr(result, "structured_content", None))
             at = self._ledger_deps.clock.now()
             fields = {
                 "principal_kind": principal.kind if principal is not None else "unknown",
@@ -349,6 +377,15 @@ def build_mcp(deps: McpDeps) -> MCPServer:
     """Read-only MCP tools over the same query layer the REST API uses."""
     mcp = LedgerMCPServer("homeserver", deps)
 
+    async def guest_hidden() -> bool:
+        """Guest mode: the hub:// resources return neutral empty text while visitors are present."""
+
+        def check() -> bool:
+            with deps.open_repo() as repo:
+                return guests_present(repo, deps.settings, deps.clock)
+
+        return await asyncio.to_thread(check)
+
     @mcp.resource(
         "hub://today",
         name="today",
@@ -357,6 +394,8 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         mime_type="text/markdown",
     )
     async def today_resource() -> str:
+        if await guest_hidden():
+            return ""
         line = await sunday_unblock_line(deps.settings, deps.clock.now())
 
         def load() -> Any:
@@ -374,6 +413,9 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         mime_type="text/markdown",
     )
     async def week_resource() -> str:
+        if await guest_hidden():
+            return ""
+
         def load() -> tuple[dict[str, Any], dict[str, Any] | None]:
             with deps.open_repo() as repo:
                 margin = build_week_margin(repo, deps.settings, deps.clock)
@@ -394,6 +436,9 @@ def build_mcp(deps: McpDeps) -> MCPServer:
         mime_type="text/markdown",
     )
     async def rules_resource() -> str:
+        if await guest_hidden():
+            return ""
+
         def load() -> list[dict[str, Any]]:
             with deps.open_repo() as repo:
                 facts: list[dict[str, Any]] = build_facts(repo, deps.clock.now())["facts"]

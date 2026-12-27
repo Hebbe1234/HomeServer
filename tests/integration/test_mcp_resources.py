@@ -1,12 +1,19 @@
-from fastapi import FastAPI
+from datetime import timedelta
 
+from fastapi import FastAPI
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from homeserver.guest_mode import ManualGuest, save_manual
 from homeserver.mcp.server import (
     TODAY_MAX_LINES,
     render_rules_resource,
     render_today_resource,
     render_week_resource,
 )
+from homeserver.store.repo import Repository
 from tests.integration.test_mcp import (  # noqa: F401  (fixtures)
+    T0,
     app,
     clock,
     connect,
@@ -99,3 +106,38 @@ def test_render_rules_resource_lists_confirmed_only() -> None:
 
 def test_render_rules_resource_empty() -> None:
     assert render_rules_resource([RULES[1]]) == "# Standing rules"
+
+
+def _calls(session: Session) -> list[tuple[str, str, bool]]:
+    session.flush()
+    rows = session.execute(text("SELECT tool, sensitivity, ok FROM mcp_call ORDER BY id")).all()
+    return [(r.tool, r.sensitivity, r.ok) for r in rows]
+
+
+async def test_resource_reads_are_recorded_in_the_exposure_ledger(
+    app: FastAPI,  # noqa: F811
+    session: Session,
+) -> None:
+    session.execute(text("DELETE FROM mcp_call"))
+    session.commit()
+    async with connect(app) as client:
+        await client.read_resource("hub://today")
+        await client.read_resource("hub://rules")
+    calls = _calls(session)
+    assert [c[0] for c in calls] == ["hub://today", "hub://rules"]
+    assert {c[1] for c in calls} == {"personal"}
+    assert all(c[2] for c in calls)
+
+
+async def test_resource_reads_in_guest_mode_return_neutral_empty_text(
+    app: FastAPI,  # noqa: F811
+    session: Session,
+) -> None:
+    save_manual(Repository(session), ManualGuest(True, T0 + timedelta(hours=8)), T0)
+    session.flush()
+    async with connect(app) as client:
+        reads = [
+            await client.read_resource(u) for u in ("hub://today", "hub://week", "hub://rules")
+        ]
+    for read in reads:
+        assert getattr(read.contents[0], "text", None) == ""

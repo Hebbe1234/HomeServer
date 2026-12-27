@@ -6299,6 +6299,56 @@
           "rawSql": "SELECT (SELECT count(*) FROM grafana_records WHERE source = 'folketing' AND kind = 'bill') AS watched_bills,\n       s.last_success, s.last_attempt, s.last_error\nFROM source_status s\nWHERE s.source = 'folketing'"
         }
       ]
+    },
+    {
+      "id": 146,
+      "type": "timeseries",
+      "title": "Starting context: reads per resource per day",
+      "description": "Reads of the hub://today, hub://week and hub://rules MCP resources per day.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 674
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', at) AS time, resource AS metric, count(*) AS reads\nFROM grafana_context_read\nWHERE $__timeFilter(at)\nGROUP BY 1, 2\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

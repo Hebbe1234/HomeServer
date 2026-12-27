@@ -464,6 +464,19 @@ BEGIN
   END IF;
 END $$;
 
+-- Starting context reads (#1702): when a hub:// resource (today, week, rules) was read over MCP and
+-- whether it worked. The resource URI is public; no token, argument hash, size or timing.
+CREATE OR REPLACE VIEW grafana_context_read AS
+  SELECT at, tool AS resource, ok
+  FROM mcp_call
+  WHERE tool LIKE 'hub://%';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_context_read TO grafana_ro;
+  END IF;
+END $$;
+
 -- Third-time stop (#1613): answers to the stop card on a task postponed for the third time, one row
 -- per answer (todoist / triage_action with action shrink, drop, wait or move_anyway). No task id,
 -- title or dates: only which answer was given and when.
