@@ -82,6 +82,7 @@ from homeserver.api.shipped import WEEK_PATTERN, ShippedOut
 from homeserver.api.sky import build_sky_tonight
 from homeserver.api.sources import build_gaps_body, build_source_statuses
 from homeserver.api.squeeze import build_squeeze
+from homeserver.api.stockpile import stockpile_body
 from homeserver.api.streaming import StreamingNow
 from homeserver.api.subscriptions import Subscriptions
 from homeserver.api.tasks import DayHistory, TaskList, TaskOut, graveyard_body
@@ -557,6 +558,16 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 return moot_body(_get_moot(repo))
 
         return await asyncio.to_thread(load)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_stockpile() -> dict[str, Any]:
+        """The rainy-day stockpile: the offer to add up to 3 watchlist films to the shelf before a
+        wet or cold weekend (`offer` is null when disabled, dry, no free evening, nothing
+        suitable or the disk guard is over its threshold), and the films of the latest add that an
+        undo would still remove. Read-only: adding and undoing are POSTs on /stockpile/add and
+        /stockpile/undo, never done by this tool."""
+        with deps.open_repo() as repo:
+            return await stockpile_body(repo, deps.settings, deps.clock)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_sealed() -> dict[str, Any]:

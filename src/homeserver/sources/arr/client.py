@@ -353,3 +353,12 @@ async def undo_add(
         raise StockpileRefusedError(f"{service.kind} film {movie_id} already has a file")
     await _send(client, service, "PUT", f"movie/{movie_id}", {**movie, "monitored": False})
     await delete_item(client, service, movie_id)
+
+
+async def lookup_title(
+    client: httpx.AsyncClient, service: ArrService, title: str, year: int | None
+) -> dict[str, Any] | None:
+    """Radarr's best match for a film by title (and year), or None. Read-only."""
+    term = f"{title} {year}" if year else title
+    found = _list(await _get(client, service, "movie/lookup", {"term": term}), service)
+    return found[0] if found else None

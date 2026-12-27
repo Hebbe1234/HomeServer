@@ -107,6 +107,7 @@ from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.squeeze import router as squeeze_router
+from homeserver.api.stockpile import router as stockpile_router
 from homeserver.api.streaming import router as streaming_router
 from homeserver.api.subscriptions import router as subscriptions_router
 from homeserver.api.tap import router as tap_router
@@ -1124,6 +1125,7 @@ def create_app(
     app.include_router(sealed_router)
     app.include_router(fresh_start_router)
     app.include_router(moot_router)
+    app.include_router(stockpile_router)
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
     app.include_router(checkin_router)
