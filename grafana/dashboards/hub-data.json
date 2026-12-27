@@ -6349,6 +6349,100 @@
           "rawSql": "SELECT date_trunc('day', at) AS time, resource AS metric, count(*) AS reads\nFROM grafana_context_read\nWHERE $__timeFilter(at)\nGROUP BY 1, 2\nORDER BY 1"
         }
       ]
+    },
+    {
+      "id": 147,
+      "type": "timeseries",
+      "title": "Fresh start: offers and answers per week",
+      "description": "Fresh-start cards shown per ISO week (lapsed goals and rhythms offered a restart on a landmark day), and how many of them were restarted smaller or let go. Counts only, no goal or rhythm names.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 682
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', observed_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) AS \"offers shown\",\n       count(*) FILTER (WHERE status = 'restarted') AS \"restarts\",\n       count(*) FILTER (WHERE status = 'dropped') AS \"let go\"\nFROM grafana_fresh_start_offer\nWHERE $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 148,
+      "type": "timeseries",
+      "title": "Fresh start: restarts still alive after 4 weeks",
+      "description": "Of the restarts that are at least 4 weeks old, per week of the restart: how many were judged and how many were still alive (the same goal or rhythm was not offered again within 4 weeks). The card's own report card. Counts only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 682
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', resolved_at AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen' AS time,\n       count(*) AS \"restarts judged\",\n       count(*) FILTER (WHERE alive_after_4w) AS \"still alive after 4 weeks\"\nFROM grafana_fresh_start_offer\nWHERE alive_after_4w IS NOT NULL AND $__timeFilter(observed_at)\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
     }
   ]
 }

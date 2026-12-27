@@ -290,6 +290,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Detour: median extra minutes",
         "Folketing: stage changes per week",
         "Folketing: watched bills and last poll",
+        "Fresh start: offers and answers per week",
+        "Fresh start: restarts still alive after 4 weeks",
     }
 
 
@@ -347,6 +349,7 @@ READABLE = {
     "grafana_sealed_evening",
     "grafana_dark_launch",
     "grafana_squeeze",
+    "grafana_fresh_start_offer",
     "grafana_agent_skip",
 }
 
@@ -1685,3 +1688,26 @@ def test_context_read_view_and_panel_show_resource_and_time_only() -> None:
     ][0]
     assert "FROM grafana_context_read" in target["rawSql"]
     assert "$__timeFilter(at)" in target["rawSql"]
+
+
+def test_fresh_start_view_and_panels_expose_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_fresh_start_offer") :].split("DO $$")[0]
+    view = "\n".join(line for line in view.splitlines() if not line.lstrip().startswith("--"))
+    assert "FROM fresh_start_offer o" in view and "SELECT *" not in view
+    columns = view.split("CASE")[0]  # the plain columns; item_id only appears in the alive check
+    for banned in ("item_name", "item_id", "landmark_label", "landmark_date"):
+        assert banned not in columns
+    assert "item_name" not in view and "landmark_label" not in view
+    assert "GRANT SELECT ON grafana_fresh_start_offer TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels() if p["title"].startswith("Fresh start:")}
+    assert len(panels) == 2
+    for panel in panels.values():
+        target = panel["targets"][0]
+        assert target["format"] == "time_series"
+        assert "FROM grafana_fresh_start_offer" in target["rawSql"]
+        assert "$__timeFilter(" in target["rawSql"]
+    assert (
+        "alive_after_4w"
+        in panels["Fresh start: restarts still alive after 4 weeks"]["targets"][0]["rawSql"]
+    )
