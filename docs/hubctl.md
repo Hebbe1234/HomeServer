@@ -40,9 +40,20 @@ All commands except `status-line` and `completion` take `--json` to print the ra
 | `hub runway` | Items that expire or need renewing, with days left |
 | `hub status-line` | One short line for a status bar, see below |
 | `hub completion bash\|zsh` | A shell completion script |
+| `hub impacted [--base origin/master] [--map FILE]` | Test files and checks a git diff can touch, from the impact map (see below) |
 
 Exit codes: 0 ok, 1 hub unreachable or timed out, 2 usage or config error, 3 hub rejected the
 request (401, 403 or another HTTP error).
+
+## Impact map (`hub impacted`)
+
+`hub impacted` needs no hub or config. It reads `git diff --name-only <base>...HEAD`, looks the
+changed `src/homeserver` files up in an impact map (`--map FILE` or `$HUB_IMPACT_MAP`; JSON
+`{"files": {"src/homeserver/x.py": ["tests/test_x.py"]}}`, built as described in
+`docs/impact-map.md`) and prints the test files, `ruff:`/`mypy:` paths and, for `web/**`, the web
+checks. Anything it cannot vouch for (dependency files, migrations, SQL/Grafana assets, shared
+test helpers, files missing from the map, no map at all) prints `unknown: run the full suite` and
+exits 3 (here 3 means "run everything", not an HTTP error).
 
 ## Shell integration
 

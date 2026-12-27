@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import stat
+import subprocess
 import sys
 import time
 import tomllib
@@ -29,6 +30,7 @@ from typing import Any
 DEFAULT_URL = "http://localhost:8000"
 DEFAULT_TIMEOUT = 10.0
 EXIT_OK, EXIT_UNREACHABLE, EXIT_CONFIG, EXIT_HTTP = 0, 1, 2, 3
+EXIT_UNKNOWN_IMPACT = 3
 
 
 class HubError(Exception):
@@ -157,7 +159,17 @@ def fmt_health(d: dict[str, Any]) -> str:
 
 STATUS_TTL = 60.0
 STATUS_TIMEOUT = 2.0
-COMMAND_NAMES = ("today", "brief", "next", "tasks", "health", "runway", "status-line", "completion")
+COMMAND_NAMES = (
+    "today",
+    "brief",
+    "next",
+    "tasks",
+    "health",
+    "runway",
+    "status-line",
+    "completion",
+    "impacted",
+)
 
 
 def _clock() -> float:
@@ -270,6 +282,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status-line", help="one cached line for tmux/prompt")
     comp = sub.add_parser("completion", help="print a shell completion script")
     comp.add_argument("shell", choices=["bash", "zsh"])
+    imp = sub.add_parser("impacted", help="tests and checks a git diff can touch")
+    imp.add_argument("--base", default="origin/master")
+    imp.add_argument("--map", type=Path, help="impact map JSON (default $HUB_IMPACT_MAP)")
     for name in COMMANDS:
         p = sub.add_parser(name)
         p.add_argument("--json", action="store_true", help="print the raw JSON response")
@@ -282,8 +297,44 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -> int:
+def git_changed_files(base: str) -> list[str]:
+    out = subprocess.run(  # noqa: S603
+        ["git", "diff", "--name-only", f"{base}...HEAD"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return out.stdout.split()
+
+
+def run_impacted(args: argparse.Namespace, env: dict[str, str], git_diff: Any) -> int:
+    from homeserver.impact import impacted, load_map
+
+    map_path = args.map or (Path(env["HUB_IMPACT_MAP"]) if env.get("HUB_IMPACT_MAP") else None)
+    res = impacted(git_diff(args.base), load_map(map_path) if map_path else None)
+    for t in res.tests:
+        print(t)
+    for p in res.python_paths:
+        print(f"ruff: {p}")
+        print(f"mypy: {p}")
+    for c in res.web_checks:
+        print(f"web: {c}")
+    if res.unknown:
+        for reason in res.reasons:
+            print(f"reason: {reason}")
+        print("unknown: run the full suite")
+        return EXIT_UNKNOWN_IMPACT
+    return EXIT_OK
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    env: dict[str, str] | None = None,
+    git_diff: Callable[[str], list[str]] = git_changed_files,
+) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "impacted":
+        return run_impacted(args, dict(os.environ if env is None else env), git_diff)
     if args.command == "completion":
         print(completion_script(args.shell), end="")
         return EXIT_OK
