@@ -43,6 +43,7 @@ Each app generates its own key on first start. It is under Settings > General > 
 - `GET /api/v3/queue` current downloads
 - `GET /api/v3/health` health warnings
 - `GET /api/v3/movie` (Radarr) and `GET /api/v3/series` (Sonarr), daily, for the inventory
+- Rainy-day stockpile writes (Radarr only, off unless `HOMESERVER_RAINY_STOCKPILE_ENABLED=true`; optional `HOMESERVER_RAINY_STOCKPILE_QUALITY_PROFILE_ID` and `HOMESERVER_RAINY_STOCKPILE_ROOT_FOLDER`, else the first of each is used): `GET /api/v3/movie/lookup?term=tmdb:<id>`, `GET /api/v3/qualityprofile`, `GET /api/v3/rootfolder`, `POST /api/v3/movie` (body `tmdbId`, `title`, `qualityProfileId`, `rootFolderPath`, `monitored`, `addOptions.searchForMovie`), and for undo `GET /api/v3/movie/{id}`, `PUT /api/v3/movie/{id}` (`monitored=false`) and `DELETE /api/v3/movie/{id}`. Undo refuses when the film has a file (`hasFile` or `sizeOnDisk` above 0). Schema as in the Radarr v3 OpenAPI document (`/api/v3/openapi.json` on the running instance, Swagger at radarr.video/docs/api); the add body fields above are the ones Radarr requires. Verify against the running version when first enabling.
 
 Prowlarr is only used to feed indexers to the other two.
 
