@@ -108,6 +108,7 @@ from homeserver.api.sky import router as sky_router
 from homeserver.api.source_badges import router as source_badges_router
 from homeserver.api.sources import router as sources_router
 from homeserver.api.squeeze import router as squeeze_router
+from homeserver.api.standing_orders import router as standing_orders_router
 from homeserver.api.stockpile import router as stockpile_router
 from homeserver.api.streaming import router as streaming_router
 from homeserver.api.subscriptions import router as subscriptions_router
@@ -251,6 +252,7 @@ from homeserver.sources.whats_on.visit_aalborg import VisitAalborgAdapter
 from homeserver.sources.ynab.client import YnabClient
 from homeserver.sources.ynab.source import YnabSource
 from homeserver.spoken_brief import make_spoken_brief_runner
+from homeserver.standing_orders_check import make_standing_orders_job
 from homeserver.store.db import OpenRepo, make_engine, make_open_repo
 from homeserver.taste_job import make_taste_job
 from homeserver.tripwires import make_tripwire_hook
@@ -951,6 +953,15 @@ def create_app(
             )
         # nightly: suggest at most one open task the world has already finished (never closes)
         local_daily.append(("moot", make_moot_job(resolved, open_repo, app_clock), 5, 5))
+        # nightly: is each promise the hub made still armed? (report only)
+        local_daily.append(
+            (
+                "standing_orders",
+                make_standing_orders_job(resolved, open_repo, app_clock, sources.all),
+                5,
+                35,
+            )
+        )
         local_daily.append(("dead_series", make_dead_series_job(open_repo, app_clock), 5, 15))
         local_daily.append(("lumps", make_lumps_job(open_repo, resolved, app_clock), 5, 25))
         local_daily.append(
@@ -1155,6 +1166,7 @@ def create_app(
     app.include_router(dead_series_router)
     app.include_router(novelty_router)
     app.include_router(pet_router)
+    app.include_router(standing_orders_router)
     app.include_router(company_router)
     app.include_router(edition_router)
     app.include_router(news_router)

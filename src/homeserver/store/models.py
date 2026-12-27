@@ -1127,3 +1127,22 @@ class HomeworkAnswerRow(Base):
     task_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     comment_id: Mapped[str] = mapped_column(String(32))
+
+
+class StandingOrderVerdictRow(Base):
+    """Latest nightly verdict of one standing-order promise (see homeserver.standing_orders_check).
+
+    `since` is when the verdict last changed; `checked_at` the last night it was checked.
+    """
+
+    __tablename__ = "standing_order_verdict"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    text: Mapped[str] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(String(200))
+    next_fire_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    depends_on_source: Mapped[str | None] = mapped_column(String(64))
+    verdict: Mapped[str] = mapped_column(String(32))
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

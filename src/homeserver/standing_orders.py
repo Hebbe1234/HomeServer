@@ -185,3 +185,12 @@ register_provider("cooling_off", cooling_off_promises)
 register_provider("rhythm", rhythm_promises)
 register_provider("tap_timer", tap_timer_promises)
 register_provider("hub_task", hub_task_promises)
+
+
+# Completeness: every table with a timer-like column must feed a registered provider or carry a
+# reason here (tests/unit/test_standing_orders_completeness.py).
+TIMER_COLUMNS = ("due_at", "remind_at", "next_fire_at")
+TIMER_TABLE_PROVIDERS: dict[str, str] = {"tap_event": "tap_timer"}
+TIMER_TABLE_ALLOWLIST: dict[str, str] = {
+    "standing_order_verdict": "the nightly verdict store of this registry itself, not a promise",
+}
