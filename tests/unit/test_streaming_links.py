@@ -88,3 +88,13 @@ def test_watch_links_use_the_film_page_when_known_and_a_search_otherwise() -> No
 
 def test_watch_links_leave_out_a_service_with_no_page_and_no_search() -> None:
     assert watch_links("X", ["Disney Plus", "Allente"], None) == []
+
+
+def test_drtv_and_filmstriben_are_searched_by_the_danish_title() -> None:
+    links = watch_links("Spirited Away", ["DRTV", "Filmstriben", "HBO Max"], None, "Chihiro")
+
+    assert [link.url for link in links] == [
+        "https://www.dr.dk/drtv/soeg?q=Chihiro",
+        "https://www.filmstriben.dk/search?text=Chihiro",
+        "https://www.hbomax.com/search/result?q=Spirited%20Away",
+    ]

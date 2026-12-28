@@ -1108,7 +1108,9 @@ def _watchlist_entries(
                 year=f.year,
                 link=f.link,
                 services=mine,
-                watch=tuple(watch_links(f.title, mine, found.get("links"))),
+                watch=tuple(
+                    watch_links(f.title, mine, found.get("links"), found.get("danish_title"))
+                ),
                 other_services=[
                     p["name"] for p in found.get("providers", []) if p["name"] not in mine
                 ],
@@ -1247,6 +1249,7 @@ def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> li
                         r.payload["title"],
                         list(r.payload.get("my_services", [])),
                         r.payload.get("links"),
+                        r.payload.get("danish_title"),
                     )
                 ),
             )

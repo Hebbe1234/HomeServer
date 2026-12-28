@@ -31,6 +31,9 @@ SEARCH_URLS = {
     "Netflix": "https://www.netflix.com/search?q={}",
 }
 
+# These two are Danish catalogues, so they are searched by the Danish title.
+DANISH_CATALOGUES = ("DRTV", FILMSTRIBEN)
+
 _FILM_PAGE = re.compile(r"<loc>(https://filmstriben\.dk/film/\d+/([^<]+))</loc>")
 
 
@@ -46,7 +49,10 @@ class WatchLink:
 
 
 def watch_links(
-    title: str, services: list[str], stored: Mapping[str, str] | None
+    title: str,
+    services: list[str],
+    stored: Mapping[str, str] | None,
+    danish_title: str | None = None,
 ) -> list[WatchLink]:
     links = []
     for service in services:
@@ -54,7 +60,8 @@ def watch_links(
         if url:
             links.append(WatchLink(service, url, True))
         elif service in SEARCH_URLS:
-            search = SEARCH_URLS[service].format(quote(title, safe=""))
+            wanted = (danish_title if service in DANISH_CATALOGUES else None) or title
+            search = SEARCH_URLS[service].format(quote(wanted, safe=""))
             links.append(WatchLink(service, search, False))
     return links
 
