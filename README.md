@@ -213,6 +213,10 @@ back by hand, run the same command with the older commit's sha. Set `DEPLOY_PULL
 images (`docker compose build --pull`) for that deploy. The database volume and `.env`
 are never touched.
 
+If the full stack does not start (an unhealthy VPN container, say), the script starts the app and
+database on their own, then the other services one by one, and warns with the names of those that are
+not started. It rolls back only when the app itself does not start or is not healthy.
+
 Rollback restores the CODE, not the SCHEMA. The app runs `alembic upgrade head` on start, so if
 the new version applied a migration before failing its health check, the old code meets a
 newer database schema and keeps crashing; `deploy.sh` then prints `ROLLBACK FAILED`. The same

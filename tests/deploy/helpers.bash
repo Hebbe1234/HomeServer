@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Helpers for deploy script tests: PATH stubs for git, docker, curl and sleep that log every call.
 # Behaviour is controlled with env vars: PREV_SHA, UP_FAIL_ON (compose-up call numbers that fail,
-# space separated), HEALTH_BODY, PRUNE_FAIL (docker image prune exits 1), GIT_BROKEN (every git
+# space separated), SERVICE_FAIL (services whose own `compose up <service>` fails), HEALTH_BODY, PRUNE_FAIL (docker image prune exits 1), GIT_BROKEN (every git
 # rev-parse fails with a "dubious ownership" error, as when run as the wrong user), NOT_ON_MASTER (the sha
 # is not an ancestor of origin/master), OLDER_THAN_DEPLOYED (the sha is an ancestor of the deployed commit).
 
@@ -23,7 +23,7 @@ setup_env() {
   export BACKUP_SCRIPT="$TMP/backup-stub.sh"
   # shellcheck disable=SC2016 # expanded when the stub runs
   printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
-  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL BUILDER_PRUNE_FAIL BUILDER_PRUNE_FREED BUILD_CACHE_CAP_GB GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED
+  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL BUILDER_PRUNE_FAIL BUILDER_PRUNE_FREED BUILD_CACHE_CAP_GB GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED SERVICE_FAIL
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -59,6 +59,11 @@ if [ "$1 $2" = "compose up" ]; then
   n=$(($(cat "$STATE/up_count" 2>/dev/null || echo 0) + 1))
   echo "$n" >"$STATE/up_count"
   for f in $UP_FAIL_ON; do [ "$f" = "$n" ] && exit 1; done
+  for f in ${SERVICE_FAIL:-}; do [ "$f" = "${@: -1}" ] && exit 1; done
+fi
+if [ "$1 $2 $3" = "compose config --services" ]; then
+  printf 'db\napp\ngluetun\ncaddy\n'
+  exit 0
 fi
 if [ "$1 $2" = "compose build" ] && [ -n "${BUILD_FAIL:-}" ]; then
   exit 1
