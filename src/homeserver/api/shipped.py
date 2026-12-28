@@ -6,7 +6,13 @@ from pydantic import BaseModel
 
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.clock import Clock
-from homeserver.shipped_job import ShippedWeek, dismiss_shipped, is_dismissed, load_shipped
+from homeserver.shipped_job import (
+    ShippedWeek,
+    dismiss_shipped,
+    is_dismissed,
+    load_history,
+    load_shipped,
+)
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -45,6 +51,18 @@ def shipped(
     result = load_shipped(repo, week)
     dismissed = result.week is not None and is_dismissed(repo, result.week)
     return ShippedOut.from_result(result, dismissed)
+
+
+class HistoryOut(BaseModel):
+    weeks: list[ShippedOut]
+
+
+@router.get("/shipped/history")
+def history(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> HistoryOut:
+    """Every finished week of the shipped log, newest first."""
+    clock: Clock = request.app.state.clock
+    weeks = load_history(repo, clock.now(), request.app.state.settings.timezone)
+    return HistoryOut(weeks=[ShippedOut.from_result(w) for w in weeks])
 
 
 @router.post("/shipped/dismiss", status_code=204)

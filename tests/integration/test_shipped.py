@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
-from homeserver.shipped_job import load_shipped, run_shipped, week_key
+from homeserver.shipped_job import load_history, load_shipped, run_shipped, week_key
 from homeserver.sources.base import Record
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
@@ -164,3 +164,35 @@ async def test_mcp_matches_rest(app: FastAPI, session: Session) -> None:
     async with connect(app) as client:
         result = await client.call_tool("get_shipped", {})
     assert result.structured_content == rest
+
+
+def test_history_rebuilds_weeks_that_have_no_stored_log(session: Session) -> None:
+    seed(
+        session,
+        pr_record(1, "Day: shows bin day", days_ago=15),  # 2026-W47
+        pr_record(2, "Fuel: cheaper", days_ago=1),  # 2026-W49, stored below
+    )
+    repo = Repository(session)
+    run_shipped(repo, FixedClock(SUNDAY), "UTC")
+    weeks = load_history(repo, SUNDAY + timedelta(days=1), "Europe/Copenhagen")
+    assert [(w.week, [i.sentence for i in w.items]) for w in weeks] == [
+        ("2026-W49", ["Fuel: cheaper"]),
+        ("2026-W48", []),
+        ("2026-W47", ["Day: shows bin day"]),
+    ]
+
+
+def test_history_leaves_out_the_week_that_is_not_over(session: Session) -> None:
+    seed(session, pr_record(1, "Day: shows bin day"))
+    before_the_log = SUNDAY - timedelta(hours=1)  # Sunday 07:00 local
+    assert load_history(Repository(session), before_the_log, "Europe/Copenhagen") == []
+
+
+async def test_history_endpoint_lists_weeks_newest_first(app: FastAPI, session: Session) -> None:
+    seed(session, pr_record(1, "Day: shows bin day", days_ago=8))
+    seed(session, pr_record(2, "Fuel: cheaper", days_ago=1))
+    body = (await get(app, "/shipped/history")).json()
+    assert [w["week"] for w in body["weeks"]] == ["2026-W49", "2026-W48"]
+    assert body["weeks"][1]["items"] == [
+        {"area": "Day", "sentence": "Day: shows bin day", "link": "#/"}
+    ]
