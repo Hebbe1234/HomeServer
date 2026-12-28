@@ -401,3 +401,31 @@ async def test_rest_watchlist_carries_tmdb_id_even_when_the_radar_is_old(
         ("New Wish", None, False),
         ("Old Wish", 7, False),
     ]
+
+
+def test_query_watchlist_links_films_that_jellyfin_has(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    seed(session)
+    seed_watchlist(session)
+    repo = Repository(session)
+    # "Old Wish" matches by TMDB id although Jellyfin names it otherwise, "New Wish" by title.
+    by_id = {"title": "Gammelt ønske", "year": 2001, "tmdb_id": 7}
+    repo.upsert_record(Record("jellyfin", "film", "jellyfin:abc", by_id, NOW))
+    by_title = {"title": "New Wish", "year": 2001}
+    repo.upsert_record(Record("jellyfin", "film", "jellyfin:def", by_title, NOW))
+    session.flush()
+
+    public = settings.model_copy(update={"public_host": "hub.example.com"})
+    result = get_films(repo, public, clock, 90)
+
+    assert result is not None
+    base = "https://jellyfin.hub.example.com/web/#/details?id="
+    assert [next((w.service, w.url) for w in f.watch) for f in result.watchlist] == [
+        ("Jellyfin", base + "def"),
+        ("Jellyfin", base + "abc"),
+    ]
+    # Without a public host there is no address to link to.
+    unnamed = get_films(repo, settings, clock, 90)
+    assert unnamed is not None
+    assert [w.service for f in unnamed.watchlist for w in f.watch] == ["Netflix"]

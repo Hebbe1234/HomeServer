@@ -47,3 +47,14 @@ def test_only_films_in_my_set_on_the_watchlist_within_window(session: Session) -
 
 def test_empty_when_never_run(session: Session) -> None:
     assert get_now_streaming(Repository(session), TODAY) == []
+
+
+def test_a_film_that_jellyfin_has_is_linked_there_first(session: Session) -> None:
+    repo = Repository(session)
+    _list(repo, "a")
+    _film(repo, "a", "2026-12-01", "Alpha")
+    repo.upsert_record(
+        Record("jellyfin", "film", "jellyfin:abc", {"title": "Alpha", "tmdb_id": 1}, AT)
+    )
+    films = get_now_streaming(repo, TODAY, public_host="hub.example.com")
+    assert [w.service for w in films[0].watch] == ["Jellyfin", "Netflix"]
