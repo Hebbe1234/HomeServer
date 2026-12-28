@@ -619,6 +619,8 @@ class Settings(BaseSettings):
         "eloverblik_refresh_token",
         "eloverblik_metering_point",
         "eloverblik_token_expires",
+        "rainy_stockpile_quality_profile_id",
+        "rainy_stockpile_root_folder",
         mode="before",
     )
     @classmethod
