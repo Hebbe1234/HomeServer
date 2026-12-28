@@ -19,7 +19,7 @@ function facts(item: StoredItem): string {
   if (item.kind === "movie") return item.year ? `Film · ${item.year}` : "Film";
   const episodes = item.seasons.reduce((sum, s) => sum + s.episodes, 0);
   const seasons = item.seasons.filter((s) => s.number !== 0 && s.number !== null).length;
-  return ["Series", seasons > 0 ? plural(item.seasons.length, "season") : null, plural(episodes, "episode")]
+  return ["Series", seasons > 0 ? plural(seasons, "season") : null, plural(episodes, "episode")]
     .filter(Boolean)
     .join(" · ");
 }

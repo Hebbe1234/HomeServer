@@ -43,10 +43,7 @@ export default function MediaPage() {
         label="Media"
         updatedAt={media?.as_of ?? null}
         now={now}
-        stale={media?.stale}
-        error={failed}
-        empty={view === "browse" && loaded && !failed && media === null}
-        emptyText="No media yet. The library has not been read from Jellyfin."
+        stale={view === "browse" && media?.stale}
       >
         <div className="media-chips media-views" role="group" aria-label="View">
           {(["browse", "storage"] as const).map((v) => (
@@ -56,6 +53,14 @@ export default function MediaPage() {
           ))}
         </div>
         {view === "storage" && <StorageView />}
+        {view === "browse" && failed && (
+          <p className="source-error" role="alert">
+            Could not reach Media
+          </p>
+        )}
+        {view === "browse" && loaded && !failed && media === null && (
+          <p className="empty">No media yet. The library has not been read from Jellyfin.</p>
+        )}
         {view === "browse" && media && (
           <>
             <MediaFilters

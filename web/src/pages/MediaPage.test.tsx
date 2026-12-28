@@ -153,4 +153,13 @@ describe("MediaPage", () => {
     await user.click(screen.getByRole("button", { name: "Browse" }));
     expect(screen.getByRole("region", { name: "Recently added" })).toBeInTheDocument();
   });
+
+  it.each([404, 500])("keeps the storage view reachable when the shelves answer %i", async (status) => {
+    answer(status, {});
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await screen.findByText(status === 404 ? /No media yet/ : /Could not reach Media/);
+    await user.click(screen.getByRole("button", { name: "Storage" }));
+    expect(screen.queryByText(/No media yet|Could not reach Media/)).not.toBeInTheDocument();
+  });
 });

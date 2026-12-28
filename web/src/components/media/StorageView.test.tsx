@@ -70,7 +70,7 @@ describe("StorageView", () => {
     await screen.findByRole("list", { name: "Titles by size" });
     expect(titles()).toEqual(["Doctor Who", "Come and See"]);
     expect(screen.getByText("Film · 1985")).toBeInTheDocument();
-    expect(screen.getByText("Series · 2 seasons · 9 episodes")).toBeInTheDocument();
+    expect(screen.getByText("Series · 1 season · 9 episodes")).toBeInTheDocument();
   });
 
   it("opens a series to show its seasons", async () => {
