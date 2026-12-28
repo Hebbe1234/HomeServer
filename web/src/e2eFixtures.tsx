@@ -27,5 +27,6 @@ export const WHATS_ON_FIXTURE = {
     { kind: "theatre", title: "Example Play", venue: "Theatre One", start: "2026-11-28T19:30:00+01:00", end: null, url: "https://theatre.example/play", language: null, three_d: null, price: null, free: false, seen: false },
     { kind: "exhibition", title: "Example Exhibition", venue: "Museum", start: "2026-11-29T11:00:00+01:00", end: null, url: null, language: null, three_d: null, price: null, free: false, seen: false },
     { kind: "concert", title: "Another Artist", venue: "Venue One", start: "2026-12-01T19:30:00+01:00", end: null, url: "https://venue.example/artist", language: null, three_d: null, price: null, free: false, seen: false },
+    { kind: "concert", title: "Later Orchestra", venue: "Venue One", start: "2027-01-08T19:00:00+01:00", end: null, url: "https://venue.example/later", language: null, three_d: null, price: null, free: false, seen: false },
   ],
 };

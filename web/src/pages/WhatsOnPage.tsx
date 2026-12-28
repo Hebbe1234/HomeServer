@@ -7,11 +7,14 @@ import { formatDate, isoDate } from "../format";
 import { useFilmNight } from "../hooks/useFilmNight";
 import { useNow } from "../hooks/useNow";
 import {
+  buildComingUp,
   buildLayout,
   CHIPS,
   type Chip,
+  type ComingEntry,
   type DaySection,
   type Entry,
+  type MonthSection,
 } from "../whatsOn";
 
 function Link({ url, children }: { url: string | null; children: React.ReactNode }) {
@@ -82,6 +85,66 @@ function Day({ day }: { day: DaySection }) {
   );
 }
 
+const FIRST_MONTHS = 2;
+
+function ComingRow({ entry }: { entry: ComingEntry }) {
+  const parts = formatDate(entry.date);
+  return (
+    <li className="wo-entry">
+      <Link url={entry.url}>
+        <div className="wo-title">
+          {entry.title}
+          {entry.free && <span className="wo-seen wo-free">Gratis</span>}
+        </div>
+        <div className="wo-venue-line">
+          <span className="wo-venue">
+            {entry.venue}
+            {entry.more > 0 && (
+              <span className="wo-detail">
+                {" "}
+                <span>
+                  +{entry.more} more {entry.more === 1 ? "date" : "dates"}
+                </span>
+              </span>
+            )}
+          </span>
+          <span className="wo-time">
+            {parts.weekdayShort} {parts.day} · {entry.time}
+          </span>
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function ComingUp({ months }: { months: MonthSection[] }) {
+  const [all, setAll] = useState(false);
+  if (months.length === 0) return null;
+  return (
+    <>
+      <h2 className="wo-group">Coming up</h2>
+      {(all ? months : months.slice(0, FIRST_MONTHS)).map((m) => {
+        const label = `${formatDate(`${m.month}-01`).month} ${m.month.slice(0, 4)}`;
+        return (
+          <section className="wo-day" aria-label={label} key={m.month}>
+            <h3 className="wo-day-title">{label}</h3>
+            <ul className="wo-list">
+              {m.entries.map((e) => (
+                <ComingRow key={`${e.title}-${e.venue}`} entry={e} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {!all && months.length > FIRST_MONTHS && (
+        <button type="button" className="wo-chip wo-more" onClick={() => setAll(true)}>
+          Show later months
+        </button>
+      )}
+    </>
+  );
+}
+
 /** The days, chips and entries without any loading, so a browser test can render it with fixtures. */
 export function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date }) {
   const [chip, setChip] = useState<Chip>("all");
@@ -113,11 +176,12 @@ export function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date
           ))}
         </>
       )}
+      <ComingUp months={buildComingUp(events, chip, isoDate(now))} />
     </>
   );
 }
 
-/** The What's on source page: the next seven days, grouped by day, with kind chips. */
+/** The What's on source page: the next seven days, grouped by day, with kind chips, then later shows. */
 export default function WhatsOnPage() {
   const now = useNow();
   const filmNight = useFilmNight();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EventKind, WhatsOnEvent } from "./api/whatsOn";
-import { buildLayout, chipOf } from "./whatsOn";
+import { buildComingUp, buildLayout, chipOf } from "./whatsOn";
 
 function ev(kind: EventKind, title: string, start: string, over: Partial<WhatsOnEvent> = {}): WhatsOnEvent {
   return {
@@ -92,5 +92,42 @@ describe("buildLayout", () => {
       MONDAY,
     );
     expect(rest[0]?.entries[0]).toMatchObject({ seen: true });
+  });
+});
+
+describe("buildComingUp", () => {
+  const events = [
+    ev("concert", "This week", "2026-11-29T20:00"),
+    ev("concert", "Band", "2026-12-12T20:00"),
+    ev("theatre", "Play", "2027-01-09T19:00"),
+    ev("theatre", "Play", "2027-02-02T19:00"),
+    ev("theatre", "Play", "2027-01-08T19:00"),
+    ev("film", "Dune", "2026-12-20T18:00"),
+    ev("exhibition", "Art", "2026-12-20T10:00"),
+  ];
+
+  it("lists concerts and theatre after the seven days, by month", () => {
+    const months = buildComingUp(events, "all", MONDAY);
+    expect(months.map((m) => [m.month, m.entries.map((e) => e.title)])).toEqual([
+      ["2026-12", ["Band"]],
+      ["2027-01", ["Play"]],
+    ]);
+  });
+
+  it("shows a run once, on its first date, with the number of later dates", () => {
+    const play = buildComingUp(events, "theatre", MONDAY)[0]?.entries[0];
+    expect(play).toMatchObject({ date: "2027-01-08", time: "19:00", more: 2 });
+  });
+
+  it("leaves out a show that already plays this week", () => {
+    const run = [ev("theatre", "Long run", "2026-11-28T19:00"), ev("theatre", "Long run", "2026-12-12T19:00")];
+    expect(buildComingUp(run, "all", MONDAY)).toEqual([]);
+  });
+
+  it("follows the chips", () => {
+    expect(buildComingUp(events, "concert", MONDAY).map((m) => m.month)).toEqual(["2026-12"]);
+    for (const chip of ["film", "library", "culture"] as const) {
+      expect(buildComingUp(events, chip, MONDAY)).toEqual([]);
+    }
   });
 });
