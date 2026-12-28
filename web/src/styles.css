@@ -3068,24 +3068,59 @@ button.gap-cell {
 
 .papercut {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   justify-content: center;
-  padding: 0.75rem 1rem 1rem;
-  opacity: 0.75;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 1.25rem;
+  border-top: 1px solid var(--rule);
+  font-family: var(--sans);
+  color: var(--muted);
 }
 .papercut-text {
-  flex: 0 1 18rem;
+  flex: 1 1 18rem;
   min-width: 0;
+  min-height: 2.5rem;
+  box-sizing: border-box;
+  padding: 0 0.7rem;
   font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+.papercut-text::placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+.papercut-text:focus-visible,
+.papercut-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .papercut-btn {
   font: inherit;
+  font-size: 0.9rem;
   min-height: 2.5rem;
   padding: 0 0.9rem;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.papercut-btn:hover {
+  background: var(--ink);
+  color: var(--paper);
 }
 .papercut-toast {
+  flex-basis: 100%;
+  text-align: center;
   font-size: 0.85rem;
+  color: var(--muted);
 }
 
 .ynab-inflation {
