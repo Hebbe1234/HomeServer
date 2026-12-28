@@ -80,6 +80,11 @@ ENTRIES: tuple[Entry, ...] = (
         also=_arr_any,
         gates_registration=False,
     ),
+    Entry(
+        "simkl",
+        ("simkl_client_id", "simkl_refresh_token"),
+        "Create a Simkl app and set HOMESERVER_SIMKL_CLIENT_ID and _REFRESH_TOKEN.",
+    ),
     Entry("streaming", ("tmdb_api_key",), "Create a TMDB API key and set HOMESERVER_TMDB_API_KEY."),
     Entry("edition", ("edition_enabled",), "Set HOMESERVER_EDITION_ENABLED=true."),
     Entry("news", ("news_feeds",), "Set HOMESERVER_NEWS_FEEDS to a list of feeds."),

@@ -6908,6 +6908,180 @@
         }
       ]
     },
-    {"id": 161, "type": "stat", "title": "Letterboxd: watchlist size", "description": "Films on the watchlist at the last daily sync, and when that was.", "datasource": {"type": "postgres", "uid": "hub-postgres"}, "gridPos": {"h": 8, "w": 6, "x": 0, "y": 747}, "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]}}, "overrides": []}, "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "background", "graphMode": "none", "textMode": "value"}, "targets": [{"refId": "A", "datasource": {"type": "postgres", "uid": "hub-postgres"}, "format": "table", "editorMode": "code", "rawQuery": true, "rawSql": "SELECT count(*) AS films\nFROM grafana_records\nWHERE source = 'letterboxd' AND kind = 'film_watchlist'"}]}
+    {
+      "id": 161,
+      "type": "stat",
+      "title": "Letterboxd: watchlist size",
+      "description": "Films on the watchlist at the last daily sync, and when that was.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 747
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) AS films\nFROM grafana_records\nWHERE source = 'letterboxd' AND kind = 'film_watchlist'"
+        }
+      ]
+    },
+    {
+      "id": 162,
+      "type": "table",
+      "title": "Simkl: series",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 755
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'title' AS title, payload->>'status' AS status, payload->>'rating' AS rating, payload->>'watched_episodes' AS watched, payload->>'total_episodes' AS episodes FROM grafana_records WHERE source = 'simkl' AND kind = 'series' ORDER BY 2, 1"
+        }
+      ]
+    },
+    {
+      "id": 163,
+      "type": "timeseries",
+      "title": "Simkl: episodes watched per month",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 755
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false
+          },
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('month', observed_at) AS time, count(*) AS episodes FROM grafana_records WHERE source = 'simkl' AND kind = 'episode_watch' AND $__timeFilter(observed_at) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 164,
+      "type": "table",
+      "title": "Simkl: source health",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 12,
+        "x": 0,
+        "y": 763
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT source, last_success, last_attempt, last_error FROM source_status WHERE source = 'simkl'"
+        }
+      ]
+    }
   ]
 }

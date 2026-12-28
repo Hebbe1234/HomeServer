@@ -158,6 +158,10 @@ class Settings(BaseSettings):
     radarr_api_key: SecretStr | None = None
     arr_interval_minutes: int = Field(default=30, gt=0)
     arr_max_age_minutes: int = Field(default=120, gt=0)
+    # Simkl series lists, ratings and watched episodes (official API). Both blank: off. Get the
+    # refresh token once with the device sign-in (wiki page Source-Simkl).
+    simkl_client_id: str | None = personal(None)
+    simkl_refresh_token: SecretStr | None = None
     # Streaming radar: TMDB watch providers (data from JustWatch) for Letterboxd watchlist films.
     # `streaming_my_services` is a comma list of TMDB provider ids; empty surfaces nothing.
     tmdb_api_key: SecretStr | None = None
@@ -586,6 +590,8 @@ class Settings(BaseSettings):
         "commute_home",
         "commute_work",
         "letterboxd_user",
+        "simkl_client_id",
+        "simkl_refresh_token",
         "jellyfin_url",
         "jellyfin_api_key",
         "sonarr_url",

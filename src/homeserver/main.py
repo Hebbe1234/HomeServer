@@ -98,6 +98,7 @@ from homeserver.api.retyped import router as retyped_router
 from homeserver.api.rhythms import router as rhythms_router
 from homeserver.api.sealed import router as sealed_router
 from homeserver.api.search import router as search_router
+from homeserver.api.series import router as series_router
 from homeserver.api.server_health import router as server_health_router
 from homeserver.api.shelf_trim import router as shelf_trim_router
 from homeserver.api.ship_clock import router as ship_clock_router
@@ -223,6 +224,10 @@ from homeserver.sources.news.source import NewsSource
 from homeserver.sources.run_log import make_run_prune_job
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
+from homeserver.sources.simkl.client import SimklHttpClient
+from homeserver.sources.simkl.source import MARKER_KIND as SIMKL_MARKER_KIND
+from homeserver.sources.simkl.source import SimklSource
+from homeserver.sources.simkl.source import State as SimklState
 from homeserver.sources.space_weather.source import SpaceWeatherSource
 from homeserver.sources.squeeze.source import SqueezeSource
 from homeserver.sources.storygraph import build_storygraph_client
@@ -410,6 +415,15 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
             registry.register(
                 WatchlistSource(settings.letterboxd_user, _watchlist_state_reader(open_repo))
             )
+    if settings.simkl_client_id and settings.simkl_refresh_token is not None:
+        registry.register(
+            SimklSource(
+                _simkl_state_reader(open_repo) if open_repo else lambda: (None, None),
+                SimklHttpClient(
+                    settings.simkl_client_id, settings.simkl_refresh_token.get_secret_value()
+                ),
+            )
+        )
     if settings.jellyfin_url is not None and settings.jellyfin_api_key is not None:
         registry.register(
             JellyfinSource(
@@ -751,6 +765,17 @@ def _garmin_known_reader(open_repo: OpenRepo | None) -> Callable[[], Known]:
             return Known(
                 has_activities=repo.latest_record("garmin", "activity") is not None, days=days
             )
+
+    return read
+
+
+def _simkl_state_reader(open_repo: OpenRepo) -> Callable[[], SimklState]:
+    def read() -> SimklState:
+        with open_repo() as repo:
+            marker = repo.latest_record("simkl", SIMKL_MARKER_KIND)
+            if marker is None:
+                return None, None
+            return marker.observed_at, marker.payload.get("activities")
 
     return read
 
@@ -1108,6 +1133,7 @@ def create_app(
     app.include_router(day_kinds_router)
     app.include_router(bridge_days_router)
     app.include_router(films_router)
+    app.include_router(series_router)
     app.include_router(film_night_router)
     app.include_router(streaming_router)
     app.include_router(arr_router)

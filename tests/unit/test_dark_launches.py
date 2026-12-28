@@ -49,6 +49,8 @@ ALL_SET: dict[str, Any] = {
     "eloverblik_metering_point": "571",
     "storygraph_cookie": SecretStr("c"),
     "storygraph_username": "me",
+    "simkl_client_id": "cid",
+    "simkl_refresh_token": SecretStr("rt"),
     "google_client_id": "id",
     "google_client_secret": SecretStr("s"),
 }
