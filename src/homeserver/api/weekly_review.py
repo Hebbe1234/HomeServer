@@ -26,8 +26,7 @@ GUIDANCE = (
     "Weather when present. List `overdue_rhythms` (things you do at a steady interval that "
     'are overdue, at most 3) as one row "Overdue rhythms" when present. Put a short '
     "free-form commentary on top, then the sections. "
-    "Add `quest_line` (side quests done this month, with the last stamp) as one line when "
-    "present, `bridge_line` (free bridge days ahead and the days off each gives) as one row "
+    "Add `bridge_line` (free bridge days ahead and the days off each gives) as one row "
     "when present, and `horizon_line` (the longest stretch with nothing to look forward to) as one "
     "row when present. Add `triage_line` (tasks triaged in the evening and how many were "
     "buried) as one line under Tasks when present, and `third_time_line` (answers to the "
@@ -160,7 +159,6 @@ class WeeklyReviewOut(BaseModel):
     graveyard: GraveyardOut | None = None
     forecast_line: str | None = None
     overdue_rhythms: list[RhythmOut] = []
-    quest_line: str | None = None
     horizon_line: str | None = None
     notes: list[str] = []
     triage_line: str | None = None
@@ -212,7 +210,6 @@ class WeeklyReviewOut(BaseModel):
             else None,
             forecast_line=result.forecast_line,
             overdue_rhythms=[RhythmOut(**vars(r)) for r in result.overdue_rhythms],
-            quest_line=result.quest_line,
             horizon_line=result.horizon_line,
             notes=result.notes,
             triage_line=result.triage_line,

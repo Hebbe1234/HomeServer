@@ -121,7 +121,6 @@ class WeeklyReview:
     graveyard: Graveyard | None = None  # None when no task is stuck
     forecast_line: str | None = None  # forecast report card; None until enough verified days
     overdue_rhythms: list[Rhythm] = field(default_factory=list)  # top 3, as they stand now
-    quest_line: str | None = None  # side quests done this month; None without any quest
     horizon_line: str | None = None  # longest stretch without a nice item; None without calendar
     notes: list[str] = field(default_factory=list)  # days of a source left out as incomplete
     triage_line: str | None = None  # "triaged 14 tasks, 3 buried"; None without triage actions
@@ -464,25 +463,6 @@ def third_time_line(repo: Repository, start: datetime, end: datetime) -> str | N
         f"Tredje gang: {len(answers)} kort, {answers.count('shrink')} gjort mindre, "
         f"{answers.count('drop')} sluppet, {answers.count('move_anyway')} flyttet alligevel"
     )
-
-
-def quest_line(repo: Repository, week_start: date, tz: ZoneInfo) -> str | None:
-    """ "Quests done this month: 3 (last stamp: Title, 25 Nov)"; None when none done or proposed.
-
-    The month is the one the week ends in, counted up to the end of the week.
-    """
-    last_day = week_start + timedelta(days=6)
-    month_start = datetime.combine(last_day.replace(day=1), time.min, tzinfo=tz).astimezone(UTC)
-    end = _bounds(week_start, tz)[1]
-    quests = repo.list_quests_between(month_start, end)
-    if not quests:
-        return None
-    line = f"Quests done this month: {sum(1 for q in quests if q.status == 'went')}"
-    last = repo.last_went_quest(end)
-    if last is not None:
-        day = last.starts_at.astimezone(tz)
-        line += f" (last stamp: {last.title}, {day.day} {day:%b})"
-    return line
 
 
 def ship_line(repo: Repository, clock: Clock) -> str | None:
@@ -838,7 +818,6 @@ def get_weekly_review(
         _graveyard(repo, settings, clock),
         forecast_line(skill),
         rhythms,
-        quest_line(repo, week_start, tz),
         horizon_review_line(snaps, repo, settings, week_start),
         notes,
         triage_line(repo, start, end),

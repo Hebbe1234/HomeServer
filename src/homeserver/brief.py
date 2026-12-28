@@ -224,8 +224,6 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((5, brief.sky))
     if brief.unusual is not None:
         out.append((4.8, brief.unusual))
-    if brief.quest is not None:
-        out.append((4.5, brief.quest))  # between sky and power
     if brief.power is not None:
         text = f"Power: cheapest {brief.power.cheapest_start}-{brief.power.cheapest_end}."
         if brief.power.expensive_now:
@@ -235,14 +233,14 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
 
 
 def brief_heads_up(brief: BriefResult) -> list[str]:
-    """Commute, birthday, library, power, sky and quest lines (uncapped, in display order)."""
+    """Commute, birthday, library, power and sky lines (uncapped, in display order)."""
     return [text for _, text in _heads_up(brief)]
 
 
 def render_brief_text(brief: BriefResult) -> str:
     """A short multi-line English summary (at most six lines); sections without data are omitted.
 
-    Over the cap, the lowest-priority lines go first: sky, side quest, power, commute, library,
+    Over the cap, the lowest-priority lines go first: sky, power, commute, library,
     birthdays.
     """
     # (priority, text); a higher priority number is dropped first; None is never dropped.

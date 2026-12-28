@@ -40,23 +40,6 @@ function bodies(): Record<string, unknown> {
     "/birthdays": [
       { name: "Mette", date: "2026-12-20", days_until: birthdayDaysUntil, turning: 36, notes: null, gift_ideas: ["scarf"] },
     ],
-    "/quest": {
-      quest: {
-        id: 3,
-        status: "proposed",
-        title: "Lantern walk at the harbour",
-        kind: "walk",
-        venue: "Harbour",
-        starts_at: "2026-12-13T17:00:00Z",
-        ends_at: null,
-        url: null,
-        price: null,
-        reasons: [],
-        can_swap: false,
-      },
-      alternative: null,
-      reason: null,
-    },
     "/worth-it/next": {
       card: { transaction_id: "tx1", date: "2026-12-01", amount: 450, category: "Dining", days_ago: 12 },
     },
@@ -140,7 +123,6 @@ const ME_PATHS = [
   "/welfare/status",
   "/cooling-off",
   "/birthdays",
-  "/quest",
   "/worth-it/next",
   "/rhythms/overdue",
   "/circle",
@@ -155,12 +137,11 @@ describe("Me topic page", () => {
     await open("#/t/me");
     expect(await screen.findByRole("heading", { name: "Me" })).toBeInTheDocument();
     expect(await screen.findByLabelText("Next to look forward to")).toBeInTheDocument();
-    for (const name of [...PRIVATE_REGIONS, "Week ahead", "Side quest"]) {
+    for (const name of [...PRIVATE_REGIONS, "Week ahead"]) {
       expect(await screen.findByRole("region", { name }), name).toBeInTheDocument();
     }
     expect(screen.getByText("Mette", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("Petrol dropped under 12 kr")).toBeInTheDocument();
-    expect(screen.getByText("Lantern walk at the harbour")).toBeInTheDocument();
     expect(screen.getByText("Ida: it has been a while")).toBeInTheDocument();
     expect(document.querySelector(".rhythm-note")).not.toBeNull();
     for (const slot of ["garmin", "welfare", "wish", "birthdays", "week-margin"]) {
@@ -172,7 +153,6 @@ describe("Me topic page", () => {
     guestActive = true;
     await open("#/t/me");
     expect(await screen.findByRole("region", { name: "Week ahead" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Side quest" })).toBeInTheDocument();
     expect(screen.getByLabelText("Next to look forward to")).toBeInTheDocument();
     for (const name of PRIVATE_REGIONS) expect(screen.queryByRole("region", { name }), name).toBeNull();
     expect(document.querySelector(".rhythm-note")).toBeNull();

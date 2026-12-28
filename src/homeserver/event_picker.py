@@ -1,4 +1,4 @@
-"""Quest picker: find free slots and propose one 'side quest' plus an alternative.
+"""Event picker: find free slots and rank the events that start inside them.
 
 Pure logic, no I/O. Everything depends only on the arguments (including `now`), so a fixed clock
 gives a fixed answer.
@@ -15,7 +15,7 @@ from homeserver.sources.whats_on.event import Event
 from homeserver.sources.whats_on.seen import normalize_title
 
 # Indoor culture is on by default; outdoor kinds must be listed in `kinds` and need decent weather.
-QUEST_KINDS = ("film", "exhibition", "concert", "theatre")
+PICK_KINDS = ("film", "exhibition", "concert", "theatre")
 OUTDOOR_KINDS = ("festival", "market", "sport")
 
 EVENING = (time(18), time(22))  # weekdays
@@ -63,23 +63,11 @@ class DayForecast:
 
 
 @dataclass(frozen=True)
-class PastQuest:
-    kind: str
-    venue: str
-
-
-@dataclass(frozen=True)
-class Quest:
+class Candidate:
     event: Event
     slot: Slot
     score: float
     reasons: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class QuestPicks:
-    pick: Quest
-    alternative: Quest | None
 
 
 def parse_iso(value: str, tz: ZoneInfo) -> datetime:
@@ -167,17 +155,6 @@ def _taste(event: Event, taste: TasteProfile | None) -> tuple[float, str | None]
     return 0.0, None
 
 
-def _variety(event: Event, history: Sequence[PastQuest]) -> tuple[float, str | None]:
-    if not history:
-        return 0.0, None
-    last = history[-1]
-    if _norm_eq(last.venue, event.venue):
-        return -3.0, f"same venue as last time ({event.venue})"
-    if last.kind == event.kind:
-        return -1.0, f"another {event.kind} in a row"
-    return 0.5, f"a change from {last.kind}"
-
-
 def _kind_bonus(event: Event, kind_bonus: Mapping[str, float] | None) -> tuple[float, str | None]:
     delta = (kind_bonus or {}).get(event.kind, 0.0)
     if delta > 0:
@@ -187,24 +164,18 @@ def _kind_bonus(event: Event, kind_bonus: Mapping[str, float] | None) -> tuple[f
     return 0.0, None
 
 
-def _norm_eq(a: str, b: str) -> bool:
-    return normalize_title(a) == normalize_title(b)
-
-
 def _score(
     event: Event,
     slot: Slot,
     taste: TasteProfile | None,
     forecast: dict[date, DayForecast],
-    history: Sequence[PastQuest],
     tz: ZoneInfo,
     kind_bonus: Mapping[str, float] | None = None,
-) -> Quest:
+) -> Candidate:
     score = 1.0
     reasons: list[str] = []
     for delta, reason in (
         _taste(event, taste),
-        _variety(event, history),
         _kind_bonus(event, kind_bonus),
     ):
         score += delta
@@ -221,31 +192,27 @@ def _score(
         reasons.insert(0, _weather_phrase(day_forecast))
         if event.kind in OUTDOOR_KINDS:
             score += 1.0
-    return Quest(event, slot, round(score, 4), tuple(reasons))
+    return Candidate(event, slot, round(score, 4), tuple(reasons))
 
 
-def rank_quests(
+def rank_events(
     slots: Sequence[Slot],
     whats_on_events: Iterable[Event],
     taste: TasteProfile | None,
     forecast: dict[date, DayForecast],
-    history: Sequence[PastQuest],
-    kinds: Sequence[str] = QUEST_KINDS,
+    kinds: Sequence[str] = PICK_KINDS,
     tz: ZoneInfo = DEFAULT_TZ,
-    done_titles: Iterable[str] = (),
     kind_bonus: Mapping[str, float] | None = None,
-) -> list[Quest]:
-    """Every candidate quest, best first.
+) -> list[Candidate]:
+    """Every candidate, best first.
 
     An event is a candidate when it starts inside a free slot and its kind is enabled. Outdoor
-    kinds additionally need a dry, non-freezing forecast for that day. `history` is oldest
-    first. Ties break on start time then title so the result is stable. Events whose title matches
-    `done_titles` (things already done) are never candidates.
+    kinds additionally need a dry, non-freezing forecast for that day. Ties break on start time
+    then title so the result is stable.
     """
-    quests: list[Quest] = []
-    done = {normalize_title(t) for t in done_titles}
+    ranked: list[Candidate] = []
     for event in whats_on_events:
-        if event.kind not in kinds or normalize_title(event.title) in done:
+        if event.kind not in kinds:
             continue
         slot = next((s for s in slots if s.start <= event.start < s.end), None)
         if slot is None:
@@ -253,29 +220,13 @@ def rank_quests(
         day_forecast = forecast.get(event.start.astimezone(tz).date())
         if not _weather_ok(event.kind, day_forecast):
             continue
-        quests.append(_score(event, slot, taste, forecast, history, tz, kind_bonus))
-    quests.sort(key=lambda q: (-q.score, q.event.start.astimezone(UTC), q.event.title))
-    return quests
+        ranked.append(_score(event, slot, taste, forecast, tz, kind_bonus))
+    ranked.sort(key=lambda q: (-q.score, q.event.start.astimezone(UTC), q.event.title))
+    return ranked
 
 
-def pick_quests(
-    slots: Sequence[Slot],
-    whats_on_events: Iterable[Event],
-    taste: TasteProfile | None,
-    forecast: dict[date, DayForecast],
-    history: Sequence[PastQuest],
-    kinds: Sequence[str] = QUEST_KINDS,
-    tz: ZoneInfo = DEFAULT_TZ,
-    done_titles: Iterable[str] = (),
-) -> QuestPicks | None:
-    """One pick and one alternative with reasons, or None when nothing fits (see `rank_quests`)."""
-    quests = rank_quests(slots, whats_on_events, taste, forecast, history, kinds, tz, done_titles)
-    if not quests:
-        return None
-    pick = quests[0]
-    same = (pick.event.kind, pick.event.venue)
-    rest = quests[1:]
-    # Prefer an alternative that differs in kind or venue; else just the runner-up.
-    alternative = next((q for q in rest if (q.event.kind, q.event.venue) != same), None)
-    alternative = alternative or (rest[0] if rest else None)
-    return QuestPicks(pick, alternative)
+def event_ref(event: Event) -> str:
+    start = event.start.astimezone(UTC).strftime("%Y%m%dT%H%M")
+    return f"{event.kind}|{normalize_title(event.venue)}|{start}|{normalize_title(event.title)}"[
+        :255
+    ]

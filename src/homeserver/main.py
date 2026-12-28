@@ -92,7 +92,6 @@ from homeserver.api.presence import router as presence_router
 from homeserver.api.prices import router as prices_router
 from homeserver.api.priorities import router as priorities_router
 from homeserver.api.pruning import router as pruning_router
-from homeserver.api.quest import router as quest_router
 from homeserver.api.reading_list import router as reading_list_router
 from homeserver.api.reentry import router as reentry_router
 from homeserver.api.retyped import router as retyped_router
@@ -1193,7 +1192,6 @@ def create_app(
     app.include_router(reentry_router)
     app.include_router(attention_router)
     app.include_router(night_shift_router)
-    app.include_router(quest_router)
     app.include_router(week_margin_router)
     app.include_router(priorities_router)
     app.include_router(horizon_router)

@@ -72,7 +72,7 @@ class Brief(BaseModel):
     for rendering or rephrasing: `lead` (one sentence), `weather` (current temperature, today's
     high/low from stored observations, wind, `hint` "umbrella" or "warm", or null), `schedule`
     (`time`, `title`, `kind` of "event" or "task"; timed first, then all-day, then tasks) and
-    `heads_up` (commute, birthdays, library, power, sky and side quest lines; not capped). A
+    `heads_up` (commute, birthdays, library, power and sky lines; not capped). A
     source that failed or is stale is named in `sections_missing`. `date`, `text` and `as_of` are
     stable.
     """

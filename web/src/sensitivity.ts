@@ -51,7 +51,6 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   sky: "public",
   library: "public",
   horizon: "public",
-  quest: "public",
   health: "public",
   almanac: "public", // tax and admin deadlines
   "source-notes": "public",
