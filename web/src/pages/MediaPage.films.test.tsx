@@ -63,7 +63,7 @@ describe("MediaPage film lists", () => {
     const streaming = await region("Now streaming");
     expect(within(streaming).getByAltText("Alpha")).toHaveAttribute("src", "/films/poster/13");
     expect(within(streaming).getByText("Netflix")).toBeInTheDocument();
-    expect(screen.getByText(/JustWatch, via TMDB/)).toBeInTheDocument();
+    expect(screen.queryByText(/TMDB|JustWatch/)).not.toBeInTheDocument();
     const watchlist = await region("Watchlist (2)");
     expect(within(watchlist).getByText("On your shelf · Netflix")).toBeInTheDocument();
     expect(within(watchlist).getByText("Not on your services · elsewhere: Viaplay")).toBeInTheDocument();
