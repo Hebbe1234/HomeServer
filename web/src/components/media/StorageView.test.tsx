@@ -15,12 +15,13 @@ const STORAGE: MediaStorage = {
       title: "Doctor Who",
       year: null,
       size_bytes: 17 * GB,
+      marked: false,
       seasons: [
         { number: 1, size_bytes: 12 * GB, episodes: 8 },
         { number: 0, size_bytes: 5 * GB, episodes: 1 },
       ],
     },
-    { id: "m1", kind: "movie", title: "Come and See", year: 1985, size_bytes: 8 * GB, seasons: [] },
+    { id: "m1", kind: "movie", title: "Come and See", year: 1985, size_bytes: 8 * GB, seasons: [], marked: false },
   ],
   movies_bytes: 8 * GB,
   series_bytes: 17 * GB,
@@ -113,5 +114,78 @@ describe("StorageView", () => {
     answer(500, {});
     render(<StorageView />);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+});
+
+describe("marking for deletion", () => {
+  /** A hub that keeps the marks and records every write. */
+  function hub(failed: { title: string; reason: string }[] = []) {
+    const state = structuredClone(STORAGE);
+    const writes: [string, string, unknown][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        if (method === "GET") return Promise.resolve(new Response(JSON.stringify(state)));
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { ids: string[] }) : null;
+        writes.push([method, url, body]);
+        if (url === "/media/marks/delete" && body) {
+          const deleted = failed.length ? [] : body.ids;
+          state.items = state.items.filter((i) => !deleted.includes(i.id));
+          return Promise.resolve(new Response(JSON.stringify({ deleted, failed, freed_bytes: 0 })));
+        }
+        const item = state.items.find((i) => url.endsWith(i.id));
+        if (item) item.marked = method === "PUT";
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }),
+    );
+    return writes;
+  }
+
+  const box = (title: string) => screen.findByRole("checkbox", { name: `Mark ${title} for deletion` });
+
+  it("saves marks and totals them", async () => {
+    const writes = hub();
+    const user = userEvent.setup();
+    render(<StorageView />);
+    await user.click(await box("Doctor Who"));
+    await user.click(await box("Come and See"));
+    expect(screen.getByText("2 marked · 25 GB")).toBeInTheDocument();
+    await user.click(await box("Doctor Who"));
+    expect(screen.getByText("1 marked · 8.0 GB")).toBeInTheDocument();
+    expect(writes.map(([m, u]) => `${m} ${u}`)).toEqual([
+      "PUT /media/marks/s1",
+      "PUT /media/marks/m1",
+      "DELETE /media/marks/s1",
+    ]);
+  });
+
+  it("deletes only after a confirmation", async () => {
+    const writes = hub();
+    const user = userEvent.setup();
+    render(<StorageView />);
+    await user.click(await box("Come and See"));
+    await user.click(screen.getByRole("button", { name: "Delete marked" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("listitem").textContent).toBe("Come and See (8.0 GB)");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(writes).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Delete marked" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete permanently" }));
+    expect(writes[1]).toEqual(["POST", "/media/marks/delete", { ids: ["m1"], confirm: true }]);
+    await screen.findByText("Deleted 1 title.");
+    expect(titles()).toEqual(["Doctor Who"]);
+    expect(screen.queryByRole("button", { name: "Delete marked" })).not.toBeInTheDocument();
+  });
+
+  it("says which titles could not be deleted", async () => {
+    hub([{ title: "Come and See", reason: "not found in Radarr" }]);
+    const user = userEvent.setup();
+    render(<StorageView />);
+    await user.click(await box("Come and See"));
+    await user.click(screen.getByRole("button", { name: "Delete marked" }));
+    await user.click(screen.getByRole("button", { name: "Yes, delete permanently" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Come and See: not found in Radarr");
+    expect(screen.getByText("1 marked · 8.0 GB")).toBeInTheDocument();
   });
 });

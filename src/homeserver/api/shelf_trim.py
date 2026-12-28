@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import ShelfTrimResult, get_shelf_trim
-from homeserver.sources.arr.client import ArrFetchError, ArrService, delete_item
+from homeserver.sources.arr.client import ArrFetchError, arr_service, delete_item
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -81,15 +81,6 @@ class DecisionOut(BaseModel):
     until: datetime | None = None
 
 
-def _service(settings: Settings, kind: str) -> ArrService | None:
-    url, key = (
-        (settings.sonarr_url, settings.sonarr_api_key)
-        if kind == "sonarr"
-        else (settings.radarr_url, settings.radarr_api_key)
-    )
-    return ArrService(kind, url, key.get_secret_value()) if url and key else None
-
-
 @router.post("/shelf-trim/{key}/decision")
 async def decide(
     key: str,
@@ -111,7 +102,7 @@ async def decide(
         if not body.confirm:
             raise HTTPException(status_code=400, detail="removing needs confirm=true")
         kind, _, item_id = key.partition(":")
-        service = _service(settings, kind)
+        service = arr_service(settings, kind)
         if service is None or not item_id.isdigit():
             raise HTTPException(status_code=503, detail=f"{kind} is not configured")
         try:

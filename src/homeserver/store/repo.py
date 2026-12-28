@@ -40,6 +40,7 @@ from homeserver.store.models import (
     McpCallDailyRow,
     McpCallRow,
     McpPairRow,
+    MediaMarkRow,
     NetworkDeviceLabelRow,
     NewsDismissalRow,
     OAuthTokenRow,
@@ -1506,6 +1507,36 @@ class Repository:
             .order_by(ShelfTrimDecisionRow.at, ShelfTrimDecisionRow.id)
         )
         return list(self._session.scalars(stmt))
+
+    def mark_media(self, item_id: str, at: datetime) -> None:
+        """Mark a title for deletion; a title deleted earlier and back again starts over."""
+        stmt = insert(MediaMarkRow).values(item_id=item_id, marked_at=at, removed_at=None)
+        self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["item_id"], set_={"marked_at": at, "removed_at": None}
+            )
+        )
+
+    def unmark_media(self, item_id: str) -> None:
+        self._session.execute(
+            delete(MediaMarkRow).where(
+                MediaMarkRow.item_id == item_id, MediaMarkRow.removed_at.is_(None)
+            )
+        )
+
+    def set_media_removed(self, item_id: str, at: datetime) -> None:
+        self._session.execute(
+            update(MediaMarkRow).where(MediaMarkRow.item_id == item_id).values(removed_at=at)
+        )
+
+    def marked_media_ids(self) -> set[str]:
+        stmt = select(MediaMarkRow.item_id).where(MediaMarkRow.removed_at.is_(None))
+        return set(self._session.scalars(stmt))
+
+    def removed_media_ids(self, since: datetime) -> set[str]:
+        """Titles deleted at or after `since`."""
+        stmt = select(MediaMarkRow.item_id).where(MediaMarkRow.removed_at >= since)
+        return set(self._session.scalars(stmt))
 
     def series_silenced_until(self) -> dict[str, datetime]:
         """Series id -> when its answer stops silencing it."""
