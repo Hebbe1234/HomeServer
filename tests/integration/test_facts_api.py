@@ -115,3 +115,10 @@ def test_migration_creates_and_drops_fact_confirmation(engine: Engine, database_
     finally:
         command.upgrade(config, "head")
     assert "fact_confirmation" in inspect(engine).get_table_names()
+
+
+async def test_get_facts_includes_current_values(app: FastAPI) -> None:
+    body = (await call(app, "GET", "/facts")).json()
+    by_key = {f["key"]: f for f in body["facts"]}
+    assert by_key["home_location"]["values"] == ["home_lat: 55.68", "home_lon: 12.57"]
+    assert by_key["timezone"]["values"] == ["timezone: Europe/Copenhagen"]

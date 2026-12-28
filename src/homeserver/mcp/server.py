@@ -443,7 +443,9 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         def load() -> list[dict[str, Any]]:
             with deps.open_repo() as repo:
-                facts: list[dict[str, Any]] = build_facts(repo, deps.clock.now())["facts"]
+                facts: list[dict[str, Any]] = build_facts(repo, deps.clock.now(), deps.settings)[
+                    "facts"
+                ]
                 return facts
 
         facts = await asyncio.to_thread(load)
@@ -2058,7 +2060,7 @@ def build_mcp(deps: McpDeps) -> MCPServer:
 
         def load() -> dict[str, Any]:
             with deps.open_repo() as repo:
-                return build_facts(repo, deps.clock.now())
+                return build_facts(repo, deps.clock.now(), deps.settings)
 
         return await asyncio.to_thread(load)
 

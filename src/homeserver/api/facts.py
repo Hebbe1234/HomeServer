@@ -7,14 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from homeserver.api.films import get_repo
 from homeserver.core.clock import Clock
-from homeserver.facts import FACTS_BY_KEY, facts_status
+from homeserver.core.config import Settings
+from homeserver.facts import FACTS_BY_KEY, fact_values, facts_status
 from homeserver.store.repo import Repository
 
 router = APIRouter(prefix="/facts")
 
 
-def build_facts(repo: Repository, now: datetime) -> dict[str, Any]:
-    facts = facts_status(repo.list_fact_confirmations(), now)
+def build_facts(repo: Repository, now: datetime, settings: Settings) -> dict[str, Any]:
+    people = [(p.name, p.birth_month, p.birth_day) for p in repo.list_people()]
+    values = fact_values(settings, people, now.date())
+    facts = facts_status(repo.list_fact_confirmations(), now, values)
     return {"facts": facts, "due_count": sum(1 for f in facts if f["due"])}
 
 
@@ -30,7 +33,7 @@ def confirm_fact(repo: Repository, clock: Clock, key: str) -> dict[str, Any]:
 @router.get("")
 def get_facts(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> dict[str, Any]:
     """Every registry fact with last confirmed, due date, dependents and a `due` flag."""
-    return build_facts(repo, request.app.state.clock.now())
+    return build_facts(repo, request.app.state.clock.now(), request.app.state.settings)
 
 
 @router.post("/{key}/confirm")

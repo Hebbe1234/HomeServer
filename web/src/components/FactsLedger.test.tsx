@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import FactsLedger from "./FactsLedger";
@@ -14,6 +15,7 @@ const fact = (key: string, over = {}) => ({
   last_confirmed_at: "2026-06-01T10:00:00+00:00",
   due_at: "2027-06-01T10:00:00+00:00",
   due: false,
+  values: ["home_lat: 55.68"],
   ...over,
 });
 
@@ -41,6 +43,37 @@ describe("FactsLedger", () => {
     expect(screen.getAllByText(/weather, sky/)).toHaveLength(2);
     expect(screen.getByText(/confirmed 2026-06-01/i)).toBeInTheDocument();
     expect(screen.getAllByText(/due for a check|all confirmed/i).length).toBeGreaterThan(0);
+  });
+
+  it("shows what the hub currently believes for each fact", async () => {
+    install([fact("a", { values: ["home_lat: 55.68", "home_lon: 12.57"] }), fact("b", { values: [] })]);
+    render(<FactsLedger />);
+    expect(await screen.findByText("home_lat: 55.68")).toBeInTheDocument();
+    expect(screen.getByText("home_lon: 12.57")).toBeInTheDocument();
+    expect(screen.getByText(/not shown here/i)).toBeInTheDocument();
+  });
+
+  it("Confirm marks a fact as still true and refreshes the row", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (init?.method === "POST") return new Response("{}");
+        const confirmed = calls.some((c) => c.startsWith("POST"));
+        return new Response(
+          JSON.stringify({
+            facts: [fact("a", confirmed ? {} : { last_confirmed_at: null, due_at: null, due: true })],
+            due_count: confirmed ? 0 : 1,
+          }),
+        );
+      }),
+    );
+    render(<FactsLedger />);
+    await userEvent.click(await screen.findByRole("button", { name: /confirm fact a/i }));
+    await waitFor(() => expect(calls).toContain("POST /facts/a/confirm"));
+    expect(await screen.findByText(/confirmed 2026-06-01/i)).toBeInTheDocument();
+    expect(screen.queryByText(/never confirmed/i)).toBeNull();
   });
 
   it("stays hidden when the hub has no ledger", async () => {

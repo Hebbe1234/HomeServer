@@ -11,6 +11,7 @@ export interface Fact {
   last_confirmed_at: string | null;
   due_at: string | null;
   due: boolean;
+  values: string[]; // what the hub currently believes, one short line each
 }
 
 export interface Facts {
@@ -46,6 +47,7 @@ export async function fetchFacts(signal?: AbortSignal): Promise<Facts> {
     settings: Array.isArray(f.settings) ? f.settings.filter((s) => typeof s === "string") : [],
     dependents: f.dependents.filter((d) => typeof d === "string"),
     last_confirmed_at: typeof f.last_confirmed_at === "string" ? f.last_confirmed_at : null,
+    values: Array.isArray(f.values) ? f.values.filter((v) => typeof v === "string") : [],
     due_at: typeof f.due_at === "string" ? f.due_at : null,
   }));
   return { facts, due_count: facts.filter((f) => f.due).length };
