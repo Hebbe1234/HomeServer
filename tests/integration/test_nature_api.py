@@ -22,19 +22,28 @@ def _app(database_url: str, session: Session) -> FastAPI:
     return app
 
 
-def _week(species: str, monday: datetime, count: int, km: float) -> Record:
-    return Record(
-        "nature",
-        "species_week",
-        f"{species}-{monday:%G-W%V}",
-        {"species": species, "week": f"{monday:%G-W%V}", "count": count, "nearest_km": km},
-        monday,
-    )
+def _week(
+    species: str, monday: datetime, count: int, km: float, name_da: str | None = None
+) -> Record:
+    payload: dict[str, object] = {
+        "species": species,
+        "week": f"{monday:%G-W%V}",
+        "count": count,
+        "nearest_km": km,
+    }
+    if name_da:
+        payload["name_da"] = name_da
+    return Record("nature", "species_week", f"{species}-{monday:%G-W%V}", payload, monday)
 
 
-def _seed(session: Session, fetched: datetime = NOW, evening_busy: bool = False) -> None:
+def _seed(
+    session: Session,
+    fetched: datetime = NOW,
+    evening_busy: bool = False,
+    crane_da: str | None = None,
+) -> None:
     repo = Repository(session)
-    repo.upsert_record(_week("Grus grus", datetime(2026, 11, 23, tzinfo=UTC), 4, 6.0))
+    repo.upsert_record(_week("Grus grus", datetime(2026, 11, 23, tzinfo=UTC), 4, 6.0, crane_da))
     repo.upsert_record(_week("Parus major", datetime(2026, 11, 23, tzinfo=UTC), 9, 2.0))
     repo.upsert_record(_week("Parus major", datetime(2026, 10, 12, tzinfo=UTC), 9, 2.0))
     for species, count in (("Grus grus", 3), ("Parus major", 9)):
@@ -90,6 +99,20 @@ async def test_nature_has_notable_top_species_and_a_day_note(
         {"species": "Grus grus", "count": 4, "nearest_km": 6.0},
     ]
     assert str(body["as_of"]).startswith("2026-12-01T06:00")
+
+
+async def test_nature_prefers_the_danish_name_over_the_latin_one(
+    database_url: str, session: Session
+) -> None:
+    _seed(session, crane_da="Trane")
+    body = await _get(_app(database_url, session))
+    assert (
+        body["note"]
+        == f"{LINE.replace('Grus grus', 'Trane')}, you are free this evening, clear sky expected"
+    )
+    top = {t["species"]: t for t in body["top_species"]}  # type: ignore[attr-defined]
+    assert top["Grus grus"]["name_da"] == "Trane"
+    assert "name_da" not in top["Parus major"]
 
 
 async def test_nature_note_leaves_out_the_evening_hint_when_busy(

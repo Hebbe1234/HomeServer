@@ -9,6 +9,7 @@ from homeserver.sources.nature.client import (
     TIMEOUT_SECONDS,
     Occurrence,
     distance_km,
+    fetch_danish_name,
     fetch_occurrences,
 )
 
@@ -45,6 +46,7 @@ class NatureSource:
         self.interval_minutes = interval_minutes
         self.max_age_minutes = max_age_minutes
         self._now = now
+        self._danish: dict[int, str | None] = {}  # species key -> name; looked up once
 
     async def fetch(self) -> list[Record]:
         today = self._now().astimezone(UTC).date()
@@ -53,9 +55,20 @@ class NatureSource:
             found = await fetch_occurrences(
                 client, self._lat, self._lon, self._radius_km, start, today
             )
+            await self._lookup_names(client, found)
         return self._records(found)
 
+    async def _lookup_names(self, client: httpx.AsyncClient, found: list[Occurrence]) -> None:
+        for key in sorted({o.species_key for o in found if o.species_key is not None}):
+            if key not in self._danish:
+                self._danish[key] = await fetch_danish_name(client, key)
+
     def _records(self, found: list[Occurrence]) -> list[Record]:
+        names = {
+            o.species: self._danish[o.species_key]
+            for o in found
+            if o.species_key is not None and self._danish.get(o.species_key)
+        }
         tallies: dict[tuple[str, date], _Tally] = {}
         for o in found:
             tally = tallies.setdefault((o.species, _monday(o.day)), _Tally())
@@ -73,6 +86,7 @@ class NatureSource:
                     kind="species_week",
                     external_id=f"{species}-{week}",
                     payload={
+                        **({"name_da": names[species]} if species in names else {}),
                         "species": species,
                         "week": week,
                         "count": tally.count,

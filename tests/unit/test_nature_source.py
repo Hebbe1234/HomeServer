@@ -7,13 +7,16 @@ import respx
 
 from homeserver.sources.nature.client import (
     GBIF_URL,
+    SPECIES_URL,
     NatureFetchError,
     bounding_box,
+    fetch_danish_name,
     fetch_occurrences,
 )
 from homeserver.sources.nature.source import NatureSource
 
 LAT, LON = 57.05, 9.92
+NAMES_RE = r"https://api\.gbif\.org/v1/species/\d+/vernacularNames"
 
 
 def occ(key: int, species: str | None, lat: float, lon: float, day: str) -> dict[str, Any]:
@@ -129,6 +132,7 @@ RESULTS = [
 async def test_source_writes_one_record_per_species_per_iso_week() -> None:
     with respx.mock:
         route = respx.get(GBIF_URL).respond(json=page(RESULTS, 0, True))
+        respx.get(url__regex=NAMES_RE).respond(json={"results": []})
         records = await make_source().fetch()
 
     # The window starts on a Monday so every week in it is complete: 14 days back is 16 Nov,
@@ -161,6 +165,7 @@ async def test_window_start_snaps_back_to_monday() -> None:
 async def test_rerun_yields_identical_ids_and_counts() -> None:
     with respx.mock:
         respx.get(GBIF_URL).respond(json=page(RESULTS, 0, True))
+        respx.get(url__regex=NAMES_RE).respond(json={"results": []})
         first = await make_source().fetch()
         second = await make_source().fetch()
     assert first == second
@@ -171,3 +176,43 @@ async def test_failed_call_raises_so_stored_records_stay() -> None:
         respx.get(GBIF_URL).respond(503)
         with pytest.raises(NatureFetchError):
             await make_source().fetch()
+
+
+def names(*pairs: tuple[str, str]) -> dict[str, object]:
+    return {"results": [{"vernacularName": n, "language": lang} for n, lang in pairs]}
+
+
+async def test_danish_name_is_the_dan_vernacular_name() -> None:
+    with respx.mock:
+        route = respx.get(f"{SPECIES_URL}/7/vernacularNames").respond(
+            json=names(("Common Crane", "eng"), ("Trane", "dan"), ("Kranich", "deu"))
+        )
+        async with httpx.AsyncClient() as client:
+            assert await fetch_danish_name(client, 7) == "Trane"
+    assert route.called
+
+
+async def test_danish_name_is_none_without_dan_entry_or_on_failure() -> None:
+    with respx.mock:
+        respx.get(f"{SPECIES_URL}/7/vernacularNames").respond(json=names(("Crane", "eng")))
+        respx.get(f"{SPECIES_URL}/8/vernacularNames").respond(503)
+        async with httpx.AsyncClient() as client:
+            assert await fetch_danish_name(client, 7) is None
+            assert await fetch_danish_name(client, 8) is None
+
+
+async def test_source_stores_danish_name_and_looks_up_each_species_once() -> None:
+    with respx.mock:
+        respx.get(GBIF_URL).respond(json=page(RESULTS, 0, True))
+        crane_key = RESULTS[0]["speciesKey"]
+        crane = respx.get(f"{SPECIES_URL}/{crane_key}/vernacularNames").respond(
+            json=names(("Trane", "dan"))
+        )
+        respx.get(url__regex=NAMES_RE).respond(json=names(("Rough-legged Buzzard", "eng")))
+        records = await make_source().fetch()
+    assert crane.call_count == 1
+    by_species = {r.payload["species"]: r.payload for r in records}
+    assert {r.payload.get("name_da") for r in records if r.payload["species"] == "Grus grus"} == {
+        "Trane"
+    }
+    assert "name_da" not in by_species["Buteo lagopus"]

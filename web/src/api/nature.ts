@@ -1,7 +1,8 @@
 // Types mirror the hub's GET /nature (src/homeserver/api/nature.py).
 
 export interface TopSpecies {
-  species: string;
+  species: string; // the Latin name
+  name_da?: string; // the Danish name, when known; shown in preference to the Latin one
   count: number;
   nearest_km: number;
   ark_url?: string; // the local (Ark) article, present only when Ark is on
