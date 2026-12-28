@@ -912,7 +912,9 @@ def create_app(
                 )
             )
         if resolved.edition_enabled:
-            local_daily.append(("edition", make_edition_job(resolved, open_repo, app_clock), 6, 30))
+            local_daily.append(
+                ("edition_build", make_edition_job(resolved, open_repo, app_clock), 6, 30)
+            )
         if resolved.github_token is not None:
             local_daily.append(("taste", make_taste_job(resolved, open_repo, app_clock), 3, 30))
             local_daily.append(("backlog_map", make_backlog_job(resolved, open_repo), 3, 45))
