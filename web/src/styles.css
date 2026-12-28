@@ -3629,6 +3629,12 @@ button.gap-cell {
   background: #1b1d23;
   border-radius: 12px;
 }
+@media (min-width: 900px) {
+  .media-dialog {
+    width: 680px;
+    padding: 24px;
+  }
+}
 .media-dialog-close {
   position: sticky;
   top: 0;
