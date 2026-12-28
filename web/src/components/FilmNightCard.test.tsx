@@ -98,10 +98,10 @@ describe("streamingText", () => {
 });
 
 describe("FilmNightCard streaming section", () => {
-  it("shows the section with attribution on Thursday", () => {
+  it("shows the section without a provider notice on Thursday", () => {
     render(<FilmNightCard filmNight={night()} streaming={streaming()} now={THURSDAY} />);
     expect(screen.getByText(/New on your services: Alpha \(Netflix\)/)).toBeInTheDocument();
-    expect(screen.getByText(/JustWatch, via TMDB/)).toBeInTheDocument();
+    expect(screen.queryByText(/TMDB|JustWatch/)).not.toBeInTheDocument();
   });
 
   it("shows the section even without cinema or shelf ideas", () => {

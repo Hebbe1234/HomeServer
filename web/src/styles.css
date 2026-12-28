@@ -1800,10 +1800,11 @@ body {
 .wish-open {
   flex: 0 0 auto;
   align-self: flex-start;
-  border-color: transparent;
-  padding: 0 0.2em;
-  color: var(--muted);
-  text-decoration: underline;
+  border-color: var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  font-family: var(--sans);
+  font-size: 0.9em;
 }
 
 .wish-actions button:disabled,
@@ -1947,11 +1948,42 @@ body {
   margin-top: 0.1em;
 }
 
-.film-night-attribution,
-.films-attribution {
-  margin: 0.3em 0 0;
+.info-note {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
   color: var(--muted);
   font-size: 0.7em;
+}
+
+/* a small circle, with a full-size tap target around it */
+.info-note-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  margin-left: -0.9em;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  position: relative;
+}
+
+.info-note-btn::before {
+  content: "";
+  position: absolute;
+  width: 1.6em;
+  height: 1.6em;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+}
+
+.info-note-text {
+  margin: 0;
 }
 
 .fresh-air {

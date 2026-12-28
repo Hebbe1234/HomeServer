@@ -2,6 +2,7 @@ import type { ContrarianPick } from "../api/contrarian";
 import type { FilmNight } from "../api/filmNight";
 import type { StreamingNow } from "../api/streaming";
 import { contrarianLine } from "./ContrarianCard";
+import { InfoNote } from "./InfoNote";
 
 interface Props {
   filmNight: FilmNight | null;
@@ -71,7 +72,7 @@ export function FilmNightCard({ filmNight, streaming, contrarian, now }: Props) 
       {arrivals !== null && streaming && (
         <>
           <div className="film-night-text">{arrivals}</div>
-          <div className="film-night-attribution">{streaming.attribution}</div>
+          <InfoNote text={streaming.attribution} />
         </>
       )}
     </section>

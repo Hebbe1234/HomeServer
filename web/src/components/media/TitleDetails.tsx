@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { fetchDetails, type TitleDetails } from "../../api/films";
+import { InfoNote } from "../InfoNote";
 
 /** TMDB's details of a title; null until they arrive, or for good when there are none. */
 export function useDetails(tmdbId: number | null | undefined, kind: "movie" | "series") {
@@ -36,7 +37,7 @@ export function Credits({ details, series }: { details: TitleDetails | null; ser
         </p>
       )}
       {details.cast.length > 0 && <p className="media-dialog-overview">With {details.cast.join(", ")}</p>}
-      <p className="films-attribution">Details from TMDB, which does not endorse or certify this product.</p>
+      <InfoNote text="Details from TMDB, which does not endorse or certify this product." />
     </>
   );
 }

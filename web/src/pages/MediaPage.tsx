@@ -21,6 +21,7 @@ import { useGuest } from "../hooks/useGuest";
 import { useMedia } from "../hooks/useMedia";
 import { useNow } from "../hooks/useNow";
 import { useShelfTrim } from "../hooks/useShelfTrim";
+import { InfoNote } from "../components/InfoNote";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -148,7 +149,7 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
       {streaming && arrived.length > 0 && (
         <>
           <FilmRow title="Now streaming" films={arrived} onOpen={setOpenFilm} />
-          <p className="films-attribution">{streaming.attribution}</p>
+          <InfoNote text={streaming.attribution} />
         </>
       )}
       {watchlist.length > 0 && <FilmRow title={`Watchlist (${watchlist.length})`} films={watchlist} onOpen={setOpenFilm} />}
