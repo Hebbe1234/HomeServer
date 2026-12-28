@@ -150,6 +150,20 @@ def test_api_media_returns_shelves(app: FastAPI, session: Session) -> None:
     assert body["total"] == 6 and body["stale"] is False
 
 
+def test_api_media_gives_the_jellyfin_address_when_there_is_a_public_host(
+    app: FastAPI, session: Session
+) -> None:
+    from fastapi.testclient import TestClient
+
+    seed(session)
+    client = TestClient(app, base_url="http://localhost")
+    assert client.get("/media").json()["jellyfin_web"] is None
+    app.state.settings = app.state.settings.model_copy(update={"public_host": "hub.example.com"})
+    assert client.get("/media").json()["jellyfin_web"] == (
+        "https://jellyfin.hub.example.com/web/#/details?id="
+    )
+
+
 def test_poster_proxied_then_cached(
     app: FastAPI, session: Session, caplog: pytest.LogCaptureFixture
 ) -> None:

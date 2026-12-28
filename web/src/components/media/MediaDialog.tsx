@@ -1,4 +1,5 @@
 import { posterUrl, type MediaItem } from "../../api/media";
+import { JellyfinLink } from "./JellyfinLink";
 import { MediaSheet } from "./MediaSheet";
 
 function runtime(min: number | null): string | null {
@@ -7,7 +8,15 @@ function runtime(min: number | null): string | null {
 }
 
 /** Detail sheet for one library title. */
-export function MediaDialog({ item, onClose }: { item: MediaItem; onClose: () => void }) {
+export function MediaDialog({
+  item,
+  jellyfinWeb,
+  onClose,
+}: {
+  item: MediaItem;
+  jellyfinWeb?: string | null | undefined;
+  onClose: () => void;
+}) {
   const facts = [
     item.kind === "series" ? "Series" : "Film",
     item.year ? String(item.year) : null,
@@ -23,6 +32,7 @@ export function MediaDialog({ item, onClose }: { item: MediaItem; onClose: () =>
       <p className="media-dialog-facts">{facts.join(" · ")}</p>
       {item.genres.length > 0 && <p className="media-dialog-genres">{item.genres.join(", ")}</p>}
       {item.overview && <p className="media-dialog-overview">{item.overview}</p>}
+      <JellyfinLink web={jellyfinWeb} id={item.id} />
     </MediaSheet>
   );
 }

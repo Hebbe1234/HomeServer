@@ -50,21 +50,45 @@ function answer(status: number, body: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("MediaPage", () => {
-  it("shows the hero, the recent row, with no per-genre rows", async () => {
+  it("shows the hero, the local rows, with no per-genre rows", async () => {
     answer(200, SHELVES);
     render(<MediaPage />);
     const hero = await screen.findByRole("region", { name: "Featured" });
     expect(within(hero).getByRole("heading", { name: "Perfect Days" })).toBeInTheDocument();
     expect(within(hero).getByText("A Tokyo cleaner finds beauty.")).toBeInTheDocument();
     expect(within(hero).getByText("Film · 2020 · 2 h 4 min · PG")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Recently added" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Local movies" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Drama" })).not.toBeInTheDocument();
+  });
+
+  it("splits the library into local movies, newest first, and local series", async () => {
+    const [first, second, show] = SHELVES.items;
+    answer(200, { ...SHELVES, recent: [], items: [{ ...first!, added: "2026-11-01T00:00:00Z" }, second!, show!] });
+    render(<MediaPage />);
+    const movies = await screen.findByRole("region", { name: "Local movies" });
+    const titles = within(movies).getAllByRole("button").map((b) => b.textContent);
+    expect(titles[0]).toContain("No Poster");
+    expect(titles[1]).toContain("Perfect Days");
+    expect(titles).toHaveLength(2);
+    expect(within(screen.getByRole("region", { name: "Local series" })).getByRole("button", { name: /Long Show/ })).toBeInTheDocument();
+  });
+
+  it("offers Jellyfin from the hero and from a title's dialog, when there is an address", async () => {
+    const jellyfin_web = "https://jellyfin.hub.example.com/web/#/details?id=";
+    answer(200, { ...SHELVES, jellyfin_web });
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    const href = jellyfin_web + "a".repeat(32);
+    const hero = await screen.findByRole("region", { name: "Featured" });
+    expect(within(hero).getByRole("link", { name: "Watch on Jellyfin" })).toHaveAttribute("href", href);
+    await user.click(within(screen.getByRole("region", { name: "Local movies" })).getByRole("button", { name: /Perfect Days/ }));
+    expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Watch on Jellyfin" })).toHaveAttribute("href", href);
   });
 
   it("loads posters lazily through the hub and shows a placeholder when there is none", async () => {
     answer(200, SHELVES);
     render(<MediaPage />);
-    const recent = await screen.findByRole("region", { name: "Recently added" });
+    const recent = await screen.findByRole("region", { name: "Local movies" });
     const poster = within(recent).getByAltText("Perfect Days");
     expect(poster).toHaveAttribute("src", `/media/${"a".repeat(32)}/poster`);
     expect(poster).toHaveAttribute("loading", "lazy");
@@ -139,7 +163,7 @@ describe("MediaPage", () => {
     answer(200, SHELVES);
     const user = userEvent.setup();
     render(<MediaPage />);
-    const row = await screen.findByRole("region", { name: "Recently added" });
+    const row = await screen.findByRole("region", { name: "Local movies" });
     await user.click(within(row).getByRole("button", { name: /Perfect Days/ }));
     const dialog = screen.getByRole("dialog", { name: "Perfect Days" });
     expect(within(dialog).getByText("A plot.")).toBeInTheDocument();
@@ -152,7 +176,7 @@ describe("MediaPage", () => {
     answer(200, SHELVES);
     const user = userEvent.setup();
     render(<MediaPage />);
-    const row = await screen.findByRole("region", { name: "Recently added" });
+    const row = await screen.findByRole("region", { name: "Local movies" });
     await user.click(within(row).getByRole("button", { name: /Perfect Days/ }));
     const dialog = screen.getByRole("dialog");
     const close = within(dialog).getByRole("button", { name: "Close" });
@@ -176,12 +200,12 @@ describe("MediaPage", () => {
     );
     const user = userEvent.setup();
     render(<MediaPage />);
-    await screen.findByRole("region", { name: "Recently added" });
+    await screen.findByRole("region", { name: "Local movies" });
     await user.click(screen.getByRole("button", { name: "Storage" }));
     expect(await screen.findByText(/have not been read/)).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Recently added" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Local movies" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Browse" }));
-    expect(screen.getByRole("region", { name: "Recently added" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Local movies" })).toBeInTheDocument();
   });
 
   it.each([404, 500])("keeps the storage view reachable when the shelves answer %i", async (status) => {

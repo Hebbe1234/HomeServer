@@ -21,6 +21,8 @@ export interface MediaShelves {
   total: number;
   as_of: string;
   stale: boolean;
+  /** Append an item id for its Jellyfin page; null without a public address. */
+  jellyfin_web?: string | null;
 }
 
 const TIMEOUT_MS = 15_000;

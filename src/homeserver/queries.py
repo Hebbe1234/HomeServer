@@ -1073,15 +1073,20 @@ class FilmsResult:
     watchlist: list[WatchlistEntryResult]
 
 
+def jellyfin_web(public_host: str | None) -> str | None:
+    """The address a Jellyfin item id is appended to, when the hub knows its public name."""
+    return f"https://jellyfin.{public_host}/web/#/details?id=" if public_host else None
+
+
 class _JellyfinPages:
     """The Jellyfin page of a film, by TMDB id or else by title and year."""
 
     def __init__(self, repo: Repository, public_host: str | None) -> None:
         self._by_id: dict[int, str] = {}
         self._by_title: dict[tuple[str, int | None], str] = {}
-        if not public_host:
+        base = jellyfin_web(public_host)
+        if base is None:
             return
-        base = f"https://jellyfin.{public_host}/web/#/details?id="
         for r in repo.list_records("jellyfin", "film"):
             url = base + r.external_id.removeprefix("jellyfin:")
             if isinstance(r.payload.get("tmdb_id"), int):
