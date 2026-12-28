@@ -1,22 +1,32 @@
 import type { SourceBadge } from "../api/sourceBadges";
 import { getSourcePage } from "../pages/registry";
-import { sourceHref } from "../route";
+import { EDITION_HREF, sourceHref } from "../route";
 
 /** A quiet row of pills, one per enabled source page. Hidden when there is nothing to show. */
 export function SourcesRow({
   badges,
   fresh,
+  newsCount = null,
 }: {
   badges: SourceBadge[] | null;
   /** Source ids with new records since the page was last opened. */
   fresh?: ReadonlySet<string>;
+  /** Stories in today's Edition; null when there is none. */
+  newsCount?: number | null;
 }) {
   const shown = (badges ?? []).filter((b) => b.enabled && getSourcePage(b.id)?.entry !== "card");
-  if (shown.length === 0) return null;
+  if (shown.length === 0 && newsCount === null) return null;
   return (
     <nav className="sources-row" aria-label="Sources">
       <h2 className="sources-heading">Sources</h2>
       <ul className="sources-pills">
+        {newsCount !== null && (
+          <li>
+            <a className="source-pill" href={EDITION_HREF}>
+              News <span className="source-pill-count">{newsCount}</span>
+            </a>
+          </li>
+        )}
         {shown.map((b) => {
           const classes = ["source-pill"];
           if (b.stale) classes.push("source-pill-stale");
