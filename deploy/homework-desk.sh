@@ -4,7 +4,8 @@
 #   --dry-run  fetch GET /homework and print the queue plus a "would post" line per task; no claude, no write.
 # Order: flock, agent-gate (red/skipped amber exits 1 without anything else, budget red included via
 # AGENT_GATE_BUDGET_URL), fetch the queue, run headless claude with the prompt file and the queue.
-# claude only gets WebSearch, WebFetch and curl; the prompt allows one write: POST /homework/{id}/answer.
+# claude only gets WebSearch and WebFetch (no shell); it prints answer blocks and this script does the
+# one write, POST /homework/{id}/answer, for ids that were in the queue.
 # Env: HOMEWORK_URL (default http://127.0.0.1:8000/homework), HOMEWORK_AUTH (full header line, default read
 # from ~/.claude.json like the ideas agent), HOMEWORK_MAX_TASKS (3), HOMEWORK_TIMEOUT (20m).
 # Test overrides: GATE, CLAUDE, CURL, AGENT_LOG_DIR, PROMPT_FILE.
@@ -79,6 +80,36 @@ if [ "$dry_run" -eq 1 ]; then
   exit 0
 fi
 
+# Post each "=== ANSWER <id> ===" block of claude's output, only for ids that were in the queue.
+post_answers() {
+  local work id
+  work=$(mktemp -d)
+  printf '%s' "$lines" | cut -f1 >"$work/ids"
+  python3 -I -c '
+import json, re, sys
+ids = set(open(sys.argv[1]).read().split())
+text = open(sys.argv[2], encoding="utf-8", errors="replace").read()
+done = set()
+for m in re.finditer(r"^=== ANSWER (\S+) ===\n(.*?)\n=== END ===", text, re.S | re.M):
+    task, body = m.group(1), m.group(2).strip()
+    if task in ids and task not in done and body:
+        done.add(task)
+        with open(f"{sys.argv[3]}/{task}.json", "w", encoding="utf-8") as f:
+            json.dump({"text": body[:3000]}, f, ensure_ascii=False)
+' "$work/ids" "$ANSWERS" "$work"
+  for f in "$work"/*.json; do
+    [ -e "$f" ] || continue
+    id=$(basename "$f" .json)
+    if "$CURL" -fsS -X POST -H "$HOMEWORK_AUTH" -H 'Content-Type: application/json' \
+      "$HOMEWORK_URL/$id/answer" -d @"$f" >/dev/null; then
+      echo "posted answer for $id"
+    else
+      echo "answer for $id not posted (already answered or failed)"
+    fi
+  done
+  rm -rf "$work"
+}
+
 find "$LOGDIR" -name "homework-*.log" -mtime +14 -delete 2>/dev/null || true
 RUN_LOG="$LOGDIR/homework-$(date +%Y%m%d-%H%M%S).log"
 prompt="$(cat "$PROMPT_FILE")
@@ -86,14 +117,18 @@ prompt="$(cat "$PROMPT_FILE")
 ## Queue (GET /homework, already capped)
 $capped
 "
+ANSWERS="$RUN_LOG.out"
 {
   echo "== $(date -Is) start"
+  # No shell tool: claude only researches and prints answer blocks; this wrapper does the one write.
   timeout "$HOMEWORK_TIMEOUT" "$CLAUDE" -p "$prompt" --model claude-sonnet-5-5 \
-    --allowedTools "WebSearch" "WebFetch" "Bash(curl:*)" "Bash(python3:*)"
-  rc=$?
+    --allowedTools "WebSearch" "WebFetch" | tee "$ANSWERS"
+  rc=${PIPESTATUS[0]}
+  post_answers
   echo "== $(date -Is) exit $rc"
   echo "$rc" >"$RUN_LOG.rc"
 } >>"$RUN_LOG.tmp" 2>&1
+rm -f "$ANSWERS"
 rc=$(cat "$RUN_LOG.rc" 2>/dev/null || echo 1)
 rm -f "$RUN_LOG.rc"
 mv "$RUN_LOG.tmp" "$RUN_LOG" # one Loki block per run
