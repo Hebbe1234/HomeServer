@@ -96,3 +96,42 @@ async def test_502_when_tmdb_fails_and_the_key_stays_out(app: FastAPI, session: 
 
     assert response.status_code == 502
     assert response.json() == {"detail": "poster unavailable"}
+
+
+async def test_overview_is_fetched_once_then_served_from_disk(
+    app: FastAPI, session: Session
+) -> None:
+    known(session)
+    with respx.mock:
+        meta = respx.get(META).respond(json={"overview": "Two strangers meet in Tokyo."})
+        first = await get(app, "/films/overview/7")
+        second = await get(app, "/films/overview/7")
+
+    assert first.json() == second.json() == {"overview": "Two strangers meet in Tokyo."}
+    assert meta.call_count == 1
+
+
+async def test_overview_is_null_when_tmdb_has_none(app: FastAPI, session: Session) -> None:
+    known(session)
+    with respx.mock:
+        respx.get(META).respond(json={"overview": ""})
+        response = await get(app, "/films/overview/7")
+
+    assert response.json() == {"overview": None}
+
+
+async def test_overview_only_for_films_the_hub_knows(app: FastAPI) -> None:
+    with respx.mock:  # any outgoing request would fail the test
+        response = await get(app, "/films/overview/7")
+
+    assert response.status_code == 404
+
+
+async def test_overview_502_when_tmdb_fails(app: FastAPI, session: Session) -> None:
+    known(session)
+    with respx.mock:
+        respx.get(META).respond(500)
+        response = await get(app, "/films/overview/7")
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "description unavailable"}

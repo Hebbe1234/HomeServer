@@ -21,6 +21,7 @@ from homeserver.sources.streaming.client import (
     TmdbFetchError,
     TmdbMovie,
     fetch_dk_providers,
+    fetch_genre_names,
     search_movies,
 )
 from homeserver.sources.streaming.matcher import match_watchlist
@@ -33,6 +34,7 @@ FREE_SERVICE_NAMES = ("drtv", "tv 2 play", "filmstriben")
 
 Searcher = Callable[[str], Awaitable[list[TmdbMovie]]]
 ProviderFetcher = Callable[[int], Awaitable[list[Provider]]]
+GenreFetcher = Callable[[int], Awaitable[list[str]]]
 
 
 def is_free_service(name: str) -> bool:
@@ -56,6 +58,7 @@ class StreamingSource:
         tz: ZoneInfo | None = None,
         search: Searcher | None = None,
         providers: ProviderFetcher | None = None,
+        genres: GenreFetcher | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
@@ -67,6 +70,7 @@ class StreamingSource:
         self._tz = tz or ZoneInfo("UTC")
         self._search = search
         self._providers = providers
+        self._genres = genres
         self._now = now
         self._sleep = sleep
         self.interval_minutes = interval_minutes
@@ -86,10 +90,15 @@ class StreamingSource:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
             search = self._search or (lambda t: search_movies(client, self._api_key, t))
             providers = self._providers or (lambda i: fetch_dk_providers(client, self._api_key, i))
-            return await self._build(entries, search, providers)
+            genres = self._genres or (lambda i: fetch_genre_names(client, self._api_key, i))
+            return await self._build(entries, search, providers, genres)
 
     async def _build(
-        self, entries: list[WatchlistEntry], search: Searcher, providers: ProviderFetcher
+        self,
+        entries: list[WatchlistEntry],
+        search: Searcher,
+        providers: ProviderFetcher,
+        genres: GenreFetcher,
     ) -> list[Record]:
         previous = self._read_previous()
         observed_at = self._now()
@@ -118,6 +127,13 @@ class StreamingSource:
                 except TmdbFetchError:
                     continue  # keep yesterday's state rather than clearing it on a blip
             since = self._since(previous.get(e.uri), found, today)
+            names = previous.get(e.uri, {}).get("genres")
+            if names is None and tmdb_id is not None:
+                await self._sleep(REQUEST_PAUSE_SECONDS)
+                try:
+                    names = await genres(tmdb_id)
+                except TmdbFetchError:
+                    names = None  # asked again next time
             records.append(
                 Record(
                     source=SOURCE,
@@ -130,6 +146,7 @@ class StreamingSource:
                         "providers": [{"id": p.provider_id, "name": p.name} for p in found],
                         "my_services": [p.name for p in self._mine(found)],
                         "available_since": since.isoformat() if since else None,
+                        **({"genres": names} if names is not None else {}),
                     },
                     observed_at=observed_at,
                 )

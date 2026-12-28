@@ -182,7 +182,13 @@ def seed_watchlist(session: Session) -> None:
             "streaming",
             "film_streaming",
             "https://boxd.it/old",
-            {"title": "Old Wish", "year": 2001, "tmdb_id": 7, "my_services": ["Netflix"]},
+            {
+                "title": "Old Wish",
+                "year": 2001,
+                "tmdb_id": 7,
+                "my_services": ["Netflix"],
+                "genres": ["Drama"],
+            },
             NOW,
         )
     )
@@ -235,6 +241,7 @@ async def test_rest_returns_watchlist(app: FastAPI, session: Session) -> None:
         "on_shelf": False,
         "in_radarr": False,
         "tmdb_id": 7,
+        "genres": ["Drama"],
     }
     assert body["can_add"] is False  # no Radarr configured
 

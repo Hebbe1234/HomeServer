@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { addToRadarr } from "../../api/films";
+import { addToRadarr, fetchOverview } from "../../api/films";
 import { FilmPoster } from "./FilmRow";
 import type { FilmEntry } from "./filmEntries";
 import { MediaSheet } from "./MediaSheet";
@@ -19,6 +19,15 @@ export function FilmDialog({
 }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [overview, setOverview] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (film.tmdbId === null) return;
+    const controller = new AbortController();
+    // The description is a bonus: a failure just leaves it out.
+    fetchOverview(film.tmdbId, controller.signal).then(setOverview, () => {});
+    return () => controller.abort();
+  }, [film.tmdbId]);
 
   function add() {
     setAdding(true);
@@ -40,6 +49,8 @@ export function FilmDialog({
       <FilmPoster film={film} className="media-dialog-poster" />
       <h2 className="media-dialog-title">{film.title}</h2>
       {film.year != null && <p className="media-dialog-facts">{film.year}</p>}
+      {film.genres.length > 0 && <p className="media-dialog-genres">{film.genres.join(", ")}</p>}
+      {overview && <p className="media-dialog-overview">{overview}</p>}
       {film.details.map((d) => (
         <p key={d} className="media-dialog-overview">
           {d}
