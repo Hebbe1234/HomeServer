@@ -18,7 +18,7 @@ Source: https://www.themoviedb.org/api-terms-of-use (last updated 2023-10-20).
 
 ## Code
 
-- `sources/streaming/client.py`: `search_movies`, `fetch_dk_providers` (DK flatrate only).
+- `sources/streaming/client.py`: `search_movies`, `fetch_dk_providers` (DK flatrate and free, no ad-supported).
 - `sources/streaming/matcher.py`: exact normalised title + year to one distinct tmdb id;
   entries with no year, no hit, or several different ids are returned as unmatched.
 

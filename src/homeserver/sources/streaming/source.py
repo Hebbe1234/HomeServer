@@ -1,8 +1,9 @@
 """Nightly streaming radar: which watchlist films are on a service the owner pays for.
 
 One `film_streaming` record per watchlist film (external_id = Letterboxd URI) with the Danish
-flatrate provider set (data from JustWatch via TMDB) and `available_since`: the first day the film
-was in the owner's set. It is kept while the film stays in the set and cleared when it leaves.
+subscription and free provider set (data from JustWatch via TMDB) and `available_since`: the first
+day the film was in the owner's set. It is kept while the film stays in the set and cleared when it
+leaves.
 """
 
 import asyncio
@@ -28,7 +29,7 @@ SOURCE = "streaming"
 KIND = "film_streaming"
 TIMEOUT_SECONDS = 20.0
 REQUEST_PAUSE_SECONDS = 0.3  # polite: a few requests a second at most
-FREE_SERVICE_NAMES = ("dr tv", "tv 2 play", "filmstriben")
+FREE_SERVICE_NAMES = ("drtv", "tv 2 play", "filmstriben")
 
 Searcher = Callable[[str], Awaitable[list[TmdbMovie]]]
 ProviderFetcher = Callable[[int], Awaitable[list[Provider]]]

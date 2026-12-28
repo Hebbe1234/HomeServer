@@ -41,6 +41,18 @@ async def test_dk_flatrate_only() -> None:
     assert result == [Provider(8, "Netflix"), Provider(337, "Disney Plus")]
 
 
+async def test_dk_free_listings_count_once_and_ads_do_not() -> None:
+    drtv = {"provider_id": 620, "provider_name": "DRTV"}
+    library = {"provider_id": 443, "provider_name": "Filmstriben"}
+    ads = {"provider_id": 1, "provider_name": "Ads Only"}
+    body = {"results": {"DK": {"flatrate": [library], "free": [drtv, library], "ads": [ads]}}}
+    with respx.mock:
+        respx.get("https://api.themoviedb.org/3/movie/2/watch/providers").respond(json=body)
+        async with httpx.AsyncClient() as client:
+            result = await fetch_dk_providers(client, KEY, 2)
+    assert result == [Provider(443, "Filmstriben"), Provider(620, "DRTV")]
+
+
 async def test_no_dk_entry_is_empty() -> None:
     with respx.mock:
         respx.get("https://api.themoviedb.org/3/movie/1/watch/providers").respond(

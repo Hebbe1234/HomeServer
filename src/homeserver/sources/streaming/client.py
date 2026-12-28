@@ -1,4 +1,4 @@
-"""TMDB client: movie search and Danish flatrate watch providers (data from JustWatch via TMDB)."""
+"""TMDB client: movie search and Danish watch providers (data from JustWatch via TMDB)."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -55,12 +55,16 @@ async def search_movies(client: httpx.AsyncClient, api_key: str, title: str) -> 
 async def fetch_dk_providers(
     client: httpx.AsyncClient, api_key: str, tmdb_id: int
 ) -> list[Provider]:
-    """Danish flatrate (subscription) providers of a movie, empty when none are listed."""
+    """Danish subscription and free providers of a movie, empty when none are listed. DRTV and
+    Filmstriben are mostly listed as free; ad-supported listings are left out."""
     data = await _get(client, f"/movie/{tmdb_id}/watch/providers", api_key)
     dk = (data.get("results") or {}).get(COUNTRY) or {}
-    return [
-        Provider(int(p["provider_id"]), str(p["provider_name"])) for p in dk.get("flatrate", [])
-    ]
+    found = {
+        int(p["provider_id"]): str(p["provider_name"])
+        for kind in ("flatrate", "free")
+        for p in dk.get(kind, [])
+    }
+    return [Provider(provider_id, name) for provider_id, name in found.items()]
 
 
 @dataclass(frozen=True)
