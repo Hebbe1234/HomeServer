@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { fetchMediaStorage, type MediaStorage } from "../api/mediaStorage";
+import { fetchMediaStorage, type MarkRef, type MediaStorage, type StoredItem } from "../api/mediaStorage";
 
 export interface MediaStorageState {
   loaded: boolean;
@@ -12,7 +12,7 @@ export interface MediaStorageState {
 export interface MediaStorageControls extends MediaStorageState {
   reload: () => void;
   /** Show a mark at once; the caller saves it. */
-  markLocally: (id: string, marked: boolean) => void;
+  markLocally: (ref: MarkRef, marked: boolean) => void;
 }
 
 export function useMediaStorage(): MediaStorageControls {
@@ -29,11 +29,14 @@ export function useMediaStorage(): MediaStorageControls {
     return () => ctl.abort();
   }, [version]);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const markLocally = useCallback((id: string, marked: boolean) => {
+  const markLocally = useCallback((ref: MarkRef, marked: boolean) => {
+    const apply = (item: StoredItem): StoredItem => {
+      if (item.id !== ref.id) return item;
+      if (ref.season === null) return { ...item, marked };
+      return { ...item, seasons: item.seasons.map((s) => (s.number === ref.season ? { ...s, marked } : s)) };
+    };
     setState((old) =>
-      old.storage
-        ? { ...old, storage: { ...old.storage, items: old.storage.items.map((i) => (i.id === id ? { ...i, marked } : i)) } }
-        : old,
+      old.storage ? { ...old, storage: { ...old.storage, items: old.storage.items.map(apply) } } : old,
     );
   }, []);
   return { ...state, reload, markLocally };

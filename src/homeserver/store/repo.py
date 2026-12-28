@@ -1508,35 +1508,54 @@ class Repository:
         )
         return list(self._session.scalars(stmt))
 
-    def mark_media(self, item_id: str, at: datetime) -> None:
-        """Mark a title for deletion; a title deleted earlier and back again starts over."""
-        stmt = insert(MediaMarkRow).values(item_id=item_id, marked_at=at, removed_at=None)
+    def mark_media(self, item_id: str, at: datetime, season: int = -1) -> None:
+        """Mark a title or season (-1: whole title); one deleted earlier and back starts over."""
+        stmt = insert(MediaMarkRow).values(
+            item_id=item_id, season=season, marked_at=at, removed_at=None
+        )
         self._session.execute(
             stmt.on_conflict_do_update(
-                index_elements=["item_id"], set_={"marked_at": at, "removed_at": None}
+                index_elements=["item_id", "season"], set_={"marked_at": at, "removed_at": None}
             )
         )
 
-    def unmark_media(self, item_id: str) -> None:
+    def unmark_media(self, item_id: str, season: int = -1) -> None:
         self._session.execute(
             delete(MediaMarkRow).where(
-                MediaMarkRow.item_id == item_id, MediaMarkRow.removed_at.is_(None)
+                MediaMarkRow.item_id == item_id,
+                MediaMarkRow.season == season,
+                MediaMarkRow.removed_at.is_(None),
             )
         )
 
-    def set_media_removed(self, item_id: str, at: datetime) -> None:
+    def set_media_removed(self, item_id: str, at: datetime, season: int = -1) -> None:
+        """Record a deletion. Deleting a whole title drops its season marks."""
+        if season == -1:
+            self._session.execute(
+                delete(MediaMarkRow).where(
+                    MediaMarkRow.item_id == item_id,
+                    MediaMarkRow.season != -1,
+                    MediaMarkRow.removed_at.is_(None),
+                )
+            )
         self._session.execute(
-            update(MediaMarkRow).where(MediaMarkRow.item_id == item_id).values(removed_at=at)
+            update(MediaMarkRow)
+            .where(MediaMarkRow.item_id == item_id, MediaMarkRow.season == season)
+            .values(removed_at=at)
         )
 
-    def marked_media_ids(self) -> set[str]:
-        stmt = select(MediaMarkRow.item_id).where(MediaMarkRow.removed_at.is_(None))
-        return set(self._session.scalars(stmt))
+    def marked_media(self) -> set[tuple[str, int]]:
+        stmt = select(MediaMarkRow.item_id, MediaMarkRow.season).where(
+            MediaMarkRow.removed_at.is_(None)
+        )
+        return {(r[0], r[1]) for r in self._session.execute(stmt)}
 
-    def removed_media_ids(self, since: datetime) -> set[str]:
-        """Titles deleted at or after `since`."""
-        stmt = select(MediaMarkRow.item_id).where(MediaMarkRow.removed_at >= since)
-        return set(self._session.scalars(stmt))
+    def removed_media(self, since: datetime) -> set[tuple[str, int]]:
+        """Titles and seasons deleted at or after `since`."""
+        stmt = select(MediaMarkRow.item_id, MediaMarkRow.season).where(
+            MediaMarkRow.removed_at >= since
+        )
+        return {(r[0], r[1]) for r in self._session.execute(stmt)}
 
     def series_silenced_until(self) -> dict[str, datetime]:
         """Series id -> when its answer stops silencing it."""

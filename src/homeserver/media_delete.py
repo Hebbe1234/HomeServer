@@ -15,6 +15,7 @@ from homeserver.sources.arr.client import (
     InventoryItem,
     arr_service,
     delete_item,
+    delete_season,
     fetch_inventory,
 )
 from homeserver.sources.jellyfin.client import JellyfinFetchError, fetch_provider_ids
@@ -23,6 +24,7 @@ from homeserver.sources.jellyfin.client import JellyfinFetchError, fetch_provide
 @dataclass(frozen=True)
 class Outcome:
     item_id: str
+    season: int = -1  # -1: the whole title
     arr_key: str | None = None  # "radarr:12" once deleted
     error: str | None = None
 
@@ -41,8 +43,8 @@ def match(ids: dict[str, str], kind: str, inventory: list[InventoryItem]) -> Inv
     return None
 
 
-async def delete_titles(settings: Settings, titles: list[tuple[str, str]]) -> list[Outcome]:
-    """Delete each (Jellyfin id, kind). One failure never stops the rest.
+async def delete_titles(settings: Settings, titles: list[tuple[str, str, int]]) -> list[Outcome]:
+    """Delete each (Jellyfin id, kind, season or -1 for all). One failure never stops the rest.
 
     Raises JellyfinFetchError when Jellyfin cannot be read; nothing is deleted then.
     """
@@ -54,11 +56,11 @@ async def delete_titles(settings: Settings, titles: list[tuple[str, str]]) -> li
             client,
             settings.jellyfin_url,
             settings.jellyfin_api_key.get_secret_value(),
-            [item_id for item_id, _ in titles],
+            list(dict.fromkeys(item_id for item_id, _, _ in titles)),
         )
     inventories: dict[str, tuple[ArrService, list[InventoryItem]] | str] = {}
     async with httpx.AsyncClient() as client:
-        for item_id, kind in titles:
+        for item_id, kind, season in titles:
             name = "Sonarr" if kind == "series" else "Radarr"
             if name not in inventories:
                 service = arr_service(settings, name.lower())
@@ -71,17 +73,20 @@ async def delete_titles(settings: Settings, titles: list[tuple[str, str]]) -> li
                         inventories[name] = f"{name} could not be read"
             entry = inventories[name]
             if isinstance(entry, str):
-                outcomes.append(Outcome(item_id, error=entry))
+                outcomes.append(Outcome(item_id, season, error=entry))
                 continue
             service, inventory = entry
             found = match(ids.get(item_id, {}), kind, inventory)
             if found is None:
-                outcomes.append(Outcome(item_id, error=f"not found in {name}"))
+                outcomes.append(Outcome(item_id, season, error=f"not found in {name}"))
                 continue
             try:
-                await delete_item(client, service, found.item_id)
+                if season == -1:
+                    await delete_item(client, service, found.item_id)
+                else:
+                    await delete_season(client, service, found.item_id, season)
             except ArrFetchError:
-                outcomes.append(Outcome(item_id, error=f"{name} could not delete it"))
+                outcomes.append(Outcome(item_id, season, error=f"{name} could not delete it"))
                 continue
-            outcomes.append(Outcome(item_id, arr_key=f"{service.kind}:{found.item_id}"))
+            outcomes.append(Outcome(item_id, season, arr_key=f"{service.kind}:{found.item_id}"))
     return outcomes

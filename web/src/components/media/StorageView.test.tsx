@@ -17,8 +17,8 @@ const STORAGE: MediaStorage = {
       size_bytes: 17 * GB,
       marked: false,
       seasons: [
-        { number: 1, size_bytes: 12 * GB, episodes: 8 },
-        { number: 0, size_bytes: 5 * GB, episodes: 1 },
+        { number: 1, size_bytes: 12 * GB, episodes: 8, marked: false },
+        { number: 0, size_bytes: 5 * GB, episodes: 1, marked: false },
       ],
     },
     { id: "m1", kind: "movie", title: "Come and See", year: 1985, size_bytes: 8 * GB, seasons: [], marked: false },
@@ -127,15 +127,18 @@ describe("marking for deletion", () => {
       vi.fn((url: string, init?: RequestInit) => {
         const method = init?.method ?? "GET";
         if (method === "GET") return Promise.resolve(new Response(JSON.stringify(state)));
-        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { ids: string[] }) : null;
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { items: { id: string; season: number | null }[] }) : null;
         writes.push([method, url, body]);
         if (url === "/media/marks/delete" && body) {
-          const deleted = failed.length ? [] : body.ids;
-          state.items = state.items.filter((i) => !deleted.includes(i.id));
+          const deleted = failed.length ? [] : body.items;
+          state.items = state.items.filter((i) => !deleted.some((d) => d.id === i.id && d.season === null));
           return Promise.resolve(new Response(JSON.stringify({ deleted, failed, freed_bytes: 0 })));
         }
-        const item = state.items.find((i) => url.endsWith(i.id));
-        if (item) item.marked = method === "PUT";
+        const [path, query] = url.split("?");
+        const item = state.items.find((i) => path!.endsWith(i.id));
+        const season = item?.seasons.find((s) => query === `season=${s.number}`);
+        const target = query ? season : item;
+        if (target) target.marked = method === "PUT";
         return Promise.resolve(new Response(null, { status: 204 }));
       }),
     );
@@ -172,8 +175,8 @@ describe("marking for deletion", () => {
     expect(writes).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Delete marked" }));
     await user.click(screen.getByRole("button", { name: "Yes, delete permanently" }));
-    expect(writes[1]).toEqual(["POST", "/media/marks/delete", { ids: ["m1"], confirm: true }]);
-    await screen.findByText("Deleted 1 title.");
+    expect(writes[1]).toEqual(["POST", "/media/marks/delete", { items: [{ id: "m1", season: null }], confirm: true }]);
+    await screen.findByText("Deleted 1 item.");
     expect(titles()).toEqual(["Doctor Who"]);
     expect(screen.queryByRole("button", { name: "Delete marked" })).not.toBeInTheDocument();
   });
@@ -187,5 +190,34 @@ describe("marking for deletion", () => {
     await user.click(screen.getByRole("button", { name: "Yes, delete permanently" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Come and See: not found in Radarr");
     expect(screen.getByText("1 marked · 8.0 GB")).toBeInTheDocument();
+  });
+
+  it("marks and deletes a single season", async () => {
+    const writes = hub();
+    const user = userEvent.setup();
+    render(<StorageView />);
+    await user.click(await screen.findByRole("button", { name: /Doctor Who/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Mark Doctor Who, Season 1 for deletion" }));
+    expect(screen.getByText("1 marked · 12 GB")).toBeInTheDocument();
+    expect(screen.getByText(/1 season marked/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete marked" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("listitem").textContent).toBe("Doctor Who, Season 1 (12 GB)");
+    await user.click(within(dialog).getByRole("button", { name: "Yes, delete permanently" }));
+    expect(writes.map(([m, u]) => `${m} ${u}`)).toEqual(["PUT /media/marks/s1?season=1", "POST /media/marks/delete"]);
+    expect(writes[1]![2]).toEqual({ items: [{ id: "s1", season: 1 }], confirm: true });
+  });
+
+  it("covers the seasons when the whole series is marked", async () => {
+    hub();
+    const user = userEvent.setup();
+    render(<StorageView />);
+    await user.click(await screen.findByRole("button", { name: /Doctor Who/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Mark Doctor Who, Season 1 for deletion" }));
+    await user.click(await box("Doctor Who"));
+    const season = screen.getByRole("checkbox", { name: "Mark Doctor Who, Specials for deletion" });
+    expect(season).toBeChecked();
+    expect(season).toBeDisabled();
+    expect(screen.getByText("1 marked · 17 GB")).toBeInTheDocument();
   });
 });

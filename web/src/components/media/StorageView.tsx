@@ -4,6 +4,7 @@ import {
   deleteMarked,
   setMarked,
   type DeleteResult,
+  type MarkRef,
   type MediaStorage,
   type SeasonSize,
   type StoredItem,
@@ -29,6 +30,29 @@ function facts(item: StoredItem): string {
   return ["Series", seasons > 0 ? plural(seasons, "season") : null, plural(episodes, "episode")]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** "1 season marked", for a series that is not marked as a whole. */
+function seasonsMarked(item: StoredItem): string | null {
+  const n = item.marked ? 0 : item.seasons.filter((s) => s.marked).length;
+  return n > 0 ? `${plural(n, "season")} marked` : null;
+}
+
+/** What the bar counts and deletes: whole titles, else their marked seasons. */
+interface Pick extends MarkRef {
+  name: string;
+  size_bytes: number;
+  kind: StoredItem["kind"];
+}
+
+function picks(items: StoredItem[]): Pick[] {
+  return items.flatMap((i) => {
+    const whole = { id: i.id, season: null, name: i.title, size_bytes: i.size_bytes, kind: i.kind };
+    if (i.marked) return [whole];
+    return i.seasons
+      .filter((s) => s.marked)
+      .map((s) => ({ ...whole, season: s.number, name: `${i.title}, ${seasonName(s)}`, size_bytes: s.size_bytes }));
+  });
 }
 
 function seasonName(season: SeasonSize): string {
@@ -89,7 +113,15 @@ function Disk({ storage }: { storage: MediaStorage }) {
   );
 }
 
-function Row({ item, max, onMark }: { item: StoredItem; max: number; onMark: (marked: boolean) => void }) {
+function Row({
+  item,
+  max,
+  onMark,
+}: {
+  item: StoredItem;
+  max: number;
+  onMark: (season: number | null, marked: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
   const body = (
     <>
@@ -98,7 +130,7 @@ function Row({ item, max, onMark }: { item: StoredItem; max: number; onMark: (ma
           <span role="heading" aria-level={3} className="storage-title">
             {item.title}
           </span>
-          <span className="storage-facts">{facts(item)}</span>
+          <span className="storage-facts">{[facts(item), seasonsMarked(item)].filter(Boolean).join(" · ")}</span>
         </span>
         <span className="storage-size">{formatSize(item.size_bytes)}</span>
       </span>
@@ -112,7 +144,7 @@ function Row({ item, max, onMark }: { item: StoredItem; max: number; onMark: (ma
           type="checkbox"
           checked={item.marked}
           aria-label={`Mark ${item.title} for deletion`}
-          onChange={(e) => onMark(e.target.checked)}
+          onChange={(e) => onMark(null, e.target.checked)}
         />
       </label>
       {item.seasons.length > 0 ? (
@@ -126,6 +158,17 @@ function Row({ item, max, onMark }: { item: StoredItem; max: number; onMark: (ma
         <ul className="storage-seasons" aria-label={`Seasons of ${item.title}`}>
           {item.seasons.map((s) => (
             <li key={s.number ?? "unknown"}>
+              {s.number !== null && (
+                <label className="storage-mark">
+                  <input
+                    type="checkbox"
+                    checked={item.marked || s.marked}
+                    disabled={item.marked}
+                    aria-label={`Mark ${item.title}, ${seasonName(s)} for deletion`}
+                    onChange={(e) => onMark(s.number, e.target.checked)}
+                  />
+                </label>
+              )}
               <span className="storage-line">
                 <span className="storage-name">
                   <span>{seasonName(s)}</span>
@@ -143,23 +186,24 @@ function Row({ item, max, onMark }: { item: StoredItem; max: number; onMark: (ma
 }
 
 /** The bar for the marked titles: how much they hold, and the one confirmation before deleting. */
-function Marked({ items, onDelete }: { items: StoredItem[]; onDelete: (ids: string[]) => Promise<void> }) {
-  // The titles listed in the confirmation: exactly these are deleted, even if more get marked meanwhile.
-  const [asking, setAsking] = useState<StoredItem[] | null>(null);
+function Marked({ items, onDelete }: { items: Pick[]; onDelete: (refs: MarkRef[]) => Promise<void> }) {
+  // The entries listed in the confirmation: exactly these are deleted, even if more get marked meanwhile.
+  const [asking, setAsking] = useState<Pick[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const size = (list: StoredItem[]) => formatSize(list.reduce((sum, i) => sum + i.size_bytes, 0));
+  const size = (list: Pick[]) => formatSize(list.reduce((sum, i) => sum + i.size_bytes, 0));
   return (
     <div className="storage-marked">
       {asking ? (
         <div role="alertdialog" aria-label="Delete marked titles">
           <p>
-            Delete {plural(asking.length, "title")} and their files ({size(asking)})? This cannot be undone.
-            {asking.some((i) => i.kind === "series") && " Deleted series get no new episodes."}
+            Delete {plural(asking.length, "item")} and their files ({size(asking)})? This cannot be undone.
+            {asking.some((i) => i.kind === "series" && i.season === null) && " Deleted series get no new episodes."}
+            {asking.some((i) => i.season !== null) && " Deleted seasons are not downloaded again."}
           </p>
           <ul>
             {asking.map((i) => (
-              <li key={i.id}>
-                {i.title} ({formatSize(i.size_bytes)})
+              <li key={`${i.id} ${i.season}`}>
+                {i.name} ({formatSize(i.size_bytes)})
               </li>
             ))}
           </ul>
@@ -169,7 +213,7 @@ function Marked({ items, onDelete }: { items: StoredItem[]; onDelete: (ids: stri
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              void onDelete(asking.map((i) => i.id)).then(() => {
+              void onDelete(asking.map(({ id, season }) => ({ id, season }))).then(() => {
                 setBusy(false);
                 setAsking(null);
               });
@@ -198,7 +242,7 @@ function Marked({ items, onDelete }: { items: StoredItem[]; onDelete: (ids: stri
 function Outcome({ result }: { result: DeleteResult }) {
   return (
     <>
-      {result.deleted.length > 0 && <p role="status">Deleted {plural(result.deleted.length, "title")}.</p>}
+      {result.deleted.length > 0 && <p role="status">Deleted {plural(result.deleted.length, "item")}.</p>}
       {result.failed.length > 0 && (
         <div className="source-error" role="alert">
           {result.failed.map((f) => (
@@ -235,21 +279,21 @@ export function StorageView() {
     (i) => (type === "all" || i.kind === type) && i.title.toLowerCase().includes(needle),
   );
   const max = Math.max(0, ...storage.items.map((i) => i.size_bytes));
-  const marked = storage.items.filter((i) => i.marked);
+  const marked = picks(storage.items);
 
-  const mark = (id: string, on: boolean) => {
+  const mark = (ref: MarkRef, on: boolean) => {
     setProblem(null);
     setResult(null);
-    markLocally(id, on);
-    setMarked(id, on).catch(() => {
+    markLocally(ref, on);
+    setMarked(ref, on).catch(() => {
       setProblem("Could not save that mark.");
       reload();
     });
   };
-  const remove = (ids: string[]) => {
+  const remove = (refs: MarkRef[]) => {
     setProblem(null);
     setResult(null);
-    return deleteMarked(ids).then(
+    return deleteMarked(refs).then(
       (r) => {
         setResult(r);
         reload();
@@ -272,7 +316,7 @@ export function StorageView() {
       ) : (
         <ul className="storage-list" aria-label="Titles by size">
           {shown.map((i) => (
-            <Row key={i.id} item={i} max={max} onMark={(on) => mark(i.id, on)} />
+            <Row key={i.id} item={i} max={max} onMark={(season, on) => mark({ id: i.id, season }, on)} />
           ))}
         </ul>
       )}

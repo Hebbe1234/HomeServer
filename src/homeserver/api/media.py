@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from homeserver.core.clock import Clock
@@ -80,6 +80,7 @@ class SeasonSizeOut(BaseModel):
     number: int | None
     size_bytes: int
     episodes: int
+    marked: bool
 
 
 class StoredItemOut(BaseModel):
@@ -148,25 +149,45 @@ def _stored_titles(repo: Repository, settings: Settings, clock: Clock) -> dict[s
     return {str(i["id"]): i for i in result.items} if result else {}
 
 
+Season = Annotated[int | None, Query(ge=0, le=10_000)]  # absent: the whole title
+
+
 @router.put("/media/marks/{item_id}", status_code=204)
-def mark(item_id: str, request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> None:
+def mark(
+    item_id: str,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    season: Season = None,
+) -> None:
     clock: Clock = request.app.state.clock
-    if item_id not in _stored_titles(repo, request.app.state.settings, clock):
+    item = _stored_titles(repo, request.app.state.settings, clock).get(item_id)
+    if item is None or (
+        season is not None and season not in {s["number"] for s in item["seasons"]}
+    ):
         raise HTTPException(status_code=404, detail="no such title")
-    repo.mark_media(item_id, clock.now())
+    repo.mark_media(item_id, clock.now(), -1 if season is None else season)
     repo.session.commit()
 
 
 @router.delete("/media/marks/{item_id}", status_code=204)
-def unmark(item_id: str, repo: Annotated[Repository, Depends(get_repo)]) -> None:
-    repo.unmark_media(item_id)
+def unmark(
+    item_id: str, repo: Annotated[Repository, Depends(get_repo)], season: Season = None
+) -> None:
+    repo.unmark_media(item_id, -1 if season is None else season)
     repo.session.commit()
+
+
+class MarkRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    season: int | None = Field(default=None, ge=0)
 
 
 class DeleteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    ids: list[str] = Field(min_length=1, max_length=200)  # the titles the person saw and confirmed
+    items: list[MarkRef] = Field(min_length=1, max_length=200)  # what the person saw and confirmed
     confirm: bool = False
 
 
@@ -176,16 +197,21 @@ class FailedOut(BaseModel):
 
 
 class DeleteOut(BaseModel):
-    deleted: list[str]
+    deleted: list[MarkRef]
     failed: list[FailedOut]
     freed_bytes: int
+
+
+def _season(item: dict[str, Any], number: int) -> dict[str, Any] | None:
+    return next((s for s in item["seasons"] if s["number"] == number), None)
 
 
 @router.post("/media/marks/delete")
 async def delete_marked(
     body: DeleteIn, request: Request, repo: Annotated[Repository, Depends(get_repo)]
 ) -> DeleteOut:
-    """Permanently delete the listed titles that are still marked. Failures stay marked."""
+    """Permanently delete the listed titles and seasons that are still marked. Failures stay
+    marked. A listed whole series covers its listed seasons."""
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
     if not body.confirm:
@@ -193,25 +219,43 @@ async def delete_marked(
     if not settings.jellyfin_url or settings.jellyfin_api_key is None:
         raise HTTPException(status_code=503, detail="jellyfin is not configured")
     titles = _stored_titles(repo, settings, clock)
-    chosen = [i for i in dict.fromkeys(body.ids) if i in titles and titles[i]["marked"]]
+    chosen: dict[tuple[str, int], None] = {}
+    for ref in body.items:
+        item = titles.get(ref.id)
+        if item is None:
+            continue
+        if ref.season is None:
+            if item["marked"]:
+                chosen[(ref.id, -1)] = None
+        elif (season := _season(item, ref.season)) and season["marked"]:
+            chosen[(ref.id, ref.season)] = None
+    picked = [(i, n) for i, n in chosen if n == -1 or (i, -1) not in chosen]
     out = DeleteOut(deleted=[], failed=[], freed_bytes=0)
-    if not chosen:
+    if not picked:
         return out
     try:
-        outcomes = await delete_titles(settings, [(i, str(titles[i]["kind"])) for i in chosen])
+        outcomes = await delete_titles(
+            settings, [(i, str(titles[i]["kind"]), n) for i, n in picked]
+        )
     except JellyfinFetchError:
         raise HTTPException(status_code=502, detail="jellyfin could not be read") from None
     now = clock.now()
     for o in outcomes:
-        title = str(titles[o.item_id]["title"])
-        if o.arr_key is None:
+        item = titles[o.item_id]
+        title, key, size = str(item["title"]), o.arr_key, int(item["size_bytes"])
+        if o.season != -1:
+            title = f"{title}, season {o.season}" if o.season else f"{title}, specials"
+            # its own key, so the shelf trim log counts the space without hiding the series
+            key = f"{key}:s{o.season}" if key else None
+            season = _season(item, o.season)
+            size = int(season["size_bytes"]) if season else 0
+        if key is None:
             out.failed.append(FailedOut(title=title, reason=o.error or "not deleted"))
             continue
-        freed = int(titles[o.item_id]["size_bytes"])
-        repo.set_media_removed(o.item_id, now)
-        repo.add_shelf_decision(o.arr_key, title, "remove", now, freed_bytes=freed)
-        out.deleted.append(o.item_id)
-        out.freed_bytes += freed
+        repo.set_media_removed(o.item_id, now, o.season)
+        repo.add_shelf_decision(key, title, "remove", now, freed_bytes=size)
+        out.deleted.append(MarkRef(id=o.item_id, season=None if o.season == -1 else o.season))
+        out.freed_bytes += size
     repo.session.commit()
     return out
 

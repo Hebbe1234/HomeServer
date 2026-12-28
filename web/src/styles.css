@@ -3864,7 +3864,16 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   font-size: 0.92em;
 }
 .storage-seasons li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
   padding: 6px 0;
+}
+.storage-seasons li > :not(.storage-mark) {
+  grid-column: 2;
+}
+.storage-seasons .storage-mark {
+  grid-row: span 2;
+  padding-top: 2px;
 }
 
 /* Ideas review card (Admin): one idea at a time */
