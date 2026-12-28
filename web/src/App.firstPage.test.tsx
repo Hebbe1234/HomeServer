@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -9,6 +9,7 @@ import "./pages/FilmsPage"; // registers a source page, so the Sources row asks 
 const ALLOWED = new Set([
   "/today", // the day's items (also carries guest mode and source notes)
   "/brief", // the daily brief card
+  "/edition", // The Edition card: today's paper (no card when off or not built)
   "/attention", // the attention line under the brief
   "/weather/current", // the sidebar's live weather
   "/server/health", // the health note
@@ -23,7 +24,7 @@ const ALLOWED = new Set([
   "/fresh-start", // the fresh-start card on a landmark day (one small request, no card when empty)
   "/standing-orders", // the one-line note when a promise is not armed (hidden when all are)
 ]);
-const MAX_DISTINCT = 15;
+const MAX_DISTINCT = 16;
 
 let requested: string[];
 
@@ -38,6 +39,8 @@ beforeEach(() => {
       if (init?.method && init.method !== "GET") throw new Error(`unexpected ${init.method} ${url}`);
       if (url.split("?")[0] === "/sources/badges")
         return new Response(JSON.stringify([{ id: "letterboxd", label: "Films", count: null, stale: false, error: null, enabled: true }]));
+      if (url.split("?")[0] === "/edition")
+        return new Response(JSON.stringify({ available: true, title: "The Edition", weekend: false, closing: "", date: "2026-12-11", stories: [] }));
       return new Response("{}", { status: 404 });
     }),
   );
@@ -59,5 +62,14 @@ describe("the first page", () => {
     expect(paths).toContain("/night-shift"); // the badge row really did ask, so the allowlist is exercised
     expect(paths.filter((p) => !ALLOWED.has(p))).toEqual([]);
     expect(paths.length).toBeLessThanOrEqual(MAX_DISTINCT);
+  });
+
+  it("carries The Edition card", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.getByRole("link", { name: "The Edition" })).toHaveAttribute("href", "#/edition");
   });
 });

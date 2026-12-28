@@ -9,6 +9,7 @@ import { guestPlan, isPrivateCard } from "./sensitivity";
 import { AttentionLine } from "./components/AttentionLine";
 import { saveCheckin } from "./api/checkin";
 import { BriefCard } from "./components/BriefCard";
+import { EditionCard } from "./components/EditionCard";
 import { CheckinNote } from "./components/CheckinNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
@@ -64,6 +65,7 @@ import { useLibrary } from "./hooks/useLibrary";
 import { useBreakingNews } from "./hooks/useBreakingNews";
 import { usePrices } from "./hooks/usePrices";
 import { useBrief } from "./hooks/useBrief";
+import { useEdition } from "./hooks/useEdition";
 import { useSourceBadges } from "./hooks/useSourceBadges";
 import { useStandingOrders } from "./hooks/useStandingOrders";
 import { useServerHealth } from "./hooks/useServerHealth";
@@ -88,6 +90,7 @@ function DayScreen() {
   const serverHealth = useServerHealth();
   const standingOrders = useStandingOrders();
   const brief = useBrief();
+  const { edition } = useEdition();
   const library = useLibrary();
   const checkins = useCheckins();
   const prices = usePrices();
@@ -280,6 +283,13 @@ function DayScreen() {
             )}
           </div>
           {offset === 0 && <AttentionLine items={attentionShown} />}
+          {offset === 0 && edition !== null && shown("edition") && (
+            <div className="slot" data-slot="edition">
+              <TrackedCard id="edition">
+                <EditionCard edition={edition} />
+              </TrackedCard>
+            </div>
+          )}
           {offset === 0 && shown("fresh-start") && freshStart.offer !== null && (
             <div className="slot" data-slot="fresh-start">
               <TrackedCard id="fresh-start">
