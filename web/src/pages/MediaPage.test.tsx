@@ -178,6 +178,14 @@ describe("MediaPage", () => {
     expect(within(dialog).getByText(/★ 7\.5/)).toBeInTheDocument(); // the library's own facts stay
   });
 
+  it("leaves out a length of zero, which Jellyfin reports for some series", async () => {
+    answer(200, { ...SHELVES, items: [item("c".repeat(32), "Long Show", { kind: "series", runtime_min: 0 })] });
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(within(await screen.findByRole("region", { name: "Local series" })).getByRole("button", { name: /Long Show/ }));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("0 min");
+  });
+
   it("opens a detail dialog on tap and closes it with Escape", async () => {
     answer(200, SHELVES);
     const user = userEvent.setup();

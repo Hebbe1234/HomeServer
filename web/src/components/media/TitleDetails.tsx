@@ -21,7 +21,7 @@ export function useDetails(tmdbId: number | null | undefined, kind: "movie" | "s
 }
 
 export function length(min: number | null): string | null {
-  if (min === null) return null;
+  if (min === null || min <= 0) return null;
   return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`;
 }
 
