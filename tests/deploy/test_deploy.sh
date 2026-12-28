@@ -44,8 +44,19 @@ test_rollback_failure_is_reported() {
   assert_err_has "ROLLBACK FAILED" || return 1
 }
 
-test_first_compose_up_failure_rolls_back() {
-  export UP_FAIL_ON="1"
+test_side_service_failure_still_deploys_the_hub() {
+  export UP_FAIL_ON="1" SERVICE_FAIL="gluetun"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "a broken side service must not fail the deploy, got $RC" || return 1
+  assert_log_has '^docker compose up -d --build --wait --wait-timeout 300 app$' || return 1
+  assert_log_has '^docker compose up -d --wait --wait-timeout 60 caddy$' || return 1
+  assert_err_has "not started: gluetun$" || return 1
+  assert_out_has "deployed $NEW" || return 1
+  assert_log_lacks "^git checkout --detach $PREV_SHA$" || return 1
+}
+
+test_app_failing_to_start_rolls_back() {
+  export UP_FAIL_ON="1 2"
   run_deploy "$NEW"
   [ "$RC" -ne 0 ] || fail "expected non-zero exit" || return 1
   assert_log_has "^git checkout --detach $PREV_SHA$" || return 1

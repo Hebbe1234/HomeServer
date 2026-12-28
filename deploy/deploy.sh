@@ -81,8 +81,18 @@ if [ -z "${HEALTH_URL:-}" ]; then
   HEALTH_URL="http://${host}:${port}/health"
 fi
 
+# The whole stack first. If that fails, the hub still has to run: start the app (and the database it
+# needs) on its own, then every other service one by one, so a broken side service (an unhealthy VPN,
+# say) cannot keep the rest down. Fails only when the app itself does not start.
 compose_up() {
-  docker compose up -d --build --remove-orphans --wait --wait-timeout 300
+  local service failed=""
+  docker compose up -d --build --remove-orphans --wait --wait-timeout 300 && return 0
+  echo "warning: the full stack did not start; starting the hub on its own" >&2
+  docker compose up -d --build --wait --wait-timeout 300 app || return 1
+  for service in $(docker compose config --services); do
+    docker compose up -d --wait --wait-timeout 60 "$service" || failed="$failed $service"
+  done
+  [ -z "$failed" ] || echo "warning: the hub is up, but these services are not started:$failed" >&2
 }
 
 healthy() {
