@@ -48,6 +48,7 @@ class ShippedItem:
     area: str
     sentence: str
     link: str | None
+    plain: str | None = None  # the sentence explained in everyday words, when written
 
 
 def _clean(text: str) -> str:

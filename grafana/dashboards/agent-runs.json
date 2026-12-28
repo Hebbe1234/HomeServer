@@ -186,6 +186,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^shipped-plain exit .*$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#4DFFC3"
+                }
+              }
+            ]
           }
         ]
       },

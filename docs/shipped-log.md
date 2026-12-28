@@ -34,3 +34,9 @@ Two panels (#1232), both reading only the view `grafana_shipped` (kind, observed
 
 The view never exposes PR titles, authors, labels, sentences or links, and `grafana_records` strips
 the `title` from `merged_pr` records. The view is granted to `grafana_ro` in `deploy/grafana-view.sql`.
+
+## Plain words
+
+`deploy/shipped_plain.py` (cron, Sundays after the 08:00 job) asks Claude, with no tools, to explain
+each sentence that has no plain text yet, using the matching commit messages, and posts it to
+`POST /shipped/plain`. The card and `#/shipped` show the plain text when there is one.

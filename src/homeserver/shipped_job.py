@@ -9,7 +9,7 @@ of skipped PRs and never PR bodies.
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 SOURCE = "shipped"
 KIND = "shipped_week"
 DISMISS_KIND = "shipped_dismissed"
+PLAIN_KIND = "shipped_plain"
 RUN_HOUR = 8  # local hour of the Sunday job
 
 
@@ -89,14 +90,33 @@ def load_shipped(repo: Repository, week: str | None) -> ShippedWeek:
         return ShippedWeek(week, [], None)
     record = max(records, key=lambda r: r.external_id)
     payload = record.payload
+    items = [
+        ShippedItem(str(i["area"]), str(i["sentence"]), i.get("link"))
+        for i in payload.get("items", [])
+    ]
     return ShippedWeek(
         week=record.external_id,
-        items=[
-            ShippedItem(str(i["area"]), str(i["sentence"]), i.get("link"))
-            for i in payload.get("items", [])
-        ],
+        items=_with_plain(repo, record.external_id, items),
         generated_at=record.observed_at,
     )
+
+
+def _plain_texts(repo: Repository, week: str) -> dict[str, str]:
+    for r in repo.list_records(SOURCE, PLAIN_KIND):
+        if r.external_id == week:
+            return {str(k): str(v) for k, v in r.payload.get("texts", {}).items()}
+    return {}
+
+
+def _with_plain(repo: Repository, week: str, items: list[ShippedItem]) -> list[ShippedItem]:
+    texts = _plain_texts(repo, week)
+    return [replace(i, plain=texts.get(i.sentence)) for i in items]
+
+
+def save_plain(repo: Repository, week: str, texts: dict[str, str], now: datetime) -> None:
+    """Add plain-words texts (keyed by sentence) for `week`. Caller commits."""
+    merged = {**_plain_texts(repo, week), **texts}
+    repo.upsert_record(Record(SOURCE, PLAIN_KIND, week, {"texts": merged}, now))
 
 
 def load_history(repo: Repository, now: datetime, timezone: str) -> list[ShippedWeek]:
@@ -113,7 +133,9 @@ def load_history(repo: Repository, now: datetime, timezone: str) -> list[Shipped
         sunday = day + timedelta(days=6 - day.weekday())
         while (cutoff := datetime.combine(sunday, time(RUN_HOUR), zone)) <= now:
             key = week_key(sunday)
-            weeks.setdefault(key, ShippedWeek(key, build_shipped(prs, cutoff), None))
+            if key not in weeks:
+                items = _with_plain(repo, key, build_shipped(prs, cutoff))
+                weeks[key] = ShippedWeek(key, items, None)
             sunday += timedelta(days=7)
     return [weeks[key] for key in sorted(weeks, reverse=True)]
 

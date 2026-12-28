@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from homeserver.api.dev_activity import get_repo
 from homeserver.core.clock import Clock
@@ -12,6 +12,7 @@ from homeserver.shipped_job import (
     is_dismissed,
     load_history,
     load_shipped,
+    save_plain,
 )
 from homeserver.store.repo import Repository
 
@@ -24,6 +25,7 @@ class ShippedItemOut(BaseModel):
     area: str
     sentence: str
     link: str | None
+    plain: str | None = None
 
 
 class ShippedOut(BaseModel):
@@ -63,6 +65,27 @@ def history(request: Request, repo: Annotated[Repository, Depends(get_repo)]) ->
     clock: Clock = request.app.state.clock
     weeks = load_history(repo, clock.now(), request.app.state.settings.timezone)
     return HistoryOut(weeks=[ShippedOut.from_result(w) for w in weeks])
+
+
+class PlainItemIn(BaseModel):
+    sentence: str = Field(max_length=300)
+    plain: str = Field(min_length=1, max_length=400)
+
+
+class PlainIn(BaseModel):
+    week: str = Field(pattern=WEEK_PATTERN)
+    items: list[PlainItemIn] = Field(max_length=20)
+
+
+@router.post("/shipped/plain", status_code=204)
+def plain(
+    body: PlainIn, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> Response:
+    """Store the everyday-words explanations of one week's sentences."""
+    clock: Clock = request.app.state.clock
+    save_plain(repo, body.week, {i.sentence: i.plain for i in body.items}, clock.now())
+    repo.session.commit()
+    return Response(status_code=204)
 
 
 @router.post("/shipped/dismiss", status_code=204)

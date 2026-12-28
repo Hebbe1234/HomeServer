@@ -19,6 +19,7 @@ PREFIX = {
     "ideas": "ideas",
     "homework": "homework",
     "impact": "impact",
+    "shipped-plain": "shipped-plain",
 }
 JOBS = list(PREFIX)
 

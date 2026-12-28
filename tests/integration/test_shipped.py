@@ -113,7 +113,9 @@ async def test_endpoint_latest_and_by_week(app: FastAPI, session: Session) -> No
     run_shipped(Repository(session), FixedClock(SUNDAY), "UTC")
     body = (await get(app)).json()
     assert body["week"] == WEEK
-    assert body["items"] == [{"area": "Day", "sentence": "Day: shows bin day", "link": "#/"}]
+    assert body["items"] == [
+        {"area": "Day", "sentence": "Day: shows bin day", "link": "#/", "plain": None}
+    ]
     assert (await get(app, f"/shipped?week={WEEK}")).json() == body
     other = (await get(app, "/shipped?week=2026-W01")).json()
     assert other == {"week": "2026-W01", "items": [], "generated_at": None, "dismissed": False}
@@ -194,5 +196,20 @@ async def test_history_endpoint_lists_weeks_newest_first(app: FastAPI, session: 
     body = (await get(app, "/shipped/history")).json()
     assert [w["week"] for w in body["weeks"]] == ["2026-W49", "2026-W48"]
     assert body["weeks"][1]["items"] == [
-        {"area": "Day", "sentence": "Day: shows bin day", "link": "#/"}
+        {"area": "Day", "sentence": "Day: shows bin day", "link": "#/", "plain": None}
     ]
+
+
+async def test_plain_text_is_stored_and_served_with_its_sentence(
+    app: FastAPI, session: Session
+) -> None:
+    seed(session, pr_record(1, "Day: shows bin day"))
+    run_shipped(Repository(session), FixedClock(SUNDAY), "UTC")
+    plain = "The first screen now says when the bins are emptied."
+    body = {"week": WEEK, "items": [{"sentence": "Day: shows bin day", "plain": plain}]}
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1))
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as c:
+        assert (await c.post("/shipped/plain", json=body)).status_code == 204
+    assert (await get(app)).json()["items"][0]["plain"] == plain
+    history = (await get(app, "/shipped/history")).json()
+    assert history["weeks"][0]["items"][0]["plain"] == plain
