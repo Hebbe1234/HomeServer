@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -52,3 +53,24 @@ def test_flag_defaults_off() -> None:
         _env_file=None, database_url="postgresql://u@h/db", home_lat=55.68, home_lon=12.57
     )
     assert s.retyped_enabled is False
+
+
+def test_skips_interrupt_markers_added_by_claude_code(tmp_path: Path) -> None:
+    path = tmp_path / "sess-i.jsonl"
+    lines = [
+        {
+            "type": "user",
+            "timestamp": "2026-01-05T09:00:00Z",
+            "message": {"role": "user", "content": [{"type": "text", "text": text}]},
+        }
+        for text in (
+            "[Request interrupted by user]",
+            "[Request interrupted by user for tool use]",
+            "why was the request interrupted by user?",
+        )
+    ]
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    assert [text for _, _, text in iter_user_prompts(path)] == [
+        "why was the request interrupted by user?"
+    ]
