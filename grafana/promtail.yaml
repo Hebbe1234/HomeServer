@@ -122,6 +122,31 @@ scrape_configs:
       - structured_metadata:
           exit_code:
 
+  - job_name: impact
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: impact
+          __path__: /var/log/agents/impact-*.log
+    pipeline_stages:
+      - regex:
+          source: filename
+          expression: '/impact-(?P<run>\d{8}-\d{6})\.log$'
+      - labels:
+          run:
+      - multiline:
+          firstline: '^== \S+ start$'
+          max_wait_time: 10s
+      - regex:
+          expression: '(?m)^== (?P<ts>\S+) start$'
+      - timestamp:
+          source: ts
+          format: RFC3339
+      - regex:
+          expression: '(?m)^== \S+ exit (?P<exit_code>\d+)$'
+      - structured_metadata:
+          exit_code:
+
   - job_name: ideas
     static_configs:
       - targets: [localhost]
