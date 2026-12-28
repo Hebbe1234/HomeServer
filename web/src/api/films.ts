@@ -78,13 +78,26 @@ export async function addToRadarr(link: string): Promise<void> {
   throw new Error(typeof body?.detail === "string" ? body.detail : `the hub answered HTTP ${response.status}`);
 }
 
-/** A film's short description, or null when there is none. Rejects on any other failure. */
-export async function fetchOverview(tmdbId: number, signal?: AbortSignal): Promise<string | null> {
+export interface TitleDetails {
+  overview: string | null;
+  runtime_min: number | null;
+  rating: number | null; // TMDB, 0-10
+  directors: string[]; // a series: its creators
+  cast: string[];
+  genres: string[];
+  seasons: number | null;
+}
+
+/** Details of one title, null when the hub has none. */
+export async function fetchDetails(
+  tmdbId: number,
+  kind: "movie" | "series",
+  signal?: AbortSignal,
+): Promise<TitleDetails | null> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch(`/films/overview/${tmdbId}`, { signal: combined });
+  const response = await fetch(`/films/details/${tmdbId}?kind=${kind}`, { signal: combined });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
-  const body = (await response.json()) as { overview?: unknown };
-  return typeof body.overview === "string" ? body.overview : null;
+  return (await response.json()) as TitleDetails;
 }

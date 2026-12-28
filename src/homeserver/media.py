@@ -25,6 +25,7 @@ class MediaItem:
     official_rating: str | None
     has_poster: bool
     added: datetime | None
+    tmdb_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ def _item(external_id: str, p: dict[str, Any]) -> MediaItem:
         official_rating=str(p["official_rating"]) if p.get("official_rating") else None,
         has_poster=bool(p.get("has_poster")),
         added=datetime.fromisoformat(added) if isinstance(added, str) else None,
+        tmdb_id=_int(p.get("tmdb_id")),
     )
 
 

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { addToRadarr, fetchOverview } from "../../api/films";
+import { addToRadarr } from "../../api/films";
 import { FilmPoster } from "./FilmRow";
 import type { FilmEntry } from "./filmEntries";
 import { MediaSheet } from "./MediaSheet";
+import { Credits, length, useDetails } from "./TitleDetails";
 
 const SERVICE_NAMES: Record<string, string> = { "Disney Plus": "Disney+", DRTV: "DR TV" };
 
@@ -21,15 +22,7 @@ export function FilmDialog({
 }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [overview, setOverview] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (film.tmdbId === null) return;
-    const controller = new AbortController();
-    // The description is a bonus: a failure just leaves it out.
-    fetchOverview(film.tmdbId, controller.signal).then(setOverview, () => {});
-    return () => controller.abort();
-  }, [film.tmdbId]);
+  const details = useDetails(film.tmdbId, "movie");
 
   function add() {
     setAdding(true);
@@ -51,8 +44,16 @@ export function FilmDialog({
       <FilmPoster film={film} className="media-dialog-poster" />
       <h2 className="media-dialog-title">{film.title}</h2>
       {film.year != null && <p className="media-dialog-facts">{film.year}</p>}
+      {details && (details.runtime_min !== null || details.rating !== null) && (
+        <p className="media-dialog-facts">
+          {[length(details.runtime_min), details.rating !== null ? `★ ${details.rating.toFixed(1)}` : null]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      )}
       {film.genres.length > 0 && <p className="media-dialog-genres">{film.genres.join(", ")}</p>}
-      {overview && <p className="media-dialog-overview">{overview}</p>}
+      {details?.overview && <p className="media-dialog-overview">{details.overview}</p>}
+      <Credits details={details} />
       {film.details.map((d) => (
         <p key={d} className="media-dialog-overview">
           {d}

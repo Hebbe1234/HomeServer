@@ -157,6 +157,7 @@ async def test_source_emits_media_records_idempotently() -> None:
         "rating": 8.6,
         "official_rating": "TV-MA",
         "has_poster": True,
+        "tmdb_id": None,
         "added": "2026-11-05T08:30:00+00:00",
     }
 
@@ -225,3 +226,16 @@ def test_defaults() -> None:
     s = _settings(jellyfin_url="")
     assert s.jellyfin_url is None
     assert (s.jellyfin_interval_minutes, s.jellyfin_max_age_minutes) == (360, 1440)
+
+
+async def test_fetch_media_asks_for_the_tmdb_id() -> None:
+    with respx.mock() as router:
+        router.get(f"{BASE}/Users").respond(json=_load("users.json"))
+        items = router.get(f"{BASE}/Items").respond(
+            json={"Items": [{"Id": "a", "Name": "A", "ProviderIds": {"Tmdb": "603"}}]}
+        )
+        async with httpx.AsyncClient() as client:
+            media = await fetch_media(client, BASE, "k")
+
+    assert media[0].tmdb_id == 603
+    assert "ProviderIds" in items.calls[0].request.url.params["Fields"]

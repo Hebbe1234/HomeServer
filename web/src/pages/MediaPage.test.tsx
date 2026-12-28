@@ -159,6 +159,25 @@ describe("MediaPage", () => {
     expect(screen.queryByRole("region", { name: "Results" })).not.toBeInTheDocument();
   });
 
+  it("adds director and cast to a library title, from its TMDB id", async () => {
+    const details = { overview: null, runtime_min: 1, rating: 1, directors: ["Wim"], cast: ["Koji"], genres: [], seasons: null };
+    const items = [{ ...SHELVES.items[0]!, tmdb_id: 976893 }];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const body = url === "/media" ? { ...SHELVES, items } : url === "/films/details/976893?kind=movie" ? details : null;
+        return Promise.resolve(new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 }));
+      }),
+    );
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(within(await screen.findByRole("region", { name: "Local movies" })).getByRole("button", { name: /Perfect Days/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByText("Directed by Wim")).toBeInTheDocument();
+    expect(within(dialog).getByText("With Koji")).toBeInTheDocument();
+    expect(within(dialog).getByText(/★ 7\.5/)).toBeInTheDocument(); // the library's own facts stay
+  });
+
   it("opens a detail dialog on tap and closes it with Escape", async () => {
     answer(200, SHELVES);
     const user = userEvent.setup();
