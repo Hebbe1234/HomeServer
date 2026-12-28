@@ -5,6 +5,7 @@ export interface SeasonSize {
   number: number | null;
   size_bytes: number;
   episodes: number;
+  marked: boolean;
 }
 
 export interface StoredItem {
@@ -39,8 +40,15 @@ export async function fetchMediaStorage(signal?: AbortSignal): Promise<MediaStor
   return (await res.json()) as MediaStorage;
 }
 
-export async function setMarked(id: string, marked: boolean): Promise<void> {
-  const res = await fetch(`/media/marks/${encodeURIComponent(id)}`, {
+/** A whole title (season null) or one season of a series. */
+export interface MarkRef {
+  id: string;
+  season: number | null;
+}
+
+export async function setMarked({ id, season }: MarkRef, marked: boolean): Promise<void> {
+  const query = season === null ? "" : `?season=${season}`;
+  const res = await fetch(`/media/marks/${encodeURIComponent(id)}${query}`, {
     method: marked ? "PUT" : "DELETE",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -48,16 +56,16 @@ export async function setMarked(id: string, marked: boolean): Promise<void> {
 }
 
 export interface DeleteResult {
-  deleted: string[];
+  deleted: MarkRef[];
   failed: { title: string; reason: string }[];
 }
 
-/** Permanently delete these marked titles and their files. Each one succeeds or fails on its own. */
-export async function deleteMarked(ids: string[]): Promise<DeleteResult> {
+/** Permanently delete these marked titles or seasons and their files. Each one succeeds or fails on its own. */
+export async function deleteMarked(items: MarkRef[]): Promise<DeleteResult> {
   const res = await fetch("/media/marks/delete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids, confirm: true }),
+    body: JSON.stringify({ items, confirm: true }),
     signal: AbortSignal.timeout(DELETE_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`delete request failed: ${res.status}`);

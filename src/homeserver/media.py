@@ -90,10 +90,32 @@ class MediaStorageResult:
     stale: bool
 
 
-def _gone(repo: Repository, snapshot_at: datetime, now: datetime) -> set[str]:
-    """Titles deleted here that Jellyfin may still list: those deleted since the snapshot, or
-    within a day (it can take a while to notice). After that Jellyfin is the truth again."""
-    return repo.removed_media_ids(min(snapshot_at, now - timedelta(days=1)))
+def _on_disk(
+    repo: Repository, stored: list[dict[str, Any]], snapshot_at: datetime, now: datetime
+) -> list[dict[str, Any]]:
+    """The snapshot without what was deleted here since it was taken, or within a day (Jellyfin
+    can take a while to notice). After that Jellyfin is the truth again."""
+    gone = repo.removed_media(min(snapshot_at, now - timedelta(days=1)))
+    out: list[dict[str, Any]] = []
+    for item in stored:
+        item_id = str(item["id"])
+        if (item_id, -1) in gone:
+            continue
+        seasons = item.get("seasons") or []
+        kept = [s for s in seasons if (item_id, s["number"]) not in gone]
+        if len(kept) < len(seasons):
+            if not kept:
+                continue
+            freed = sum(int(s["size_bytes"]) for s in seasons if s not in kept)
+            item = {**item, "seasons": kept, "size_bytes": int(item["size_bytes"]) - freed}
+        out.append(item)
+    return out
+
+
+def _with_marks(item: dict[str, Any], marked: set[tuple[str, int]]) -> dict[str, Any]:
+    item_id = str(item["id"])
+    seasons = [{**s, "marked": (item_id, s["number"]) in marked} for s in item.get("seasons") or []]
+    return {**item, "seasons": seasons, "marked": (item_id, -1) in marked}
 
 
 def _disk(repo: Repository, settings: Settings) -> MediaDisk | None:
@@ -115,14 +137,10 @@ def get_media_storage(
     record = repo.latest_record("jellyfin", "storage")
     if record is None:
         return None
-    gone = _gone(repo, record.observed_at, clock.now())
-    marked = repo.marked_media_ids()
+    marked = repo.marked_media()
+    stored = _on_disk(repo, record.payload.get("items") or [], record.observed_at, clock.now())
     items = sorted(
-        (
-            {**i, "marked": str(i["id"]) in marked}
-            for i in record.payload.get("items") or []
-            if str(i["id"]) not in gone
-        ),
+        (_with_marks(i, marked) for i in stored),
         key=lambda i: (-int(i["size_bytes"]), str(i["title"]).casefold()),
     )
     totals = {"movie": 0, "series": 0}
@@ -151,8 +169,8 @@ def get_media_shelves(
     # `media` records are never deleted; the storage snapshot knows what is still on disk.
     snapshot = repo.latest_record("jellyfin", "storage")
     if snapshot is not None:
-        ids = {str(i["id"]) for i in snapshot.payload.get("items") or []}
-        ids -= _gone(repo, snapshot.observed_at, clock.now())
+        stored = snapshot.payload.get("items") or []
+        ids = {str(i["id"]) for i in _on_disk(repo, stored, snapshot.observed_at, clock.now())}
         items = [i for i in items if i.id in ids]
     newest = sorted(items, key=lambda i: (i.added or epoch, i.title), reverse=True)
     hero = next((i for i in newest if i.has_poster and i.overview), None)

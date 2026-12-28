@@ -39,7 +39,7 @@ Each app generates its own key on first start. It is under Settings > General > 
 
 ## Mark and delete
 
-In the web app, Media → Storage: tick films or series, then "Delete marked" and confirm. The hub matches each Jellyfin title to Radarr/Sonarr by TMDB/TVDB/IMDb id (never by name) and deletes it with its files (`DELETE /api/v3/movie/{id}` or `/series/{id}`, `deleteFiles=true`). Titles that match nothing are reported and stay marked. A deleted series leaves Sonarr, so no new episodes download. API: `PUT`/`DELETE /media/marks/{id}`, `POST /media/marks/delete` with `{"ids": [...], "confirm": true}`.
+In the web app, Media → Storage: tick films, series or (after opening a series) single seasons, then "Delete marked" and confirm. The hub matches each Jellyfin title to Radarr/Sonarr by TMDB/TVDB/IMDb id (never by name) and deletes it with its files (`DELETE /api/v3/movie/{id}` or `/series/{id}`, `deleteFiles=true`). Titles that match nothing are reported and stay marked. A deleted series leaves Sonarr, so no new episodes download. A deleted season is first unmonitored in Sonarr (so it is not fetched again), then its episode files are deleted; the series stays and later seasons still download. API: `PUT`/`DELETE /media/marks/{id}`, `POST /media/marks/delete` with `{"items": [{"id": ..., "season": null}], "confirm": true}` (`?season=N` on the mark routes).
 
 ## Endpoints the hub uses (Sonarr/Radarr, header `X-Api-Key`)
 

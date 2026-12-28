@@ -1158,10 +1158,12 @@ class StandingOrderVerdictRow(Base):
 
 
 class MediaMarkRow(Base):
-    """A Jellyfin title marked for deletion; `removed_at` is set once its files are deleted."""
+    """A Jellyfin title, or one season of it, marked for deletion; `removed_at` is set once its
+    files are deleted. `season` is -1 for the whole title."""
 
     __tablename__ = "media_mark"
 
     item_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    season: Mapped[int] = mapped_column(Integer, primary_key=True, default=-1, server_default="-1")
     marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

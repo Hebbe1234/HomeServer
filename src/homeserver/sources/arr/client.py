@@ -252,6 +252,42 @@ async def delete_item(client: httpx.AsyncClient, service: ArrService, item_id: i
         raise ArrFetchError(f"{service.kind} delete failed: {type(exc).__name__}") from None
 
 
+async def delete_season(
+    client: httpx.AsyncClient, service: ArrService, series_id: int, season: int
+) -> None:
+    """Stop Sonarr monitoring one season (so it is not fetched again), then delete its files."""
+    base = f"{service.url.rstrip('/')}/api/v3"
+    headers = {"X-Api-Key": service.api_key}
+
+    async def send(method: str, path: str, body: Any) -> None:
+        try:
+            response = await client.request(
+                method, f"{base}/{path}", json=body, headers=headers, timeout=TIMEOUT_SECONDS
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise ArrFetchError(f"sonarr delete failed: HTTP {exc.response.status_code}") from None
+        except httpx.HTTPError as exc:
+            raise ArrFetchError(f"sonarr delete failed: {type(exc).__name__}") from None
+
+    query = {"seriesId": str(series_id)}
+    files = _list(await _get(client, service, "episodefile", query), service)
+    file_ids = [f["id"] for f in files if f.get("seasonNumber") == season]
+    if not file_ids:
+        raise ArrFetchError("sonarr has no files for that season")
+    episodes = _list(await _get(client, service, "episode", query), service)
+    series = await _get(client, service, f"series/{series_id}")
+    if not isinstance(series, dict):
+        raise ArrFetchError("sonarr returned an unexpected response")
+    for entry in series.get("seasons") or []:
+        if entry.get("seasonNumber") == season:
+            entry["monitored"] = False
+    await send("PUT", f"series/{series_id}", series)
+    episode_ids = [e["id"] for e in episodes if e.get("seasonNumber") == season]
+    await send("PUT", "episode/monitor", {"episodeIds": episode_ids, "monitored": False})
+    await send("DELETE", "episodefile/bulk", {"episodeFileIds": file_ids})
+
+
 class StockpileDisabledError(ArrFetchError):
     """The rainy-day stockpile write setting is off."""
 
