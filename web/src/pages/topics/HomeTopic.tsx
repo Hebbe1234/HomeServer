@@ -130,9 +130,14 @@ export default function HomeTopic() {
           </TrackedCard>
         </div>
       )}
-      <p className="topic-more">
-        <a href={MEALS_HREF}>Meal plan</a> · <a href={SHIPPED_HREF}>Shipped log</a>
-      </p>
+      <nav className="topic-more" aria-label="More on this page">
+        <a className="topic-more-link" href={MEALS_HREF}>
+          Meal plan
+        </a>
+        <a className="topic-more-link" href={SHIPPED_HREF}>
+          Shipped log
+        </a>
+      </nav>
       <NoteBudget budget={budget} />
     </TopicPage>
   );

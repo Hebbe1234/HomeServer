@@ -138,6 +138,13 @@ describe("Today & home topic page", () => {
     expect(screen.getByRole("link", { name: "Meal plan" })).toHaveAttribute("href", "#/meals");
   });
 
+  it("lists the meal plan and shipped log as tidy link tiles", async () => {
+    await open("#/t/home");
+    const nav = await screen.findByRole("navigation", { name: "More on this page" });
+    const links = Array.from(nav.querySelectorAll("a.topic-more-link"));
+    expect(links.map((a) => a.textContent)).toEqual(["Meal plan", "Shipped log"]);
+  });
+
   it("shows the film night card on a Friday", async () => {
     vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
     await open("#/t/home");
