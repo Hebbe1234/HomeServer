@@ -46,6 +46,29 @@ export interface Library {
 }
 
 const TIMEOUT_MS = 15_000;
+// The hub logs in to the library and re-reads everything before it answers.
+const RENEW_TIMEOUT_MS = 90_000;
+
+export interface RenewResult {
+  renewed: boolean;
+  reasons: string[];
+  due: string | null;
+  previous_due: string;
+}
+
+/** Ask the hub to renew one loan. Throws on any failure; the outcome is then unknown. */
+export async function renewLoan(id: string): Promise<RenewResult> {
+  const response = await fetch(`/library/loans/${encodeURIComponent(id)}/renew`, {
+    method: "POST",
+    signal: AbortSignal.timeout(RENEW_TIMEOUT_MS),
+  });
+  // 503: the hub could not log in to the library, so nothing was renewed.
+  if (response.status === 503) {
+    return { renewed: false, reasons: ["loginFailed"], due: null, previous_due: "" };
+  }
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  return (await response.json()) as RenewResult;
+}
 
 function isLibrary(value: unknown): value is Library {
   if (typeof value !== "object" || value === null) return false;

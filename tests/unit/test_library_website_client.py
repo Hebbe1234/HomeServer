@@ -328,3 +328,48 @@ async def test_interlibrary_loan_type_and_author_from_own_record() -> None:
     far, near = snap.loans
     assert (far.loan_type, far.title, far.author) == ("interlibrary", "Fjern", "Fjern Forfatter")
     assert (near.loan_type, near.title, near.author) == ("loan", "Book One", "Kat Author")
+
+
+class RenewSite(Site):
+    """Site that also answers the renewal POST."""
+
+    def __init__(self, answer: str, *, reread_status: int = 200) -> None:
+        super().__init__()
+        self.answer = answer
+        self.reread_status = reread_status
+        self.renewals: list[object] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/loans/renew/v2"):
+            assert request.method == "POST"
+            assert request.headers["authorization"] == "Bearer fake-user-token"
+            self.renewals.append(json.loads(request.content))
+            return httpx.Response(200, text=self.answer)
+        if request.url.path.endswith("/loans/v2") and self.reread_status != 200:
+            return httpx.Response(self.reread_status)
+        return super().__call__(request)
+
+
+RENEWED = (
+    '[{"loanDetails": {"loanId": 1001, "recordId": "900000001", "dueDate": "2026-12-27"},'
+    ' "renewalStatus": ["renewed"]}]'
+)
+
+
+async def test_renew_posts_one_loan_id_and_rereads() -> None:
+    site = RenewSite(RENEWED)
+    outcome = await site.client().renew("1001")
+    assert site.renewals == [[1001]]
+    assert (outcome.statuses, outcome.due) == (["renewed"], date(2026, 12, 27))
+    assert outcome.snapshot is not None and outcome.snapshot.loans
+
+
+async def test_renew_keeps_the_answer_when_the_reread_fails() -> None:
+    outcome = await RenewSite(RENEWED, reread_status=500).client().renew("1001")
+    assert outcome.statuses == ["renewed"]
+    assert outcome.snapshot is None
+
+
+async def test_renew_without_an_answer_for_the_loan_raises() -> None:
+    with pytest.raises(RuntimeError, match="unexpected library response"):
+        await RenewSite("[]").client().renew("1001")

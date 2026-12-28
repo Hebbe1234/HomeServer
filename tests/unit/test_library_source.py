@@ -151,3 +151,31 @@ def test_registry_skips_library_without_credentials() -> None:
         home_lon=12.57,
     )
     assert "library" not in [s.name for s in default_registry(settings).all()]
+
+
+async def test_renew_returns_outcome_and_snapshot_record() -> None:
+    client = FakeLibraryClient()
+    outcome, records = await _source(client).renew("l1")
+    assert client.renewed == ["l1"]
+    assert outcome.statuses == ["renewed"]
+    assert [r.kind for r in records] == [SNAPSHOT_KIND]
+
+
+async def test_renew_rejected_login_stops_further_calls() -> None:
+    client = FakeLibraryClient(error=LibraryAuthError("login 0000000000 failed"))
+    source = _source(client)
+    with pytest.raises(LibraryAuthError) as exc:
+        await source.renew("l1")
+    assert "0000000000" not in str(exc.value)
+    with pytest.raises(LibraryAuthError):
+        await source.renew("l1")
+    with pytest.raises(LibraryAuthError):
+        await source.fetch()
+    assert client.calls == 1
+
+
+async def test_renew_errors_are_scrubbed() -> None:
+    source = _source(FakeLibraryClient(error=RuntimeError("bad 0000000000 pin 0000")))
+    with pytest.raises(RuntimeError) as exc:
+        await source.renew("l1")
+    assert "0000" not in str(exc.value)

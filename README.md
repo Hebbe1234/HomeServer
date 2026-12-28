@@ -109,6 +109,9 @@ the first fetch, otherwise:
 Loans are sorted soonest due first; a loan is overdue when it was due before today (in
 `HOMESERVER_TIMEZONE`). `state` is `ready` when a reservation can be picked up, otherwise `waiting`.
 
+The Library page has a Renew button on each renewable loan (`POST /library/loans/{id}/renew`). One
+tap makes one login and one renewal request; it is never retried. Guest mode cannot renew.
+
 ## Deploy to the home server
 
 Deploys are manual: nothing is deployed automatically. On the home server run

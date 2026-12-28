@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Library } from "../api/library";
@@ -110,7 +110,7 @@ describe("LibraryView", () => {
 
 describe("LibraryPage", () => {
   it("fetches and renders the library", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(lib())));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(lib())));
     render(<LibraryPage />);
     expect(await screen.findByRole("region", { name: "Loans" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Today" })).toBeInTheDocument();
@@ -165,5 +165,84 @@ describe("LibraryPage", () => {
     expect(item("Mystery")).toHaveTextContent("Unknown pace");
     expect(item("Mystery")).not.toHaveTextContent("Renew by");
     expect(item("NoData")).not.toHaveTextContent(/pace|Behind/);
+  });
+});
+
+function hub(renewal: () => Response, guest = false) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === "/guest-mode") {
+      return new Response(JSON.stringify({ active: guest, reason: null, until: null }));
+    }
+    if (init?.method === "POST") return renewal();
+    return new Response(JSON.stringify(lib()));
+  });
+}
+
+const answer = (extra: object) => () =>
+  new Response(
+    JSON.stringify({ renewed: true, reasons: [], due: "2027-01-07", previous_due: "2026-12-07", ...extra }),
+  );
+
+async function tapRenew() {
+  fireEvent.click(await screen.findByRole("button", { name: "Renew Later" }));
+}
+
+describe("renewing", () => {
+  it("offers the button only on renewable loans", async () => {
+    hub(answer({}));
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "Renew Later" });
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("offers no button to a guest", async () => {
+    hub(answer({}), true);
+    render(<LibraryPage />);
+    await screen.findByRole("region", { name: "Loans" });
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("posts once, shows the new date and reloads", async () => {
+    const fetchSpy = hub(answer({}));
+    render(<LibraryPage />);
+    await tapRenew();
+    expect(screen.getByRole("button", { name: "Renew Later" })).toBeDisabled();
+    expect(await screen.findByText("Renewed, now due Thu 7 Jan")).toBeInTheDocument();
+    const posts = fetchSpy.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts.map(([url]) => url)).toEqual(["/library/loans/2/renew"]);
+    expect(fetchSpy.mock.calls.filter(([url]) => url === "/library")).toHaveLength(2);
+  });
+
+  it("says why the library refused", async () => {
+    hub(answer({ renewed: false, reasons: ["deniedReserved"], due: "2026-12-07" }));
+    render(<LibraryPage />);
+    await tapRenew();
+    expect(await screen.findByText("Not renewed: reserved by someone else")).toBeInTheDocument();
+  });
+
+  it("says when the date did not move", async () => {
+    hub(answer({ due: "2026-12-07" }));
+    render(<LibraryPage />);
+    await tapRenew();
+    expect(await screen.findByText("The due date did not change")).toBeInTheDocument();
+  });
+
+  it("says nothing was renewed when the library login fails", async () => {
+    hub(() => new Response("no", { status: 503 }));
+    render(<LibraryPage />);
+    await tapRenew();
+    expect(
+      await screen.findByText("Not renewed: the library login is not working"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not claim failure when the hub cannot confirm", async () => {
+    hub(() => new Response("no", { status: 502 }));
+    render(<LibraryPage />);
+    await tapRenew();
+    expect(
+      await screen.findByText("Could not confirm the renewal. Check the due date before trying again."),
+    ).toBeInTheDocument();
   });
 });

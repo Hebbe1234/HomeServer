@@ -1,11 +1,20 @@
-from collections.abc import Callable, Sequence
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
+from typing import TypeVar
 
 from homeserver.sources.base import Record
-from homeserver.sources.library.client import LibraryAuthError, LibraryClient
+from homeserver.sources.library.client import (
+    LibraryAuthError,
+    LibraryClient,
+    LibrarySnapshot,
+    RenewOutcome,
+)
 
 SNAPSHOT_KIND = "library_snapshot"
 _AUTH_STOPPED = "library login failed earlier; restart the hub to retry"
+
+T = TypeVar("T")
 
 
 class LibrarySource:
@@ -32,22 +41,39 @@ class LibrarySource:
         self.max_age_minutes = max_age_minutes
         self._now = now
         self._auth_failed = False
+        # One library session at a time: no double renewal logins, and a scheduled fetch that
+        # started before a renewal can never store its older data on top of it.
+        self._lock = asyncio.Lock()
 
     def _scrub(self, text: str) -> str:
         for secret in self._secrets:
             text = text.replace(secret, "***")
         return text
 
-    async def fetch(self) -> list[Record]:
+    async def _call(self, call: Callable[[], Awaitable[T]]) -> T:
+        """Run one client call behind the auth latch, with secrets scrubbed from errors."""
         if self._auth_failed:
             raise LibraryAuthError(_AUTH_STOPPED)
         try:
-            snapshot = await self._client.fetch()
+            return await call()
         except LibraryAuthError as exc:
             self._auth_failed = True
             raise LibraryAuthError(self._scrub(str(exc))) from None
         except Exception as exc:
             raise RuntimeError(self._scrub(str(exc))) from None
+
+    async def fetch(self) -> list[Record]:
+        async with self._lock:
+            return self._records(await self._call(self._client.fetch))
+
+    async def renew(self, loan_id: str) -> tuple[RenewOutcome, list[Record]]:
+        """Renew one loan; the records are empty when the loans could not be re-read."""
+        async with self._lock:
+            outcome = await self._call(lambda: self._client.renew(loan_id))
+            snapshot = outcome.snapshot
+            return outcome, [] if snapshot is None else self._records(snapshot)
+
+    def _records(self, snapshot: LibrarySnapshot) -> list[Record]:
         observed_at = self._now()
         return [
             Record(
