@@ -60,6 +60,7 @@ fixtures_shipped() {
     [ "$(count janitor 0)" = 1 ] && [ "$(count janitor 1)" = 1 ] && [ "$(count janitor 124)" = 1 ] &&
     [ "$(count merger 0)" = 1 ] && [ "$(count merger 1)" = 1 ] && [ "$(count merger 124)" = 1 ] &&
     [ "$(count ideas 0)" = 1 ] && [ "$(count ideas 1)" = 1 ] && [ "$(count ideas 124)" = 1 ] &&
-    [ "$(count homework 0)" = 1 ] && [ "$(count homework 1)" = 1 ] && [ "$(count homework 124)" = 1 ]
+    [ "$(count homework 0)" = 1 ] && [ "$(count homework 1)" = 1 ] && [ "$(count homework 124)" = 1 ] &&
+    [ "$(count impact 0)" = 1 ] && [ "$(count impact 1)" = 1 ] && [ "$(count impact 124)" = 1 ]
 }
 wait_for "fixture runs are queryable with job and exit code (0, 1, 124)" fixtures_shipped

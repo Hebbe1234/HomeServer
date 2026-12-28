@@ -1,6 +1,6 @@
 # Observability: agent logs in Grafana
 
-An optional stack shows the logs of the cron agents (the implementer, the breakdown job, the issue janitor, the PR merger, the ideas agent and the homework desk) in Grafana.
+An optional stack shows the logs of the cron agents (the implementer, the breakdown job, the issue janitor, the PR merger, the ideas agent, the homework desk and the impact-map build) in Grafana.
 Promtail reads the log files, Loki stores them, Grafana shows them. It is not part of the default stack.
 
 ## Log in
@@ -38,6 +38,7 @@ The file name prefix decides the `job` label and the timestamp in the name becom
 | `merger-<YYYYMMDD-HHMMSS>.log`    | `merger`      |
 | `ideas-<YYYYMMDD-HHMMSS>.log`     | `ideas`       |
 | `homework-<YYYYMMDD-HHMMSS>.log`  | `homework`    |
+| `impact-<YYYYMMDD-HHMMSS>.log`    | `impact`      |
 
 Each file starts with `== <iso ts> start` and ends with `== <iso ts> exit <code>`; the exit code is stored as
 structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124"` finds timeouts.
@@ -45,7 +46,7 @@ structured metadata `exit_code`, for example `{job="breakdown"} | exit_code="124
 ### Colours
 
 The dashboard opens on the last 24 hours. The run timeline has one bar per 15 minutes, labelled with the start of its window (a run at 21:00 counts in the 21:00 bar and its tooltip says 21:00; a negative `offset` does this), and colours each agent with its own fixed colour (the exit code stays in the legend, for example
-"janitor exit 124"): neon colours: implementer cyan (`#00F0FF`), breakdown magenta (`#FF2BD6`), janitor lime (`#B6FF00`), merger orange (`#FF9100`), ideas violet (`#9D4DFF`), homework yellow (`#FFD400`). When you add a job,
+"janitor exit 124"): neon colours: implementer cyan (`#00F0FF`), breakdown magenta (`#FF2BD6`), janitor lime (`#B6FF00`), merger orange (`#FF9100`), ideas violet (`#9D4DFF`), homework yellow (`#FFD400`), impact red-pink (`#FF3D71`). When you add a job,
 give it a colour in the timeline overrides of `grafana/dashboards/agent-runs.json` (and in the agent colour map of
 `tests/deploy/test_grafana_provisioning.py`). The coloured bar at the left of each log line is chosen by Grafana
 from words it finds in the line (error, warn, info), not by the agent, and cannot be set per agent.
