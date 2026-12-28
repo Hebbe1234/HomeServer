@@ -31,50 +31,8 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string) => {
-      if (url.startsWith("/activities") || url.startsWith("/garmin")) return Promise.reject(new TypeError("no garmin in this test"));
-      if (url === "/library") return Promise.reject(new TypeError("no library in this test"));
-      if (url.startsWith("/birthdays")) return Promise.reject(new TypeError("no birthdays in this test"));
-      if (url.startsWith("/prices")) return Promise.reject(new TypeError("no prices in this test"));
-      if (url.startsWith("/weather")) return Promise.reject(new TypeError("no weather in this test"));
-      if (url.startsWith("/fuel")) return Promise.reject(new TypeError("no fuel in this test"));
-      if (url === "/commute") return Promise.reject(new TypeError("no commute in this test"));
-      if (url === "/film-night") return Promise.reject(new TypeError("no film night in this test"));
-      if (url === "/streaming/now") return Promise.reject(new TypeError("no streaming in this test"));
-      if (url === "/arr") return Promise.reject(new TypeError("no arr in this test"));
-      if (url.startsWith("/presence")) return Promise.reject(new TypeError("no presence in this test"));
-      if (url === "/brief") return Promise.reject(new TypeError("no brief in this test"));
-      if (url.startsWith("/tasks/graveyard")) return Promise.reject(new TypeError("no graveyard in this test"));
-      if (url === "/tasks/triage") return Promise.reject(new TypeError("no triage in this test"));
-      if (url.startsWith("/rhythms")) return Promise.reject(new TypeError("no rhythms in this test"));
-      if (url.startsWith("/circle")) return Promise.reject(new TypeError("no circle in this test"));
-      if (url === "/reentry") return Promise.reject(new TypeError("no reentry in this test"));
-      if (url === "/ui-engagement") return Promise.reject(new TypeError("no engagement in this test"));
-      if (url === "/horizon") return Promise.reject(new TypeError("no horizon in this test"));
-      if (url === "/quest") return Promise.reject(new TypeError("no quest in this test"));
-      if (url === "/worth-it/next") return Promise.reject(new TypeError("no worth it in this test"));
-      if (url === "/cooling-off") return Promise.reject(new TypeError("no cooling-off in this test"));
-      if (url === "/pocket") return Promise.reject(new TypeError("no pocket in this test"));
-      if (url === "/shipped") return Promise.reject(new TypeError("no shipped in this test"));
-      if (url.startsWith("/night-shift")) return Promise.reject(new TypeError("no night shift in this test"));
-      if (url === "/calendar/bridge-days") return Promise.reject(new TypeError("no bridge days in this test"));
-      if (url === "/novelty") return Promise.reject(new TypeError("no novelty in this test"));
-      if (url === "/week-margin") return Promise.reject(new TypeError("no week margin in this test"));
-      if (url === "/weather/unusual") return Promise.reject(new TypeError("no unusual in this test"));
-      if (url === "/fjord") return Promise.reject(new TypeError("no fjord in this test"));
-      if (url === "/meter") return Promise.reject(new TypeError("no meter in this test"));
-      if (url === "/edition") return Promise.reject(new TypeError("no edition in this test"));
-      if (url === "/nature") return Promise.reject(new TypeError("no nature in this test"));
-      if (url === "/light") return Promise.reject(new TypeError("no light in this test"));
-      if (url === "/sky-tonight") return Promise.reject(new TypeError("no sky in this test"));
-      if (url === "/server/health") return Promise.reject(new TypeError("no health in this test"));
-      if (url === "/pet") return Promise.reject(new TypeError("no pet in this test"));
-      if (url.startsWith("/almanac")) return Promise.reject(new TypeError("no almanac in this test"));
-      if (url === "/facts") return Promise.reject(new TypeError("no facts in this test"));
-      if (url === "/shelf-trim") return Promise.reject(new TypeError("no shelf trim in this test"));
-      if (url === "/sources/badges") return Promise.reject(new TypeError("no badges in this test"));
-      if (url.startsWith("/checkins")) return Promise.reject(new TypeError("no check-ins in this test"));
-      if (url === "/attention") return Promise.reject(new TypeError("no attention in this test"));
-      if (url.startsWith("/welfare")) return Promise.reject(new TypeError("no welfare in this test"));
+      // Only /today gets the queued answers: any other request (every new card adds one) must not use them up.
+      if (url !== "/today" && !url.startsWith("/today?")) return Promise.reject(new TypeError(`${url} is not stubbed here`));
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(new Response(JSON.stringify(next)));
     }),

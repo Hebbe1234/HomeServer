@@ -658,10 +658,13 @@ cloud cannot reach it. With authentication enforced, add a token (see Remote acc
 ## Local development
 
 ```sh
-uv sync                       # install dependencies
+uv sync --extra garmin        # install dependencies
 uv run pytest                 # unit tests (integration tests skip without a database)
-uv run ruff check . && uv run ruff format --check . && uv run mypy src
+uv run ruff check . && uv run ruff format --check . && uv run --extra garmin mypy src
 ```
+
+`mypy` needs the `garmin` extra: without it `import garminconnect` in `sources/garmin/` is reported as
+`import-not-found`. A plain `uv sync` removes the extra again, so keep `--extra garmin` on the command.
 
 Run the app against a Postgres you already have:
 
