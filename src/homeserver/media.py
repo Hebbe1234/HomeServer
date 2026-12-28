@@ -10,8 +10,6 @@ from homeserver.store.repo import Repository
 
 MEDIA_ID_PREFIX = "jellyfin-media:"
 RECENT_COUNT = 20
-GENRE_MIN_ITEMS = 3
-GENRE_MAX_ITEMS = 12
 
 
 @dataclass(frozen=True)
@@ -30,16 +28,9 @@ class MediaItem:
 
 
 @dataclass(frozen=True)
-class GenreShelf:
-    genre: str
-    items: list[MediaItem]
-
-
-@dataclass(frozen=True)
 class MediaShelvesResult:
     hero: MediaItem | None
     recent: list[MediaItem]
-    genres: list[GenreShelf]
     items: list[MediaItem]
     total: int
     as_of: datetime
@@ -160,7 +151,7 @@ def get_media_storage(
 def get_media_shelves(
     repo: Repository, settings: Settings, clock: Clock
 ) -> MediaShelvesResult | None:
-    """Hero, recently added and genre shelves; None when no media was stored yet."""
+    """Hero, recently added and the whole library; None when no media was stored yet."""
     records = repo.list_records("jellyfin", "media")
     if not records:
         return None
@@ -174,15 +165,6 @@ def get_media_shelves(
         items = [i for i in items if i.id in ids]
     newest = sorted(items, key=lambda i: (i.added or epoch, i.title), reverse=True)
     hero = next((i for i in newest if i.has_poster and i.overview), None)
-    by_genre: dict[str, list[MediaItem]] = {}
-    for i in items:
-        for g in dict.fromkeys(i.genres):
-            by_genre.setdefault(g, []).append(i)
-    genres = [
-        GenreShelf(g, sorted(v, key=lambda i: i.title.casefold())[:GENRE_MAX_ITEMS])
-        for g, v in sorted(by_genre.items())
-        if len(v) >= GENRE_MIN_ITEMS
-    ]
     status = repo.get_status("jellyfin")
     as_of = (
         status.last_success
@@ -192,7 +174,6 @@ def get_media_shelves(
     return MediaShelvesResult(
         hero=hero,
         recent=newest[:RECENT_COUNT],
-        genres=genres,
         items=sorted(items, key=lambda i: i.title.casefold()),
         total=len(items),
         as_of=as_of,

@@ -44,15 +44,9 @@ class MediaItemOut(BaseModel):
     added: datetime | None
 
 
-class GenreShelfOut(BaseModel):
-    genre: str
-    items: list[MediaItemOut]
-
-
 class MediaShelves(BaseModel):
     hero: MediaItemOut | None
     recent: list[MediaItemOut]
-    genres: list[GenreShelfOut]
     items: list[MediaItemOut]
     total: int
     as_of: datetime
@@ -66,9 +60,6 @@ class MediaShelves(BaseModel):
         return cls(
             hero=out(result.hero) if result.hero else None,
             recent=[out(i) for i in result.recent],
-            genres=[
-                GenreShelfOut(genre=g.genre, items=[out(i) for i in g.items]) for g in result.genres
-            ],
             items=[out(i) for i in result.items],
             total=result.total,
             as_of=result.as_of,

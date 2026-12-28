@@ -218,9 +218,6 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
                 {media?.hero && <MediaHero item={media.hero} />}
                 {media && <MediaRow title="Recently added" items={media.recent} onOpen={setOpen} />}
                 {filmRows}
-                {media?.genres.map((g) => (
-                  <MediaRow key={g.genre} title={g.genre} items={g.items} onOpen={setOpen} />
-                ))}
               </>
             )}
           </>

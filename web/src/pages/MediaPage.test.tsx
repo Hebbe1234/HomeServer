@@ -25,7 +25,6 @@ function item(id: string, title: string, extra: Partial<MediaItem> = {}): MediaI
 const SHELVES: MediaShelves = {
   hero: item("a".repeat(32), "Perfect Days", { overview: "A Tokyo cleaner finds beauty." }),
   recent: [item("a".repeat(32), "Perfect Days"), item("b".repeat(32), "No Poster", { has_poster: false })],
-  genres: [{ genre: "Drama", items: [item("a".repeat(32), "Perfect Days")] }],
   items: [
     item("a".repeat(32), "Perfect Days"),
     item("b".repeat(32), "No Poster", { has_poster: false, genres: ["Comedy"] }),
@@ -51,7 +50,7 @@ function answer(status: number, body: unknown) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("MediaPage", () => {
-  it("shows the hero, the recent row and a genre row", async () => {
+  it("shows the hero, the recent row, with no per-genre rows", async () => {
     answer(200, SHELVES);
     render(<MediaPage />);
     const hero = await screen.findByRole("region", { name: "Featured" });
@@ -59,7 +58,7 @@ describe("MediaPage", () => {
     expect(within(hero).getByText("A Tokyo cleaner finds beauty.")).toBeInTheDocument();
     expect(within(hero).getByText("Film · 2020 · 2 h 4 min · PG")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Recently added" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Drama" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Drama" })).not.toBeInTheDocument();
   });
 
   it("loads posters lazily through the hub and shows a placeholder when there is none", async () => {
@@ -140,7 +139,7 @@ describe("MediaPage", () => {
     answer(200, SHELVES);
     const user = userEvent.setup();
     render(<MediaPage />);
-    const row = await screen.findByRole("region", { name: "Drama" });
+    const row = await screen.findByRole("region", { name: "Recently added" });
     await user.click(within(row).getByRole("button", { name: /Perfect Days/ }));
     const dialog = screen.getByRole("dialog", { name: "Perfect Days" });
     expect(within(dialog).getByText("A plot.")).toBeInTheDocument();
@@ -153,7 +152,7 @@ describe("MediaPage", () => {
     answer(200, SHELVES);
     const user = userEvent.setup();
     render(<MediaPage />);
-    const row = await screen.findByRole("region", { name: "Drama" });
+    const row = await screen.findByRole("region", { name: "Recently added" });
     await user.click(within(row).getByRole("button", { name: /Perfect Days/ }));
     const dialog = screen.getByRole("dialog");
     const close = within(dialog).getByRole("button", { name: "Close" });
