@@ -1,3 +1,5 @@
+import { useId, useState } from "react";
+
 export type TypeFilter = "all" | "movie" | "series";
 
 interface Props {
@@ -16,8 +18,10 @@ const TYPES: { id: TypeFilter; label: string }[] = [
   { id: "series", label: "Series" },
 ];
 
-/** Search box, type switch and genre chips. */
+/** Search box, type switch and a Genre button that opens the genre chips. */
 export function MediaFilters({ query, onQuery, type, onType, genres, genre, onGenre }: Props) {
+  const [open, setOpen] = useState(false);
+  const genresId = useId();
   return (
     <div className="media-filters">
       <input
@@ -34,11 +38,32 @@ export function MediaFilters({ query, onQuery, type, onType, genres, genre, onGe
             {t.label}
           </button>
         ))}
+        {genres.length > 0 && (
+          <button
+            type="button"
+            className="media-chip"
+            aria-pressed={genre !== null}
+            aria-expanded={open}
+            aria-controls={genresId}
+            onClick={() => setOpen(!open)}
+          >
+            {genre === null ? "Genre" : `Genre: ${genre}`}
+          </button>
+        )}
       </div>
       {genres.length > 0 && (
-        <div className="media-chips" role="group" aria-label="Genre">
+        <div id={genresId} className="media-chips" role="group" aria-label="Genre" hidden={!open}>
           {genres.map((g) => (
-            <button key={g} type="button" className="media-chip" aria-pressed={genre === g} onClick={() => onGenre(genre === g ? null : g)}>
+            <button
+              key={g}
+              type="button"
+              className="media-chip"
+              aria-pressed={genre === g}
+              onClick={() => {
+                onGenre(genre === g ? null : g);
+                setOpen(false);
+              }}
+            >
               {g}
             </button>
           ))}
