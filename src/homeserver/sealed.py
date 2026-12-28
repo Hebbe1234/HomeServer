@@ -2,7 +2,7 @@
 before it starts.
 
 Pure logic, no I/O. `free_evenings` keeps the evenings with nothing in the calendar and no early
-start the next morning; `pick` ranks the events that start in them with the quest ranking and
+start the next morning; `pick` ranks the events that start in them with the shared ranking and
 returns the best plus two alternatives.
 """
 
@@ -12,17 +12,16 @@ from datetime import date, datetime, time, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
-from homeserver.queries import TasteProfile
-from homeserver.quest import (
+from homeserver.event_picker import (
     DEFAULT_TZ,
     EVENING,
-    QUEST_KINDS,
-    PastQuest,
-    Quest,
+    PICK_KINDS,
+    Candidate,
     Slot,
     parse_iso,
-    rank_quests,
+    rank_events,
 )
+from homeserver.queries import TasteProfile
 from homeserver.sources.whats_on.event import Event
 from homeserver.sources.whats_on.seen import normalize_title
 
@@ -45,8 +44,8 @@ class _CalendarEvent(Protocol):
 
 @dataclass(frozen=True)
 class SealedPick:
-    pick: Quest
-    alternatives: tuple[Quest, ...]
+    pick: Candidate
+    alternatives: tuple[Candidate, ...]
     evening: date
     reveal_at: datetime
 
@@ -114,10 +113,8 @@ def pick(
     free: Sequence[Slot],
     today: date,
     taste: TasteProfile | None = None,
-    history: Sequence[PastQuest] = (),
-    kinds: Sequence[str] = QUEST_KINDS,
+    kinds: Sequence[str] = PICK_KINDS,
     tz: ZoneInfo = DEFAULT_TZ,
-    done_titles: Iterable[str] = (),
     kind_bonus: Mapping[str, float] | None = None,
 ) -> SealedPick | None:
     """The best event starting in a free evening plus two alternatives (distinct titles), or None.
@@ -125,12 +122,12 @@ def pick(
     `reveal_at` is two hours before the pick starts. Evenings before `today` are ignored.
     """
     slots = [s for s in free if s.start.astimezone(tz).date() >= today]
-    ranked = rank_quests(slots, candidates, taste, {}, history, kinds, tz, done_titles, kind_bonus)
+    ranked = rank_events(slots, candidates, taste, {}, kinds, tz, kind_bonus)
     if not ranked:
         return None
     best = ranked[0]
     seen = {normalize_title(best.event.title)}
-    alternatives: list[Quest] = []
+    alternatives: list[Candidate] = []
     for q in ranked[1:]:
         title = normalize_title(q.event.title)
         if title in seen:

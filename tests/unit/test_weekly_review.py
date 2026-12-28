@@ -23,7 +23,6 @@ class FakeRepo:
     def __init__(self, records: list[Record], success: dict[str, datetime]) -> None:
         self._records = records
         self._success = success
-        self.quests: list[Any] = []
         self.papercuts: list[Any] = []
         self.slow_drives: list[Any] = []
         self.climate: list[Any] = []
@@ -96,13 +95,6 @@ class FakeRepo:
     def list_fresh_start_offers(self) -> list[Any]:
         return []
 
-    def list_quests_between(self, start: datetime, end: datetime) -> list[Any]:
-        return [q for q in self.quests if start <= q.created_at < end or start <= q.starts_at < end]
-
-    def last_went_quest(self, before: datetime) -> Any:
-        went = [q for q in self.quests if q.status == "went" and q.starts_at < before]
-        return max(went, key=lambda q: q.starts_at, default=None)
-
     def list_new_captures_before(self, before: datetime) -> list[Any]:
         return []
 
@@ -143,7 +135,6 @@ def _review(
     now: datetime = NOW,
     fetched: bool = True,
     settings: Settings = SETTINGS,
-    quests: list[Any] | None = None,
     people: list[Any] | None = None,
     climate: list[Any] | None = None,
     papercuts: list[Any] | None = None,
@@ -157,7 +148,6 @@ def _review(
         else {}
     )
     repo = FakeRepo(records, success)
-    repo.quests = quests or []
     repo.people = people or []
     repo.climate = climate or []
     repo.papercuts = papercuts or []
@@ -587,38 +577,6 @@ def test_forecast_line_names_the_best_model_once_there_is_enough_data() -> None:
 def test_forecast_line_absent_before_enough_data() -> None:
     assert _review(_forecast_records(5)).forecast_line is None
     assert _review([]).forecast_line is None
-
-
-def _quest(status: str, day: int, title: str = "Kunsten late opening") -> Any:
-    at = datetime(2026, 11, day, 18, 30, tzinfo=UTC)
-    created = at - timedelta(days=3) if day < 20 else at
-    return SimpleNamespace(status=status, title=title, starts_at=at, created_at=created)
-
-
-def test_quest_line_counts_done_this_month_with_last_stamp() -> None:
-    quests = [
-        _quest("went", 5, "Old one"),
-        _quest("went", 12),
-        _quest("expired", 15),
-        _quest("went", 19, "Dune"),
-    ]
-    assert (
-        _review([], quests=quests).quest_line
-        == "Quests done this month: 3 (last stamp: Dune, 19 Nov)"
-    )
-
-
-def test_quest_line_zero_done_but_proposed_is_shown() -> None:
-    line = _review([], quests=[_quest("expired", 15)]).quest_line
-    assert line == "Quests done this month: 0"
-
-
-def test_quest_line_omitted_without_quests() -> None:
-    assert _review([]).quest_line is None
-
-
-def test_quest_line_ignores_quests_after_the_week() -> None:
-    assert _review([], quests=[_quest("went", 24)]).quest_line is None
 
 
 def _cut(day: int, month: int = 11, card: str = "weather") -> Any:

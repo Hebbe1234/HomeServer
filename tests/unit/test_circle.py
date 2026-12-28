@@ -81,7 +81,7 @@ from homeserver.circle import (  # noqa: E402
     slot_label,
     weeks_label,
 )
-from homeserver.quest import Slot  # noqa: E402
+from homeserver.event_picker import Slot  # noqa: E402
 
 TZ = ZoneInfo("Europe/Copenhagen")
 

@@ -18,9 +18,9 @@ from zoneinfo import ZoneInfo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.daykind import holiday_days
+from homeserver.event_picker import Slot, free_slots
 from homeserver.gaps import incomplete_days, incomplete_note
 from homeserver.queries import get_tasks, list_events
-from homeserver.quest import Slot, free_slots
 from homeserver.rhythms import (
     _LOOKBACK,
     MIN_INTERVAL_DAYS,

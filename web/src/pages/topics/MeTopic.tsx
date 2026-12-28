@@ -5,7 +5,6 @@ import { CircleNote } from "../../components/CircleNote";
 import { GarminNote } from "../../components/GarminNote";
 import { HorizonNote } from "../../components/HorizonNote";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
-import { QuestCard } from "../../components/QuestCard";
 import { RhythmNote } from "../../components/RhythmNote";
 import { TrackedCard } from "../../components/TrackedCard";
 import { TripwireNote } from "../../components/TripwireNote";
@@ -21,7 +20,6 @@ import { useGarmin } from "../../hooks/useGarmin";
 import { useGuest } from "../../hooks/useGuest";
 import { useHorizon } from "../../hooks/useHorizon";
 import { useNow } from "../../hooks/useNow";
-import { useQuest } from "../../hooks/useQuest";
 import { useRhythms } from "../../hooks/useRhythms";
 import { useToday } from "../../hooks/useToday";
 import { useWeekMargin } from "../../hooks/useWeekMargin";
@@ -40,7 +38,6 @@ export default function MeTopic() {
   const welfare = useWelfare();
   const birthdays = useBirthdays();
   const weekMargin = useWeekMargin();
-  const quest = useQuest();
   const worthIt = useWorthIt();
   const horizon = useHorizon();
   const engagement = useEngagement();
@@ -109,9 +106,6 @@ export default function MeTopic() {
           <HorizonNote horizon={horizon} today={isoDate(now)} />
         </TrackedCard>
       )}
-      <TrackedCard id="quest">
-        <QuestCard state={quest} />
-      </TrackedCard>
       {shown("worth-it") && (
         <TrackedCard id="worth-it">
           <WorthItCard card={worthIt} />

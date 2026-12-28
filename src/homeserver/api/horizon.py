@@ -5,16 +5,14 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
-from sqlalchemy import select
 
 from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.horizon import Horizon, HorizonItem, HorizonPick, build_horizon
+from homeserver.horizon import Horizon, HorizonItem, build_horizon
+from homeserver.horizon_suggestions import HorizonSuggestion, horizon_suggestions
 from homeserver.library_events import get_library_horizon_picks
 from homeserver.queries import list_events
-from homeserver.quest_state import HorizonSuggestion, horizon_suggestions
-from homeserver.store.models import QuestRow
 from homeserver.store.repo import Repository
 
 logger = logging.getLogger(__name__)
@@ -81,13 +79,9 @@ def build_horizon_body(repo: Repository, settings: Settings, clock: Clock) -> di
     now = clock.now()
     tz = ZoneInfo(settings.timezone)
     snapshot = list_events(repo, settings, clock)
-    stmt = select(QuestRow).where(QuestRow.status == "accepted", QuestRow.starts_at >= now)
-    picks = [
-        HorizonPick(row.title, row.starts_at.astimezone(tz).date())
-        for row in repo.session.scalars(stmt)
-    ]
+    picks = []
     try:
-        picks += get_library_horizon_picks(repo, settings, clock)
+        picks = get_library_horizon_picks(repo, settings, clock)
     except Exception:  # optional garnish: the horizon works without library events
         logger.warning("horizon: library events failed", exc_info=True)
     horizon = build_horizon(
@@ -104,7 +98,7 @@ def build_horizon_body(repo: Repository, settings: Settings, clock: Clock) -> di
 
 @router.get("/horizon")
 def horizon(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> HorizonOut:
-    """The next things to look forward to (keyword calendar events, birthdays, accepted
-    quests) and whether the horizon is empty."""
+    """The next things to look forward to (keyword calendar events, birthdays, library
+    events) and whether the horizon is empty."""
     body = build_horizon_body(repo, request.app.state.settings, request.app.state.clock)
     return HorizonOut.model_validate(body)

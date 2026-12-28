@@ -2489,7 +2489,6 @@ class BriefResult:
     commute: BriefCommute | None = None
     birthdays: list[BriefBirthday] = field(default_factory=list)  # today and the next 3 days
     sky: str | None = None  # tonight's sky line, only when there is something to show
-    quest: str | None = None  # open side quest line, only on a quest day
     dossier_lines: list[str] = field(default_factory=list)  # evening: tomorrow's dossier hints
     horizon: "Horizon | None" = None  # None without fresh calendar data
     tripwires: list[str] = field(default_factory=list)  # texts of fired, not yet shown tripwires
@@ -2626,16 +2625,6 @@ def _brief_sky(repo: Repository, settings: Settings, clock: Clock) -> str | None
         clock.now(),
     )
     return sky_line(result, tz)
-
-
-def _brief_quest(repo: Repository, settings: Settings, clock: Clock) -> str | None:
-    from homeserver.quest_state import quest_brief_line  # quest_state imports this module
-
-    try:
-        return quest_brief_line(repo, settings, clock)
-    except Exception:  # optional garnish: never reported as a missing section
-        logger.warning("brief: quest failed", exc_info=True)
-        return None
 
 
 def _brief_errand_walk(repo: Repository, settings: Settings, clock: Clock) -> str | None:
@@ -2833,7 +2822,6 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         commute=extras["commute"],
         birthdays=extras["birthdays"] or [],
         sky=extras["sky"],
-        quest=_brief_quest(repo, settings, clock),
         errand_walk=_brief_errand_walk(repo, settings, clock),
         detour=_brief_detour(repo, settings, clock),
         dossier_lines=_safe_dossier_lines(repo, settings, clock),

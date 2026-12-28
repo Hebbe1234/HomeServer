@@ -3,7 +3,6 @@ import GapsPage from "./GapsPage";
 import GoalsPage, { goalsBadgeCount } from "./GoalsPage";
 import InstapaperPage, { instapaperBadgeCount } from "./InstapaperPage";
 import NetworkPage from "./NetworkPage";
-import QuestsPage from "./QuestsPage";
 import { registerSourcePage } from "./registry";
 import StandingOrdersPage from "./StandingOrdersPage";
 import WeatherPage from "./WeatherPage";
@@ -21,5 +20,4 @@ export function registerSourcePages(): void {
   registerSourcePage({ id: "goals", label: "Goals", Page: GoalsPage, count: goalsBadgeCount });
   registerSourcePage({ id: "gaps", label: "Data completeness", Page: GapsPage });
   registerSourcePage({ id: "standing-orders", label: "Standing orders", Page: StandingOrdersPage });
-  registerSourcePage({ id: "quest", label: "Quests", Page: QuestsPage, entry: "card" });
 }

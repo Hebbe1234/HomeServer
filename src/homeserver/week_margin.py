@@ -3,7 +3,7 @@
 Pure logic apart from `stored_history`. Everything depends only on the arguments (including
 `now`). Waking time is 08:00-22:00 every day; timed events, commute windows (weekdays) and tasks
 block it. All-day events do not block, timed events without a usable end count as 60 minutes,
-overlaps are merged. Parsing and the default task length are shared with the quest picker.
+overlaps are merged. Parsing and the default task length are shared with the event picker.
 """
 
 from collections.abc import Iterable, Sequence
@@ -12,8 +12,8 @@ from datetime import date, datetime, time, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
 
+from homeserver.event_picker import DEFAULT_TZ, TASK_BLOCK, parse_iso
 from homeserver.queries import GRAVEYARD_THRESHOLD
-from homeserver.quest import DEFAULT_TZ, TASK_BLOCK, parse_iso
 from homeserver.rhythms import OVERDUE_RATIO, titles_match
 from homeserver.store.repo import Repository
 

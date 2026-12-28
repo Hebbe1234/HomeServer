@@ -1,7 +1,7 @@
 """Horizon: the next "nice" things to look forward to, and whether there are any soon.
 
 Pure logic, no I/O. A nice item is a calendar event whose title contains one of the configured
-keywords, a person's birthday, or a pick the caller passes in (e.g. an accepted quest). The
+keywords, a person's birthday, or a pick the caller passes in (e.g. a library event). The
 horizon is empty when nothing nice falls within `horizon_empty_days` days (today is day 0, the
 threshold day itself still counts).
 """

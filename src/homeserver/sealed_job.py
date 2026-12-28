@@ -15,9 +15,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
+from homeserver.event_picker import Candidate, event_ref
 from homeserver.queries import get_taste_profile, get_whats_on, list_events
-from homeserver.quest import Quest
-from homeserver.quest_state import _done_titles, _history, event_ref
 from homeserver.sealed import SealedPick, free_evenings, kind_bonus, pick
 from homeserver.sources.whats_on.event import Event
 from homeserver.store.db import OpenRepo
@@ -33,7 +32,7 @@ def month_key(now: datetime, tz: ZoneInfo) -> str:
     return now.astimezone(tz).strftime("%Y-%m")
 
 
-def _snapshot(q: Quest) -> dict[str, Any]:
+def _snapshot(q: Candidate) -> dict[str, Any]:
     e = q.event
     return {
         "title": e.title,
@@ -90,9 +89,7 @@ def choose(repo: Repository, settings: Settings, clock: Clock) -> SealedPick | N
         evenings,
         today,
         taste=get_taste_profile(repo, settings, clock, "film"),
-        history=_history(repo),
         tz=tz,
-        done_titles=_done_titles(repo),
         kind_bonus=kind_bonus(_rated(repo)),
     )
 
