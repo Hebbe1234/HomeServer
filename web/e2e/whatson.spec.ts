@@ -38,6 +38,7 @@ for (const shape of SHAPES) {
       await expect(page.getByRole("heading", { name: "This weekend" })).toBeVisible();
       await expect(page.getByText("Example Film")).toHaveCount(1); // grouped by film
       await expect(page.getByText("Seen")).toHaveCount(1);
+      await expect(page.getByRole("region", { name: "January 2027" }).getByText("Later Orchestra")).toBeVisible();
       await page.screenshot({ path: `e2e-results/whatson-${shape.name}-${browserName}.png`, fullPage: true });
 
       await page.getByRole("button", { name: "Concert" }).click();

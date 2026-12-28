@@ -2119,6 +2119,10 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.wo-more {
+  margin-top: 1.2em;
+}
+
 .wo-detail {
   color: var(--muted);
   font-size: 0.85em;

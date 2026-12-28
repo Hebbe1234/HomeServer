@@ -91,6 +91,37 @@ describe("WhatsOnView", () => {
   });
 });
 
+describe("Coming up", () => {
+  const later = [
+    ev("concert", "December gig", "2026-12-12T20:00", { venue: "Musikkens Hus" }),
+    ev("theatre", "January play", "2027-01-09T19:00"),
+    ev("theatre", "January play", "2027-01-10T19:00"),
+    ev("concert", "March gig", "2027-03-05T20:00"),
+  ];
+
+  it("lists later shows under month headings", () => {
+    render(<WhatsOnView events={later} now={NOW} />);
+    expect(screen.getByRole("heading", { name: "Coming up" })).toBeInTheDocument();
+    const december = within(screen.getByRole("region", { name: "December 2026" }));
+    expect(december.getByRole("link", { name: /December gig/ })).toHaveTextContent("Sat 12 · 20:00");
+    const january = within(screen.getByRole("region", { name: "January 2027" }));
+    expect(january.getByText("+1 more date")).toBeInTheDocument();
+  });
+
+  it("holds back months after the second until asked", () => {
+    render(<WhatsOnView events={later} now={NOW} />);
+    expect(screen.queryByText("March gig")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show later months" }));
+    expect(screen.getByText("March gig")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show later months" })).toBeNull();
+  });
+
+  it("is left out when there is nothing later", () => {
+    render(<WhatsOnView events={EVENTS} now={NOW} />);
+    expect(screen.queryByRole("heading", { name: "Coming up" })).toBeNull();
+  });
+});
+
 function serve(body: unknown, status = 200) {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
 }

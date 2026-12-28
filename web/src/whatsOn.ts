@@ -122,3 +122,47 @@ export function buildLayout(events: WhatsOnEvent[], chip: Chip, today: string): 
 function nextSunday(today: string): string {
   return addDays(today, (7 - weekday(today)) % 7);
 }
+
+export interface ComingEntry {
+  title: string;
+  venue: string;
+  date: string; // first date, YYYY-MM-DD
+  time: string;
+  url: string | null;
+  free: boolean;
+  more: number; // later dates of the same show
+}
+
+export interface MonthSection {
+  month: string; // YYYY-MM
+  entries: ComingEntry[];
+}
+
+/** Concerts and theatre after the seven-day window: each show once, on its first date, by month. */
+export function buildComingUp(events: WhatsOnEvent[], chip: Chip, today: string): MonthSection[] {
+  const last = addDays(today, WINDOW_DAYS - 1);
+  const shows = new Map<string, ComingEntry>();
+  const thisWeek = new Set<string>();
+  const upcoming = events
+    .filter((e) => e.kind === "concert" || e.kind === "theatre")
+    .filter((e) => (chip === "all" || chip === e.kind) && e.start.slice(0, 10) >= today)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  for (const e of upcoming) {
+    const key = JSON.stringify([e.title.toLowerCase(), e.venue]);
+    const date = e.start.slice(0, 10);
+    if (date <= last) thisWeek.add(key);
+    if (thisWeek.has(key)) continue;
+    const show = shows.get(key);
+    if (show) show.more += 1;
+    else {
+      const time = e.start.slice(11, 16);
+      shows.set(key, { title: e.title, venue: e.venue, date, time, url: e.url, free: e.free, more: 0 });
+    }
+  }
+  const months = new Map<string, ComingEntry[]>();
+  for (const show of shows.values()) {
+    const month = show.date.slice(0, 7);
+    months.set(month, [...(months.get(month) ?? []), show]);
+  }
+  return [...months].map(([month, entries]) => ({ month, entries }));
+}
