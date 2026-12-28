@@ -100,6 +100,10 @@ export default function YnabPage() {
             )}
           </section>
 
+          <div className="ynab-grid">
+            <WishDrawer wishes={wishes} today={isoDate(now)} add={addWish} refresh={refreshWishes} />
+          </div>
+
           {inflation && (
             <p className="ynab-inflation" aria-label="Personal inflation">
               {inflation}
@@ -209,7 +213,6 @@ export default function YnabPage() {
                 </ul>
               )}
             </section>
-            <WishDrawer wishes={wishes} today={isoDate(now)} add={addWish} refresh={refreshWishes} />
           </div>
         </>
       )}

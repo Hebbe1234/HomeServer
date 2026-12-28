@@ -267,6 +267,15 @@ describe("YnabPage cooling-off drawer", () => {
     expect(screen.getByLabelText("Saved by waiting")).toBeInTheDocument();
   });
 
+  it("puts the drawer above the category groups so adding does not need a long scroll", async () => {
+    serveBoth({ cooling_off_days: 14, saved_total: 0, open: [], decided: [] });
+    render(<YnabPage />);
+    const drawer = await screen.findByLabelText("Cooling-off drawer");
+    const group = screen.getAllByRole("region").find((r) => r.getAttribute("aria-label") === "Accounts");
+    expect(group).toBeDefined();
+    expect(drawer.compareDocumentPosition(group as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("leaves the section out when the hub has no drawer", async () => {
     serve(budget());
     render(<YnabPage />);
