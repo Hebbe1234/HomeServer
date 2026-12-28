@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { postContrarianVerdict } from "../api/contrarian";
 import { decideShelfTrim } from "../api/shelfTrim";
-import { fetchFilms, type Film, type Films } from "../api/films";
+import { addToRadarr, fetchFilms, type Film, type Films, type WatchlistFilm } from "../api/films";
 import { fetchStreamingNow, type StreamingNow } from "../api/streaming";
 import { ContrarianCard } from "../components/ContrarianCard";
 import { ShelfTrimCard } from "../components/ShelfTrimCard";
@@ -31,23 +31,77 @@ export function dedupeFilms(films: Film[]): Film[] {
   });
 }
 
+function whereToWatch(f: WatchlistFilm): string {
+  const mine = [...(f.on_shelf ? ["On your shelf"] : []), ...f.services];
+  if (mine.length > 0) return mine.join(" · ");
+  if (!f.checked) return "Not checked on streaming";
+  const elsewhere = f.other_services.length > 0 ? ` · elsewhere: ${f.other_services.join(", ")}` : "";
+  return `Not on your services${elsewhere}`;
+}
+
+function WatchlistItem({ film, onAdd }: { film: WatchlistFilm; onAdd?: ((link: string) => Promise<void>) | undefined }) {
+  const [state, setState] = useState<"idle" | "adding" | "added">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const wanted = !film.on_shelf && film.services.length === 0 && !film.in_radarr && film.link !== "";
+
+  function add() {
+    if (!onAdd) return;
+    setState("adding");
+    setError(null);
+    onAdd(film.link).then(
+      () => setState("added"),
+      (e: unknown) => {
+        setState("idle");
+        setError(e instanceof Error ? e.message : "could not add");
+      },
+    );
+  }
+
+  return (
+    <li className="lib-item">
+      <h3 className="lib-item-title">
+        {film.link ? (
+          <a href={film.link} target="_blank" rel="noreferrer">
+            {film.title}
+          </a>
+        ) : (
+          film.title
+        )}
+        {film.year != null && <span className="films-year"> ({film.year})</span>}
+      </h3>
+      <p>{whereToWatch(film)}</p>
+      {film.in_radarr && !film.on_shelf && <p>In Radarr</p>}
+      {state === "added" && <p>Added to Radarr</p>}
+      {wanted && onAdd && state !== "added" && (
+        <button type="button" onClick={add} disabled={state === "adding"}>
+          {state === "adding" ? "Adding…" : "Add to Radarr"}
+        </button>
+      )}
+      {error && <p role="alert">Not added: {error}</p>}
+    </li>
+  );
+}
+
 export function FilmsView({
   films,
   now,
   streaming,
   trim,
+  onAdd,
 }: {
   films: Films;
   now: Date;
   streaming?: StreamingNow | null;
   trim?: ReactNode;
+  onAdd?: (link: string) => Promise<void>;
 }) {
+  const watchlist = films.watchlist ?? [];
   const entries = dedupeFilms(films.films);
   const counts = new Map(films.monthly_counts.map((m) => [m.month, m.count]));
   const max = Math.max(1, ...counts.values());
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
   return (
-    <SourcePage label="Films" updatedAt={films.as_of} now={now} stale={films.stale} empty={entries.length === 0}>
+    <SourcePage label="Films" updatedAt={films.as_of} now={now} stale={films.stale} empty={entries.length === 0 && watchlist.length === 0}>
       {trim}
       <p className="lib-summary">
         {total} film{total === 1 ? "" : "s"} in {films.year}
@@ -72,6 +126,16 @@ export function FilmsView({
             ))}
           </ul>
           <p className="films-attribution">{streaming.attribution}</p>
+        </section>
+      )}
+      {watchlist.length > 0 && (
+        <section className="lib-section" aria-labelledby="films-watchlist">
+          <h2 id="films-watchlist">Watchlist ({watchlist.length})</h2>
+          <ul className="lib-list">
+            {watchlist.map((f) => (
+              <WatchlistItem key={f.link || f.title} film={f} onAdd={films.can_add ? onAdd : undefined} />
+            ))}
+          </ul>
         </section>
       )}
       <section className="lib-section" aria-labelledby="films-months">
@@ -149,7 +213,7 @@ export function FilmsPage() {
         <ShelfTrimCard trim={shelfTrim} onDecide={(key, decision, confirm) => decideShelfTrim(key, decision, confirm)} />
       </>
     );
-    return <FilmsView films={films} now={now} streaming={streaming} trim={trim} />;
+    return <FilmsView films={films} now={now} streaming={streaming} trim={trim} onAdd={addToRadarr} />;
   }
   return <SourcePage label="Films" now={now} error={failed} empty={false} />;
 }

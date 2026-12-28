@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Annotated, Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
@@ -9,6 +10,14 @@ from homeserver.ark import ark_link
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import FilmsResult, get_films
+from homeserver.rainy_stockpile_state import radarr_service
+from homeserver.sources.arr.client import (
+    ArrFetchError,
+    lookup_movie,
+    lookup_title,
+    request_movie,
+    usual_profile,
+)
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -36,6 +45,21 @@ class MonthCount(BaseModel):
     count: int
 
 
+class WatchlistOut(BaseModel):
+    title: str
+    year: int | None
+    link: str
+    services: list[str]
+    other_services: list[str]
+    checked: bool
+    on_shelf: bool
+    in_radarr: bool
+
+
+class AddRequest(BaseModel):
+    link: str  # the watchlist film's Letterboxd URI
+
+
 class Films(BaseModel):
     films: list[FilmOut]
     monthly_counts: list[MonthCount]
@@ -43,6 +67,8 @@ class Films(BaseModel):
     average_rating: float | None
     as_of: datetime
     stale: bool
+    watchlist: list[WatchlistOut] = []
+    can_add: bool = False  # Radarr is configured
 
     @classmethod
     def from_result(cls, result: FilmsResult) -> "Films":
@@ -53,6 +79,7 @@ class Films(BaseModel):
             average_rating=result.average_rating,
             as_of=result.as_of,
             stale=result.stale,
+            watchlist=[WatchlistOut(**vars(w)) for w in result.watchlist],
         )
 
 
@@ -66,6 +93,7 @@ def build_films(repo: Repository, settings: Settings, clock: Clock, days: int) -
     if result is None:
         return None
     body = Films.from_result(result)
+    body.can_add = radarr_service(settings) is not None
     for film in body.films[:MAX_ARK_FILMS]:
         film.ark_url = ark_link(settings.ark_url, film.title, "en")
     return body
@@ -86,3 +114,52 @@ def films(
     if body is None:
         raise HTTPException(status_code=404, detail="no film data yet")
     return body
+
+
+@router.post("/films/watchlist/add")
+async def add_to_radarr(
+    request: Request, wanted: AddRequest, repo: Annotated[Repository, Depends(get_repo)]
+) -> dict[str, str]:
+    """Add one watchlist film to Radarr and search for it. Safe to repeat."""
+    settings: Settings = request.app.state.settings
+    service = radarr_service(settings)
+    if service is None:
+        raise HTTPException(status_code=503, detail="radarr is not configured")
+    film = next(
+        (
+            r.payload
+            for r in repo.list_records("letterboxd", "film_watchlist")
+            if wanted.link and r.payload.get("link") == wanted.link
+        ),
+        None,
+    )
+    if film is None:
+        raise HTTPException(status_code=404, detail="that film is not on the watchlist")
+    tmdb_id = next(
+        (
+            r.payload.get("tmdb_id")
+            for r in repo.list_records("streaming", "film_streaming")
+            if r.external_id == wanted.link
+        ),
+        None,
+    )
+    try:
+        async with httpx.AsyncClient() as client:
+            if isinstance(tmdb_id, int):
+                found = await lookup_movie(client, service, tmdb_id)
+            else:
+                found = await lookup_title(client, service, film["title"], film.get("year"))
+                # Never guess: a title search must agree on the year.
+                if found is not None and found.get("year") != film.get("year"):
+                    found = None
+            if found is None or not isinstance(found.get("tmdbId"), int):
+                raise HTTPException(status_code=422, detail="radarr cannot tell which film this is")
+            if found.get("id"):
+                return {"status": "already"}
+            profile_id = settings.rainy_stockpile_quality_profile_id
+            if profile_id is None:
+                profile_id = await usual_profile(client, service)
+            await request_movie(client, service, settings, found["tmdbId"], profile_id=profile_id)
+    except ArrFetchError:
+        raise HTTPException(status_code=502, detail="radarr could not add the film") from None
+    return {"status": "added"}
