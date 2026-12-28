@@ -112,9 +112,6 @@ def test_shelves(settings: Settings, session: Session, clock: FixedClock) -> Non
     # newest overall lacks a plot, next newest lacks a poster: hero is the newest usable item
     assert r.hero is not None and r.hero.title == "Drama 1"
     assert [i.title for i in r.recent][:3] == ["Newest No Plot", "Lonely Comedy", "Drama 1"]
-    # Comedy has 2 items (< 3) so only Drama gets a shelf, sorted by title
-    assert [g.genre for g in r.genres] == ["Drama"]
-    assert [i.title for i in r.genres[0].items] == ["Drama 1", "Drama 2", "Drama 3", "Drama 4"]
 
 
 def test_items_lists_every_title_sorted(
@@ -124,19 +121,8 @@ def test_items_lists_every_title_sorted(
         media(session, n, f"Film {n:02d}", genres=["Action"])
     session.flush()
     r = get_media_shelves(Repository(session), settings, clock)
-    assert r is not None and len(r.items) == 15 and len(r.genres[0].items) == 12
+    assert r is not None and len(r.items) == 15
     assert [i.title for i in r.items] == sorted(i.title for i in r.items)
-
-
-def test_genre_shelf_capped_at_twelve(
-    settings: Settings, session: Session, clock: FixedClock
-) -> None:
-    for n in range(1, 16):
-        media(session, n, f"Film {n:02d}", genres=["Action"])
-    session.flush()
-    r = get_media_shelves(Repository(session), settings, clock)
-    assert r is not None and len(r.genres[0].items) == 12
-    assert len(r.recent) == 15
 
 
 def test_stale_after_max_age(settings: Settings, session: Session, clock: FixedClock) -> None:
@@ -160,7 +146,7 @@ def test_api_media_returns_shelves(app: FastAPI, session: Session) -> None:
     seed(session)
     body = TestClient(app, base_url="http://localhost").get("/media").json()
     assert body["hero"]["id"] == mid(1)
-    assert body["genres"][0]["genre"] == "Drama"
+    assert "genres" not in body
     assert body["total"] == 6 and body["stale"] is False
 
 
