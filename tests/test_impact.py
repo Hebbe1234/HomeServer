@@ -110,3 +110,16 @@ def test_cli_unknown_exits_3(tmp_path: Path) -> None:
     code, out = _run([], ["pyproject.toml"], tmp_path / "missing.json")
     assert code == 3
     assert "unknown: run the full suite" in out
+
+
+def test_hub_impacted_outside_a_git_repo_says_so_instead_of_crashing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+    assert hubctl.main(["impacted"]) == hubctl.EXIT_CONFIG
+
+    err = capsys.readouterr().err
+    assert "git repository" in err
+    assert len(err.splitlines()) <= 3

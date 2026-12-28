@@ -324,7 +324,16 @@ def run_impacted(args: argparse.Namespace, env: dict[str, str], git_diff: Any) -
         )
         return EXIT_OK
     map_path = args.map or (Path(env["HUB_IMPACT_MAP"]) if env.get("HUB_IMPACT_MAP") else None)
-    res = impacted(git_diff(args.base), load_map(map_path) if map_path else None)
+    try:
+        changed = git_diff(args.base)
+    except (OSError, subprocess.CalledProcessError):
+        print(
+            f"hub impacted: cannot diff against {args.base}. Run it inside a git repository"
+            " (your HomeServer checkout) that has that base.",
+            file=sys.stderr,
+        )
+        return EXIT_CONFIG
+    res = impacted(changed, load_map(map_path) if map_path else None)
     for t in res.tests:
         print(t)
     for p in res.python_paths:
