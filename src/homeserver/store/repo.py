@@ -533,6 +533,15 @@ class Repository:
         )
         return [Record(r.source, r.kind, r.external_id, r.payload, r.observed_at) for r in rows]
 
+    def delete_records_except(self, source: str, kind: str, keep: set[str]) -> None:
+        self.session.execute(
+            delete(RecordRow).where(
+                RecordRow.source == source,
+                RecordRow.kind == kind,
+                RecordRow.external_id.not_in(keep),
+            )
+        )
+
     def delete_records_before(self, source: str, kind: str, before: datetime) -> int:
         """Delete the records of a source and kind observed before `before`."""
         result = self._session.execute(

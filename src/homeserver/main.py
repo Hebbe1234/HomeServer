@@ -208,6 +208,8 @@ from homeserver.sources.instapaper.source import InstapaperSource
 from homeserver.sources.jellyfin.source import JellyfinSource
 from homeserver.sources.letterboxd.import_csv import WatchlistEntry
 from homeserver.sources.letterboxd.source import LetterboxdSource
+from homeserver.sources.letterboxd.watchlist import MARKER_KIND, WatchlistSource
+from homeserver.sources.letterboxd.watchlist import State as WatchlistState
 from homeserver.sources.library import build_library_client
 from homeserver.sources.library.source import LibrarySource
 from homeserver.sources.line.download import make_line_download_job
@@ -407,6 +409,10 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.letterboxd_max_age_minutes,
             )
         )
+        if open_repo is not None:
+            registry.register(
+                WatchlistSource(settings.letterboxd_user, _watchlist_state_reader(open_repo))
+            )
     if settings.jellyfin_url is not None and settings.jellyfin_api_key is not None:
         registry.register(
             JellyfinSource(
@@ -751,6 +757,19 @@ def _garmin_known_reader(open_repo: OpenRepo | None) -> Callable[[], Known]:
             days = {r.external_id for r in repo.list_records("garmin", "daily_summary")}
             return Known(
                 has_activities=repo.latest_record("garmin", "activity") is not None, days=days
+            )
+
+    return read
+
+
+def _watchlist_state_reader(open_repo: OpenRepo) -> Callable[[], WatchlistState]:
+    def read() -> WatchlistState:
+        with open_repo() as repo:
+            marker = repo.list_records("letterboxd", MARKER_KIND)
+            films = repo.list_records("letterboxd", "film_watchlist")
+            return (
+                marker[0].observed_at if marker else None,
+                {r.external_id: r.observed_at for r in films},
             )
 
     return read

@@ -109,6 +109,10 @@ async def run_source(source: Source, repo: "Repository", clock: "Clock") -> bool
     def store(records: list[Record]) -> None:
         for record in records:
             repo.upsert_record(record)
+        # A source whose records are a whole list may drop what left it, in the same transaction.
+        prune = getattr(source, "prune", None)
+        if prune is not None:
+            prune(repo, records)
         repo.mark_success(source.name, clock.now())
         # A source that served part of its data may report what failed; it shows as last_error
         # while last_success stays current.

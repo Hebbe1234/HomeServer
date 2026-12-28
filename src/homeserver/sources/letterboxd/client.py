@@ -38,6 +38,10 @@ class FilmEntry:
     link: str
 
 
+def valid_username(username: str) -> bool:
+    return _USERNAME_RE.match(username) is not None
+
+
 async def fetch_diary(client: httpx.AsyncClient, username: str) -> list[FilmEntry]:
     """Diary entries from the user's public RSS feed, newest first as delivered."""
     if not _USERNAME_RE.match(username):
