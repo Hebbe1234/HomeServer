@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import FastAPI
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -1110,6 +1111,7 @@ def create_app(
         mcp_tools=lambda: mcp,
         limiter=limiter,
     )
+    app.add_middleware(GZipMiddleware, minimum_size=1000)  # phones load over slow links
     app.add_middleware(SecurityHeadersMiddleware)  # outermost: also on 401/403/429 and 400s
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=resolved.allowed_host_list)
     app.state.settings = resolved

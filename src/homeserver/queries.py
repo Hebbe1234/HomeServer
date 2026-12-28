@@ -6,8 +6,10 @@ import statistics
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
+from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
+from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo
 
 from homeserver.agent_gate import WEEK, BudgetVerdict, UsageBucket, budget_verdict
@@ -198,6 +200,73 @@ def _is_hidden(task: dict[str, Any], hidden_label: str) -> bool:
     return bool(wanted) and any(str(x).casefold() == wanted for x in task.get("labels", []))
 
 
+@dataclass
+class _DueHistory:
+    """What the walk over the task snapshots has learned so far."""
+
+    mark: tuple[str, datetime] | None = None  # (external_id, observed_at) of the last one added
+    last_due: dict[str, str] = field(default_factory=dict)
+    first_seen: dict[str, datetime] = field(default_factory=dict)
+    moves: dict[str, int] = field(default_factory=dict)
+    recurring: set[str] = field(default_factory=set)
+
+    def copy(self) -> "_DueHistory":
+        return _DueHistory(
+            self.mark,
+            dict(self.last_due),
+            dict(self.first_seen),
+            dict(self.moves),
+            set(self.recurring),
+        )
+
+    def add(self, record: Record) -> None:
+        for t in record.payload["tasks"]:
+            task_id = t["id"]
+            self.first_seen.setdefault(task_id, record.observed_at.astimezone(UTC))
+            if t.get("recurring"):
+                self.recurring.add(task_id)
+            due = (t.get("due") or "")[:10]
+            if not due:
+                continue
+            if task_id in self.last_due and due > self.last_due[task_id]:
+                self.moves[task_id] = self.moves.get(task_id, 0) + 1
+            self.last_due[task_id] = due
+        self.mark = (record.external_id, record.observed_at)
+
+
+# One history per database, of every snapshot but the newest, so a request reads only what was added
+# since the last one. The newest is added to a copy each time: the hub edits it in place.
+_due_histories: "WeakKeyDictionary[object, _DueHistory]" = WeakKeyDictionary()
+_due_history_lock = Lock()
+
+
+def _due_history(repo: Repository) -> tuple[_DueHistory, Record] | None:
+    """The history of all snapshots, and the newest one; None when there is none."""
+    # Test doubles without a database get no caching.
+    get_bind = getattr(getattr(repo, "session", None), "get_bind", None)
+    bind = get_bind() if get_bind else None
+    with _due_history_lock:
+        history = _due_histories.get(bind) if bind is not None else None
+        records: list[Record] = []
+        if history is not None and history.mark is not None:
+            records = repo.list_records("todoist", "task_snapshot", since=history.mark[1])
+        if history and records and (records[0].external_id, records[0].observed_at) == history.mark:
+            added = records[1:-1]
+        else:
+            history = _DueHistory()
+            records = repo.list_records("todoist", "task_snapshot")
+            added = records[:-1]
+        if not records:
+            return None
+        for record in added:
+            history.add(record)
+        if bind is not None:
+            _due_histories[bind] = history
+        everything = history.copy()
+    everything.add(records[-1])
+    return everything, records[-1]
+
+
 def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDriftResult | None:
     """Per active task: how often its due day moved later, walking the snapshot history.
 
@@ -206,26 +275,13 @@ def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDr
     and tasks missing from the latest snapshot (completed or removed) are not listed. None when
     there is no snapshot yet.
     """
-    snapshots = repo.list_records("todoist", "task_snapshot")
-    if not snapshots:
+    found = _due_history(repo)
+    if found is None:
         return None
-    latest = snapshots[-1]
-    last_due: dict[str, str] = {}
-    first_seen: dict[str, datetime] = {}
-    moves: dict[str, int] = {}
-    recurring: set[str] = set()
-    for record in snapshots:
-        for t in record.payload["tasks"]:
-            task_id = t["id"]
-            first_seen.setdefault(task_id, record.observed_at.astimezone(UTC))
-            if t.get("recurring"):
-                recurring.add(task_id)
-            due = (t.get("due") or "")[:10]
-            if not due:
-                continue
-            if task_id in last_due and due > last_due[task_id]:
-                moves[task_id] = moves.get(task_id, 0) + 1
-            last_due[task_id] = due
+    history, newest = found
+    observed = newest.observed_at
+    latest = newest.payload["tasks"]
+    first_seen, moves, recurring = history.first_seen, history.moves, history.recurring
     drifts = [
         TaskDrift(
             id=t["id"],
@@ -236,7 +292,7 @@ def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDr
             first_seen=first_seen[t["id"]],
             postponements=moves.get(t["id"], 0),
         )
-        for t in latest.payload["tasks"]
+        for t in latest
         if t["id"] not in recurring and not _is_hidden(t, settings.todoist_hidden_label)
     ]
     drifts.sort(key=lambda d: (-d.postponements, d.first_seen, d.id))
@@ -246,7 +302,7 @@ def get_task_drift(repo: Repository, settings: Settings, clock: Clock) -> TaskDr
         by_project.setdefault(d.project_id, []).append(d)
         for label in d.labels:
             by_label.setdefault(label, []).append(d)
-    observed_at = latest.observed_at.astimezone(UTC)
+    observed_at = observed.astimezone(UTC)
     max_age = timedelta(minutes=settings.todoist_max_age_minutes)
     return TaskDriftResult(
         tasks=drifts,
