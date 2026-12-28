@@ -23,7 +23,7 @@ setup_env() {
   export BACKUP_SCRIPT="$TMP/backup-stub.sh"
   # shellcheck disable=SC2016 # expanded when the stub runs
   printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
-  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL BUILDER_PRUNE_FAIL BUILDER_PRUNE_FREED BUILD_CACHE_CAP_GB GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED SERVICE_FAIL
+  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL BUILDER_PRUNE_FAIL BUILDER_PRUNE_FREED BUILD_CACHE_CAP_GB GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED SERVICE_FAIL SERVICE_FAIL_ONCE
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -60,6 +60,11 @@ if [ "$1 $2" = "compose up" ]; then
   echo "$n" >"$STATE/up_count"
   for f in $UP_FAIL_ON; do [ "$f" = "$n" ] && exit 1; done
   for f in ${SERVICE_FAIL:-}; do [ "$f" = "${@: -1}" ] && exit 1; done
+  # SERVICE_FAIL_ONCE: that service's first `compose up <service>` fails, later ones work.
+  if [ "${@: -1}" = "${SERVICE_FAIL_ONCE:-}" ] && [ ! -e "$STATE/failed_once" ]; then
+    : >"$STATE/failed_once"
+    exit 1
+  fi
 fi
 if [ "$1 $2 $3" = "compose config --services" ]; then
   printf 'db\napp\ngluetun\ncaddy\n'

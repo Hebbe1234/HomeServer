@@ -44,13 +44,23 @@ test_rollback_failure_is_reported() {
   assert_err_has "ROLLBACK FAILED" || return 1
 }
 
-test_side_service_failure_still_deploys_the_hub() {
-  export UP_FAIL_ON="1" SERVICE_FAIL="gluetun"
+test_side_service_that_stays_down_rolls_back_with_the_hub_up() {
+  # the full stack fails for the new commit (call 1) and again for the previous one (call 8)
+  export UP_FAIL_ON="1 8" SERVICE_FAIL="gluetun"
   run_deploy "$NEW"
-  [ "$RC" -eq 0 ] || fail "a broken side service must not fail the deploy, got $RC" || return 1
+  [ "$RC" -ne 0 ] || fail "a side service that stays down must fail the deploy" || return 1
   assert_log_has '^docker compose up -d --build --wait --wait-timeout 300 app$' || return 1
   assert_log_has '^docker compose up -d --wait --wait-timeout 60 caddy$' || return 1
+  assert_log_has "^git checkout --detach $PREV_SHA$" || return 1
   assert_err_has "not started: gluetun$" || return 1
+  assert_out_has "rolled back to $PREV_SHA" || return 1
+  ! grep -q "ROLLBACK FAILED" "$TMP/err" || fail "the hub is up, the rollback did not fail" || return 1
+}
+
+test_side_service_that_starts_on_retry_deploys() {
+  export UP_FAIL_ON="1" SERVICE_FAIL_ONCE="gluetun"
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0, got $RC" || return 1
   assert_out_has "deployed $NEW" || return 1
   assert_log_lacks "^git checkout --detach $PREV_SHA$" || return 1
 }

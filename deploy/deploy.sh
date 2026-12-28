@@ -82,17 +82,22 @@ if [ -z "${HEALTH_URL:-}" ]; then
 fi
 
 # The whole stack first. If that fails, the hub still has to run: start the app (and the database it
-# needs) on its own, then every other service one by one, so a broken side service (an unhealthy VPN,
-# say) cannot keep the rest down. Fails only when the app itself does not start.
+# needs) on its own, then every other service one by one (with one retry), so a broken side service
+# cannot keep the rest down. Returns 1 when the app does not start, 3 when the app is up but a side
+# service is not.
 compose_up() {
   local service failed=""
   docker compose up -d --build --remove-orphans --wait --wait-timeout 300 && return 0
   echo "warning: the full stack did not start; starting the hub on its own" >&2
   docker compose up -d --build --wait --wait-timeout 300 app || return 1
   for service in $(docker compose config --services); do
-    docker compose up -d --wait --wait-timeout 60 "$service" || failed="$failed $service"
+    docker compose up -d --wait --wait-timeout 60 "$service" ||
+      docker compose up -d --wait --wait-timeout 60 "$service" ||
+      failed="$failed $service"
   done
-  [ -z "$failed" ] || echo "warning: the hub is up, but these services are not started:$failed" >&2
+  [ -z "$failed" ] && return 0
+  echo "the hub is up, but these services are not started:$failed" >&2
+  return 3
 }
 
 healthy() {
@@ -119,8 +124,15 @@ if ! prev=$(git rev-parse HEAD) || [ -z "$prev" ]; then
 fi
 
 rollback() {
+  local rc=0
   echo "deploy of $sha failed; rolling back to $prev" >&2
-  if git checkout --detach "$prev" && compose_up && healthy; then
+  if ! git checkout --detach "$prev"; then
+    rc=1
+  else
+    compose_up || rc=$?
+  fi
+  # A side service that is still down (3) does not make the hub's rollback a failure.
+  if { [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; } && healthy; then
     echo "rolled back to $prev"
   else
     echo "ROLLBACK FAILED: $DEPLOY_DIR is in an unknown state, manual intervention required" >&2
