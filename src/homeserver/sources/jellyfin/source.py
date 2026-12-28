@@ -1,13 +1,20 @@
+from dataclasses import asdict
 from datetime import UTC, datetime
 
 import httpx
 
 from homeserver.sources.base import Record
-from homeserver.sources.jellyfin.client import TIMEOUT_SECONDS, fetch_media, fetch_movies
+from homeserver.sources.jellyfin.client import (
+    TIMEOUT_SECONDS,
+    fetch_media,
+    fetch_movies,
+    fetch_storage,
+)
 
 
 class JellyfinSource:
-    """One `film` record per shelf movie, keyed by Jellyfin id (idempotent re-runs)."""
+    """One `film` record per shelf movie and one `media` record per film or series, keyed by
+    Jellyfin id (idempotent re-runs), plus one `storage` snapshot of what takes up disk space."""
 
     name = "jellyfin"
 
@@ -23,6 +30,7 @@ class JellyfinSource:
         async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
             movies = await fetch_movies(client, self._base_url, self._api_key)
             media = await fetch_media(client, self._base_url, self._api_key)
+            stored = await fetch_storage(client, self._base_url, self._api_key)
         films = [
             Record(
                 source=self.name,
@@ -62,4 +70,19 @@ class JellyfinSource:
                     observed_at=m.added or datetime(1970, 1, 1, tzinfo=UTC),
                 )
             )
+        # One snapshot, replaced on every run, so a removed title drops out of it.
+        items = []
+        for s in stored:
+            row = asdict(s)
+            row["id"] = row.pop("item_id")
+            items.append(row)
+        records.append(
+            Record(
+                source=self.name,
+                kind="storage",
+                external_id="jellyfin-storage",
+                payload={"items": items},
+                observed_at=datetime.now(UTC),
+            )
+        )
         return records

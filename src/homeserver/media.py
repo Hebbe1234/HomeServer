@@ -73,6 +73,65 @@ def list_media(repo: Repository) -> list[MediaItem]:
     return [_item(r.external_id, r.payload) for r in repo.list_records("jellyfin", "media")]
 
 
+@dataclass(frozen=True)
+class MediaDisk:
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+
+
+@dataclass(frozen=True)
+class MediaStorageResult:
+    items: list[dict[str, Any]]  # biggest first
+    movies_bytes: int
+    series_bytes: int
+    disk: MediaDisk | None  # None until the server source has measured it
+    as_of: datetime
+    stale: bool
+
+
+def _snapshot(repo: Repository) -> list[dict[str, Any]] | None:
+    record = repo.latest_record("jellyfin", "storage")
+    return None if record is None else list(record.payload.get("items") or [])
+
+
+def _disk(repo: Repository, settings: Settings) -> MediaDisk | None:
+    """The media volume as the server source last measured it, else the root filesystem."""
+    latest = repo.latest_record("server", "metrics")
+    disks = {d.get("path"): d for d in (latest.payload.get("disks") or [])} if latest else {}
+    for path in (settings.arr_media_path, "/"):
+        d = disks.get(path) or {}
+        total, used, free = (_int(d.get(k)) for k in ("total_bytes", "used_bytes", "free_bytes"))
+        if total and used is not None and free is not None:
+            return MediaDisk(total, used, free)
+    return None
+
+
+def get_media_storage(
+    repo: Repository, settings: Settings, clock: Clock
+) -> MediaStorageResult | None:
+    """How much each film and series takes; None until Jellyfin's files have been read."""
+    record = repo.latest_record("jellyfin", "storage")
+    if record is None:
+        return None
+    items = sorted(
+        record.payload.get("items") or [],
+        key=lambda i: (-int(i["size_bytes"]), str(i["title"]).casefold()),
+    )
+    totals = {"movie": 0, "series": 0}
+    for i in items:
+        totals[str(i["kind"])] += int(i["size_bytes"])
+    as_of = record.observed_at.astimezone(UTC)
+    return MediaStorageResult(
+        items=items,
+        movies_bytes=totals["movie"],
+        series_bytes=totals["series"],
+        disk=_disk(repo, settings),
+        as_of=as_of,
+        stale=clock.now() - as_of > timedelta(minutes=settings.jellyfin_max_age_minutes),
+    )
+
+
 def get_media_shelves(
     repo: Repository, settings: Settings, clock: Clock
 ) -> MediaShelvesResult | None:
@@ -82,6 +141,11 @@ def get_media_shelves(
         return None
     epoch = datetime(1970, 1, 1, tzinfo=UTC)
     items = [_item(r.external_id, r.payload) for r in records]
+    # `media` records are never deleted; the storage snapshot knows what is still on disk.
+    on_disk = _snapshot(repo)
+    if on_disk is not None:
+        ids = {str(i["id"]) for i in on_disk}
+        items = [i for i in items if i.id in ids]
     newest = sorted(items, key=lambda i: (i.added or epoch, i.title), reverse=True)
     hero = next((i for i in newest if i.has_poster and i.overview), None)
     by_genre: dict[str, list[MediaItem]] = {}

@@ -42,6 +42,23 @@ class JellyfinMedia:
     added: datetime | None
 
 
+@dataclass(frozen=True)
+class JellyfinSeason:
+    number: int | None  # 0 is Specials, None when Jellyfin does not say
+    size_bytes: int
+    episodes: int
+
+
+@dataclass(frozen=True)
+class JellyfinStored:
+    item_id: str
+    kind: str  # "movie" | "series"
+    title: str
+    year: int | None  # films only
+    size_bytes: int
+    seasons: list[JellyfinSeason]
+
+
 def _dt(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -150,3 +167,71 @@ async def fetch_media(
             )
         )
     return out
+
+
+def _size(item: dict[str, Any]) -> int:
+    """Bytes of every file version of an item; 0 for an item with no file (a missing episode)."""
+    sizes = (source.get("Size") for source in item.get("MediaSources") or [])
+    return sum(size for size in sizes if isinstance(size, int))
+
+
+async def fetch_storage(
+    client: httpx.AsyncClient, base_url: str, api_key: str
+) -> list[JellyfinStored]:
+    """Every film and series with a file on disk, series summed per season from their episodes."""
+    base = base_url.rstrip("/")
+    client.headers["X-Emby-Token"] = api_key
+    users = await _get(client, f"{base}/Users")
+    if not users:
+        return []
+    data = await _get(
+        client,
+        f"{base}/Items",
+        {
+            "UserId": str(users[0]["Id"]),
+            "IncludeItemTypes": "Movie,Episode",
+            "Recursive": "true",
+            "Fields": "MediaSources,ProductionYear",
+        },
+    )
+    films: list[JellyfinStored] = []
+    names: dict[str, str] = {}
+    seasons: dict[str, dict[int | None, list[int]]] = {}
+    for item in data.get("Items", []):
+        size = _size(item)
+        if size <= 0:
+            continue
+        if item.get("Type") == "Episode":
+            series_id = str(item.get("SeriesId") or item["Id"])
+            names[series_id] = str(item.get("SeriesName") or item["Name"])
+            number = item.get("ParentIndexNumber")
+            seasons.setdefault(series_id, {}).setdefault(number, []).append(size)
+        else:
+            films.append(
+                JellyfinStored(
+                    str(item["Id"]),
+                    "movie",
+                    str(item["Name"]),
+                    item.get("ProductionYear"),
+                    size,
+                    [],
+                )
+            )
+    series = [
+        JellyfinStored(
+            series_id,
+            "series",
+            names[series_id],
+            None,
+            sum(sum(sizes) for sizes in by_season.values()),
+            [
+                JellyfinSeason(number, sum(sizes), len(sizes))
+                # numbered seasons in order, then specials and unknown
+                for number, sizes in sorted(
+                    by_season.items(), key=lambda kv: (not kv[0], kv[0] or 0)
+                )
+            ],
+        )
+        for series_id, by_season in seasons.items()
+    ]
+    return films + series

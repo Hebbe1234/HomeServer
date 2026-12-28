@@ -6,6 +6,7 @@ import { MediaDialog } from "../components/media/MediaDialog";
 import { MediaFilters, type TypeFilter } from "../components/media/MediaFilters";
 import { MediaHero } from "../components/media/MediaHero";
 import { MediaRow } from "../components/media/MediaRow";
+import { StorageView } from "../components/media/StorageView";
 import { useMedia } from "../hooks/useMedia";
 import { useNow } from "../hooks/useNow";
 
@@ -13,6 +14,7 @@ import { useNow } from "../hooks/useNow";
 export default function MediaPage() {
   const now = useNow();
   const { loaded, failed, media } = useMedia();
+  const [view, setView] = useState<"browse" | "storage">("browse");
   const [query, setQuery] = useState("");
   const [type, setType] = useState<TypeFilter>("all");
   const [genre, setGenre] = useState<string | null>(null);
@@ -43,10 +45,18 @@ export default function MediaPage() {
         now={now}
         stale={media?.stale}
         error={failed}
-        empty={loaded && !failed && media === null}
+        empty={view === "browse" && loaded && !failed && media === null}
         emptyText="No media yet. The library has not been read from Jellyfin."
       >
-        {media && (
+        <div className="media-chips media-views" role="group" aria-label="View">
+          {(["browse", "storage"] as const).map((v) => (
+            <button key={v} type="button" className="media-chip" aria-pressed={view === v} onClick={() => setView(v)}>
+              {v === "browse" ? "Browse" : "Storage"}
+            </button>
+          ))}
+        </div>
+        {view === "storage" && <StorageView />}
+        {view === "browse" && media && (
           <>
             <MediaFilters
               query={query}

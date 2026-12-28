@@ -11,7 +11,14 @@ from pydantic import BaseModel
 
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
-from homeserver.media import MediaItem, MediaShelvesResult, get_media_shelves, list_media
+from homeserver.media import (
+    MediaItem,
+    MediaShelvesResult,
+    MediaStorageResult,
+    get_media_shelves,
+    get_media_storage,
+    list_media,
+)
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -67,6 +74,47 @@ class MediaShelves(BaseModel):
         )
 
 
+class SeasonSizeOut(BaseModel):
+    number: int | None
+    size_bytes: int
+    episodes: int
+
+
+class StoredItemOut(BaseModel):
+    id: str
+    kind: str
+    title: str
+    year: int | None
+    size_bytes: int
+    seasons: list[SeasonSizeOut]
+
+
+class DiskOut(BaseModel):
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+
+
+class MediaStorage(BaseModel):
+    items: list[StoredItemOut]
+    movies_bytes: int
+    series_bytes: int
+    disk: DiskOut | None
+    as_of: datetime
+    stale: bool
+
+    @classmethod
+    def from_result(cls, result: MediaStorageResult) -> "MediaStorage":
+        return cls(
+            items=[StoredItemOut(**i) for i in result.items],
+            movies_bytes=result.movies_bytes,
+            series_bytes=result.series_bytes,
+            disk=DiskOut(**vars(result.disk)) if result.disk else None,
+            as_of=result.as_of,
+            stale=result.stale,
+        )
+
+
 def get_repo(request: Request) -> Iterator[Repository]:
     with request.app.state.open_repo() as repo:
         yield repo
@@ -80,6 +128,16 @@ def media_shelves(request: Request, repo: Annotated[Repository, Depends(get_repo
     if result is None:
         raise HTTPException(status_code=404, detail="no media data yet")
     return MediaShelves.from_result(result)
+
+
+@router.get("/media/storage")
+def media_storage(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> MediaStorage:
+    settings: Settings = request.app.state.settings
+    clock: Clock = request.app.state.clock
+    result = get_media_storage(repo, settings, clock)
+    if result is None:
+        raise HTTPException(status_code=404, detail="no storage data yet")
+    return MediaStorage.from_result(result)
 
 
 def _cached(path: Path) -> bytes | None:
