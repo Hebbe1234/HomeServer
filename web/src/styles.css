@@ -3613,6 +3613,13 @@ button.gap-cell {
   background: #ececf1;
   color: #101114;
 }
+.media-chip-chevron {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.media-chip[aria-expanded="true"] .media-chip-chevron {
+  transform: rotate(180deg);
+}
 .media-tile-button {
   display: block;
   padding: 0;
