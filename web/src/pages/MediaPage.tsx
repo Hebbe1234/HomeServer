@@ -118,6 +118,12 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
     [media, needle, type, genre],
   );
 
+  // What is on the server, newest first.
+  const [localMovies, localSeries] = useMemo(() => {
+    const newest = [...(media?.items ?? [])].sort((a, b) => (b.added ?? "").localeCompare(a.added ?? ""));
+    return [newest.filter((i) => i.kind === "movie"), newest.filter((i) => i.kind === "series")];
+  }, [media]);
+
   const genreNames = useMemo(
     () =>
       [...new Set([...(media?.items ?? []), ...watchlist, ...arrived].flatMap((i) => i.genres))].sort((a, b) =>
@@ -215,15 +221,16 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
               </>
             ) : (
               <>
-                {media?.hero && <MediaHero item={media.hero} />}
-                {media && <MediaRow title="Recently added" items={media.recent} onOpen={setOpen} />}
+                {media?.hero && <MediaHero item={media.hero} jellyfinWeb={media.jellyfin_web} />}
+                {localMovies.length > 0 && <MediaRow title="Local movies" items={localMovies} onOpen={setOpen} />}
+                {localSeries.length > 0 && <MediaRow title="Local series" items={localSeries} onOpen={setOpen} />}
                 {filmRows}
               </>
             )}
           </>
         )}
       </SourcePage>
-      {open && <MediaDialog item={open} onClose={() => setOpen(null)} />}
+      {open && <MediaDialog item={open} jellyfinWeb={media?.jellyfin_web} onClose={() => setOpen(null)} />}
       {openFilm && !guestOn && (
         <FilmDialog
           film={openFilm}

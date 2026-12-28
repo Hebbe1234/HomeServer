@@ -1,4 +1,5 @@
 import { posterUrl, type MediaItem } from "../../api/media";
+import { JellyfinLink } from "./JellyfinLink";
 
 function runtime(min: number | null): string | null {
   if (min === null) return null;
@@ -6,7 +7,7 @@ function runtime(min: number | null): string | null {
 }
 
 /** The banner: the poster as backdrop with title, facts and plot. */
-export function MediaHero({ item }: { item: MediaItem }) {
+export function MediaHero({ item, jellyfinWeb }: { item: MediaItem; jellyfinWeb?: string | null | undefined }) {
   const facts = [
     item.kind === "series" ? "Series" : "Film",
     item.year ? String(item.year) : null,
@@ -23,6 +24,7 @@ export function MediaHero({ item }: { item: MediaItem }) {
         <p className="media-hero-facts">{facts.join(" · ")}</p>
         {item.genres.length > 0 && <p className="media-hero-genres">{item.genres.join(", ")}</p>}
         {item.overview && <p className="media-hero-overview">{item.overview}</p>}
+        <JellyfinLink web={jellyfinWeb} id={item.id} />
       </div>
     </section>
   );

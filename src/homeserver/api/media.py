@@ -20,6 +20,7 @@ from homeserver.media import (
     list_media,
 )
 from homeserver.media_delete import delete_titles
+from homeserver.queries import jellyfin_web
 from homeserver.sources.jellyfin.client import JellyfinFetchError
 from homeserver.store.repo import Repository
 
@@ -51,6 +52,7 @@ class MediaShelves(BaseModel):
     total: int
     as_of: datetime
     stale: bool
+    jellyfin_web: str | None = None  # append an item id for its Jellyfin page
 
     @classmethod
     def from_result(cls, result: MediaShelvesResult) -> "MediaShelves":
@@ -122,7 +124,9 @@ def media_shelves(request: Request, repo: Annotated[Repository, Depends(get_repo
     result = get_media_shelves(repo, settings, clock)
     if result is None:
         raise HTTPException(status_code=404, detail="no media data yet")
-    return MediaShelves.from_result(result)
+    body = MediaShelves.from_result(result)
+    body.jellyfin_web = jellyfin_web(settings.public_host)
+    return body
 
 
 @router.get("/media/storage")
