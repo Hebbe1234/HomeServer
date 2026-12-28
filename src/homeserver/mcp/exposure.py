@@ -69,7 +69,6 @@ TOOL_TAGS: Final[dict[str, ToolTag]] = {
     "get_fjord": ToolTag("public", ("fjord",)),
     "get_line_quality": ToolTag("personal", ("line",)),
     "get_meter": ToolTag("personal", ("meter",)),
-    "get_ark_link": ToolTag("public", ()),
     "search": ToolTag("personal", ("todoist", "gcal", "letterboxd", "instapaper")),
     "get_sky_tonight": ToolTag("public", ()),
     "get_timeline": ToolTag("personal", ("gcal", "todoist", "weather")),

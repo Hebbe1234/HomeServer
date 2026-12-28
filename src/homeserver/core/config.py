@@ -419,15 +419,9 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:3b"
     llm_gist_hour_utc: int = Field(default=4, ge=0, le=23)
     llm_max_per_night: int = Field(default=50, gt=0)
-    # Ark (issue #1174): offline Wikipedia via kiwix-serve (compose.kiwix.yaml), see docs/ark.md.
-    # Base URL of the kiwix-serve instance; blank: Ark is off.
-    ark_url: str | None = None
     # Dark launches (issue #1643): comma separated optional feature names the owner has parked on
     # purpose; they are reported with parked=true and not counted as dark.
     dark_launch_parked: str = ""
-    # Daily catalog poll (zim size and age); 1440 is the minimum, stale after two days.
-    ark_interval_minutes: int = Field(default=1440, ge=1440)
-    ark_max_age_minutes: int = Field(default=2880, gt=0)
     # HTTPS name served by Caddy (compose.https.yaml); the runway reads its certificate expiry.
     # runway_cert_address ("host:port", e.g. "caddy:443") is where to connect when the name is not
     # reachable from the app container. Neither set: the certificate item is "unknown".
@@ -593,7 +587,6 @@ class Settings(BaseSettings):
         "commute_work",
         "letterboxd_user",
         "jellyfin_url",
-        "ark_url",
         "jellyfin_api_key",
         "sonarr_url",
         "sonarr_api_key",

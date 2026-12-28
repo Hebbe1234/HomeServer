@@ -79,7 +79,7 @@ def _seed(session: Session) -> None:
     repo.upsert_record(_snap("garmin", old, dark_days=40))  # older snapshot: ignored
     repo.upsert_record(_snap("garmin", today, dark_days=41, issue=330))
     repo.upsert_record(_snap("storygraph", today, dark_days=3, regressed=True))
-    repo.upsert_record(_snap("ark", today, parked=True, dark_days=90))
+    repo.upsert_record(_snap("jellyfin", today, parked=True, dark_days=90))
     repo.upsert_record(_snap("todoist", today, registered=True, missing=[], dark_days=0))
     session.flush()
 

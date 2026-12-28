@@ -4,13 +4,12 @@ import re
 from collections.abc import Iterator
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel
 
-from homeserver.ark import ark_link
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import FilmsResult, get_films
@@ -40,15 +39,7 @@ class FilmOut(BaseModel):
     rewatch: bool
     watched: date
     link: str
-    ark_url: str | None = None  # the local article for the film; Ark on only
     tmdb_id: int | None = None
-
-    @model_serializer(mode="wrap")
-    def _drop_absent_ark_url(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        data: dict[str, Any] = handler(self)
-        if data.get("ark_url") is None:
-            data.pop("ark_url", None)  # Ark off: the payload is exactly what it was before
-        return data
 
 
 class MonthCount(BaseModel):
@@ -95,19 +86,12 @@ class Films(BaseModel):
         )
 
 
-MAX_ARK_FILMS = (
-    12  # newest films that get a local-article lookup (cached, so cheap after the first)
-)
-
-
 def build_films(repo: Repository, settings: Settings, clock: Clock, days: int) -> Films | None:
     result = get_films(repo, settings, clock, days)
     if result is None:
         return None
     body = Films.from_result(result)
     body.can_add = radarr_service(settings) is not None
-    for film in body.films[:MAX_ARK_FILMS]:
-        film.ark_url = ark_link(settings.ark_url, film.title, "en")
     return body
 
 

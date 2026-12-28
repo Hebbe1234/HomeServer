@@ -22,7 +22,7 @@ most 8 sentences are kept, newest group first.
 `AREA_PAGES` in `shipped.py` maps a lower-case title prefix to the web page where it lives, used as
 the sentence link: day screen/day `#/`, edition `#/edition`, away `#/away`, admin `#/admin`,
 access/exposure ledger `#/access`, backlog `#/backlog`, triage `#/triage`, inbox `#/inbox`, and the
-source pages ark, circle, meter, weather, electricity, fuel under `#/s/<name>`. Prefixes not in the
+source pages circle, meter, weather, electricity, fuel under `#/s/<name>`. Prefixes not in the
 map give a sentence without a link.
 
 ## Hub data panels

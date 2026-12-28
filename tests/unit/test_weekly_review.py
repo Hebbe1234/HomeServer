@@ -1037,12 +1037,12 @@ def _dark_snap(name: str, day: str, registered: bool, parked: bool = False) -> R
 def test_dark_launch_line_names_newly_dark_and_newly_lit_entries() -> None:
     records = [
         _dark_snap("garmin", "2026-11-15", registered=True),  # day before the review week
-        _dark_snap("ark", "2026-11-15", registered=False),
+        _dark_snap("jellyfin", "2026-11-15", registered=False),
         _dark_snap("garmin", "2026-11-22", registered=False),
-        _dark_snap("ark", "2026-11-22", registered=True),
+        _dark_snap("jellyfin", "2026-11-22", registered=True),
     ]
     assert _review(records).dark_launch_line == (
-        "Built, not running: newly dark garmin; no longer dark ark"
+        "Built, not running: newly dark garmin; no longer dark jellyfin"
     )
 
 
@@ -1050,8 +1050,8 @@ def test_dark_launch_line_omitted_when_the_dark_set_is_unchanged() -> None:
     records = [
         _dark_snap("garmin", "2026-11-15", registered=False),
         _dark_snap("garmin", "2026-11-22", registered=False),
-        _dark_snap("ark", "2026-11-15", registered=True),
-        _dark_snap("ark", "2026-11-22", registered=True),
+        _dark_snap("jellyfin", "2026-11-15", registered=True),
+        _dark_snap("jellyfin", "2026-11-22", registered=True),
     ]
     assert _review(records).dark_launch_line is None
     assert _review([]).dark_launch_line is None
@@ -1061,7 +1061,7 @@ def test_dark_launch_line_needs_a_snapshot_from_before_the_week_and_ignores_park
     first = [_dark_snap("garmin", "2026-11-22", registered=False)]
     assert _review(first).dark_launch_line is None  # nothing to compare with yet
     parked = [
-        _dark_snap("ark", "2026-11-15", registered=False),
-        _dark_snap("ark", "2026-11-22", registered=False, parked=True),
+        _dark_snap("jellyfin", "2026-11-15", registered=False),
+        _dark_snap("jellyfin", "2026-11-22", registered=False, parked=True),
     ]
-    assert _review(parked).dark_launch_line == "Built, not running: no longer dark ark"
+    assert _review(parked).dark_launch_line == "Built, not running: no longer dark jellyfin"

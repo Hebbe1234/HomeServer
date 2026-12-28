@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
-from homeserver.ark import ark_link
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import get_event_dossier, list_events
@@ -87,7 +86,6 @@ class DossierOut(BaseModel):
     weather: WeatherOut | None = None
     related: list[RelatedOut] | None = None
     price: PriceOut | None = None  # what this kind of event usually costs (3+ earlier samples)
-    ark_url: str | None = None  # the local article when the event title is one; Ark on only
 
 
 def build_dossier_body(
@@ -104,7 +102,6 @@ def build_dossier_body(
         weather=WeatherOut(**vars(d.weather)) if d.weather else None,
         related=[RelatedOut(**vars(r)) for r in d.related] or None,
         price=PriceOut(**vars(d.price)) if d.price else None,
-        ark_url=ark_link(settings.ark_url, d.title, "da"),
     )
 
 

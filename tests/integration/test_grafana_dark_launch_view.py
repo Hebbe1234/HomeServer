@@ -25,7 +25,9 @@ def test_grafana_dark_launch_view_has_the_listed_columns_only(session: Session) 
     repo = Repository(session)
     repo.upsert_record(Record("dark_launches", "snapshot", "garmin|2026-12-23", payload, at))
     repo.upsert_record(
-        Record("dark_launches", "snapshot", "ark|2026-12-23", {**payload, "name": "ark"}, at)
+        Record(
+            "dark_launches", "snapshot", "jellyfin|2026-12-23", {**payload, "name": "jellyfin"}, at
+        )
     )
     repo.upsert_record(Record("other", "snapshot", "x|1", payload, at))
     session.flush()

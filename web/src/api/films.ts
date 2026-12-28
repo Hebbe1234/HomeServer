@@ -8,7 +8,6 @@ export interface Film {
   watched: string;
   link: string;
   tmdb_id?: number | null; // for the poster
-  ark_url?: string; // the local (Ark) article, present only when Ark is on
 }
 
 export interface WatchlistFilm {
