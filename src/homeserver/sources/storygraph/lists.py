@@ -22,6 +22,8 @@ USER_AGENT = "Mozilla/5.0 (HomeServer personal hub)"
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
 _BOOK_HREF = re.compile(r"^/books/([A-Za-z0-9-]+)")
 _RATING_RE = re.compile(r"(\d(?:\.\d+)?)\s*(?:out of 5\s*)?stars?", re.I)
+_PLAIN_NUMBER = re.compile(r"^\d(?:\.\d{1,2})?$")
+_REVIEW_LINKS = {"see review", "edit review", "your review"}
 _FINISHED_RE = re.compile(r"(?:finished|read)(?:\s+on)?\s+([A-Za-z0-9 ,]{6,24}\d{4})", re.I)
 _DATE_FORMATS = ("%d %B %Y", "%d %b %Y", "%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%b %d %Y")
 
@@ -64,6 +66,7 @@ class _PaneParser(HTMLParser):
         self._current: ListedBook | None = None
         self._depth = 0
         self._text: list[str] = []
+        self._candidate: float | None = None  # a bare number seen just before a review link
         self._link: str | None = None  # "title" | "author" while inside such an <a>
         self._link_text: list[str] = []
 
@@ -115,8 +118,23 @@ class _PaneParser(HTMLParser):
         if self._current is None:
             return
         self._text.append(data)
+        self._note_rating(data.strip())
         if self._link is not None:
             self._link_text.append(data)
+
+    def _note_rating(self, text: str) -> None:
+        """The live page shows a rating as a bare number (5.0) right before "See review"."""
+        if not text:
+            return
+        if text.casefold() in _REVIEW_LINKS:
+            if self._candidate is not None and self._current is not None:
+                if self._current.rating is None and 0 < self._candidate <= 5:
+                    self._current.rating = self._candidate
+            self._candidate = None
+        elif _PLAIN_NUMBER.match(text):
+            self._candidate = float(text)
+        else:
+            self._candidate = None
 
     def _finish(self) -> None:
         book = self._current

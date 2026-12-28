@@ -38,6 +38,49 @@ def test_parse_read_page_rating_and_dates() -> None:
     assert books[1].finished == date(2026, 1, 5)
 
 
+LIVE_PANE = """
+<div class="book-pane" data-book-id="{id}"><div class="book-pane-content">
+ <h3><a href="/books/{id}">{title}</a></h3>
+ <p><a href="/authors/9">Some Author</a></p>
+ <span class="x">754 pages</span><span>4</span>
+ <div class="md:mt-0 text-sm clear-both">{review}</div>
+ <a data-method="get" href="/x"><p class="y">Finished Dec 22, 2026 <svg></svg></p></a>
+</div></div>
+"""
+RATED = '<div class="mb-1"><svg></svg><span class="-ml-1">{r}</span><a href="/r/1">{link}</a></div>'
+UNRATED = '<div class="mb-1"><a href="/r/2"><svg></svg><span class="z">Add review</span></a></div>'
+
+
+def _live(title: str, review: str, book_id: str = "11111111-aaaa-bbbb-cccc-0000000000aa") -> str:
+    return LIVE_PANE.format(id=book_id, title=title, review=review)
+
+
+def test_rating_is_the_number_before_the_review_link() -> None:
+    page = _live("Rated Book", RATED.format(r="5.0", link="See review"))
+    page += _live(
+        "Half", RATED.format(r="3.5", link="See review"), "22222222-aaaa-bbbb-cccc-0000000000bb"
+    )
+    page += _live(
+        "Own", RATED.format(r="4.25", link="Edit review"), "33333333-aaaa-bbbb-cccc-0000000000cc"
+    )
+    books = parse_list_page(page)
+
+    assert [b.rating for b in books] == [5.0, 3.5, 4.25]
+    assert books[0].finished == date(2026, 12, 22)
+
+
+def test_unrated_book_and_stray_numbers_give_no_rating() -> None:
+    books = parse_list_page(_live("Unrated", UNRATED))
+
+    assert books[0].rating is None  # the stray <span>4</span> is not followed by a review link
+
+
+def test_out_of_range_number_before_review_link_is_ignored() -> None:
+    books = parse_list_page(_live("Odd", RATED.format(r="7.0", link="See review")))
+
+    assert books[0].rating is None
+
+
 def test_parse_empty_page() -> None:
     assert parse_list_page(html("empty.html")) == []
 
