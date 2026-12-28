@@ -1037,6 +1037,7 @@ class FilmResult:
     rewatch: bool
     watched: date  # home zone
     link: str
+    tmdb_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1055,6 +1056,7 @@ class WatchlistEntryResult:
     checked: bool  # the streaming radar looked it up and its data is fresh
     on_shelf: bool
     in_radarr: bool
+    tmdb_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1082,11 +1084,8 @@ def _watchlist_entries(
         and clock.now() - status.last_success.astimezone(UTC)
         <= timedelta(minutes=settings.streaming_max_age_minutes)
     )
-    streaming = (
-        {r.external_id: r.payload for r in repo.list_records("streaming", "film_streaming")}
-        if fresh
-        else {}
-    )
+    radar = {r.external_id: r.payload for r in repo.list_records("streaming", "film_streaming")}
+    streaming = radar if fresh else {}
     shelf = SeenFilms((title, year) for title, year, _ in _shelf_films(repo))
     radarr = [
         r.payload
@@ -1110,6 +1109,8 @@ def _watchlist_entries(
                     p["name"] for p in found.get("providers", []) if p["name"] not in mine
                 ],
                 checked=tmdb is not None,
+                # which film it is does not go out of date, unlike where it streams
+                tmdb_id=radar.get(f.link, {}).get("tmdb_id"),
                 on_shelf=shelf.seen(f.title, f.year),
                 in_radarr=tmdb in radarr_ids
                 if tmdb is not None
@@ -1149,6 +1150,7 @@ def get_films(
                         rewatch=bool(r.payload.get("rewatch", False)),
                         watched=watched,
                         link=r.payload.get("link") or "",
+                        tmdb_id=r.payload.get("tmdb_id"),
                     ),
                 )
             )
@@ -1207,6 +1209,7 @@ class StreamingFilm:
     link: str  # Letterboxd URI
     available_since: date
     services: list[str]  # my services (and free ones when on) carrying it, by name
+    tmdb_id: int | None = None
 
 
 def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> list[StreamingFilm]:
@@ -1229,6 +1232,7 @@ def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> li
                 year=r.payload.get("year"),
                 link=r.external_id,
                 available_since=since,
+                tmdb_id=r.payload.get("tmdb_id"),
                 services=list(r.payload.get("my_services", [])),
             )
         )

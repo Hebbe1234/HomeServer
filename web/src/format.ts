@@ -63,3 +63,9 @@ export function addDays(iso: string, days: number): string {
   const moved = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
   return moved.toISOString().slice(0, 10);
 }
+
+/** A rating out of five as stars, halves included. */
+export function stars(rating: number): string {
+  const whole = Math.floor(rating);
+  return "★".repeat(whole) + (rating - whole >= 0.5 ? "½" : "");
+}

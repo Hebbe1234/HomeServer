@@ -140,3 +140,10 @@ async def fetch_movie_meta(
         return None
     genres = tuple(int(g["id"]) for g in data.get("genres", []))
     return genres, str(data.get("original_language") or "")
+
+
+async def fetch_poster_path(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> str | None:
+    """TMDB's poster path of one movie (`/abc.jpg`), None when it has none."""
+    data = await _get(client, f"/movie/{tmdb_id}", api_key)
+    path = data.get("poster_path")
+    return path if isinstance(path, str) else None

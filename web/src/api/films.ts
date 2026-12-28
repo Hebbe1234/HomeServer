@@ -7,6 +7,7 @@ export interface Film {
   rewatch: boolean;
   watched: string;
   link: string;
+  tmdb_id?: number | null; // for the poster
   ark_url?: string; // the local (Ark) article, present only when Ark is on
 }
 
@@ -19,6 +20,7 @@ export interface WatchlistFilm {
   checked: boolean; // false: the streaming radar has no fresh answer for it
   on_shelf: boolean;
   in_radarr: boolean;
+  tmdb_id?: number | null;
 }
 
 export interface Films {
@@ -45,11 +47,12 @@ function isFilms(value: unknown): value is Films {
   );
 }
 
-/** Load the Letterboxd diary. Rejects on any failure (a 404 means no film data yet). */
-export async function fetchFilms(signal?: AbortSignal): Promise<Films> {
+/** Load the Letterboxd diary, or null when nothing is stored yet (404). Rejects on any other failure. */
+export async function fetchFilms(signal?: AbortSignal): Promise<Films | null> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const response = await fetch("/films?days=365", { signal: combined });
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
   const body: unknown = await response.json();
   if (!isFilms(body)) throw new Error("the hub's answer is not a film diary");

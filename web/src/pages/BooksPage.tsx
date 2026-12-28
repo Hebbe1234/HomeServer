@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 
 import { fetchBooks, type Book, type Books } from "../api/books";
 import { SourcePage } from "../components/SourcePage";
-import { formatDate, formatDayMonth } from "../format";
-import { stars } from "./FilmsPage";
+import { formatDate, formatDayMonth, stars } from "../format";
 import { registerSourcePage } from "./registry";
 
 /** The same book can be stored twice under different edition ids; keep the first of each title+authors. */

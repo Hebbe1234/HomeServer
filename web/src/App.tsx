@@ -359,7 +359,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "edition") return <EditionPage />;
   if (route.kind === "meals") return <MealsPage />;
   if (route.kind === "shipped") return <ShippedPage />;
-  if (route.kind === "media") return <MediaPage />;
+  if (route.kind === "media") return <MediaPage view={route.view} />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
   if (route.kind === "person") return <PersonPage name={route.name} />;

@@ -25,6 +25,7 @@ class StreamingFilmOut(BaseModel):
     link: str
     available_since: date
     services: list[str]
+    tmdb_id: int | None = None
 
 
 class StreamingNow(BaseModel):

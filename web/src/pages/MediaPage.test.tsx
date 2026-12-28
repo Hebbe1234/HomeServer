@@ -37,7 +37,15 @@ const SHELVES: MediaShelves = {
 };
 
 function answer(status: number, body: unknown) {
-  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status }))));
+  // Only the library answers like this; the film lists on the same page have no data.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      Promise.resolve(
+        url === "/media" || url === "/media/storage" ? new Response(JSON.stringify(body), { status }) : new Response("{}", { status: 404 }),
+      ),
+    ),
+  );
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -161,9 +169,9 @@ describe("MediaPage", () => {
       "fetch",
       vi.fn((url: string) =>
         Promise.resolve(
-          url === "/media/storage"
-            ? new Response(JSON.stringify({ detail: "no storage data yet" }), { status: 404 })
-            : new Response(JSON.stringify(SHELVES), { status: 200 }),
+          url === "/media"
+            ? new Response(JSON.stringify(SHELVES), { status: 200 })
+            : new Response(JSON.stringify({ detail: "no data yet" }), { status: 404 }),
         ),
       ),
     );

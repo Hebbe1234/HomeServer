@@ -2,7 +2,10 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
-import "./pages/FilmsPage"; // registers a source page, so the Sources row asks for new records
+import { registerSourcePage } from "./pages/registry";
+
+// A registered source page, so the Sources row asks for new records.
+registerSourcePage({ id: "letterboxd", label: "Films", Page: () => null });
 
 // Lock-in for the lean first page (epic #1361): the Day screen asks the hub for these, and only these.
 // A card that moved to a topic page must not leave its data hook behind on `#/`.

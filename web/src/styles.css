@@ -2252,7 +2252,7 @@ body {
   cursor: pointer;
 }
 
-/* Films page */
+/* Films per month (Media page) */
 .films-months {
   display: flex;
   gap: 0.3em;
@@ -3324,7 +3324,7 @@ button.gap-cell {
   gap: 0.5rem;
 }
 
-/* Shelf trim: "Leaving soon" card on the Films page and the Day disk line. */
+/* Shelf trim: "Leaving soon" card on the Media storage view and the Day disk line. */
 .shelf-trim-actions,
 .shelf-trim-confirm {
   display: flex;
@@ -3338,7 +3338,7 @@ button.gap-cell {
   min-height: 2.75rem;
 }
 
-/* Contrarian pick card on the Films page. */
+/* Contrarian pick card on the Media page. */
 .contrarian-body {
   display: flex;
   gap: 1rem;
@@ -3492,6 +3492,47 @@ button.gap-cell {
   min-height: 100vh;
   background: #101114;
   color: #ececf1;
+}
+.media-page {
+  /* cards borrowed from the paper pages read on the dark background */
+  --ink: #ececf1;
+  --muted: #a3a5ae;
+  --rule: #3a3d47;
+  --paper: #101114;
+  --accent: #e8a27c;
+}
+.media-page a {
+  color: inherit;
+}
+.media-page button {
+  color: inherit;
+}
+.media-page .lib-section button {
+  min-height: 44px;
+  margin: 0 6px 6px 0;
+  padding: 0 14px;
+  font: inherit;
+  background: #1b1d23;
+  border: 1px solid #3a3d47;
+  border-radius: 22px;
+  cursor: pointer;
+}
+.media-tile-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  opacity: 0.6;
+}
+.media-year {
+  max-width: 30em;
+  margin: 0 0 1.5em;
+}
+.media-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 .media-page .source-page {
   /* posters use the whole screen, unlike the reading column of the other source pages */

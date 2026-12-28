@@ -6,6 +6,7 @@ export interface StreamingFilm {
   link: string;
   available_since: string;
   services: string[];
+  tmdb_id?: number | null;
 }
 
 export interface StreamingNow {
