@@ -40,6 +40,48 @@ CASES = [
         1,
         None,
     ),
+    (
+        "one dominant film among namesakes",
+        entry("Taxi Driver", 1976),
+        [TmdbMovie(103, "Taxi Driver", 1976, 14222), TmdbMovie(2, "Taxi Driver", 1976, 5)],
+        103,
+        None,
+    ),
+    (
+        "no dominant film",
+        entry("Dune", 1984),
+        [TmdbMovie(1, "Dune", 1984, 90), TmdbMovie(2, "Dune", 1984, 40)],
+        None,
+        "ambiguous",
+    ),
+    (
+        "release a year after the festival year",
+        entry("Palo Alto", 2013),
+        [TmdbMovie(192132, "Palo Alto", 2014, 945), TmdbMovie(3, "Palo alto", 2024, 0)],
+        192132,
+        None,
+    ),
+    (
+        "a year off and obscure",
+        entry("Medea", 1988),
+        [TmdbMovie(4, "Medea", 1989, 2)],
+        None,
+        "no_match",
+    ),
+    (
+        "two years off",
+        entry("Medea", 1988),
+        [TmdbMovie(5, "Medea", 1990, 500)],
+        None,
+        "no_match",
+    ),
+    (
+        "exact year wins over a bigger neighbour",
+        entry("Medea", 1988),
+        [TmdbMovie(6, "Medea", 1988, 0), TmdbMovie(7, "Medea", 1989, 500)],
+        6,
+        None,
+    ),
 ]
 
 
