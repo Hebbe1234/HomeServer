@@ -6,6 +6,7 @@ from homeserver.rainy_stockpile import (
     build_offer,
     indoor_score,
     pick_candidates,
+    weekend_order,
 )
 
 SAT = date(2026, 12, 19)
@@ -103,3 +104,24 @@ def test_offer_only_when_wet_and_candidates() -> None:
 def test_offer_cold_text() -> None:
     offer = build_offer(COLD_SUN, [SAT, SUN], _films(), set(), set(), 500.0)
     assert offer is not None and "cold" in offer.text.lower()
+
+
+def test_weekend_order_is_the_same_on_thursday_and_friday() -> None:
+    links = [f"film-{i}" for i in range(20)]
+    thursday, friday = date(2026, 12, 17), date(2026, 12, 18)
+    assert weekend_order(links, thursday) == weekend_order(links, friday)
+    assert sorted(weekend_order(links, thursday)) == sorted(links)
+
+
+def test_weekend_order_changes_from_one_weekend_to_the_next() -> None:
+    links = [f"film-{i}" for i in range(20)]
+    first = weekend_order(links, date(2026, 12, 17))
+    assert first != sorted(links)
+    assert first != weekend_order(links, date(2026, 12, 24))
+
+
+def test_weekend_order_keeps_the_rest_in_place_when_a_film_leaves() -> None:
+    links = [f"film-{i}" for i in range(20)]
+    full = weekend_order(links, date(2026, 12, 17))
+    fewer = weekend_order(links[1:], date(2026, 12, 17))
+    assert fewer == [x for x in full if x != links[0]]

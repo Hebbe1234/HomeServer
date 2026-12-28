@@ -134,7 +134,10 @@ def _suggestion(
     return FreshAirSuggestion(streak_days, FreshAirSlot(start, end), text)
 
 
-def _forecast_hours(repo: Repository, now: datetime) -> list[ForecastHour]:
+def _forecast_hours(
+    repo: Repository, now: datetime, *, include_later: bool = False
+) -> list[ForecastHour]:
+    """The latest stored forecast: 48 hours, or up to 120 with `include_later`."""
     records = [
         r
         for r in repo.list_records("weather_forecast", "forecast_snapshot", now - MAX_FORECAST_AGE)
@@ -144,7 +147,10 @@ def _forecast_hours(repo: Repository, now: datetime) -> list[ForecastHour]:
         return []
     latest = max(records, key=lambda r: r.observed_at)
     hours: list[ForecastHour] = []
-    for row in latest.payload.get("hours", []):
+    rows = list(latest.payload.get("hours", []))
+    if include_later:
+        rows += latest.payload.get("later_hours", [])
+    for row in rows:
         try:
             hours.append(
                 ForecastHour(

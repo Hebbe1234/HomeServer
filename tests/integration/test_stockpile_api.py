@@ -156,10 +156,30 @@ async def test_offer_when_wet_weekend(app: FastAPI, session: Session) -> None:
         body = (await call(app, "GET", "/stockpile")).json()
         assert not routes["add"].called
     offer = body["offer"]
-    assert [f["title"] for f in offer["films"]] == ["Dune", "Past Lives", "Anatomy of a Fall"]
+    assert {f["title"] for f in offer["films"]} == set(FILMS)
     assert offer["text"].startswith("Rain on Saturday and Sunday. Add 3 watchlist films")
     assert body["added"] == []
     assert session.query(StockpileAddRow).count() == 0  # nothing stored by a GET
+
+
+async def test_offer_sees_rain_beyond_the_first_48_hours(app: FastAPI, session: Session) -> None:
+    seed(session)
+    repo = Repository(session)
+    snapshot = repo.list_records("weather_forecast", "forecast_snapshot")[0].payload
+    repo.upsert_record(
+        Record(
+            "weather_forecast",
+            "forecast_snapshot",
+            "f1",
+            {"model": "best_match", "hours": [], "later_hours": snapshot["hours"]},
+            NOW - timedelta(hours=1),
+        )
+    )
+    session.commit()
+    with respx.mock(assert_all_called=False) as router:
+        mock_radarr(router)
+        offer = (await call(app, "GET", "/stockpile")).json()["offer"]
+    assert offer["text"].startswith("Rain on Saturday and Sunday.")
 
 
 async def test_empty_when_dry(app: FastAPI, session: Session) -> None:
@@ -202,15 +222,11 @@ async def test_add_then_offer_is_gone(app: FastAPI, session: Session) -> None:
         routes = mock_radarr(router)
         resp = await call(app, "POST", "/stockpile/add")
         assert resp.status_code == 200
-        assert [f["title"] for f in resp.json()["added"]] == [
-            "Dune",
-            "Past Lives",
-            "Anatomy of a Fall",
-        ]
+        assert {f["title"] for f in resp.json()["added"]} == set(FILMS)
         assert routes["add"].call_count == 3
         again = (await call(app, "GET", "/stockpile")).json()
     assert again["offer"] is None
-    assert [f["title"] for f in again["added"]] == ["Dune", "Past Lives", "Anatomy of a Fall"]
+    assert {f["title"] for f in again["added"]} == set(FILMS)
     rows = session.query(StockpileAddRow).all()
     assert {r.status for r in rows} == {"added"}
     assert {r.tmdb_id for r in rows} == {101, 102, 103}
@@ -271,4 +287,4 @@ async def test_mcp_get_stockpile(app: FastAPI, session: Session) -> None:
         async with connect(app) as client:
             result = await client.call_tool("get_stockpile", {})
     assert result.structured_content is not None
-    assert result.structured_content["offer"]["films"][0]["title"] == "Dune"
+    assert result.structured_content["offer"]["films"][0]["title"] in FILMS
