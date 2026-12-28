@@ -10,6 +10,7 @@ agents), REPO (clone for commit messages), AGENT_LOG_DIR.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -102,10 +103,26 @@ def _notes(area: str) -> str:
     return subprocess.run(command, capture_output=True, text=True, check=False).stdout  # noqa: S603
 
 
+def claude_env(base: dict[str, str], home: Path) -> dict[str, str]:
+    """Cron has a bare PATH and no login: add ~/.local/bin and the saved claude token."""
+    env = {**base, "PATH": f"{home / '.local' / 'bin'}:{base.get('PATH', '/usr/bin:/bin')}"}
+    token = home / ".config" / "claude" / "token.env"
+    if token.is_file():
+        for line in token.read_text().splitlines():
+            name, sep, value = line.strip().removeprefix("export ").partition("=")
+            if sep and not name.startswith("#"):
+                env[name] = value.strip("\"'")
+    return env
+
+
 def _claude(prompt: str) -> tuple[int, str]:
-    command = ["claude", "-p", prompt, "--model", "claude-sonnet-5-5"]
+    env = claude_env(dict(os.environ), Path.home())
+    program = shutil.which("claude", path=env["PATH"]) or "claude"
+    command = [program, "-p", prompt, "--model", "claude-sonnet-5-5"]
     command += ["--disallowedTools", "Bash Read Write Edit Glob Grep WebFetch WebSearch Agent"]
-    done = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)  # noqa: S603
+    done = subprocess.run(  # noqa: S603
+        command, capture_output=True, text=True, timeout=900, check=False, env=env
+    )
     print(done.stdout + done.stderr)
     return done.returncode, done.stdout
 
