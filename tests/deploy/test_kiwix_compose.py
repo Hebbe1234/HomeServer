@@ -38,10 +38,16 @@ def test_overlay_adds_kiwix_with_limits_and_restart(tmp_path: Path) -> None:
     assert ":latest" not in kiwix["image"]
 
 
+def test_app_gets_the_ark_url(tmp_path: Path) -> None:
+    env = _services(tmp_path, overlay=True)["app"]["environment"]
+    assert env["HOMESERVER_ARK_URL"] == ""
+    assert env["HOMESERVER_ARK_INTERVAL_MINUTES"] == "1440"
+
+
 def test_kiwix_serves_the_default_danish_zims(tmp_path: Path) -> None:
     command = _services(tmp_path, overlay=True)["kiwix"]["command"]
     assert any(c.startswith("wikipedia_da_all_maxi") for c in command)
-    assert any(c.startswith("wiktionary_da_all_maxi") for c in command)
+    assert any(c.startswith("wiktionary_da_all_nopic") for c in command)
 
 
 def test_zim_volume_is_read_only(tmp_path: Path) -> None:

@@ -6,12 +6,13 @@ services:
   kiwix:
     image: ghcr.io/kiwix/kiwix-serve:${KIWIX_IMAGE_TAG:-3.7.0}
     # Zim file names (relative to the volume) come from .env; the default is Danish Wikipedia + Wiktionary.
-    command: ${ARK_ZIMS:-wikipedia_da_all_maxi_2025-01.zim wiktionary_da_all_maxi_2025-01.zim}
+    # --nodatealiases also serves each book without the date in its name, which the app links use.
+    command: --nodatealiases ${ARK_ZIMS:-wikipedia_da_all_maxi_2026-09.zim wiktionary_da_all_nopic_2026-10.zim}
     volumes:
       # Read-only: only deploy/ark-fetch.sh writes the zim files.
       - ${ARK_ZIM_DIR:-/opt/homeserver-ark}:/data:ro
     ports:
-      # Loopback only by default; the app reaches it on the compose network as http://kiwix:8080.
+      # Loopback only by default. To open article links from tablets set ARK_HOST to the LAN address.
       - "${ARK_HOST:-127.0.0.1}:${ARK_PORT:-8085}:8080"
     mem_limit: ${ARK_MEM_LIMIT:-1g}
     logging:
