@@ -3469,7 +3469,9 @@ button.gap-cell {
   color: #ececf1;
 }
 .media-page .source-page {
-  padding-bottom: 2em;
+  /* posters use the whole screen, unlike the reading column of the other source pages */
+  max-width: none;
+  padding: 0 clamp(16px, 3vw, 48px) 2em;
 }
 .media-page .back-link,
 .media-page .source-title,
@@ -3575,6 +3577,7 @@ button.gap-cell {
 .media-search {
   box-sizing: border-box;
   width: 100%;
+  max-width: 40em;
   min-height: 44px;
   padding: 0 12px;
   font: inherit;
@@ -3683,9 +3686,6 @@ button.gap-cell {
 /* Media page: storage view. Series colours pass the dataviz validator on #101114. */
 .media-views {
   margin: 0 0 1em;
-}
-.storage {
-  max-width: 46em;
 }
 .storage-headline {
   margin: 0 0 8px;
