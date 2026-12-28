@@ -108,7 +108,17 @@ def test_grafana_mounts_provisioning_and_dashboards_read_only_and_sets_home() ->
 
 
 @pytest.mark.parametrize(
-    "job", ["implementer", "breakdown", "janitor", "merger", "ideas", "homework", "impact"]
+    "job",
+    [
+        "implementer",
+        "breakdown",
+        "janitor",
+        "merger",
+        "ideas",
+        "homework",
+        "impact",
+        "shipped-plain",
+    ],
 )
 def test_known_jobs_are_shipped(job: str) -> None:
     assert f"job: {job}" in (ROOT / "grafana" / "promtail.yaml").read_text()
@@ -587,6 +597,7 @@ AGENT_COLOURS = {
     "ideas": "#9D4DFF",
     "homework": "#FFD400",
     "impact": "#FF3D71",
+    "shipped-plain": "#4DFFC3",
 }
 
 

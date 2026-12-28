@@ -24,6 +24,13 @@ describe("ShippedPage", () => {
     expect(screen.getByText("Nothing new that week")).toBeInTheDocument();
   });
 
+  it("shows the plain wording when there is one", async () => {
+    answer({ weeks: [{ week: "2026-W52", items: [{ area: "Moot", sentence: "Moot detector", link: null, plain: "Asks which to-dos to drop." }] }] });
+    render(<ShippedPage />);
+    expect(await screen.findByText("Asks which to-dos to drop.")).toBeInTheDocument();
+    expect(screen.queryByText("Moot detector")).not.toBeInTheDocument();
+  });
+
   it("says so when there are no weeks yet", async () => {
     answer({ weeks: [] });
     render(<ShippedPage />);

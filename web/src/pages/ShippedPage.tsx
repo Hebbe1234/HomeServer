@@ -37,7 +37,7 @@ export default function ShippedPage() {
             <ul className="shipped-list">
               {w.items.map((item) => (
                 <li key={`${item.area}:${item.sentence}`}>
-                  {item.link ? <a href={item.link}>{item.sentence}</a> : item.sentence}
+                  {item.link ? <a href={item.link}>{item.plain ?? item.sentence}</a> : (item.plain ?? item.sentence)}
                 </li>
               ))}
             </ul>

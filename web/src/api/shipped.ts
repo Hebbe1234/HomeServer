@@ -4,6 +4,8 @@ export interface ShippedItem {
   area: string;
   sentence: string;
   link: string | null;
+  /** The sentence in everyday words, once written. */
+  plain?: string | null;
 }
 
 export interface Shipped {
