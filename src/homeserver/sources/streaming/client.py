@@ -18,6 +18,7 @@ class TmdbMovie:
     tmdb_id: int
     title: str
     year: int | None
+    vote_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,12 @@ async def search_movies(client: httpx.AsyncClient, api_key: str, title: str) -> 
     """Search by title; the release year is compared by the matcher, not filtered by TMDB."""
     data = await _get(client, "/search/movie", api_key, query=title)
     return [
-        TmdbMovie(int(r["id"]), str(r.get("title") or ""), _year(r.get("release_date")))
+        TmdbMovie(
+            int(r["id"]),
+            str(r.get("title") or ""),
+            _year(r.get("release_date")),
+            int(r.get("vote_count") or 0),
+        )
         for r in data.get("results", [])
     ]
 
