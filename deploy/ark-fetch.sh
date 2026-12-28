@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Download the Ark zim files named in ARK_ZIMS and install them only when the sha256 matches.
-# Each name (e.g. wikipedia_da_all_maxi_2025-01.zim) is fetched from $ARK_MIRROR/<category>/<name>, where the
+# Each name (e.g. wikipedia_da_all_maxi_2026-09.zim) is fetched from $ARK_MIRROR/<category>/<name>, where the
 # category is the part before the first underscore (wikipedia, wiktionary, ...); "category/name.zim" also works.
 # The checksum comes from <url>.sha256 (the Kiwix sidecar file). The download goes to a temporary file in the
 # target directory and is renamed into place only after the checksum matches, so a good zim is never
@@ -17,7 +17,7 @@ if [ -z "${ARK_ZIMS:-}" ] && [ -f "$env_file" ]; then
   value="${value#[\"\']}"
   ARK_ZIMS="${value%[\"\']}"
 fi
-ARK_ZIMS="${ARK_ZIMS:-wikipedia_da_all_maxi_2025-01.zim wiktionary_da_all_maxi_2025-01.zim}"
+ARK_ZIMS="${ARK_ZIMS:-wikipedia_da_all_maxi_2026-09.zim wiktionary_da_all_nopic_2026-10.zim}"
 dir="${ARK_ZIM_DIR:-/opt/homeserver-ark}"
 mirror="${ARK_MIRROR:-https://download.kiwix.org/zim}"
 mirror="${mirror%/}"
