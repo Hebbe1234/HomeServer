@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { postContrarianVerdict } from "../api/contrarian";
 import { fetchFilms, type Films } from "../api/films";
 import type { MediaItem } from "../api/media";
+import { fetchSeries, type Series } from "../api/series";
 import { decideShelfTrim } from "../api/shelfTrim";
 import { fetchStreamingNow, type StreamingNow } from "../api/streaming";
 import { ContrarianCard } from "../components/ContrarianCard";
@@ -15,7 +16,7 @@ import { MediaRow } from "../components/media/MediaRow";
 import { StorageView } from "../components/media/StorageView";
 import { FilmDialog } from "../components/media/FilmDialog";
 import { FilmRow } from "../components/media/FilmRow";
-import { diaryEntries, streamingEntries, watchlistEntries, type FilmEntry } from "../components/media/filmEntries";
+import { diaryEntries, seriesRows, streamingEntries, watchlistEntries, type FilmEntry } from "../components/media/filmEntries";
 import { useContrarian } from "../hooks/useContrarian";
 import { useGuest } from "../hooks/useGuest";
 import { useMedia } from "../hooks/useMedia";
@@ -47,6 +48,30 @@ function useFilmLists(hidden: boolean) {
     return () => controller.abort();
   }, [hidden]);
   return hidden ? { films: null, failed: false, streaming: null } : { films, failed, streaming };
+}
+
+/** The Simkl series lists. Asks for nothing while `hidden` (guest mode). */
+function useSeriesLists(hidden: boolean) {
+  const [series, setSeries] = useState<Series[]>([]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (hidden) return;
+    const controller = new AbortController();
+    fetchSeries(controller.signal).then(
+      (data) => {
+        setSeries(data);
+        setFailed(false);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [hidden]);
+  return useMemo(
+    () => (hidden ? { rows: [], failed: false } : { rows: seriesRows(series), failed }),
+    [hidden, series, failed],
+  );
 }
 
 /** This year in numbers, above the recently watched row. */
@@ -97,6 +122,7 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
 
   const { guestOn } = useGuest();
   const { films, failed: filmsFailed, streaming } = useFilmLists(guestOn);
+  const { rows: seriesLists, failed: seriesFailed } = useSeriesLists(guestOn);
   const [openFilm, setOpenFilm] = useState<FilmEntry | null>(null);
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const watchlist = useMemo(() => (films ? watchlistEntries(films) : []), [films]);
@@ -141,7 +167,16 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
   const foundStreaming = matching(arrived);
   const foundWatchlist = matching(watchlist);
   const foundWatched = matching(diary);
-  const found = results.length + foundStreaming.length + foundWatchlist.length + foundWatched.length;
+  // Simkl sends no genres, so a genre filter leaves the series lists out.
+  const foundSeries = (!filtering || type === "movie" || genre !== null ? [] : seriesLists)
+    .map((row) => ({ ...row, entries: row.entries.filter((s) => s.title.toLowerCase().includes(needle)) }))
+    .filter((row) => row.entries.length > 0);
+  const found =
+    results.length +
+    foundStreaming.length +
+    foundWatchlist.length +
+    foundWatched.length +
+    foundSeries.reduce((n, row) => n + row.entries.length, 0);
 
   const filmRows = films && (
     <>
@@ -192,10 +227,15 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
                 Could not load your film lists
               </p>
             )}
+            {seriesFailed && (
+              <p className="source-error" role="alert">
+                Could not load your series lists
+              </p>
+            )}
             {loaded && !failed && media === null && (
               <p className="empty">No media yet. The library has not been read from Jellyfin.</p>
             )}
-            {(media || films) && (
+            {(media || films || seriesLists.length > 0) && (
               <MediaFilters
                 query={query}
                 onQuery={setQuery}
@@ -218,6 +258,9 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
                 {foundWatched.length > 0 && (
                   <FilmRow title="Recently watched" films={foundWatched} onOpen={setOpenFilm} wrap />
                 )}
+                {foundSeries.map((row) => (
+                  <FilmRow key={row.title} title={row.title} films={row.entries} onOpen={setOpenFilm} wrap />
+                ))}
                 {found === 0 && <p className="empty">Nothing matches these filters.</p>}
               </>
             ) : (
@@ -225,6 +268,9 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
                 {media?.hero && <MediaHero item={media.hero} jellyfinWeb={media.jellyfin_web} />}
                 {localMovies.length > 0 && <MediaRow title="Local movies" items={localMovies} onOpen={setOpen} />}
                 {localSeries.length > 0 && <MediaRow title="Local series" items={localSeries} onOpen={setOpen} />}
+                {seriesLists.map((row) => (
+                  <FilmRow key={row.title} title={row.title} films={row.entries} onOpen={setOpenFilm} />
+                ))}
                 {filmRows}
               </>
             )}

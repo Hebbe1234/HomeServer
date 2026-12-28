@@ -22,7 +22,7 @@ export function FilmDialog({
 }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const details = useDetails(film.tmdbId, "movie");
+  const details = useDetails(film.tmdbId, film.series ? "series" : "movie");
 
   function add() {
     setAdding(true);
@@ -53,7 +53,7 @@ export function FilmDialog({
       )}
       {film.genres.length > 0 && <p className="media-dialog-genres">{film.genres.join(", ")}</p>}
       {details?.overview && <p className="media-dialog-overview">{details.overview}</p>}
-      <Credits details={details} />
+      <Credits details={details} series={film.series ?? false} />
       {film.details.map((d) => (
         <p key={d} className="media-dialog-overview">
           {d}
@@ -81,7 +81,7 @@ export function FilmDialog({
         {film.canAdd && added && <span>Added to Radarr</span>}
         {film.link && (
           <a href={film.link} target="_blank" rel="noreferrer">
-            Letterboxd
+            {film.series ? "IMDb" : "Letterboxd"}
           </a>
         )}
       </p>

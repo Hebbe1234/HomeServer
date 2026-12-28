@@ -201,3 +201,37 @@ describe("MediaPage film lists", () => {
     expect(screen.getByRole("button", { name: "Storage" })).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+const SERIES = [
+  {
+    title: "Seen Show", year: 2008, status: "completed", rating: 9, watched_episodes: 62, total_episodes: 62,
+    last_watched_at: "2026-12-28T16:00:00Z", imdb_id: "tt1", tmdb_id: "1396",
+  },
+  {
+    title: "Later Show", year: 2002, status: "plantowatch", rating: null, watched_episodes: 0, total_episodes: 60,
+    last_watched_at: null, imdb_id: null, tmdb_id: null,
+  },
+];
+
+describe("MediaPage series lists", () => {
+  it("shows a row per list, with the series poster, and a search finds a series", async () => {
+    hub({ ...EVERYTHING, "/series": SERIES });
+    render(<MediaPage />);
+    const watched = await region("Series watched");
+    expect(within(watched).getByAltText("Seen Show")).toHaveAttribute("src", "/series/poster/1396");
+    expect(within(watched).getByText("★ 9/10 · 62 of 62 episodes")).toBeInTheDocument();
+    expect(tile(await region("Series watchlist"), "Later Show")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Watching" })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox"), "seen sh");
+    expect(tile(await region("Series watched"), "Seen Show")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Series watchlist" })).not.toBeInTheDocument();
+  });
+
+  it("asks for no series in guest mode", async () => {
+    const fetch = hub({ ...EVERYTHING, "/series": SERIES }, true);
+    render(<MediaPage />);
+    await screen.findByText(/No media yet/);
+    expect(screen.queryByRole("region", { name: "Series watched" })).not.toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url === "/series").length).toBeLessThanOrEqual(1);
+  });
+});

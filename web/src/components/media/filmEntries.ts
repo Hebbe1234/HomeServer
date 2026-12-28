@@ -1,5 +1,6 @@
 // One shape for every film from Letterboxd and the streaming radar, so they all look like library titles.
 import type { WatchLink, Film, Films, WatchlistFilm } from "../../api/films";
+import type { Series } from "../../api/series";
 import type { StreamingFilm } from "../../api/streaming";
 import { formatDate, formatDayMonth, stars } from "../../format";
 
@@ -19,6 +20,8 @@ export interface FilmEntry {
   watch?: WatchLink[] | undefined;
   /** Empty when unknown (the radar has genres for watchlist films only). */
   genres: string[];
+  /** A series: its poster and details come from TMDB's series side. */
+  series?: boolean;
 }
 
 /** The hub can list one watch twice; keep the first of identical (link, title, watched) entries. */
@@ -81,4 +84,41 @@ export function streamingEntries(films: StreamingFilm[]): FilmEntry[] {
     line: f.services.join(", "),
     details: [`${f.services.join(", ")} · since ${formatDayMonth(f.available_since)}`],
   }));
+}
+
+const SERIES_ROWS = [
+  ["watching", "Watching"],
+  ["plantowatch", "Series watchlist"],
+  ["completed", "Series watched"],
+  ["hold", "On hold"],
+  ["dropped", "Dropped"],
+] as const;
+
+function seriesEntry(s: Series): FilmEntry {
+  const rating = s.rating != null ? `★ ${s.rating}/10` : null;
+  const seen =
+    s.watched_episodes && s.total_episodes ? `${s.watched_episodes} of ${s.total_episodes} episodes` : null;
+  const line = [rating, seen].filter(Boolean).join(" · ");
+  const tmdbId = s.tmdb_id != null ? Number(s.tmdb_id) : null;
+  return {
+    key: `series|${s.title}|${s.year}`,
+    title: s.title,
+    year: s.year,
+    link: s.imdb_id ? `https://www.imdb.com/title/${s.imdb_id}/` : "",
+    tmdbId,
+    line,
+    details: line ? [line] : [],
+    canAdd: false,
+    genres: [],
+    series: true,
+  };
+}
+
+/** The series lists as rows, last watched first; empty lists are left out. */
+export function seriesRows(series: Series[]): { title: string; entries: FilmEntry[] }[] {
+  const newest = [...series].sort((a, b) => (b.last_watched_at ?? "").localeCompare(a.last_watched_at ?? ""));
+  return SERIES_ROWS.map(([status, title]) => ({
+    title,
+    entries: newest.filter((s) => s.status === status).map(seriesEntry),
+  })).filter((row) => row.entries.length > 0);
 }

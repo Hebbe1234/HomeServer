@@ -15,7 +15,7 @@ export function FilmPoster({ film, className }: { film: FilmEntry; className: st
   return (
     <img
       className={className}
-      src={`/films/poster/${film.tmdbId}`}
+      src={`/${film.series ? "series" : "films"}/poster/${film.tmdbId}`}
       alt={film.title}
       loading="lazy"
       onError={() => setBroken(true)}
