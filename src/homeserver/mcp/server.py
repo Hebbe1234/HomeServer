@@ -19,7 +19,6 @@ from homeserver.almanac import load_almanac
 from homeserver.api.agent_yield import AgentYieldResponse
 from homeserver.api.almanac import MAX_DAYS as ALMANAC_MAX_DAYS
 from homeserver.api.almanac import AlmanacOut, build_almanac
-from homeserver.api.ark import ArkLinkOut, build_ark_link
 from homeserver.api.arr import ArrShelf
 from homeserver.api.bridge_days import build_bridge_days
 from homeserver.api.brief import build_brief
@@ -994,15 +993,6 @@ def build_mcp(deps: McpDeps) -> MCPServer:
                 return {"candidates": pending_dead_series(repo, deps.clock.now())}
 
         return await asyncio.to_thread(load)
-
-    @mcp.tool(annotations=READ_ONLY)
-    async def get_ark_link(title: str, lang: str = "da") -> ArkLinkOut:
-        """The local (offline Wikipedia, Ark) article URL for an exact article `title` in `lang`
-        (default `da`), or `url: null` when there is no clean match, Kiwix is unreachable or Ark is
-        off. Disambiguation-like loose matches never count."""
-        if not re.fullmatch(r"[a-z]{2,3}", lang):
-            raise ToolError("lang must be a 2-3 letter language code")
-        return await asyncio.to_thread(build_ark_link, deps.settings, title[:200], lang)
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_fjord() -> FjordOut:

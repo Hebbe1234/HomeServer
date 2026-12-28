@@ -3131,11 +3131,6 @@ button.gap-cell {
   margin: 0.4em 0 1em;
 }
 
-.read-locally {
-  font-size: 0.85em;
-  color: var(--muted);
-}
-
 /* Agent yield on the Dev page */
 .ay { margin: 2em 0 1em; }
 .ay-scroll { overflow-x: auto; }

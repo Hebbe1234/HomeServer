@@ -74,6 +74,6 @@ def test_regressed_when_registered_before_and_dark_now_then_streak_restarts(engi
 
 def test_parked_flag_is_stored(engine: Engine) -> None:
     open_repo = make_open_repo(engine)
-    record_snapshot(_settings(dark_launch_parked="ark"), open_repo, D1)
-    assert _payload(open_repo, "ark", "2026-12-20")["parked"] is True
+    record_snapshot(_settings(dark_launch_parked="jellyfin"), open_repo, D1)
+    assert _payload(open_repo, "jellyfin", "2026-12-20")["parked"] is True
     assert _payload(open_repo, "todoist", "2026-12-20")["parked"] is False

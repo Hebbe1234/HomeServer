@@ -31,7 +31,6 @@ AREA_PAGES: dict[str, str] = {
     "backlog": "#/backlog",
     "triage": "#/triage",
     "inbox": "#/inbox",
-    "ark": "#/s/ark",
     "circle": "#/s/circle",
     "meter": "#/s/meter",
     "weather": "#/s/weather",

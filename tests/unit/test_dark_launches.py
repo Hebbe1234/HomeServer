@@ -24,7 +24,6 @@ ALL_SET: dict[str, Any] = {
     "letterboxd_user": "me",
     "jellyfin_url": "http://j",
     "jellyfin_api_key": SecretStr("k"),
-    "ark_url": "http://ark",
     "sonarr_url": "http://s",
     "sonarr_api_key": SecretStr("k"),
     "tmdb_api_key": SecretStr("k"),
@@ -94,9 +93,9 @@ def test_parked_entry_is_reported_but_not_counted_dark() -> None:
 
 
 def test_parked_setting_is_parsed_from_comma_list() -> None:
-    assert _settings(dark_launch_parked=" todoist, ark ,").dark_launch_parked_list == [
+    assert _settings(dark_launch_parked=" todoist, fjord ,").dark_launch_parked_list == [
         "todoist",
-        "ark",
+        "fjord",
     ]
 
 

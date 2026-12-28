@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { addToRadarr } from "../../api/films";
-import { ReadLocally } from "../ReadLocally";
 import { FilmPoster } from "./FilmRow";
 import type { FilmEntry } from "./filmEntries";
 import { MediaSheet } from "./MediaSheet";
@@ -58,7 +57,6 @@ export function FilmDialog({
             Letterboxd
           </a>
         )}
-        <ReadLocally url={film.arkUrl} />
       </p>
       {error && <p role="alert">Not added: {error}</p>}
     </MediaSheet>

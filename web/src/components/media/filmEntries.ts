@@ -13,7 +13,6 @@ export interface FilmEntry {
   line: string;
   /** The lines in the detail sheet. */
   details: string[];
-  arkUrl?: string | undefined;
   /** True for a watchlist film with nowhere to watch it, when Radarr is set up. */
   canAdd: boolean;
 }
@@ -64,7 +63,7 @@ export function diaryEntries(films: Films): FilmEntry[] {
     const line = [f.rating != null ? stars(f.rating) : null, day, f.rewatch ? "Rewatch" : null]
       .filter(Boolean)
       .join(" · ");
-    return { ...base(f), key: `${f.link}|${f.title}|${f.watched}`, line, details: [`Watched ${line}`], arkUrl: f.ark_url };
+    return { ...base(f), key: `${f.link}|${f.title}|${f.watched}`, line, details: [`Watched ${line}`] };
   });
 }
 

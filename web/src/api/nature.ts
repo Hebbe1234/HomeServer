@@ -5,7 +5,6 @@ export interface TopSpecies {
   name_da?: string; // the Danish name, when known; shown in preference to the Latin one
   count: number;
   nearest_km: number;
-  ark_url?: string; // the local (Ark) article, present only when Ark is on
 }
 
 export interface Nature {

@@ -73,7 +73,6 @@ ENTRIES: tuple[Entry, ...] = (
         ("jellyfin_url", "jellyfin_api_key"),
         "Create a Jellyfin API key and set HOMESERVER_JELLYFIN_URL and _API_KEY.",
     ),
-    Entry("ark", ("ark_url",), "Start compose.kiwix.yaml and set HOMESERVER_ARK_URL."),
     Entry(
         "arr",
         ("sonarr_url", "sonarr_api_key"),

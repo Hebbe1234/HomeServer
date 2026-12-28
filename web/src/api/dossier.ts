@@ -2,7 +2,6 @@
 
 export interface Dossier {
   event_id: string;
-  ark_url?: string; // the local (Ark) article when Ark is on and the title is one
   previous?: {
     count: number;
     last_date: string;

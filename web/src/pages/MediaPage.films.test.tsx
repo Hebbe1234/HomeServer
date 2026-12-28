@@ -9,7 +9,7 @@ const wish = { year: 2001, services: [], other_services: [], checked: true, on_s
 
 const FILMS: Films = {
   films: [
-    { title: "Newest", year: 2025, rating: 4.5, rewatch: false, watched: "2026-11-22", link: "https://boxd.it/a", tmdb_id: 11, ark_url: "http://kiwix/c/Newest" },
+    { title: "Newest", year: 2025, rating: 4.5, rewatch: false, watched: "2026-11-22", link: "https://boxd.it/a", tmdb_id: 11 },
     { title: "Again", year: 1999, rating: null, rewatch: true, watched: "2026-11-10", link: "https://boxd.it/b", tmdb_id: null },
   ],
   monthly_counts: [{ month: 11, count: 2 }],
@@ -110,13 +110,12 @@ describe("MediaPage film lists", () => {
     expect(screen.getByRole("button", { name: "Add to Radarr" })).toBeEnabled();
   });
 
-  it("offers no Radarr button for a film you can already watch, and links the local article", async () => {
+  it("offers no Radarr button for a film you can already watch", async () => {
     hub(EVERYTHING);
     const user = userEvent.setup();
     render(<MediaPage />);
     await user.click(tile(await region("Recently watched"), "Newest"));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("link", { name: "Read locally" })).toHaveAttribute("href", "http://kiwix/c/Newest");
     expect(within(dialog).queryByRole("button", { name: "Add to Radarr" })).not.toBeInTheDocument();
   });
 

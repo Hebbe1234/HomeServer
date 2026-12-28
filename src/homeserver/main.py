@@ -22,7 +22,6 @@ from homeserver.api.admin_tap import router as admin_tap_router
 from homeserver.api.agent_gate import router as agent_gate_router
 from homeserver.api.agent_yield import router as agent_yield_router
 from homeserver.api.almanac import router as almanac_router
-from homeserver.api.ark import router as ark_router
 from homeserver.api.arr import router as arr_router
 from homeserver.api.attention import router as attention_router
 from homeserver.api.auth import router as auth_router
@@ -172,7 +171,6 @@ from homeserver.shipped_job import make_shipped_job
 from homeserver.slow_drives_job import make_slow_drives_job
 from homeserver.source_pages import default_badges
 from homeserver.sources.agent_runs.source import AgentRunsSource
-from homeserver.sources.ark.source import ArkSource
 from homeserver.sources.arr.client import ArrService
 from homeserver.sources.arr.source import ArrSource
 from homeserver.sources.base import SourceRegistry
@@ -421,10 +419,6 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 settings.jellyfin_interval_minutes,
                 settings.jellyfin_max_age_minutes,
             )
-        )
-    if settings.ark_url:
-        registry.register(
-            ArkSource(settings.ark_url, settings.ark_interval_minutes, settings.ark_max_age_minutes)
         )
     arr_services = [
         ArrService(kind, url, key.get_secret_value())
@@ -1196,7 +1190,6 @@ def create_app(
     app.include_router(fjord_router)
     app.include_router(line_router)
     app.include_router(meter_router)
-    app.include_router(ark_router)
     app.include_router(reentry_router)
     app.include_router(attention_router)
     app.include_router(night_shift_router)
