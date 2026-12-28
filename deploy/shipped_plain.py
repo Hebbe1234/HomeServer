@@ -3,6 +3,7 @@
 
 Reads GET /shipped/history, asks headless claude (no tools) about the items that have no plain
 text yet, using the matching commit messages, and posts the answers to POST /shipped/plain.
+--redo rewrites every item.
 Env: SHIPPED_URL, SHIPPED_AUTH (bearer value; default read from ~/.claude.json like the other
 agents), REPO (clone for commit messages), AGENT_LOG_DIR.
 """
@@ -21,9 +22,10 @@ from typing import Any
 
 PROMPT = """You explain what was built in a personal home dashboard app to its owner, who has
 very little context and does not remember the feature names.
-For each numbered item below write one or two short sentences, as if to a ten year old: what the
-thing is, and what they can now see or do with it. No jargon, no code words, no feature name
-without saying what it means. Use only what the item and its notes say; do not invent.
+For each numbered item below write ONE short sentence of at most 15 words, in everyday words:
+what the owner can now see or do. No jargon and no unexplained feature names. Leave out charts,
+tests, privacy rules and edge cases unless that is all the item is. Use only what the item and its
+notes say; do not invent.
 Answer with nothing but one block per item:
 === <number> ===
 <the explanation>
@@ -35,8 +37,8 @@ NOTES_CHARS = 1500
 Todo = list[tuple[str, dict[str, Any]]]
 
 
-def missing(weeks: list[dict[str, Any]]) -> Todo:
-    return [(w["week"], i) for w in weeks for i in w["items"] if not i.get("plain")]
+def missing(weeks: list[dict[str, Any]], redo: bool = False) -> Todo:
+    return [(w["week"], i) for w in weeks for i in w["items"] if redo or not i.get("plain")]
 
 
 def build_prompt(todo: Todo, notes: Callable[[str], str]) -> str:
@@ -64,8 +66,9 @@ def run(
     post: Callable[[dict[str, Any]], None],
     claude: Callable[[str], tuple[int, str]],
     notes: Callable[[str], str],
+    redo: bool = False,
 ) -> int:
-    todo = missing(fetch())
+    todo = missing(fetch(), redo)
     print(f"items without plain text: {len(todo)}")
     if not todo:
         return 0
@@ -153,6 +156,7 @@ def main() -> int:
                 lambda body: void(_http(f"{url}/plain", body)),
                 _claude,
                 _notes,
+                redo="--redo" in sys.argv,
             )
         except Exception as error:
             print(f"failed: {type(error).__name__}: {error}")
