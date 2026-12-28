@@ -155,6 +155,7 @@ FACTS: tuple[Fact, ...] = (
             "library_branches",
             "streaming_my_services",
             "letterboxd_user",
+            "simkl_client_id",
             "storygraph_username",
             "fuel_station_id",
             "fjord_stations",
