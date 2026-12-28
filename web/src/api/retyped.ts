@@ -22,6 +22,15 @@ export async function fetchRetyped(signal?: AbortSignal): Promise<RetypedPattern
   return body;
 }
 
+/** When the hub last scanned, or null before the first scan. */
+export async function fetchRetypedScan(signal?: AbortSignal): Promise<string | null> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const response = await fetch("/admin/retyped/scan", { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  const body = (await response.json()) as { scanned_at: string | null };
+  return body.scanned_at;
+}
+
 async function post(id: number, action: "accept" | "edit" | "dismiss", body?: unknown): Promise<Response> {
   const response = await fetch(`/admin/retyped/${id}/${action}`, {
     method: "POST",

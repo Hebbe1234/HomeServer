@@ -13,10 +13,15 @@ const pattern = (id: number, status = "new", draft: string | null = "make it wor
   draft_text: draft,
 });
 
-function stub(list: unknown[], post: (url: string, init: RequestInit) => Response = () => new Response(null, { status: 204 })) {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
-    init?.method === "POST" ? post(url, init) : new Response(JSON.stringify(list)),
-  );
+function stub(
+  list: unknown[],
+  post: (url: string, init: RequestInit) => Response = () => new Response(null, { status: 204 }),
+  scannedAt: string | null = "2026-12-07T23:15:00Z",
+) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return post(url, init);
+    return new Response(JSON.stringify(url === "/admin/retyped/scan" ? { scanned_at: scannedAt } : list));
+  });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -77,15 +82,25 @@ describe("Retyped", () => {
     expect(screen.getByText("3 times")).toBeInTheDocument();
   });
 
-  it("renders nothing when the feature is off or the list is empty", async () => {
+  it("renders nothing when the feature is off", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
     const off = render(<Retyped />);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(off.container).toBeEmptyDOMElement();
-    off.unmount();
+  });
+
+  it("says nothing was found and when it last looked", async () => {
     stub([]);
-    const empty = render(<Retyped />);
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(empty.container).toBeEmptyDOMElement();
+    render(<Retyped />);
+    expect(await screen.findByText(/No repeated instructions found/)).toBeInTheDocument();
+    expect(await screen.findByText(/Last scan: 2026-12-0[78]/)).toBeInTheDocument();
+    expect(screen.getByText("0 patterns")).toBeInTheDocument();
+  });
+
+  it("says when no scan has run yet", async () => {
+    stub([], undefined, null);
+    render(<Retyped />);
+    expect(await screen.findByText(/Not scanned yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/No repeated instructions found/)).not.toBeInTheDocument();
   });
 });

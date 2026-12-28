@@ -44,6 +44,10 @@ class PatternOut(BaseModel):
         )
 
 
+class ScanOut(BaseModel):
+    scanned_at: datetime | None
+
+
 class DraftIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -84,6 +88,11 @@ def _audit(repo: Repository, clock: Clock, action: str, pattern_id: int) -> None
 @router.get("", dependencies=[Enabled])
 def list_patterns(repo: Repo) -> list[PatternOut]:
     return [PatternOut.of(p) for p in repo.list_retyped() if p.status != "dismissed"]
+
+
+@router.get("/scan", dependencies=[Enabled])
+def last_scan(repo: Repo) -> ScanOut:
+    return ScanOut(scanned_at=repo.last_retyped_scan())
 
 
 @router.post("/{pattern_id}/accept", dependencies=[Enabled])

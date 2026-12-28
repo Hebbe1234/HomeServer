@@ -51,6 +51,7 @@ from homeserver.store.models import (
     QuestRow,
     RecordRow,
     RetypedPatternRow,
+    RetypedScanRow,
     RhythmMuteRow,
     SearchIndexRow,
     SeriesAnswerRow,
@@ -1004,7 +1005,9 @@ class Repository:
 
     def upsert_retyped(self, patterns: Sequence[Pattern], now: datetime) -> None:
         """Insert new patterns (status new, draft = first quote); refresh the numbers of known
-        ones. Status and draft are kept; dismissed patterns are left entirely untouched."""
+        ones. Status and draft are kept; dismissed patterns are left entirely untouched.
+        Also records `now` as the last scan, even when `patterns` is empty."""
+        self._session.merge(RetypedScanRow(id=1, scanned_at=now))
         for p in patterns:
             row = self._session.scalar(
                 select(RetypedPatternRow).where(RetypedPatternRow.fingerprint == p.fingerprint)
@@ -1029,6 +1032,9 @@ class Repository:
                 row.quotes = list(p.quotes)
                 row.updated_at = now
         self._session.flush()
+
+    def last_retyped_scan(self) -> datetime | None:
+        return self._session.scalar(select(RetypedScanRow.scanned_at))
 
     def list_retyped(self, status: str | None = None) -> list[RetypedPattern]:
         stmt = select(RetypedPatternRow).order_by(

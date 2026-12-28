@@ -6,10 +6,13 @@ import {
   dismissRetyped,
   editRetyped,
   fetchRetyped,
+  fetchRetypedScan,
   type RetypedPattern,
 } from "../api/retyped";
 
 const day = (iso: string) => iso.slice(0, 10);
+/** The viewer's local date: a scan just after midnight is stored as the previous day in UTC. */
+const localDay = (iso: string) => new Date(iso).toLocaleDateString("sv-SE");
 
 /** Admin section "Retyped": instructions you keep repeating, with Accept, Edit and Dismiss. */
 export default function Retyped() {
@@ -19,16 +22,19 @@ export default function Retyped() {
     null,
   );
   const [copied, setCopied] = useState<number | null>(null);
+  // undefined: not known (still loading, or the fetch failed), so no line is shown.
+  const [scannedAt, setScannedAt] = useState<string | null | undefined>();
 
   useEffect(() => {
     const c = new AbortController();
     fetchRetyped(c.signal).then(setItems, () => {
       // Feature off (404), old hub, or no admin rights: the section stays hidden.
     });
+    fetchRetypedScan(c.signal).then(setScannedAt, () => {});
     return () => c.abort();
   }, []);
 
-  if (!items || items.length === 0) return null;
+  if (!items) return null;
 
   const patch = (id: number, change: Partial<RetypedPattern>) =>
     setItems(
@@ -73,11 +79,7 @@ export default function Retyped() {
   return (
     <Fold
       title={"Retyped"}
-      status={
-        items === null
-          ? "loading"
-          : `${items.length} pattern${items.length === 1 ? "" : "s"}`
-      }
+      status={`${items.length} pattern${items.length === 1 ? "" : "s"}`}
       attention={false}
     >
       <section className="adm-dead" aria-label="Retyped">
@@ -86,6 +88,16 @@ export default function Retyped() {
           shows a draft line to paste into a memory file or CLAUDE.md; nothing
           is written for you.
         </p>
+        {items.length === 0 && scannedAt !== null && (
+          <p>No repeated instructions found yet.</p>
+        )}
+        {scannedAt !== undefined && (
+          <p className="adm-sub">
+            {scannedAt === null
+              ? "Not scanned yet. The scan runs on Monday nights."
+              : `Last scan: ${localDay(scannedAt)}`}
+          </p>
+        )}
         {error && (
           <p className="net-error" role="alert">
             {error}
