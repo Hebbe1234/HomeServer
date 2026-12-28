@@ -140,11 +140,12 @@ async def test_at_most_ten_issues_are_filed_per_run(session: Session) -> None:
         _cut(repo, (2026, 12, 9), text=f"annoyance {n}")
     route = _mock_create()
     job = make_papercut_job(_settings(), _open_repo(session), FixedClock(NOW))
-    await job()
-    assert route.call_count == 10
-    assert len(repo.unfiled_papercuts(10)) == 2
-    await job()
-    assert route.call_count == 12
+    with patch.object(GithubAdminClient, "set_board_status"):
+        await job()
+        assert route.call_count == 10
+        assert len(repo.unfiled_papercuts(10)) == 2
+        await job()
+        assert route.call_count == 12
 
 
 @respx.mock
@@ -240,8 +241,9 @@ async def test_at_most_twenty_issues_a_day_however_many_papercuts_come_in(
         _cut(repo, (2026, 12, 9), text=f"annoyance {n}")
     route = _mock_create()
     job = make_papercut_job(_settings(), _open_repo(session), FixedClock(NOW))
-    for _ in range(4):
-        await job()
+    with patch.object(GithubAdminClient, "set_board_status"):
+        for _ in range(4):
+            await job()
     assert route.call_count == 20
     assert len(repo.unfiled_papercuts(50)) == 5
 
