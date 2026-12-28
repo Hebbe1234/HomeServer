@@ -2,7 +2,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -143,18 +143,34 @@ def film_poster(
     tmdb_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
 ) -> Response:
     """The TMDB poster of a film the hub has stored, fetched once and kept on disk."""
+    return poster_response(
+        request, tmdb_id, f"tmdb-{tmdb_id}.img", lambda: _known_film(repo, tmdb_id)
+    )
+
+
+def poster_response(
+    request: Request,
+    tmdb_id: int,
+    filename: str,
+    known: Callable[[], bool],
+    *,
+    series: bool = False,
+) -> Response:
+    """One TMDB poster from the disk cache, fetched when `known` says the hub has the title."""
     settings: Settings = request.app.state.settings
     headers = {"Cache-Control": "max-age=86400"}
     missing = HTTPException(status_code=404, detail="no such poster")
-    path = Path(settings.media_poster_dir) / f"tmdb-{tmdb_id}.img"
+    path = Path(settings.media_poster_dir) / filename
     try:
         return Response(path.read_bytes(), media_type="image/jpeg", headers=headers)
     except OSError:
         pass
-    if settings.tmdb_api_key is None or not _known_film(repo, tmdb_id):
+    if settings.tmdb_api_key is None or not known():
         raise missing
     try:
-        data = asyncio.run(_download_poster(settings.tmdb_api_key.get_secret_value(), tmdb_id))
+        data = asyncio.run(
+            _download_poster(settings.tmdb_api_key.get_secret_value(), tmdb_id, series)
+        )
     except (TmdbFetchError, httpx.HTTPError) as exc:
         log.warning("tmdb poster fetch failed: %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail="poster unavailable") from None
@@ -178,9 +194,18 @@ class DetailsOut(BaseModel):
     seasons: int | None
 
 
+def known_series(repo: Repository, tmdb_id: int) -> bool:
+    """A series on the Simkl lists (Simkl sends the TMDB id as text)."""
+    return any(
+        str(r.payload.get("tmdb_id")) == str(tmdb_id) for r in repo.list_records("simkl", "series")
+    )
+
+
 def _known_title(repo: Repository, tmdb_id: int, kind: str) -> bool:
     """A library title of that kind, or (films only) a film on the lists."""
     if kind == "movie" and _known_film(repo, tmdb_id):
+        return True
+    if kind == "series" and known_series(repo, tmdb_id):
         return True
     return any(
         r.payload.get("tmdb_id") == tmdb_id and r.payload.get("kind") == kind
@@ -225,9 +250,9 @@ async def _download_details(api_key: str, tmdb_id: int, kind: str) -> DetailsOut
     return DetailsOut(**vars(found))
 
 
-async def _download_poster(api_key: str, tmdb_id: int) -> bytes | None:
+async def _download_poster(api_key: str, tmdb_id: int, series: bool = False) -> bytes | None:
     async with httpx.AsyncClient(timeout=POSTER_TIMEOUT_SECONDS) as client:
-        poster = await fetch_poster_path(client, api_key, tmdb_id)
+        poster = await fetch_poster_path(client, api_key, tmdb_id, series=series)
         if poster is None or not _POSTER_PATH.fullmatch(poster):
             return None
         response = await client.get(f"{IMAGE_BASE}{poster}")

@@ -142,9 +142,11 @@ async def fetch_movie_meta(
     return genres, str(data.get("original_language") or "")
 
 
-async def fetch_poster_path(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> str | None:
-    """TMDB's poster path of one movie (`/abc.jpg`), None when it has none."""
-    data = await _get(client, f"/movie/{tmdb_id}", api_key)
+async def fetch_poster_path(
+    client: httpx.AsyncClient, api_key: str, tmdb_id: int, *, series: bool = False
+) -> str | None:
+    """TMDB's poster path of one movie or series (`/abc.jpg`), None when it has none."""
+    data = await _get(client, f"/{'tv' if series else 'movie'}/{tmdb_id}", api_key)
     path = data.get("poster_path")
     return path if isinstance(path, str) else None
 
