@@ -127,9 +127,9 @@ class _PaneParser(HTMLParser):
         if not text:
             return
         if text.casefold() in _REVIEW_LINKS:
-            if self._candidate is not None and self._current is not None:
-                if self._current.rating is None and 0 < self._candidate <= 5:
-                    self._current.rating = self._candidate
+            book, found = self._current, self._candidate
+            if book is not None and book.rating is None and found is not None and 0 < found <= 5:
+                book.rating = found
             self._candidate = None
         elif _PLAIN_NUMBER.match(text):
             self._candidate = float(text)
