@@ -132,4 +132,34 @@ describe("MediaPage", () => {
     await user.click(screen.getByTestId("media-dialog-backdrop"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("switches to the storage view and back", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url === "/media/storage"
+            ? new Response(JSON.stringify({ detail: "no storage data yet" }), { status: 404 })
+            : new Response(JSON.stringify(SHELVES), { status: 200 }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await screen.findByRole("region", { name: "Recently added" });
+    await user.click(screen.getByRole("button", { name: "Storage" }));
+    expect(await screen.findByText(/have not been read/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recently added" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    expect(screen.getByRole("region", { name: "Recently added" })).toBeInTheDocument();
+  });
+
+  it.each([404, 500])("keeps the storage view reachable when the shelves answer %i", async (status) => {
+    answer(status, {});
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await screen.findByText(status === 404 ? /No media yet/ : /Could not reach Media/);
+    await user.click(screen.getByRole("button", { name: "Storage" }));
+    expect(screen.queryByText(/No media yet|Could not reach Media/)).not.toBeInTheDocument();
+  });
 });

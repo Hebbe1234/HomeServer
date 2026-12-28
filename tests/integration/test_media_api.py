@@ -219,3 +219,62 @@ def test_poster_upstream_error_hides_key(app: FastAPI, session: Session) -> None
         router.get(f"{JF}/Items/{mid(1)}/Images/Primary").mock(side_effect=httpx.ConnectError("x"))
         r = TestClient(app, base_url="http://localhost").get(f"/media/{mid(1)}/poster")
     assert r.status_code == 502 and KEY not in r.text
+
+
+def storage(session: Session, *ids: str) -> None:
+    items = [
+        {"id": i, "kind": "movie", "title": i, "year": 2020, "size_bytes": n, "seasons": []}
+        for n, i in enumerate(ids, start=1)
+    ]
+    Repository(session).upsert_record(
+        Record("jellyfin", "storage", "jellyfin-storage", {"items": items}, NOW)
+    )
+    session.flush()
+
+
+def disks(session: Session, **paths: int) -> None:
+    rows = [
+        {"path": p, "total_bytes": 1000, "used_bytes": used, "free_bytes": 1000 - used}
+        for p, used in paths.items()
+    ]
+    Repository(session).upsert_record(Record("server", "metrics", "host", {"disks": rows}, NOW))
+    session.flush()
+
+
+def test_api_storage_404_before_first_read(app: FastAPI, session: Session) -> None:
+    from fastapi.testclient import TestClient
+
+    seed(session)
+    r = TestClient(app, base_url="http://localhost").get("/media/storage")
+    assert r.status_code == 404
+
+
+def test_api_storage_biggest_first_with_totals_and_disk(app: FastAPI, session: Session) -> None:
+    from fastapi.testclient import TestClient
+
+    storage(session, "small", "big")
+    disks(session, **{"/": 400, "/data": 600})
+    body = TestClient(app, base_url="http://localhost").get("/media/storage").json()
+    assert [i["title"] for i in body["items"]] == ["big", "small"]
+    assert (body["movies_bytes"], body["series_bytes"]) == (3, 0)
+    assert body["disk"] == {"total_bytes": 1000, "used_bytes": 600, "free_bytes": 400}
+
+
+def test_storage_disk_falls_back_to_root_then_none(app: FastAPI, session: Session) -> None:
+    from fastapi.testclient import TestClient
+
+    client = TestClient(app, base_url="http://localhost")
+    storage(session, "a")
+    assert client.get("/media/storage").json()["disk"] is None
+    disks(session, **{"/": 400})
+    assert client.get("/media/storage").json()["disk"]["used_bytes"] == 400
+
+
+def test_shelves_drop_titles_no_longer_on_disk(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    media(session, 1, "Still Here")
+    media(session, 2, "Removed")
+    storage(session, mid(1))
+    r = get_media_shelves(Repository(session), settings, clock)
+    assert r is not None and [i.title for i in r.items] == ["Still Here"]

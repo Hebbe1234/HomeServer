@@ -3668,6 +3668,130 @@ button.gap-cell {
   line-height: 1.45;
 }
 
+/* Media page: storage view. Series colours pass the dataviz validator on #101114. */
+.media-views {
+  margin: 0 0 1em;
+}
+.storage {
+  max-width: 46em;
+}
+.storage-headline {
+  margin: 0 0 8px;
+  font-size: 1.4em;
+}
+.storage-meter {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.storage-meter > span {
+  flex-basis: 0;
+  min-width: 2px;
+}
+.storage-movie {
+  background: #3987e5;
+}
+.storage-series {
+  background: #d95926;
+}
+.storage-other {
+  background: #6b6f7a;
+}
+.storage-free {
+  background: #2a2d36;
+}
+.storage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 1.5em;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9em;
+}
+.storage-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+.storage-list,
+.storage-seasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.storage-item {
+  border-top: 1px solid #2a2d36;
+}
+.storage-row {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+button.storage-row {
+  cursor: pointer;
+}
+.storage-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.storage-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  min-width: 0;
+}
+.storage-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.storage-facts {
+  font-size: 0.85em;
+  opacity: 0.65;
+}
+button.storage-row .storage-facts::after {
+  content: " ▾";
+}
+button.storage-row[aria-expanded="true"] .storage-facts::after {
+  content: " ▴";
+}
+.storage-size {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+.storage-bar {
+  display: block;
+  height: 6px;
+}
+.storage-bar > .storage-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+}
+.storage-seasons {
+  padding: 0 0 6px 16px;
+  font-size: 0.92em;
+}
+.storage-seasons li {
+  padding: 6px 0;
+}
+
 /* Ideas review card (Admin): one idea at a time */
 .review {
   display: flex;

@@ -35,13 +35,15 @@ export function MediaFilters({ query, onQuery, type, onType, genres, genre, onGe
           </button>
         ))}
       </div>
-      <div className="media-chips" role="group" aria-label="Genre">
-        {genres.map((g) => (
-          <button key={g} type="button" className="media-chip" aria-pressed={genre === g} onClick={() => onGenre(genre === g ? null : g)}>
-            {g}
-          </button>
-        ))}
-      </div>
+      {genres.length > 0 && (
+        <div className="media-chips" role="group" aria-label="Genre">
+          {genres.map((g) => (
+            <button key={g} type="button" className="media-chip" aria-pressed={genre === g} onClick={() => onGenre(genre === g ? null : g)}>
+              {g}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

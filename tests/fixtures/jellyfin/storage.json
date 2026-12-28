@@ -1,0 +1,79 @@
+{
+ "Items": [
+  {
+   "Id": "m1",
+   "Name": "Perfect Days",
+   "Type": "Movie",
+   "ProductionYear": 2023,
+   "MediaSources": [
+    {
+     "Size": 4000
+    },
+    {
+     "Size": 1000
+    }
+   ]
+  },
+  {
+   "Id": "e1",
+   "Name": "One",
+   "Type": "Episode",
+   "SeriesId": "s1",
+   "SeriesName": "The Bridge",
+   "ParentIndexNumber": 2,
+   "MediaSources": [
+    {
+     "Size": 300
+    }
+   ]
+  },
+  {
+   "Id": "e2",
+   "Name": "Two",
+   "Type": "Episode",
+   "SeriesId": "s1",
+   "SeriesName": "The Bridge",
+   "ParentIndexNumber": 1,
+   "MediaSources": [
+    {
+     "Size": 100
+    }
+   ]
+  },
+  {
+   "Id": "e3",
+   "Name": "Three",
+   "Type": "Episode",
+   "SeriesId": "s1",
+   "SeriesName": "The Bridge",
+   "ParentIndexNumber": 1,
+   "MediaSources": [
+    {
+     "Size": 200
+    }
+   ]
+  },
+  {
+   "Id": "e4",
+   "Name": "Special",
+   "Type": "Episode",
+   "SeriesId": "s1",
+   "SeriesName": "The Bridge",
+   "ParentIndexNumber": 0,
+   "MediaSources": [
+    {
+     "Size": 50
+    }
+   ]
+  },
+  {
+   "Id": "e5",
+   "Name": "Missing",
+   "Type": "Episode",
+   "SeriesId": "s1",
+   "SeriesName": "The Bridge",
+   "ParentIndexNumber": 3,
+   "LocationType": "Virtual"
+  }
+ ]
+}

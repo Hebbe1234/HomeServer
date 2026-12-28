@@ -24,6 +24,9 @@ def _mock(router: respx.MockRouter) -> None:
     router.get(f"{BASE}/Items", params={"IncludeItemTypes": "Movie,Series"}).respond(
         json=_load("media.json")
     )
+    router.get(f"{BASE}/Items", params={"IncludeItemTypes": "Movie,Episode"}).respond(
+        json=_load("storage.json")
+    )
     router.get(f"{BASE}/Items", params={"UserId": "u1"}).respond(json=_load("items_u1.json"))
     router.get(f"{BASE}/Items", params={"UserId": "u2"}).respond(json=_load("items_u2.json"))
 
@@ -156,6 +159,36 @@ async def test_source_emits_media_records_idempotently() -> None:
         "has_poster": True,
         "added": "2026-11-05T08:30:00+00:00",
     }
+
+
+async def test_source_emits_one_storage_snapshot_with_sizes() -> None:
+    with respx.mock() as router:
+        _mock(router)
+        records = await JellyfinSource(BASE, "k", 360, 1440).fetch()
+    (storage,) = [r for r in records if r.kind == "storage"]
+    assert storage.external_id == "jellyfin-storage"
+    assert storage.payload["items"] == [
+        {
+            "id": "m1",
+            "kind": "movie",
+            "title": "Perfect Days",
+            "year": 2023,
+            "size_bytes": 5000,  # both versions of the film
+            "seasons": [],
+        },
+        {
+            "id": "s1",
+            "kind": "series",
+            "title": "The Bridge",
+            "year": None,
+            "size_bytes": 650,
+            "seasons": [  # specials last; a season with no file on disk is left out
+                {"number": 1, "size_bytes": 300, "episodes": 2},
+                {"number": 2, "size_bytes": 300, "episodes": 1},
+                {"number": 0, "size_bytes": 50, "episodes": 1},
+            ],
+        },
+    ]
 
 
 async def test_source_unreachable_raises() -> None:
