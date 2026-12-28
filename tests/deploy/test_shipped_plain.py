@@ -70,3 +70,7 @@ def test_claude_env_works_from_cron(tmp_path: Path) -> None:
     env = sp.claude_env({"PATH": "/usr/bin"}, tmp_path)
     assert env["PATH"].split(":")[0] == str(tmp_path / ".local" / "bin")
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "abc"  # noqa: S105
+
+
+def test_redo_asks_again_for_items_that_already_have_text() -> None:
+    assert len(sp.missing(WEEKS, redo=True)) == 3
