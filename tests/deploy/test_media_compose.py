@@ -61,9 +61,10 @@ def test_jellyfin_has_memory_limit_and_render_device(tmp_path: Path) -> None:
     assert any(d["source"] == "/dev/dri" for d in jf["devices"])
 
 
-def test_media_mount_is_read_only_and_config_is_writable(tmp_path: Path) -> None:
+def test_media_and_config_mounts_are_writable(tmp_path: Path) -> None:
     volumes = {v["target"]: v for v in _services(tmp_path, overlay=True)["jellyfin"]["volumes"]}
-    assert volumes["/media"]["read_only"] is True
+    # Writable on purpose (#1693): deleting an item in the Jellyfin UI needs it.
+    assert not volumes["/media"].get("read_only")
     assert not volumes["/config"].get("read_only")
 
 

@@ -32,7 +32,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
-      - run: uv run mypy src
+      - run: uv run --extra garmin mypy src
 
   test:
     runs-on: ubuntu-latest
