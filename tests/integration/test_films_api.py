@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, date, datetime, time, timedelta
@@ -5,9 +6,11 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+import respx
 from fastapi import FastAPI
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
 from homeserver.api.films import get_repo
@@ -166,6 +169,169 @@ async def test_rest_returns_data(app: FastAPI, session: Session) -> None:
     assert body["year"] == 2026
 
 
+def seed_watchlist(session: Session) -> None:
+    repo = Repository(session)
+    for slug, title, days_ago in (("old", "Old Wish", 30), ("new", "New Wish", 1)):
+        link = f"https://boxd.it/{slug}"
+        payload = {"title": title, "year": 2001, "link": link}
+        at = NOW - timedelta(days=days_ago)
+        repo.upsert_record(Record("letterboxd", "film_watchlist", link, payload, at))
+    repo.upsert_record(
+        Record(
+            "streaming",
+            "film_streaming",
+            "https://boxd.it/old",
+            {"title": "Old Wish", "year": 2001, "tmdb_id": 7, "my_services": ["Netflix"]},
+            NOW,
+        )
+    )
+    repo.upsert_record(Record("jellyfin", "film", "j1", {"title": "New Wish", "year": 2001}, NOW))
+    repo.mark_success("streaming", NOW)
+    session.flush()
+
+
+def test_query_watchlist_newest_first_with_where_to_watch(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    seed(session)
+    seed_watchlist(session)
+
+    result = get_films(Repository(session), settings, clock, 90)
+
+    assert result is not None
+    assert [(f.title, f.services, f.on_shelf, f.checked) for f in result.watchlist] == [
+        ("New Wish", [], True, False),
+        ("Old Wish", ["Netflix"], False, True),
+    ]
+
+
+def test_query_watchlist_drops_services_when_streaming_is_stale(
+    settings: Settings, session: Session
+) -> None:
+    seed(session)
+    seed_watchlist(session)
+
+    later = FixedClock(NOW + timedelta(days=30))
+    result = get_films(Repository(session), settings, later, 90)
+
+    assert result is not None
+    assert [f.services for f in result.watchlist] == [[], []]
+
+
+async def test_rest_returns_watchlist(app: FastAPI, session: Session) -> None:
+    seed(session)
+    seed_watchlist(session)
+
+    body = (await get(app, "/films")).json()
+
+    assert body["watchlist"][1] == {
+        "title": "Old Wish",
+        "year": 2001,
+        "link": "https://boxd.it/old",
+        "services": ["Netflix"],
+        "other_services": [],
+        "checked": True,
+        "on_shelf": False,
+        "in_radarr": False,
+    }
+    assert body["can_add"] is False  # no Radarr configured
+
+
+def test_query_watchlist_marks_films_already_in_radarr(
+    settings: Settings, session: Session, clock: FixedClock
+) -> None:
+    seed(session)
+    seed_watchlist(session)
+    payload = {"service": "radarr", "title": "Old Wish", "tmdb_id": 7}
+    Repository(session).upsert_record(Record("arr", "inventory", "radarr:1", payload, NOW))
+    session.flush()
+
+    result = get_films(Repository(session), settings, clock, 90)
+
+    assert result is not None
+    assert [f.in_radarr for f in result.watchlist] == [False, True]
+
+
+def with_radarr(app: FastAPI) -> None:
+    app.state.settings = app.state.settings.model_copy(
+        update={"radarr_url": "http://radarr.test", "radarr_api_key": SecretStr("k")}
+    )
+
+
+async def add(app: FastAPI, link: str) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post("/films/watchlist/add", json={"link": link})
+
+
+@respx.mock(assert_all_called=False)
+async def test_add_to_radarr_uses_the_usual_profile(
+    respx_mock: respx.MockRouter, app: FastAPI, session: Session
+) -> None:
+    seed_watchlist(session)
+    with_radarr(app)
+    base = "http://radarr.test/api/v3"
+    respx_mock.get(f"{base}/movie/lookup").respond(json=[{"tmdbId": 7, "title": "Old Wish"}])
+    respx_mock.get(f"{base}/movie").respond(json=[{"qualityProfileId": 4}])
+    respx_mock.get(f"{base}/rootfolder").respond(json=[{"path": "/data/movies"}])
+    post = respx_mock.post(f"{base}/movie").respond(json={"id": 9})
+    repo = Repository(session)
+    repo.upsert_record(
+        Record(
+            "streaming",
+            "film_streaming",
+            "https://boxd.it/old",
+            {"title": "Old Wish", "tmdb_id": 7, "my_services": []},
+            NOW,
+        )
+    )
+    session.flush()
+
+    response = await add(app, "https://boxd.it/old")
+
+    assert response.json() == {"status": "added"}
+    sent = json.loads(post.calls.last.request.content)
+    assert (sent["tmdbId"], sent["qualityProfileId"], sent["rootFolderPath"]) == (
+        7,
+        4,
+        "/data/movies",
+    )
+
+
+@respx.mock(assert_all_called=False)
+async def test_add_to_radarr_is_safe_to_repeat(
+    respx_mock: respx.MockRouter, app: FastAPI, session: Session
+) -> None:
+    seed_watchlist(session)
+    with_radarr(app)
+    respx_mock.get("http://radarr.test/api/v3/movie/lookup").respond(
+        json=[{"tmdbId": 7, "title": "New Wish", "year": 2001, "id": 3}]
+    )
+
+    response = await add(app, "https://boxd.it/new")
+
+    assert response.json() == {"status": "already"}
+
+
+@respx.mock(assert_all_called=False)
+async def test_add_to_radarr_refuses_an_unsure_match(
+    respx_mock: respx.MockRouter, app: FastAPI, session: Session
+) -> None:
+    seed_watchlist(session)
+    with_radarr(app)
+    respx_mock.get("http://radarr.test/api/v3/movie/lookup").respond(
+        json=[{"tmdbId": 8, "title": "New Wish", "year": 1950}]
+    )
+
+    assert (await add(app, "https://boxd.it/new")).status_code == 422
+
+
+async def test_add_to_radarr_only_takes_watchlist_films(app: FastAPI, session: Session) -> None:
+    with_radarr(app)
+
+    assert (await add(app, "https://boxd.it/nope")).status_code == 404
+
+
 async def test_rest_rejects_bad_days(app: FastAPI) -> None:
     assert (await get(app, "/films?days=0")).status_code == 422
     assert (await get(app, "/films?days=4000")).status_code == 422
@@ -192,7 +358,10 @@ async def test_mcp_matches_rest(app: FastAPI, session: Session) -> None:
         result = await client.call_tool("list_films", {"days": 90})
 
     assert result.is_error is False
-    assert result.structured_content == rest
+    # The diary tool leaves out the Films page's watchlist and Radarr button.
+    assert result.structured_content == {
+        k: v for k, v in rest.items() if k not in ("watchlist", "can_add")
+    }
 
 
 async def test_mcp_unavailable_when_empty(app: FastAPI) -> None:

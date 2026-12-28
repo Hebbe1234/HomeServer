@@ -1046,6 +1046,18 @@ class FilmMonth:
 
 
 @dataclass(frozen=True)
+class WatchlistEntryResult:
+    title: str
+    year: int | None
+    link: str
+    services: list[str]  # my services (and free ones when on) carrying it now
+    other_services: list[str]  # carried there too, but I do not pay for them
+    checked: bool  # the streaming radar looked it up and its data is fresh
+    on_shelf: bool
+    in_radarr: bool
+
+
+@dataclass(frozen=True)
 class FilmsResult:
     films: list[FilmResult]  # newest first, within the requested window
     monthly_counts: list[FilmMonth]  # entries per month of `year`, months with entries only
@@ -1053,6 +1065,58 @@ class FilmsResult:
     average_rating: float | None  # over the rated films in `films`
     as_of: datetime
     stale: bool
+    watchlist: list[WatchlistEntryResult]
+
+
+def _watchlist_entries(
+    repo: Repository, settings: Settings, clock: Clock
+) -> list[WatchlistEntryResult]:
+    """The watchlist, newest first, with where each film can be watched."""
+    films = get_watchlist(repo, ZoneInfo(settings.timezone))
+    if not films:
+        return []
+    status = repo.get_status("streaming")
+    fresh = (
+        status is not None
+        and status.last_success is not None
+        and clock.now() - status.last_success.astimezone(UTC)
+        <= timedelta(minutes=settings.streaming_max_age_minutes)
+    )
+    streaming = (
+        {r.external_id: r.payload for r in repo.list_records("streaming", "film_streaming")}
+        if fresh
+        else {}
+    )
+    shelf = SeenFilms((title, year) for title, year, _ in _shelf_films(repo))
+    radarr = [
+        r.payload
+        for r in repo.list_records("arr", "inventory")
+        if r.payload.get("service") == "radarr"
+    ]
+    radarr_ids = {p["tmdb_id"] for p in radarr if isinstance(p.get("tmdb_id"), int)}
+    radarr_titles = {normalize_title(p["title"]) for p in radarr}
+    entries = []
+    for f in films:
+        found = streaming.get(f.link, {})
+        mine = list(found.get("my_services", []))
+        tmdb = found.get("tmdb_id")
+        entries.append(
+            WatchlistEntryResult(
+                title=f.title,
+                year=f.year,
+                link=f.link,
+                services=mine,
+                other_services=[
+                    p["name"] for p in found.get("providers", []) if p["name"] not in mine
+                ],
+                checked=tmdb is not None,
+                on_shelf=shelf.seen(f.title, f.year),
+                in_radarr=tmdb in radarr_ids
+                if tmdb is not None
+                else normalize_title(f.title) in radarr_titles,
+            )
+        )
+    return entries
 
 
 def get_films(
@@ -1104,6 +1168,7 @@ def get_films(
         average_rating=sum(ratings) / len(ratings) if ratings else None,
         as_of=as_of,
         stale=now - as_of > max_age,
+        watchlist=_watchlist_entries(repo, settings, clock),
     )
 
 

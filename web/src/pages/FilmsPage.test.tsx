@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Films } from "../api/films";
@@ -54,6 +54,50 @@ describe("FilmsView local article link", () => {
   it("shows no link when Ark is off", () => {
     render(<FilmsView films={data()} now={NOW} />);
     expect(screen.queryByRole("link", { name: "Read locally" })).toBeNull();
+  });
+});
+
+describe("FilmsView watchlist", () => {
+  const film = { year: 2001, services: [], other_services: [], checked: true, on_shelf: false, in_radarr: false };
+  const watchlist = [
+    { ...film, title: "Wished", link: "https://boxd.it/w", services: ["Netflix"], on_shelf: true },
+    { ...film, title: "Nowhere", link: "https://boxd.it/n", other_services: ["Viaplay"] },
+    { ...film, title: "Queued", link: "https://boxd.it/q", in_radarr: true },
+  ];
+  const show = (onAdd = vi.fn(async () => {}), canAdd = true) =>
+    render(<FilmsView films={data({ watchlist, can_add: canAdd })} now={NOW} onAdd={onAdd} />);
+  const row = (name: string) => within(screen.getByRole("link", { name }).closest("li")!);
+
+  it("lists every film with where to watch it", () => {
+    show();
+    expect(screen.getByRole("region", { name: "Watchlist (3)" })).toBeInTheDocument();
+    expect(row("Wished").getByText("On your shelf · Netflix")).toBeInTheDocument();
+    expect(row("Nowhere").getByText("Not on your services · elsewhere: Viaplay")).toBeInTheDocument();
+    expect(row("Queued").getByText("In Radarr")).toBeInTheDocument();
+  });
+
+  it("offers Radarr only for films with nowhere to watch them", async () => {
+    const onAdd = vi.fn(async () => {});
+    show(onAdd);
+    expect(screen.getAllByRole("button", { name: "Add to Radarr" })).toHaveLength(1);
+    fireEvent.click(row("Nowhere").getByRole("button", { name: "Add to Radarr" }));
+    expect(onAdd).toHaveBeenCalledWith("https://boxd.it/n");
+    expect(await row("Nowhere").findByText("Added to Radarr")).toBeInTheDocument();
+  });
+
+  it("says so when adding fails and lets you retry", async () => {
+    show(vi.fn(async () => Promise.reject(new Error("radarr is down"))));
+    fireEvent.click(screen.getByRole("button", { name: "Add to Radarr" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("radarr is down");
+    expect(screen.getByRole("button", { name: "Add to Radarr" })).toBeEnabled();
+  });
+
+  it("has no buttons when Radarr is not set up, and no section when empty", () => {
+    const { unmount } = show(undefined, false);
+    expect(screen.queryByRole("button", { name: "Add to Radarr" })).toBeNull();
+    unmount();
+    render(<FilmsView films={data({ watchlist: [] })} now={NOW} />);
+    expect(screen.queryByRole("region", { name: /Watchlist/ })).toBeNull();
   });
 });
 

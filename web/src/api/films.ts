@@ -10,7 +10,20 @@ export interface Film {
   ark_url?: string; // the local (Ark) article, present only when Ark is on
 }
 
+export interface WatchlistFilm {
+  title: string;
+  year: number | null;
+  link: string;
+  services: string[]; // my services carrying it
+  other_services: string[];
+  checked: boolean; // false: the streaming radar has no fresh answer for it
+  on_shelf: boolean;
+  in_radarr: boolean;
+}
+
 export interface Films {
+  watchlist?: WatchlistFilm[];
+  can_add?: boolean;
   films: Film[];
   monthly_counts: { month: number; count: number }[];
   year: number;
@@ -41,4 +54,16 @@ export async function fetchFilms(signal?: AbortSignal): Promise<Films> {
   const body: unknown = await response.json();
   if (!isFilms(body)) throw new Error("the hub's answer is not a film diary");
   return body;
+}
+
+/** Add one watchlist film to Radarr. Rejects with the hub's reason on failure. */
+export async function addToRadarr(link: string): Promise<void> {
+  const response = await fetch("/films/watchlist/add", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ link }),
+  });
+  if (response.ok) return;
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  throw new Error(typeof body?.detail === "string" ? body.detail : `the hub answered HTTP ${response.status}`);
 }

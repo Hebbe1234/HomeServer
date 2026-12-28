@@ -1,6 +1,7 @@
 """Sonarr/Radarr v3 client: calendar, download queue and health. The key never reaches a message."""
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
@@ -309,17 +310,47 @@ async def add_movie(
     *,
     search: bool = True,
 ) -> dict[str, Any]:
-    """Add a film to Radarr (monitored, optionally searching at once). Returns Radarr's record."""
+    """The stockpile's add: `request_movie`, but only while its write setting is on."""
     _require_enabled(settings)
+    return await request_movie(client, service, settings, tmdb_id, search=search)
+
+
+async def usual_profile(client: httpx.AsyncClient, service: ArrService) -> int:
+    """The quality profile most films already use, else Radarr's first."""
+    movies = _list(await _get(client, service, "movie"), service)
+    used = Counter(m["qualityProfileId"] for m in movies if "qualityProfileId" in m)
+    if used:
+        return int(used.most_common(1)[0][0])
+    return await _first_profile(client, service)
+
+
+async def _first_profile(client: httpx.AsyncClient, service: ArrService) -> int:
+    profiles = await fetch_quality_profiles(client, service)
+    if not profiles:
+        raise ArrFetchError(f"{service.kind} has no quality profile")
+    return int(profiles[0]["id"])
+
+
+async def request_movie(
+    client: httpx.AsyncClient,
+    service: ArrService,
+    settings: Settings,
+    tmdb_id: int,
+    *,
+    profile_id: int | None = None,
+    search: bool = True,
+) -> dict[str, Any]:
+    """Add a film to Radarr (monitored, optionally searching at once). Returns Radarr's record.
+
+    For a film the owner asked for by hand; automatic adds go through `add_movie`.
+    """
     found = await lookup_movie(client, service, tmdb_id)
     if found is None:
         raise ArrFetchError(f"{service.kind} does not know tmdb {tmdb_id}")
-    profile_id = settings.rainy_stockpile_quality_profile_id
     if profile_id is None:
-        profiles = await fetch_quality_profiles(client, service)
-        if not profiles:
-            raise ArrFetchError(f"{service.kind} has no quality profile")
-        profile_id = int(profiles[0]["id"])
+        profile_id = settings.rainy_stockpile_quality_profile_id
+    if profile_id is None:
+        profile_id = await _first_profile(client, service)
     root = settings.rainy_stockpile_root_folder
     if root is None:
         folders = await fetch_root_folders(client, service)

@@ -1373,7 +1373,8 @@ def build_mcp(deps: McpDeps) -> MCPServer:
             if last_error:
                 unavailable["last_error"] = last_error
             return unavailable
-        data = Films.from_result(result).model_dump(mode="json")
+        # The watchlist and its Radarr button belong to the Films page, not to this diary tool.
+        data = Films.from_result(result).model_dump(mode="json", exclude={"watchlist", "can_add"})
         if last_error:
             data["last_error"] = last_error
         return data
