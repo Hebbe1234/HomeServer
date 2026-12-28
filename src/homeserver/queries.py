@@ -1073,6 +1073,27 @@ class FilmsResult:
     watchlist: list[WatchlistEntryResult]
 
 
+class _JellyfinPages:
+    """The Jellyfin page of a film, by TMDB id or else by title and year."""
+
+    def __init__(self, repo: Repository, public_host: str | None) -> None:
+        self._by_id: dict[int, str] = {}
+        self._by_title: dict[tuple[str, int | None], str] = {}
+        if not public_host:
+            return
+        base = f"https://jellyfin.{public_host}/web/#/details?id="
+        for r in repo.list_records("jellyfin", "film"):
+            url = base + r.external_id.removeprefix("jellyfin:")
+            if isinstance(r.payload.get("tmdb_id"), int):
+                self._by_id[r.payload["tmdb_id"]] = url
+            self._by_title[normalize_title(r.payload["title"]), r.payload.get("year")] = url
+
+    def link(self, tmdb_id: object, title: str, year: int | None) -> tuple[WatchLink, ...]:
+        url = self._by_id.get(tmdb_id) if isinstance(tmdb_id, int) else None
+        url = url or self._by_title.get((normalize_title(title), year))
+        return (WatchLink("Jellyfin", url, True),) if url else ()
+
+
 def _watchlist_entries(
     repo: Repository, settings: Settings, clock: Clock
 ) -> list[WatchlistEntryResult]:
@@ -1097,6 +1118,7 @@ def _watchlist_entries(
     ]
     radarr_ids = {p["tmdb_id"] for p in radarr if isinstance(p.get("tmdb_id"), int)}
     radarr_titles = {normalize_title(p["title"]) for p in radarr}
+    jellyfin = _JellyfinPages(repo, settings.public_host)
     entries = []
     for f in films:
         found = streaming.get(f.link, {})
@@ -1108,8 +1130,9 @@ def _watchlist_entries(
                 year=f.year,
                 link=f.link,
                 services=mine,
-                watch=tuple(
-                    watch_links(f.title, mine, found.get("links"), found.get("danish_title"))
+                watch=(
+                    *jellyfin.link(radar.get(f.link, {}).get("tmdb_id"), f.title, f.year),
+                    *watch_links(f.title, mine, found.get("links"), found.get("danish_title")),
                 ),
                 other_services=[
                     p["name"] for p in found.get("providers", []) if p["name"] not in mine
@@ -1221,13 +1244,16 @@ class StreamingFilm:
     watch: tuple[WatchLink, ...] = ()
 
 
-def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> list[StreamingFilm]:
+def get_now_streaming(
+    repo: Repository, today: date, since_days: int = 30, public_host: str | None = None
+) -> list[StreamingFilm]:
     """Watchlist films that became free to the owner in the last `since_days`, newest first.
 
     Only films with an `available_since` (in my set today) and still on the watchlist appear.
     """
     on_list = {r.payload.get("link") for r in repo.list_records("letterboxd", "film_watchlist")}
     films: list[StreamingFilm] = []
+    jellyfin = _JellyfinPages(repo, public_host)
     for r in repo.list_records("streaming", "film_streaming"):
         raw = r.payload.get("available_since")
         if not raw or r.external_id not in on_list:
@@ -1244,13 +1270,16 @@ def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> li
                 tmdb_id=r.payload.get("tmdb_id"),
                 genres=tuple(r.payload.get("genres", [])),
                 services=list(r.payload.get("my_services", [])),
-                watch=tuple(
-                    watch_links(
+                watch=(
+                    *jellyfin.link(
+                        r.payload.get("tmdb_id"), r.payload["title"], r.payload.get("year")
+                    ),
+                    *watch_links(
                         r.payload["title"],
                         list(r.payload.get("my_services", [])),
                         r.payload.get("links"),
                         r.payload.get("danish_title"),
-                    )
+                    ),
                 ),
             )
         )
@@ -1276,7 +1305,8 @@ def get_streaming_now(repo: Repository, settings: Settings, clock: Clock) -> Str
         or status.last_success is None
         or now - as_of > timedelta(minutes=settings.streaming_max_age_minutes)
     )
-    return StreamingNowResult(films=get_now_streaming(repo, today), as_of=as_of, stale=stale)
+    films = get_now_streaming(repo, today, public_host=settings.public_host)
+    return StreamingNowResult(films=films, as_of=as_of, stale=stale)
 
 
 @dataclass(frozen=True)

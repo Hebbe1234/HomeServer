@@ -37,6 +37,7 @@ Each film carries `watch`: one link per service it is on, shown in the film pop-
 
 | Service | Link | Source | Why |
 |---|---|---|---|
+| Jellyfin | film page, first in the row | the hub's Jellyfin records, `https://jellyfin.<public host>` | only when the film is in the Jellyfin library |
 | Disney+ | film page | Wikidata (P4947 to P13902 / P7595), CC0 | Disney+ itself is never fetched |
 | Filmstriben | film page, else search | public sitemap, matched on the TMDB, Danish or original title | no terms found against it |
 | DR TV | search | none | terms forbid systematically collecting links to DR content (https://www.dr.dk/om-dr/vilkaar-paa-drdk) |
