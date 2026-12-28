@@ -217,6 +217,7 @@ describe("MediaPage series lists", () => {
   it("shows a row per list, with the series poster, and a search finds a series", async () => {
     hub({ ...EVERYTHING, "/series": SERIES });
     render(<MediaPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Series" }));
     const watched = await region("Series watched");
     expect(within(watched).getByAltText("Seen Show")).toHaveAttribute("src", "/series/poster/1396");
     expect(within(watched).getByText("★ 9/10 · all seen")).toBeInTheDocument();
@@ -233,5 +234,18 @@ describe("MediaPage series lists", () => {
     await screen.findByText(/No media yet/);
     expect(screen.queryByRole("region", { name: "Series watched" })).not.toBeInTheDocument();
     expect(fetch.mock.calls.filter(([url]) => url === "/series").length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("MediaPage type chips", () => {
+  it("starts on Movies: film rows and no series rows, the other way round on Series", async () => {
+    hub({ ...EVERYTHING, "/series": SERIES });
+    render(<MediaPage />);
+    await region("Watchlist (2)");
+    expect(screen.getByRole("button", { name: "Movies" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("region", { name: "Series watched" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Series" }));
+    expect(await region("Series watched")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Watchlist (2)" })).not.toBeInTheDocument();
   });
 });
