@@ -3,7 +3,7 @@
 # Prints one line "green|amber|red <reason>"; exit 0 for green/amber-allowed, 1 for red or a skipped amber.
 # red:   memory pressure above GATE_PSI_RED, swap above GATE_SWAP_RED with MemAvailable under
 #        GATE_AVAIL_RED_MB, or a deploy in progress (DEPLOY_LOCK held).
-# amber: pressure above GATE_PSI_AMBER, swap above GATE_SWAP_AMBER, or GATE_CLAUDE_AMBER+ running
+# amber: pressure above GATE_PSI_AMBER, swap above GATE_SWAP_AMBER (default 100, so off), or GATE_CLAUDE_AMBER+ running
 #        claude processes. Light agents (AGENT_GATE_LIGHT) still run; heavy ones skip.
 # AGENT_GATE_ALWAYS agents treat red as green. Every non-green decision is appended to
 # $AGENT_LOG_DIR/gate-skips.log as "<ISO time> skip <agent> <level> <reason>".
@@ -24,7 +24,7 @@ AGENT_GATE_BUDGET_URL=${AGENT_GATE_BUDGET_URL:-}
 GATE_PSI_RED=${GATE_PSI_RED:-25}
 GATE_PSI_AMBER=${GATE_PSI_AMBER:-10}
 GATE_SWAP_RED=${GATE_SWAP_RED:-90}
-GATE_SWAP_AMBER=${GATE_SWAP_AMBER:-70}
+GATE_SWAP_AMBER=${GATE_SWAP_AMBER:-100}  # 100 = off: swap stays full of cold pages; PSI and MemAvailable judge pressure
 GATE_AVAIL_RED_MB=${GATE_AVAIL_RED_MB:-300}
 GATE_CLAUDE_AMBER=${GATE_CLAUDE_AMBER:-2}
 AGENT_GATE_LIGHT=${AGENT_GATE_LIGHT:-janitor merger}

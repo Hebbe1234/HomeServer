@@ -69,7 +69,16 @@ test_swap_and_low_available_is_red() {
   grep -q '^red .*swap' "$TMP/out" || fail "not red/swap" || return 1
 }
 
+test_full_swap_with_plenty_available_is_green_by_default() {
+  # Swap fills with cold pages and stays full; only memory pressure and low available RAM count.
+  set_mem 3000000 4000000 40000
+  run_gate autopilot
+  [ "$RC" -eq 0 ] || fail "rc $RC" || return 1
+  grep -q '^green' "$TMP/out" || fail "not green" || return 1
+}
+
 test_high_swap_with_plenty_available_is_only_amber() {
+  export GATE_SWAP_AMBER=70
   set_mem 2000000 4000000 600000
   run_gate janitor
   [ "$RC" -eq 0 ] || fail "rc $RC" || return 1
