@@ -116,7 +116,7 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
   const { loaded, failed, media } = useMedia();
   const [view, setView] = useState<"browse" | "storage">(startView ?? "browse");
   const [query, setQuery] = useState("");
-  const [type, setType] = useState<TypeFilter>("all");
+  const [type, setType] = useState<TypeFilter>("movie");
   const [genre, setGenre] = useState<string | null>(null);
   const [open, setOpen] = useState<MediaItem | null>(null);
 
@@ -133,7 +133,10 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
   );
 
   const needle = query.trim().toLowerCase();
-  const filtering = needle !== "" || type !== "all" || genre !== null;
+  // The type chip only picks which rows show; a search or a genre turns the page into results.
+  const filtering = needle !== "" || genre !== null;
+  const showMovies = type !== "series";
+  const showSeries = type !== "movie";
   const results = useMemo(
     () =>
       (media?.items ?? []).filter(
@@ -168,7 +171,7 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
   const foundWatchlist = matching(watchlist);
   const foundWatched = matching(diary);
   // Simkl sends no genres, so a genre filter leaves the series lists out.
-  const foundSeries = (!filtering || type === "movie" || genre !== null ? [] : seriesLists)
+  const foundSeries = (!filtering || !showSeries || genre !== null ? [] : seriesLists)
     .map((row) => ({ ...row, entries: row.entries.filter((s) => s.title.toLowerCase().includes(needle)) }))
     .filter((row) => row.entries.length > 0);
   const found =
@@ -265,13 +268,13 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
               </>
             ) : (
               <>
-                {media?.hero && <MediaHero item={media.hero} jellyfinWeb={media.jellyfin_web} />}
-                {localMovies.length > 0 && <MediaRow title="Local movies" items={localMovies} onOpen={setOpen} />}
-                {localSeries.length > 0 && <MediaRow title="Local series" items={localSeries} onOpen={setOpen} />}
-                {seriesLists.map((row) => (
+                {media?.hero && (type === "all" || media.hero.kind === type) && <MediaHero item={media.hero} jellyfinWeb={media.jellyfin_web} />}
+                {showMovies && localMovies.length > 0 && <MediaRow title="Local movies" items={localMovies} onOpen={setOpen} />}
+                {showSeries && localSeries.length > 0 && <MediaRow title="Local series" items={localSeries} onOpen={setOpen} />}
+                {showSeries && seriesLists.map((row) => (
                   <FilmRow key={row.title} title={row.title} films={row.entries} onOpen={setOpenFilm} />
                 ))}
-                {filmRows}
+                {showMovies && filmRows}
               </>
             )}
           </>

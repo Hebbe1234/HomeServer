@@ -65,6 +65,7 @@ describe("MediaPage", () => {
     const [first, second, show] = SHELVES.items;
     answer(200, { ...SHELVES, recent: [], items: [{ ...first!, added: "2026-11-01T00:00:00Z" }, second!, show!] });
     render(<MediaPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "All" }));
     const movies = await screen.findByRole("region", { name: "Local movies" });
     const titles = within(movies).getAllByRole("button").map((b) => b.textContent);
     expect(titles[0]).toContain("No Poster");
@@ -117,7 +118,8 @@ describe("MediaPage", () => {
     answer(200, SHELVES);
     const user = userEvent.setup();
     render(<MediaPage />);
-    await user.type(await screen.findByRole("searchbox", { name: "Search media" }), "long");
+    await user.click(await screen.findByRole("button", { name: "All" }));
+    await user.type(screen.getByRole("searchbox", { name: "Search media" }), "long");
     const results = screen.getByRole("region", { name: "Results" });
     expect(within(results).getByText("Long Show")).toBeInTheDocument();
     expect(within(results).queryByText("Perfect Days")).not.toBeInTheDocument();
@@ -182,6 +184,7 @@ describe("MediaPage", () => {
     answer(200, { ...SHELVES, items: [item("c".repeat(32), "Long Show", { kind: "series", runtime_min: 0 })] });
     const user = userEvent.setup();
     render(<MediaPage />);
+    await user.click(await screen.findByRole("button", { name: "Series" }));
     await user.click(within(await screen.findByRole("region", { name: "Local series" })).getByRole("button", { name: /Long Show/ }));
     expect(screen.getByRole("dialog")).not.toHaveTextContent("0 min");
   });
