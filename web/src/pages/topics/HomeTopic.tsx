@@ -29,7 +29,7 @@ import { useShipped } from "../../hooks/useShipped";
 import { useStockpile } from "../../hooks/useStockpile";
 import { useStreamingNow } from "../../hooks/useStreamingNow";
 import { inPocketWindow } from "../../pocket";
-import { MEALS_HREF } from "../../route";
+import { MEALS_HREF, SHIPPED_HREF } from "../../route";
 import { TopicPage } from "../TopicPage";
 
 export default function HomeTopic() {
@@ -131,7 +131,7 @@ export default function HomeTopic() {
         </div>
       )}
       <p className="topic-more">
-        <a href={MEALS_HREF}>Meal plan</a>
+        <a href={MEALS_HREF}>Meal plan</a> · <a href={SHIPPED_HREF}>Shipped log</a>
       </p>
       <NoteBudget budget={budget} />
     </TopicPage>

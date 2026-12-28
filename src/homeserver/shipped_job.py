@@ -10,7 +10,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from homeserver.core.clock import Clock
@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 SOURCE = "shipped"
 KIND = "shipped_week"
 DISMISS_KIND = "shipped_dismissed"
+RUN_HOUR = 8  # local hour of the Sunday job
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,25 @@ def load_shipped(repo: Repository, week: str | None) -> ShippedWeek:
         ],
         generated_at=record.observed_at,
     )
+
+
+def load_history(repo: Repository, now: datetime, timezone: str) -> list[ShippedWeek]:
+    """Every finished week, newest first. A stored log wins; weeks from before the job existed
+    (or that it missed) are rebuilt from the merged PRs, with the same Sunday cut-off."""
+    stored = {
+        r.external_id: load_shipped(repo, r.external_id) for r in repo.list_records(SOURCE, KIND)
+    }
+    prs = [p for r in repo.list_records("github", "merged_pr") if (p := _pr(r)) is not None]
+    weeks = dict(stored)
+    if prs:
+        zone = ZoneInfo(timezone)
+        day = min(p.merged_at for p in prs).astimezone(zone).date()
+        sunday = day + timedelta(days=6 - day.weekday())
+        while (cutoff := datetime.combine(sunday, time(RUN_HOUR), zone)) <= now:
+            key = week_key(sunday)
+            weeks.setdefault(key, ShippedWeek(key, build_shipped(prs, cutoff), None))
+            sunday += timedelta(days=7)
+    return [weeks[key] for key in sorted(weeks, reverse=True)]
 
 
 def make_shipped_job(

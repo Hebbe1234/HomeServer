@@ -36,3 +36,18 @@ export async function dismissShipped(): Promise<void> {
   const response = await fetch("/shipped/dismiss", { method: "POST", signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
 }
+
+export interface ShippedWeek {
+  week: string;
+  items: ShippedItem[];
+}
+
+/** Every finished week, newest first. */
+export async function fetchShippedHistory(signal?: AbortSignal): Promise<ShippedWeek[]> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const response = await fetch("/shipped/history", { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  const body = (await response.json()) as { weeks?: unknown };
+  if (!Array.isArray(body.weeks)) throw new Error("the hub's answer is not a shipped history");
+  return body.weeks as ShippedWeek[];
+}

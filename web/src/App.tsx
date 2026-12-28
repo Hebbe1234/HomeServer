@@ -35,6 +35,7 @@ import { useAwayHeartbeat } from "./hooks/useAwayHeartbeat";
 import AccessPage from "./pages/AccessPage";
 import NightShiftDetailsPage from "./pages/NightShiftDetailsPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
+import ShippedPage from "./pages/ShippedPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
 import InboxPage from "./pages/InboxPage";
@@ -355,6 +356,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "inbox") return <InboxPage />;
   if (route.kind === "edition") return <EditionPage />;
   if (route.kind === "meals") return <MealsPage />;
+  if (route.kind === "shipped") return <ShippedPage />;
   if (route.kind === "media") return <MediaPage />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
