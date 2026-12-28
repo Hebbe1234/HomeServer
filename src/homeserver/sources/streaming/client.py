@@ -147,3 +147,16 @@ async def fetch_poster_path(client: httpx.AsyncClient, api_key: str, tmdb_id: in
     data = await _get(client, f"/movie/{tmdb_id}", api_key)
     path = data.get("poster_path")
     return path if isinstance(path, str) else None
+
+
+async def fetch_overview(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> str | None:
+    """TMDB's short description of one movie, None when it has none."""
+    data = await _get(client, f"/movie/{tmdb_id}", api_key)
+    overview = data.get("overview")
+    return overview if isinstance(overview, str) and overview else None
+
+
+async def fetch_genre_names(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> list[str]:
+    """The genre names of one movie, the same names the Jellyfin library uses."""
+    data = await _get(client, f"/movie/{tmdb_id}", api_key)
+    return [str(g["name"]) for g in data.get("genres", [])]

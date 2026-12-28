@@ -94,10 +94,6 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
   const [genre, setGenre] = useState<string | null>(null);
   const [open, setOpen] = useState<MediaItem | null>(null);
 
-  const genreNames = useMemo(
-    () => [...new Set((media?.items ?? []).flatMap((i) => i.genres))].sort((a, b) => a.localeCompare(b)),
-    [media],
-  );
   const { guestOn } = useGuest();
   const { films, failed: filmsFailed, streaming } = useFilmLists(guestOn);
   const [openFilm, setOpenFilm] = useState<FilmEntry | null>(null);
@@ -122,17 +118,23 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
     [media, needle, type, genre],
   );
 
-  // Films from the lists that match the search, once each, leaving out those the library already shows.
-  const filmResults = useMemo(() => {
-    if (type === "series" || genre !== null) return [];
-    const seen = new Set(results.map((i) => `${i.title}|${i.year}`.toLowerCase()));
-    return [...watchlist, ...diary].filter((f) => {
-      const key = `${f.title}|${f.year}`.toLowerCase();
-      if (seen.has(key) || !f.title.toLowerCase().includes(needle)) return false;
-      seen.add(key);
-      return true;
-    });
-  }, [results, watchlist, diary, needle, type, genre]);
+  const genreNames = useMemo(
+    () =>
+      [...new Set([...(media?.items ?? []), ...watchlist, ...arrived].flatMap((i) => i.genres))].sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    [media, watchlist, arrived],
+  );
+
+  // The film lists under the same filters. Series have no place among them.
+  const matching = (list: FilmEntry[]) =>
+    !filtering || type === "series"
+      ? []
+      : list.filter((f) => f.title.toLowerCase().includes(needle) && (genre === null || f.genres.includes(genre)));
+  const foundStreaming = matching(arrived);
+  const foundWatchlist = matching(watchlist);
+  const foundWatched = matching(diary);
+  const found = results.length + foundStreaming.length + foundWatchlist.length + foundWatched.length;
 
   const filmRows = films && (
     <>
@@ -200,12 +202,16 @@ export default function MediaPage({ view: startView }: { view?: "storage" | unde
             {filtering ? (
               <>
                 {results.length > 0 && <MediaRow title="Results" items={results} onOpen={setOpen} wrap />}
-                {filmResults.length > 0 && (
-                  <FilmRow title="From your film lists" films={filmResults} onOpen={setOpenFilm} wrap />
+                {foundStreaming.length > 0 && (
+                  <FilmRow title="Now streaming" films={foundStreaming} onOpen={setOpenFilm} wrap />
                 )}
-                {results.length === 0 && filmResults.length === 0 && (
-                  <p className="empty">Nothing matches these filters.</p>
+                {foundWatchlist.length > 0 && (
+                  <FilmRow title={`Watchlist (${foundWatchlist.length})`} films={foundWatchlist} onOpen={setOpenFilm} wrap />
                 )}
+                {foundWatched.length > 0 && (
+                  <FilmRow title="Recently watched" films={foundWatched} onOpen={setOpenFilm} wrap />
+                )}
+                {found === 0 && <p className="empty">Nothing matches these filters.</p>}
               </>
             ) : (
               <>

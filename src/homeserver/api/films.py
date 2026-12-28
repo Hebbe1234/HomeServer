@@ -21,7 +21,7 @@ from homeserver.sources.arr.client import (
     request_movie,
     usual_profile,
 )
-from homeserver.sources.streaming.client import TmdbFetchError, fetch_poster_path
+from homeserver.sources.streaming.client import TmdbFetchError, fetch_overview, fetch_poster_path
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -57,6 +57,7 @@ class WatchlistOut(BaseModel):
     on_shelf: bool
     in_radarr: bool
     tmdb_id: int | None = None
+    genres: list[str] = []
 
 
 class AddRequest(BaseModel):
@@ -148,6 +149,38 @@ def film_poster(
     except OSError as exc:
         log.warning("poster cache write failed: %s", type(exc).__name__)
     return Response(data, media_type="image/jpeg", headers=headers)
+
+
+@router.get("/films/overview/{tmdb_id}")
+def film_overview(
+    tmdb_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> dict[str, str | None]:
+    """The short description of a film the hub has stored, fetched once and kept on disk."""
+    settings: Settings = request.app.state.settings
+    path = Path(settings.media_poster_dir) / f"tmdb-{tmdb_id}.txt"
+    try:
+        return {"overview": path.read_text(encoding="utf-8")}
+    except OSError:
+        pass
+    if settings.tmdb_api_key is None or not _known_film(repo, tmdb_id):
+        raise HTTPException(status_code=404, detail="no such description")
+    try:
+        text = asyncio.run(_download_overview(settings.tmdb_api_key.get_secret_value(), tmdb_id))
+    except TmdbFetchError as exc:
+        log.warning("tmdb description fetch failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="description unavailable") from None
+    if text is not None:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            log.warning("description cache write failed: %s", type(exc).__name__)
+    return {"overview": text}
+
+
+async def _download_overview(api_key: str, tmdb_id: int) -> str | None:
+    async with httpx.AsyncClient(timeout=POSTER_TIMEOUT_SECONDS) as client:
+        return await fetch_overview(client, api_key, tmdb_id)
 
 
 async def _download_poster(api_key: str, tmdb_id: int) -> bytes | None:

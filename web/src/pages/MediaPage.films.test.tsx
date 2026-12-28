@@ -19,13 +19,13 @@ const FILMS: Films = {
   stale: false,
   can_add: true,
   watchlist: [
-    { ...wish, title: "Wished", link: "https://boxd.it/w", services: ["Netflix"], on_shelf: true },
-    { ...wish, title: "Nowhere", link: "https://boxd.it/n", other_services: ["Viaplay"], tmdb_id: 12 },
+    { ...wish, title: "Wished", link: "https://boxd.it/w", services: ["Netflix"], on_shelf: true, genres: ["Comedy"] },
+    { ...wish, title: "Nowhere", link: "https://boxd.it/n", other_services: ["Viaplay"], tmdb_id: 12, genres: ["Horror"] },
   ],
 };
 
 const STREAMING = {
-  films: [{ title: "Alpha", year: 2020, link: "https://boxd.it/x", available_since: "2026-11-23", services: ["Netflix"], tmdb_id: 13 }],
+  films: [{ title: "Alpha", year: 2020, link: "https://boxd.it/x", available_since: "2026-11-23", services: ["Netflix"], tmdb_id: 13, genres: ["Horror"] }],
   attribution: "Streaming data from JustWatch, via TMDB.",
   as_of: "2026-11-25T03:00:00Z",
   stale: false,
@@ -119,15 +119,46 @@ describe("MediaPage film lists", () => {
     expect(within(dialog).queryByRole("button", { name: "Add to Radarr" })).not.toBeInTheDocument();
   });
 
+  it("shows a film's short description when you open it", async () => {
+    hub({ ...EVERYTHING, "/films/overview/12": { overview: "A man goes nowhere." } });
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(tile(await region("Watchlist (2)"), "Nowhere"));
+    expect(await within(screen.getByRole("dialog")).findByText("A man goes nowhere.")).toBeInTheDocument();
+  });
+
+  it("asks for no description of a film TMDB does not know", async () => {
+    const fetch = hub(EVERYTHING);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(tile(await region("Watchlist (2)"), "Wished"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => String(url).startsWith("/films/overview"))).toBe(false);
+  });
+
   it("finds films from your lists when you search", async () => {
     hub(EVERYTHING);
     const user = userEvent.setup();
     render(<MediaPage />);
     await region("Watchlist (2)");
     await user.type(await screen.findByRole("searchbox", { name: "Search media" }), "now");
-    const found = screen.getByRole("region", { name: "From your film lists" });
+    const found = screen.getByRole("region", { name: "Watchlist (1)" });
     expect(within(found).getByText("Nowhere")).toBeInTheDocument();
     expect(within(found).queryByText("Newest")).not.toBeInTheDocument();
+  });
+
+  it("filters now streaming and the watchlist by genre, with their genres on offer", async () => {
+    hub(EVERYTHING);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await region("Watchlist (2)");
+    await user.click(screen.getByRole("button", { name: "Genre" }));
+    await user.click(screen.getByRole("button", { name: "Horror" }));
+    expect(within(screen.getByRole("region", { name: "Now streaming" })).getByText("Alpha")).toBeInTheDocument();
+    const watchlist = screen.getByRole("region", { name: "Watchlist (1)" });
+    expect(within(watchlist).getByText("Nowhere")).toBeInTheDocument();
+    expect(within(watchlist).queryByText("Wished")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recently watched" })).not.toBeInTheDocument();
   });
 
   it("still shows the film lists when the library cannot be read", async () => {

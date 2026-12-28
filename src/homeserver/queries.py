@@ -1057,6 +1057,7 @@ class WatchlistEntryResult:
     on_shelf: bool
     in_radarr: bool
     tmdb_id: int | None = None
+    genres: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1111,6 +1112,7 @@ def _watchlist_entries(
                 checked=tmdb is not None,
                 # which film it is does not go out of date, unlike where it streams
                 tmdb_id=radar.get(f.link, {}).get("tmdb_id"),
+                genres=tuple(radar.get(f.link, {}).get("genres", [])),
                 on_shelf=shelf.seen(f.title, f.year),
                 in_radarr=tmdb in radarr_ids
                 if tmdb is not None
@@ -1210,6 +1212,7 @@ class StreamingFilm:
     available_since: date
     services: list[str]  # my services (and free ones when on) carrying it, by name
     tmdb_id: int | None = None
+    genres: tuple[str, ...] = ()
 
 
 def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> list[StreamingFilm]:
@@ -1233,6 +1236,7 @@ def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> li
                 link=r.external_id,
                 available_since=since,
                 tmdb_id=r.payload.get("tmdb_id"),
+                genres=tuple(r.payload.get("genres", [])),
                 services=list(r.payload.get("my_services", [])),
             )
         )

@@ -57,6 +57,7 @@ def seed(session: Session, since: str = "2026-12-02") -> None:
                 "title": "Alpha",
                 "year": 2020,
                 "tmdb_id": 1,
+                "genres": ["Comedy"],
                 "providers": [{"id": 8, "name": "Netflix"}],
                 "my_services": ["Netflix"],
                 "available_since": since,
@@ -85,6 +86,7 @@ async def test_streaming_now_lists_films_with_attribution(app: FastAPI, session:
             "available_since": "2026-12-02",
             "services": ["Netflix"],
             "tmdb_id": 1,
+            "genres": ["Comedy"],
         }
     ]
     assert body["attribution"] == ATTRIBUTION

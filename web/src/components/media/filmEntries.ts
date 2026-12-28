@@ -15,6 +15,8 @@ export interface FilmEntry {
   details: string[];
   /** True for a watchlist film with nowhere to watch it, when Radarr is set up. */
   canAdd: boolean;
+  /** Empty when unknown (the radar has genres for watchlist films only). */
+  genres: string[];
 }
 
 /** The hub can list one watch twice; keep the first of identical (link, title, watched) entries. */
@@ -36,12 +38,13 @@ function whereToWatch(f: WatchlistFilm): string {
   return `Not on your services${elsewhere}`;
 }
 
-const base = (f: { title: string; year: number | null; link: string; tmdb_id?: number | null }) => ({
+const base = (f: { title: string; year: number | null; link: string; tmdb_id?: number | null; genres?: string[] }) => ({
   title: f.title,
   year: f.year,
   link: f.link,
   tmdbId: f.tmdb_id ?? null,
   canAdd: false,
+  genres: f.genres ?? [],
 });
 
 export function watchlistEntries(films: Films): FilmEntry[] {

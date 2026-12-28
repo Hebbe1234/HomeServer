@@ -22,6 +22,14 @@ class Fake:
         self.providers = providers
         self.searches: list[str] = []
         self.failing: set[int] = set()
+        self.genre_calls: list[int] = []
+        self.genres_down = False
+
+    async def genre_names(self, tmdb_id: int) -> list[str]:
+        self.genre_calls.append(tmdb_id)
+        if self.genres_down:
+            raise TmdbFetchError("boom")
+        return {603: ["Action", "Science Fiction"]}.get(tmdb_id, [])
 
     async def search(self, title: str) -> list[TmdbMovie]:
         self.searches.append(title)
@@ -60,6 +68,7 @@ class Day:
             2880,
             search=self.fake.search,
             providers=self.fake.lookup,
+            genres=self.fake.genre_names,
             now=lambda: at,
             sleep=_no_sleep,
         )
@@ -159,3 +168,25 @@ def test_settings_parse_service_ids() -> None:
 async def test_my_services_names_stored() -> None:
     stored = await Day(Fake({603: [NETFLIX, VIAPLAY]})).run(D1)
     assert stored[MATRIX.uri].payload["my_services"] == ["Netflix"]
+
+
+async def test_genres_are_stored_and_looked_up_once() -> None:
+    fake = Fake({})
+    day = Day(fake)
+    await day.run(D1)
+    stored = await day.run(D2)
+    assert stored[MATRIX.uri].payload["genres"] == ["Action", "Science Fiction"]
+    assert stored[ALIEN.uri].payload["genres"] == []
+    assert sorted(fake.genre_calls) == [348, 603]
+
+
+async def test_a_failed_genre_lookup_is_retried_next_time() -> None:
+    fake = Fake({603: [NETFLIX]})
+    fake.genres_down = True
+    day = Day(fake)
+    stored = await day.run(D1)
+    assert "genres" not in stored[MATRIX.uri].payload
+    assert stored[MATRIX.uri].payload["available_since"] == "2026-12-04"  # the rest is kept
+    fake.genres_down = False
+    stored = await day.run(D2)
+    assert stored[MATRIX.uri].payload["genres"] == ["Action", "Science Fiction"]

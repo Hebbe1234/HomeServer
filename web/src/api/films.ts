@@ -20,6 +20,7 @@ export interface WatchlistFilm {
   on_shelf: boolean;
   in_radarr: boolean;
   tmdb_id?: number | null;
+  genres?: string[];
 }
 
 export interface Films {
@@ -68,4 +69,15 @@ export async function addToRadarr(link: string): Promise<void> {
   if (response.ok) return;
   const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   throw new Error(typeof body?.detail === "string" ? body.detail : `the hub answered HTTP ${response.status}`);
+}
+
+/** A film's short description, or null when there is none. Rejects on any other failure. */
+export async function fetchOverview(tmdbId: number, signal?: AbortSignal): Promise<string | null> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const response = await fetch(`/films/overview/${tmdbId}`, { signal: combined });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
+  const body = (await response.json()) as { overview?: unknown };
+  return typeof body.overview === "string" ? body.overview : null;
 }
