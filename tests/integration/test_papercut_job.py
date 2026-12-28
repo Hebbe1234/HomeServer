@@ -2,6 +2,7 @@ import json
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import patch
 
 import httpx
 import respx
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from homeserver.core.config import Settings
 from homeserver.papercut_job import make_papercut_job
+from homeserver.sources.github.admin import GithubAdminClient, GithubAdminError
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -69,21 +71,21 @@ def _mock_create(existing: list[dict[str, Any]] | None = None) -> respx.Route:
 
 
 @respx.mock
-async def test_a_new_papercut_is_filed_once_as_a_pending_idea(session: Session) -> None:
+async def test_a_new_papercut_is_filed_once_as_work_on_the_board(session: Session) -> None:
     repo = Repository(session)
     _cut(repo, (2026, 12, 9))
     route = _mock_create()
     job = make_papercut_job(_settings(), _open_repo(session), FixedClock(NOW))
-    await job()
-    await job()
+    with patch.object(GithubAdminClient, "set_board_status") as board:
+        await job()
+        await job()
     assert route.call_count == 1
+    board.assert_awaited_once_with(900, "todo")
     sent = json.loads(route.calls[0].request.content)
-    # pending: in the review queue (idea + agent-generated), never auto-breakdown
-    assert sent["labels"] == ["idea", "agent-generated", "papercut"]
-    # The "Idea:" title keeps the breakdown and autopilot agents away until the owner approves.
-    assert sent["title"] == "Idea: Papercut - weather too small"
+    assert sent["labels"] == ["feature", "papercut", "ready"]
+    assert sent["title"] == "Papercut - weather too small"
     assert "tablet" in sent["body"] and "day/weather" in sent["body"]
-    assert "approve" in sent["body"].lower()
+    assert "approve" not in sent["body"].lower()
     assert repo.unfiled_papercuts(10) == []
 
 
@@ -108,7 +110,7 @@ async def test_a_papercut_without_a_note_is_titled_by_where_it_happened(session:
     )
     route = _mock_create()
     await make_papercut_job(_settings(), _open_repo(session), FixedClock(NOW))()
-    assert json.loads(route.calls[0].request.content)["title"] == "Idea: Papercut - day/weather"
+    assert json.loads(route.calls[0].request.content)["title"] == "Papercut - day/weather"
 
 
 @respx.mock
@@ -157,7 +159,7 @@ async def test_dismissed_and_already_filed_papercuts_are_skipped(session: Sessio
     route = _mock_create()
     await make_papercut_job(_settings(), _open_repo(session), FixedClock(NOW))()
     assert route.call_count == 1
-    assert json.loads(route.calls[0].request.content)["title"] == "Idea: Papercut - fresh one"
+    assert json.loads(route.calls[0].request.content)["title"] == "Papercut - fresh one"
 
 
 async def test_without_token_the_job_does_nothing(session: Session) -> None:
@@ -205,7 +207,7 @@ async def test_an_issue_that_already_carries_the_marker_is_adopted_not_duplicate
     existing = [
         {
             "number": 77,
-            "title": "Idea: Papercut - weather too small",
+            "title": "Papercut - weather too small",
             "body": f"x <!-- papercut-id: {pid} -->",
             "state": "open",
             "html_url": "u",
@@ -242,3 +244,16 @@ async def test_at_most_twenty_issues_a_day_however_many_papercuts_come_in(
         await job()
     assert route.call_count == 20
     assert len(repo.unfiled_papercuts(50)) == 5
+
+
+@respx.mock
+async def test_a_board_failure_never_files_the_papercut_twice(session: Session) -> None:
+    repo = Repository(session)
+    _cut(repo, (2026, 12, 9))
+    route = _mock_create()
+    job = make_papercut_job(_settings(), _open_repo(session), FixedClock(NOW))
+    with patch.object(GithubAdminClient, "set_board_status", side_effect=GithubAdminError("x")):
+        await job()
+        await job()
+    assert route.call_count == 1
+    assert repo.unfiled_papercuts(10) == []
