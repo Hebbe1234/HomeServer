@@ -88,3 +88,17 @@ describe("SourcesRow", () => {
     expect(screen.getAllByRole("img", { name: "new" })).toHaveLength(1);
   });
 });
+
+describe("the News button", () => {
+  it("sits under Sources with the number of stories and opens The Edition", () => {
+    render(<SourcesRow badges={null} newsCount={7} />);
+    const link = within(screen.getByRole("navigation", { name: "Sources" })).getByRole("link", { name: "News 7" });
+    expect(link).toHaveAttribute("href", "#/edition");
+    expect(link).toHaveClass("source-pill");
+  });
+
+  it("is absent without an edition", () => {
+    const { container } = render(<SourcesRow badges={null} newsCount={null} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});

@@ -9,7 +9,6 @@ import { guestPlan, isPrivateCard } from "./sensitivity";
 import { AttentionLine } from "./components/AttentionLine";
 import { saveCheckin } from "./api/checkin";
 import { BriefCard } from "./components/BriefCard";
-import { EditionCard } from "./components/EditionCard";
 import { CheckinNote } from "./components/CheckinNote";
 import { Clock } from "./components/Clock";
 import { DayNav, MAX_DAY_OFFSET } from "./components/DayNav";
@@ -283,13 +282,6 @@ function DayScreen() {
             )}
           </div>
           {offset === 0 && <AttentionLine items={attentionShown} />}
-          {offset === 0 && edition !== null && shown("edition") && (
-            <div className="slot" data-slot="edition">
-              <TrackedCard id="edition">
-                <EditionCard edition={edition} />
-              </TrackedCard>
-            </div>
-          )}
           {offset === 0 && shown("fresh-start") && freshStart.offer !== null && (
             <div className="slot" data-slot="fresh-start">
               <TrackedCard id="fresh-start">
@@ -330,7 +322,7 @@ function DayScreen() {
           </div>
           {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
           <TopicLinks />
-          {shown("sources") && <SourcesRow badges={badges} fresh={newSources} />}
+          {shown("sources") && <SourcesRow badges={badges} fresh={newSources} newsCount={edition?.stories.length ?? null} />}
           {shown("admin") && <AdminLink />}
           {data && (
             <TrackedCard id="source-notes">

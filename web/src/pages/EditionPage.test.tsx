@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Edition } from "../api/edition";
-import { EditionCard } from "../components/EditionCard";
 import EditionPage from "./EditionPage";
 
 const EDITION: Edition = {
@@ -79,18 +78,5 @@ describe("a story in The Edition", () => {
     render(<EditionPage />);
     expect(await screen.findByRole("link", { name: "Queues as the new bridge opens" })).toHaveAttribute("href", "https://example.com/b");
     expect(screen.getAllByRole("link", { name: "Bridge opens today" })).toHaveLength(1);
-  });
-});
-
-describe("EditionCard", () => {
-  it("links to the page with the story count", () => {
-    render(<EditionCard edition={EDITION} />);
-    expect(screen.getByRole("link", { name: "Slow Saturday" })).toHaveAttribute("href", "#/edition");
-    expect(screen.getByText("1 story")).toBeInTheDocument();
-  });
-
-  it("is absent without an edition", () => {
-    const { container } = render(<EditionCard edition={null} />);
-    expect(container).toBeEmptyDOMElement();
   });
 });

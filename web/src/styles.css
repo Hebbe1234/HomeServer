@@ -2980,13 +2980,6 @@ button.gap-cell {
   font-weight: 600;
 }
 
-.edition-card {
-  border-top: 2px solid var(--ink);
-  padding-top: 0.5em;
-  min-width: 0;
-}
-
-.edition-card-text,
 .edition-outlets,
 .edition-outlet {
   margin: 0;
@@ -3016,8 +3009,7 @@ button.gap-cell {
 }
 
 .edition-save,
-.edition-items a,
-.edition-card-link {
+.edition-items a {
   color: var(--ink);
 }
 

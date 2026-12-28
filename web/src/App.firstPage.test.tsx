@@ -9,7 +9,7 @@ import "./pages/FilmsPage"; // registers a source page, so the Sources row asks 
 const ALLOWED = new Set([
   "/today", // the day's items (also carries guest mode and source notes)
   "/brief", // the daily brief card
-  "/edition", // The Edition card: today's paper (no card when off or not built)
+  "/edition", // the News button under Sources (none when off or not built)
   "/attention", // the attention line under the brief
   "/weather/current", // the sidebar's live weather
   "/server/health", // the health note
@@ -64,12 +64,12 @@ describe("the first page", () => {
     expect(paths.length).toBeLessThanOrEqual(MAX_DISTINCT);
   });
 
-  it("carries The Edition card", async () => {
+  it("has the News button under Sources", async () => {
     window.location.hash = "#/";
     render(<App />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
     });
-    expect(screen.getByRole("link", { name: "The Edition" })).toHaveAttribute("href", "#/edition");
+    expect(screen.getByRole("link", { name: "News 0" })).toHaveAttribute("href", "#/edition");
   });
 });
