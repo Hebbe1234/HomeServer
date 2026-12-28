@@ -13,7 +13,7 @@ from homeserver.core.config import Settings
 from homeserver.edition import CLOSING_LINE
 from homeserver.edition_job import build_snapshot
 from homeserver.main import create_app
-from homeserver.sources.base import Record
+from homeserver.sources.base import Record, SourceRegistry
 from homeserver.store.models import EditionSnapshotRow
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
@@ -179,3 +179,25 @@ async def test_mcp_tool(database_url: str, session: Session, built: bool) -> Non
     else:
         assert body["message"]
     app.state.engine.dispose()
+
+
+async def test_app_starts_with_the_edition_enabled(database_url: str) -> None:
+    """The morning fetch (source "edition") and the 06:30 build must not share a job id."""
+    registry = SourceRegistry()
+    registry.register(IdleEditionSource())
+    settings = Settings(
+        database_url=database_url, home_lat=55.68, home_lon=12.57, edition_enabled=True
+    )
+    app = create_app(settings, registry)
+
+    async with app.router.lifespan_context(app):
+        pass
+
+
+class IdleEditionSource:
+    name = "edition"
+    interval_minutes = 1440
+    max_age_minutes = 2880
+
+    async def fetch(self) -> list[Record]:
+        return []
