@@ -68,6 +68,26 @@ test_output_capped_at_12_lines() {
   [ "$(wc -l <"$TMP/out")" -le 12 ] || fail "more than 12 lines" || return 1
 }
 
+# pam_motd runs the fragment as root with PAM_USER set: hub must run as that user, with their
+# ~/.local/bin on PATH (that is where `uv tool install` puts it) and their HOME (config.toml).
+test_runs_hub_as_login_user_when_root() {
+  make_hub
+  printf '#!/usr/bin/env bash\necho 0\n' >"$TMP/bin/id" && chmod +x "$TMP/bin/id"
+  cat >"$TMP/bin/runuser" <<'STUB'
+#!/usr/bin/env bash
+# runuser -u USER -- cmd...
+echo "$2" >"$RUNUSER_LOG"
+shift 3
+exec "$@"
+STUB
+  chmod +x "$TMP/bin/runuser"
+  export RUNUSER_LOG="$TMP/runuser.log"
+  PAM_USER=$(/usr/bin/id -un) run_motd
+  [ "$RC" -eq 0 ] || fail "exit $RC" || return 1
+  assert_out_has "Server: ok" || return 1
+  [ "$(cat "$RUNUSER_LOG")" = "$(/usr/bin/id -un)" ] || fail "hub not run via runuser as PAM_USER" || return 1
+}
+
 test_install_idempotent_and_uninstall() {
   local dir="$TMP/motd.d"
   run_install() { MOTD_DIR=$dir bash "$REPO_ROOT/deploy/install-hub-motd.sh" "$@" >"$TMP/out" 2>"$TMP/err"; }
