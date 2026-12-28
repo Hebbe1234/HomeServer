@@ -27,6 +27,6 @@ Source: https://www.themoviedb.org/api-terms-of-use (last updated 2023-10-20).
 - `GET /streaming/now`: watchlist films that arrived on one of my services in the last 30 days,
   newest first, plus the required JustWatch/TMDB attribution text, `as_of` and `stale`.
 - MCP `get_film_night` carries the same list as `now_streaming` (omitted when empty).
-- Web: a "Now streaming" list on the Films page and a "New on your services" line in the
+- Web: a "Now streaming" list on the Media page and a "New on your services" line in the
   Thursday-Saturday film-night card. Both hide when there is nothing new or the data is stale, and
   always show the attribution next to data.

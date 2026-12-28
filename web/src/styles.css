@@ -2252,7 +2252,7 @@ body {
   cursor: pointer;
 }
 
-/* Films page */
+/* Films per month (Media page) */
 .films-months {
   display: flex;
   gap: 0.3em;
@@ -3324,7 +3324,7 @@ button.gap-cell {
   gap: 0.5rem;
 }
 
-/* Shelf trim: "Leaving soon" card on the Films page and the Day disk line. */
+/* Shelf trim: "Leaving soon" card on the Media storage view and the Day disk line. */
 .shelf-trim-actions,
 .shelf-trim-confirm {
   display: flex;
@@ -3338,7 +3338,7 @@ button.gap-cell {
   min-height: 2.75rem;
 }
 
-/* Contrarian pick card on the Films page. */
+/* Contrarian pick card on the Media page. */
 .contrarian-body {
   display: flex;
   gap: 1rem;
@@ -3518,7 +3518,10 @@ button.gap-cell {
   cursor: pointer;
 }
 .media-tile-line {
-  display: block;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   opacity: 0.6;
 }
 .media-year {
