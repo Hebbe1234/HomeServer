@@ -6,7 +6,8 @@ films and free disk space, and decides whether to act on the offer (never withou
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
+from hashlib import sha256
 from zoneinfo import ZoneInfo
 
 from homeserver.fresh_air import ForecastHour
@@ -72,6 +73,15 @@ def indoor_score(
     indoor = sorted(set(wet) | set(cold))
     evenings = sum(1 for d in set(free_evenings) if d in by_day)
     return IndoorScore(wet, cold, evenings, len(indoor), bool(indoor) and evenings > 0)
+
+
+def weekend_order(links: Sequence[str], today: date) -> list[str]:
+    """The links shuffled, the same way every day until the coming Saturday has passed.
+
+    Each link is ranked by itself, so a film that joins or leaves does not reorder the others.
+    """
+    saturday = today + timedelta(days=(SATURDAY - today.weekday()) % 7)
+    return sorted(links, key=lambda link: sha256(f"{saturday}|{link}".encode()).digest())
 
 
 def pick_candidates(

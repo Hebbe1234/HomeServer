@@ -65,6 +65,19 @@ async def test_fetch_model_forecast_keeps_next_48_hours_from_the_current_hour() 
     assert params["timezone"] == "UTC"
 
 
+async def test_hours_after_the_first_48_are_kept_apart_up_to_120() -> None:
+    with respx.mock:
+        route = respx.get(URL).respond(json=body(hours=144))
+        async with httpx.AsyncClient() as client:
+            snap = await fetch_model_forecast(client, 57.0, 9.9, "best_match", NOW)
+    assert route.calls.last.request.url.params["forecast_days"] == "6"
+    assert len(snap["hours"]) == 48
+    assert len(snap["later_hours"]) == 72
+    assert snap["hours"][-1]["time"] == "2026-12-01T02:00"
+    assert snap["later_hours"][0]["time"] == "2026-12-01T03:00"
+    assert snap["later_hours"][-1]["time"] == "2026-12-04T02:00"
+
+
 async def test_best_match_sends_no_models_param() -> None:
     with respx.mock:
         route = respx.get(URL).respond(json=body())

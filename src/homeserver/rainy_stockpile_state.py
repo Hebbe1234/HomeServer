@@ -22,6 +22,7 @@ from homeserver.rainy_stockpile import (
     WatchlistFilm,
     build_offer,
     indoor_score,
+    weekend_order,
 )
 from homeserver.sealed import free_evenings
 from homeserver.sources.arr.client import (
@@ -99,7 +100,7 @@ def prepare(repo: Repository, settings: Settings, clock: Clock) -> Prepared | No
     if snapshot is None or snapshot.stale:
         return None
     evenings = {s.start.date() for s in free_evenings(snapshot.events, today, tz=tz)}
-    hourly = _forecast_hours(repo, now)
+    hourly = _forecast_hours(repo, now, include_later=True)
     if not indoor_score(hourly, evenings, settings.timezone).is_indoor_weekend:
         return None
     shelf = _shelf_films(repo)
@@ -114,10 +115,8 @@ def prepare(repo: Repository, settings: Settings, clock: Clock) -> Prepared | No
         for r in repo.list_records(*kind)
         if isinstance(r.payload.get("tmdb_id"), int)
     } | {r.tmdb_id for r in repo.session.query(StockpileAddRow).filter_by(status="added")}
-    watchlist = sorted(
-        repo.list_records("letterboxd", "film_watchlist"),
-        key=lambda r: (r.observed_at, r.external_id),
-    )
+    by_id = {r.external_id: r for r in repo.list_records("letterboxd", "film_watchlist")}
+    watchlist = [by_id[i] for i in weekend_order(list(by_id), today)]
     titles = [
         (p["title"], p.get("year"))
         for p in (r.payload for r in watchlist)

@@ -1,4 +1,8 @@
-"""Daily per-model snapshots of the next 48 h hourly forecast (forecast report card input)."""
+"""Daily per-model snapshots of the hourly forecast (forecast report card input).
+
+`hours` holds the next 48 h. The hours after that, up to 120 h, are kept apart in `later_hours`:
+they are less certain, and most readers expect `hours` to end after two days.
+"""
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -12,6 +16,7 @@ from homeserver.sources.weather.client import OPEN_METEO_URL, TIMEOUT_SECONDS, _
 # "best_match" is Open-Meteo's default blend, requested without a `models` parameter.
 MODELS = ("best_match", "dmi_seamless", "ecmwf_ifs025")
 HOURS = 48
+TOTAL_HOURS = 120  # from a Wednesday snapshot this still reaches the end of Sunday
 HOURLY = "temperature_2m,precipitation,wind_speed_10m"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 # ERA5 lags a few days; re-fetching a rolling window each run fills gaps after a missed run.
@@ -30,7 +35,7 @@ async def fetch_model_forecast(
         "latitude": lat,
         "longitude": lon,
         "hourly": HOURLY,
-        "forecast_days": 3,
+        "forecast_days": 6,
         "timezone": "UTC",
     }
     if model != "best_match":
@@ -43,7 +48,8 @@ async def fetch_model_forecast(
         raise ForecastFetchError(_describe(exc, lat, lon)) from None
     except ValueError as exc:
         raise ForecastFetchError("open-meteo returned a non-JSON body") from exc
-    return {"model": model, "hours": _parse_hours(body, now)}
+    rows = _parse_hours(body, now)
+    return {"model": model, "hours": rows[:HOURS], "later_hours": rows[HOURS:]}
 
 
 async def fetch_observations(
@@ -131,7 +137,7 @@ def _parse_hours(body: object, now: datetime) -> list[dict[str, Any]]:
                     "wind_kmh": series["wind_kmh"][i],
                 }
             )
-            if len(rows) == HOURS:
+            if len(rows) == TOTAL_HOURS:
                 break
     except (TypeError, ValueError, IndexError) as exc:
         raise ForecastFetchError(f"open-meteo response has malformed hourly data: {exc}") from exc
