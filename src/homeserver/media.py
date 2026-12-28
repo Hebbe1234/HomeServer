@@ -90,9 +90,10 @@ class MediaStorageResult:
     stale: bool
 
 
-def _snapshot(repo: Repository) -> list[dict[str, Any]] | None:
-    record = repo.latest_record("jellyfin", "storage")
-    return None if record is None else list(record.payload.get("items") or [])
+def _gone(repo: Repository, snapshot_at: datetime, now: datetime) -> set[str]:
+    """Titles deleted here that Jellyfin may still list: those deleted since the snapshot, or
+    within a day (it can take a while to notice). After that Jellyfin is the truth again."""
+    return repo.removed_media_ids(min(snapshot_at, now - timedelta(days=1)))
 
 
 def _disk(repo: Repository, settings: Settings) -> MediaDisk | None:
@@ -114,8 +115,14 @@ def get_media_storage(
     record = repo.latest_record("jellyfin", "storage")
     if record is None:
         return None
+    gone = _gone(repo, record.observed_at, clock.now())
+    marked = repo.marked_media_ids()
     items = sorted(
-        record.payload.get("items") or [],
+        (
+            {**i, "marked": str(i["id"]) in marked}
+            for i in record.payload.get("items") or []
+            if str(i["id"]) not in gone
+        ),
         key=lambda i: (-int(i["size_bytes"]), str(i["title"]).casefold()),
     )
     totals = {"movie": 0, "series": 0}
@@ -142,9 +149,10 @@ def get_media_shelves(
     epoch = datetime(1970, 1, 1, tzinfo=UTC)
     items = [_item(r.external_id, r.payload) for r in records]
     # `media` records are never deleted; the storage snapshot knows what is still on disk.
-    on_disk = _snapshot(repo)
-    if on_disk is not None:
-        ids = {str(i["id"]) for i in on_disk}
+    snapshot = repo.latest_record("jellyfin", "storage")
+    if snapshot is not None:
+        ids = {str(i["id"]) for i in snapshot.payload.get("items") or []}
+        ids -= _gone(repo, snapshot.observed_at, clock.now())
         items = [i for i in items if i.id in ids]
     newest = sorted(items, key=lambda i: (i.added or epoch, i.title), reverse=True)
     hero = next((i for i in newest if i.has_poster and i.overview), None)

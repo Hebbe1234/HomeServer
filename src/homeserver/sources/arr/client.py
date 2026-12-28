@@ -29,6 +29,16 @@ class ArrService:
     api_key: str
 
 
+def arr_service(settings: Settings, kind: str) -> ArrService | None:
+    """The configured Sonarr or Radarr, or None when its URL or key is missing."""
+    url, key = (
+        (settings.sonarr_url, settings.sonarr_api_key)
+        if kind == "sonarr"
+        else (settings.radarr_url, settings.radarr_api_key)
+    )
+    return ArrService(kind, url, key.get_secret_value()) if url and key else None
+
+
 @dataclass(frozen=True)
 class CalendarItem:
     item_id: int

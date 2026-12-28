@@ -1,6 +1,13 @@
 import { useState } from "react";
 
-import type { MediaStorage, SeasonSize, StoredItem } from "../../api/mediaStorage";
+import {
+  deleteMarked,
+  setMarked,
+  type DeleteResult,
+  type MediaStorage,
+  type SeasonSize,
+  type StoredItem,
+} from "../../api/mediaStorage";
 import { useMediaStorage } from "../../hooks/useMediaStorage";
 import { MediaFilters, type TypeFilter } from "./MediaFilters";
 
@@ -82,7 +89,7 @@ function Disk({ storage }: { storage: MediaStorage }) {
   );
 }
 
-function Row({ item, max }: { item: StoredItem; max: number }) {
+function Row({ item, max, onMark }: { item: StoredItem; max: number; onMark: (marked: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const body = (
     <>
@@ -100,6 +107,14 @@ function Row({ item, max }: { item: StoredItem; max: number }) {
   );
   return (
     <li className="storage-item">
+      <label className="storage-mark">
+        <input
+          type="checkbox"
+          checked={item.marked}
+          aria-label={`Mark ${item.title} for deletion`}
+          onChange={(e) => onMark(e.target.checked)}
+        />
+      </label>
       {item.seasons.length > 0 ? (
         <button type="button" className="storage-row" aria-expanded={open} onClick={() => setOpen(!open)}>
           {body}
@@ -127,9 +142,81 @@ function Row({ item, max }: { item: StoredItem; max: number }) {
   );
 }
 
-/** How much each film and series takes on the server, biggest first. Removal lives on the Films page. */
+/** The bar for the marked titles: how much they hold, and the one confirmation before deleting. */
+function Marked({ items, onDelete }: { items: StoredItem[]; onDelete: (ids: string[]) => Promise<void> }) {
+  // The titles listed in the confirmation: exactly these are deleted, even if more get marked meanwhile.
+  const [asking, setAsking] = useState<StoredItem[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const size = (list: StoredItem[]) => formatSize(list.reduce((sum, i) => sum + i.size_bytes, 0));
+  return (
+    <div className="storage-marked">
+      {asking ? (
+        <div role="alertdialog" aria-label="Delete marked titles">
+          <p>
+            Delete {plural(asking.length, "title")} and their files ({size(asking)})? This cannot be undone.
+            {asking.some((i) => i.kind === "series") && " Deleted series get no new episodes."}
+          </p>
+          <ul>
+            {asking.map((i) => (
+              <li key={i.id}>
+                {i.title} ({formatSize(i.size_bytes)})
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="media-chip"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onDelete(asking.map((i) => i.id)).then(() => {
+                setBusy(false);
+                setAsking(null);
+              });
+            }}
+          >
+            {busy ? "Deleting…" : "Yes, delete permanently"}
+          </button>
+          <button type="button" className="media-chip" disabled={busy} onClick={() => setAsking(null)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <>
+          <span>
+            {items.length} marked · {size(items)}
+          </span>
+          <button type="button" className="media-chip" onClick={() => setAsking(items)}>
+            Delete marked
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Outcome({ result }: { result: DeleteResult }) {
+  return (
+    <>
+      {result.deleted.length > 0 && <p role="status">Deleted {plural(result.deleted.length, "title")}.</p>}
+      {result.failed.length > 0 && (
+        <div className="source-error" role="alert">
+          {result.failed.map((f) => (
+            <p key={`${f.title} ${f.reason}`}>
+              {f.title}: {f.reason}
+            </p>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** How much each film and series takes on the server, biggest first; mark titles to delete them. */
 export function StorageView() {
-  const { loaded, failed, storage } = useMediaStorage();
+  const { loaded, failed, storage, reload, markLocally } = useMediaStorage();
+  const [result, setResult] = useState<DeleteResult | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [type, setType] = useState<TypeFilter>("all");
 
@@ -148,6 +235,31 @@ export function StorageView() {
     (i) => (type === "all" || i.kind === type) && i.title.toLowerCase().includes(needle),
   );
   const max = Math.max(0, ...storage.items.map((i) => i.size_bytes));
+  const marked = storage.items.filter((i) => i.marked);
+
+  const mark = (id: string, on: boolean) => {
+    setProblem(null);
+    setResult(null);
+    markLocally(id, on);
+    setMarked(id, on).catch(() => {
+      setProblem("Could not save that mark.");
+      reload();
+    });
+  };
+  const remove = (ids: string[]) => {
+    setProblem(null);
+    setResult(null);
+    return deleteMarked(ids).then(
+      (r) => {
+        setResult(r);
+        reload();
+      },
+      () => {
+        setProblem("The delete request failed. Check the list before trying again.");
+        reload();
+      },
+    );
+  };
   return (
     <div className="storage">
       {storage.stale && <p className="source-stale">These sizes are out of date.</p>}
@@ -160,10 +272,17 @@ export function StorageView() {
       ) : (
         <ul className="storage-list" aria-label="Titles by size">
           {shown.map((i) => (
-            <Row key={i.id} item={i} max={max} />
+            <Row key={i.id} item={i} max={max} onMark={(on) => mark(i.id, on)} />
           ))}
         </ul>
       )}
+      {problem && (
+        <p className="source-error" role="alert">
+          {problem}
+        </p>
+      )}
+      {result && <Outcome result={result} />}
+      {marked.length > 0 && <Marked items={marked} onDelete={remove} />}
     </div>
   );
 }

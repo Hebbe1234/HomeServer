@@ -1155,3 +1155,13 @@ class StandingOrderVerdictRow(Base):
     verdict: Mapped[str] = mapped_column(String(32))
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MediaMarkRow(Base):
+    """A Jellyfin title marked for deletion; `removed_at` is set once its files are deleted."""
+
+    __tablename__ = "media_mark"
+
+    item_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    marked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -37,6 +37,10 @@ Each app generates its own key on first start. It is under Settings > General > 
 
 `GET /shelf-trim` and the MCP tool `get_shelf_trim` propose up to 10 titles to remove first (lowest keep score, 0-100, higher means keep; score under 60 only), each with a one-line reason, plus `freed_gb`. Pure scoring in `src/homeserver/shelf_trim.py`. Inputs: arr inventory (size, added, tag ids), Jellyfin plays (`last_played`, `played`; movies only, matched by TMDB id then title, series have no play data), Letterboxd diary rating and watchlist (matched by title). Titles carrying a tag id listed in `HOMESERVER_SHELF_TRIM_PROTECT_TAG_IDS` (comma separated Radarr/Sonarr tag ids, e.g. the id of a `never-trim` tag) are never proposed. Play progress (unfinished 10-90 percent) and Duel rankings have no source in the hub yet: `get_shelf_trim(..., progress=, duel_ranks=)` accepts them as optional per-inventory-key mappings and ignores them when absent. It only proposes; nothing is removed.
 
+## Mark and delete
+
+In the web app, Media → Storage: tick films or series, then "Delete marked" and confirm. The hub matches each Jellyfin title to Radarr/Sonarr by TMDB/TVDB/IMDb id (never by name) and deletes it with its files (`DELETE /api/v3/movie/{id}` or `/series/{id}`, `deleteFiles=true`). Titles that match nothing are reported and stay marked. A deleted series leaves Sonarr, so no new episodes download. API: `PUT`/`DELETE /media/marks/{id}`, `POST /media/marks/delete` with `{"ids": [...], "confirm": true}`.
+
 ## Endpoints the hub uses (Sonarr/Radarr, header `X-Api-Key`)
 
 - `GET /api/v3/calendar?start=&end=` upcoming episodes / releases

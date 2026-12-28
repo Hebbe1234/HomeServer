@@ -3739,6 +3739,44 @@ button.gap-cell {
 .storage-item {
   border-top: 1px solid #2a2d36;
 }
+/* The checkbox sits in its own column beside the row. */
+.storage-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.storage-mark {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 44px;
+  padding-top: 14px;
+  cursor: pointer;
+}
+.storage-mark input {
+  width: 20px;
+  height: 20px;
+}
+.storage-seasons {
+  grid-column: 2;
+}
+.storage-marked {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px 0;
+  background: #101114;
+  border-top: 1px solid #2a2d36;
+}
+.storage-marked button {
+  min-height: 44px;
+  margin-right: 8px;
+}
 .storage-row {
   display: block;
   box-sizing: border-box;

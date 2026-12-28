@@ -169,6 +169,26 @@ async def fetch_media(
     return out
 
 
+async def fetch_provider_ids(
+    client: httpx.AsyncClient, base_url: str, api_key: str, item_ids: list[str]
+) -> dict[str, dict[str, str]]:
+    """TMDB/TVDB/IMDb ids per Jellyfin item; items Jellyfin no longer has are left out."""
+    base = base_url.rstrip("/")
+    client.headers["X-Emby-Token"] = api_key
+    users = await _get(client, f"{base}/Users")
+    if not users:
+        return {}
+    data = await _get(
+        client,
+        f"{base}/Items",
+        {"UserId": str(users[0]["Id"]), "Ids": ",".join(item_ids), "Fields": "ProviderIds"},
+    )
+    return {
+        str(i["Id"]): {k: str(v) for k, v in (i.get("ProviderIds") or {}).items()}
+        for i in data.get("Items", [])
+    }
+
+
 def _size(item: dict[str, Any]) -> int:
     """Bytes of every file version of an item; 0 for an item with no file (a missing episode)."""
     sizes = (source.get("Size") for source in item.get("MediaSources") or [])
