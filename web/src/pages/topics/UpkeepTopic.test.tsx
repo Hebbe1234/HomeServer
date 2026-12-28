@@ -126,7 +126,7 @@ async function open(hash: string) {
   });
 }
 
-const UPKEEP_PATHS = ["/almanac", "/facts", "/tasks/graveyard", "/edition", "/night-shift", "/reentry"];
+const UPKEEP_PATHS = ["/almanac", "/facts", "/tasks/graveyard", "/night-shift", "/reentry"];
 
 const PRIVATE_REGIONS = ["Still true?", "Tasks you keep postponing", "Night shift", "Before you go"];
 
@@ -134,23 +134,21 @@ describe("Housekeeping topic page", () => {
   it("shows its cards when data is present", async () => {
     await open("#/t/upkeep");
     expect(await screen.findByRole("heading", { name: "Housekeeping" })).toBeInTheDocument();
-    for (const name of [...PRIVATE_REGIONS, "Coming admin dates", "The Edition", "Triage"]) {
+    for (const name of [...PRIVATE_REGIONS, "Coming admin dates", "Triage"]) {
       expect(await screen.findByRole(name === "Triage" ? "navigation" : "region", { name }), name).toBeInTheDocument();
     }
     expect(screen.getByText("Tax return")).toBeInTheDocument();
     expect(screen.getByText("Home is in Aarhus")).toBeInTheDocument();
     expect(screen.getByText("Sort the attic")).toBeInTheDocument();
-    expect(screen.getByText("The Friday Edition")).toBeInTheDocument();
     expect(screen.getByText("City of dragons")).toBeInTheDocument();
     expect(screen.getByText("Triage (1)")).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="edition"]')).not.toBeNull();
+    expect(screen.queryByRole("region", { name: "The Edition" })).toBeNull();
   });
 
   it("hides the private cards in guest mode and keeps the public ones", async () => {
     guestActive = true;
     await open("#/t/upkeep");
     expect(await screen.findByRole("region", { name: "Coming admin dates" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "The Edition" })).toBeInTheDocument();
     for (const name of PRIVATE_REGIONS) expect(screen.queryByRole("region", { name }), name).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Triage" })).toBeNull();
   });
@@ -183,7 +181,7 @@ describe("Housekeeping topic page", () => {
       }),
     );
     await open("#/t/upkeep");
-    await screen.findByRole("region", { name: "The Edition" });
+    await screen.findByText("Triage (1)");
     expect(screen.queryByRole("region", { name: "Coming admin dates" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Still true?" })).toBeNull();
   });

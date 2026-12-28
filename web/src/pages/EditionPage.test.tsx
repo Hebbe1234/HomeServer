@@ -50,6 +50,38 @@ describe("EditionPage", () => {
   });
 });
 
+describe("a story in The Edition", () => {
+  const story = (items: Edition["stories"][number]["items"]) => ({
+    available: true,
+    built_at: "2026-12-05T05:30:00Z",
+    ...EDITION,
+    stories: [{ ...EDITION.stories[0]!, headline: "Bridge opens today", items }],
+  });
+  const item = (title: string, link: string, outlet: string) => ({ title, link, outlet, published_at: "2026-12-01T08:00:00Z" });
+
+  it("says the headline once, as the link", async () => {
+    answer(200, story([item("Bridge opens today", "https://example.com/a", "DR")]));
+    render(<EditionPage />);
+    const link = await screen.findByRole("link", { name: "Bridge opens today" });
+    expect(link).toHaveAttribute("href", "https://example.com/a");
+    expect(screen.getAllByText("Bridge opens today")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Save to read later: Bridge opens today" })).toBeInTheDocument();
+  });
+
+  it("lists other coverage only when it says something else", async () => {
+    answer(
+      200,
+      story([
+        item("Bridge opens today", "https://example.com/a", "DR"),
+        item("Queues as the new bridge opens", "https://example.com/b", "Nordjyske"),
+      ]),
+    );
+    render(<EditionPage />);
+    expect(await screen.findByRole("link", { name: "Queues as the new bridge opens" })).toHaveAttribute("href", "https://example.com/b");
+    expect(screen.getAllByRole("link", { name: "Bridge opens today" })).toHaveLength(1);
+  });
+});
+
 describe("EditionCard", () => {
   it("links to the page with the story count", () => {
     render(<EditionCard edition={EDITION} />);

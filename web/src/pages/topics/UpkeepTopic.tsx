@@ -2,7 +2,6 @@ import { dismissAlmanac, snoozeAlmanac } from "../../api/almanac";
 import { confirmFact } from "../../api/facts";
 import { AlmanacCard, ALMANAC_URGENT_DAYS, almanacCards } from "../../components/AlmanacCard";
 import DarkLaunches from "../../components/DarkLaunches";
-import { EditionCard } from "../../components/EditionCard";
 import { GraveyardCard } from "../../components/GraveyardCard";
 import { NightShiftCard } from "../../components/NightShiftCard";
 import { NoteBudget, useNoteBudget, type BudgetNote } from "../../components/NoteBudget";
@@ -12,7 +11,6 @@ import { TrackedCard } from "../../components/TrackedCard";
 import { TriageLink } from "../../components/TriageLink";
 import { addDays, isoDate } from "../../format";
 import { useAlmanac } from "../../hooks/useAlmanac";
-import { useEdition } from "../../hooks/useEdition";
 import { useEngagement } from "../../hooks/useEngagement";
 import { useFacts } from "../../hooks/useFacts";
 import { useGraveyard } from "../../hooks/useGraveyard";
@@ -26,7 +24,6 @@ import { TopicPage } from "../TopicPage";
 export default function UpkeepTopic() {
   const now = useNow();
   const { shown } = useGuest();
-  const { edition } = useEdition();
   const graveyard = useGraveyard();
   const facts = useFacts();
   const almanac = useAlmanac();
@@ -56,13 +53,6 @@ export default function UpkeepTopic() {
 
   return (
     <TopicPage label="Housekeeping">
-      {edition && (
-        <div className="slot" data-slot="edition">
-          <TrackedCard id="edition">
-            <EditionCard edition={edition} />
-          </TrackedCard>
-        </div>
-      )}
       {shown("night-shift") && (
         <TrackedCard id="night-shift">
           <NightShiftCard data={nightShift} />
