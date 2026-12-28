@@ -61,6 +61,7 @@ from homeserver.sources.base import Record, Source
 from homeserver.sources.commute.windows import parse_windows
 from homeserver.sources.inflation.client import ATTRIBUTION as INFLATION_ATTRIBUTION
 from homeserver.sources.inflation.client import parse_category_map
+from homeserver.sources.streaming.links import WatchLink, watch_links
 from homeserver.sources.whats_on.seen import SeenFilms, normalize_title
 from homeserver.store.repo import Repository
 from homeserver.subscription_pulse import (
@@ -1058,6 +1059,7 @@ class WatchlistEntryResult:
     in_radarr: bool
     tmdb_id: int | None = None
     genres: tuple[str, ...] = ()
+    watch: tuple[WatchLink, ...] = ()  # one per service in `services` that can be linked
 
 
 @dataclass(frozen=True)
@@ -1106,6 +1108,7 @@ def _watchlist_entries(
                 year=f.year,
                 link=f.link,
                 services=mine,
+                watch=tuple(watch_links(f.title, mine, found.get("links"))),
                 other_services=[
                     p["name"] for p in found.get("providers", []) if p["name"] not in mine
                 ],
@@ -1213,6 +1216,7 @@ class StreamingFilm:
     services: list[str]  # my services (and free ones when on) carrying it, by name
     tmdb_id: int | None = None
     genres: tuple[str, ...] = ()
+    watch: tuple[WatchLink, ...] = ()
 
 
 def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> list[StreamingFilm]:
@@ -1238,6 +1242,13 @@ def get_now_streaming(repo: Repository, today: date, since_days: int = 30) -> li
                 tmdb_id=r.payload.get("tmdb_id"),
                 genres=tuple(r.payload.get("genres", [])),
                 services=list(r.payload.get("my_services", [])),
+                watch=tuple(
+                    watch_links(
+                        r.payload["title"],
+                        list(r.payload.get("my_services", [])),
+                        r.payload.get("links"),
+                    )
+                ),
             )
         )
     films.sort(key=lambda f: (f.available_since, f.title), reverse=True)

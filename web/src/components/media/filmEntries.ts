@@ -1,5 +1,5 @@
 // One shape for every film from Letterboxd and the streaming radar, so they all look like library titles.
-import type { Film, Films, WatchlistFilm } from "../../api/films";
+import type { WatchLink, Film, Films, WatchlistFilm } from "../../api/films";
 import type { StreamingFilm } from "../../api/streaming";
 import { formatDate, formatDayMonth, stars } from "../../format";
 
@@ -15,6 +15,8 @@ export interface FilmEntry {
   details: string[];
   /** True for a watchlist film with nowhere to watch it, when Radarr is set up. */
   canAdd: boolean;
+  /** Links to the services carrying it. */
+  watch?: WatchLink[] | undefined;
   /** Empty when unknown (the radar has genres for watchlist films only). */
   genres: string[];
 }
@@ -52,6 +54,7 @@ export function watchlistEntries(films: Films): FilmEntry[] {
     const where = whereToWatch(f);
     return {
       ...base(f),
+      watch: f.watch,
       key: f.link || f.title,
       line: where,
       details: f.in_radarr && !f.on_shelf ? [where, "In Radarr"] : [where],
@@ -73,6 +76,7 @@ export function diaryEntries(films: Films): FilmEntry[] {
 export function streamingEntries(films: StreamingFilm[]): FilmEntry[] {
   return films.map((f) => ({
     ...base(f),
+    watch: f.watch,
     key: f.link,
     line: f.services.join(", "),
     details: [`${f.services.join(", ")} · since ${formatDayMonth(f.available_since)}`],

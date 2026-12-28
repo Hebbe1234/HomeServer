@@ -10,6 +10,12 @@ export interface Film {
   tmdb_id?: number | null; // for the poster
 }
 
+export interface WatchLink {
+  service: string;
+  url: string;
+  direct: boolean; // the film's own page, not a search
+}
+
 export interface WatchlistFilm {
   title: string;
   year: number | null;
@@ -19,6 +25,7 @@ export interface WatchlistFilm {
   checked: boolean; // false: the streaming radar has no fresh answer for it
   on_shelf: boolean;
   in_radarr: boolean;
+  watch?: WatchLink[];
   tmdb_id?: number | null;
   genres?: string[];
 }

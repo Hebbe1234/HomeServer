@@ -30,3 +30,18 @@ Source: https://www.themoviedb.org/api-terms-of-use (last updated 2023-10-20).
 - Web: a "Now streaming" list on the Media page and a "New on your services" line in the
   Thursday-Saturday film-night card. Both hide when there is nothing new or the data is stale, and
   always show the attribution next to data.
+
+## Watch links
+
+Each film carries `watch`: one link per service it is on, shown in the film pop-up on the Media page.
+
+| Service | Link | Source | Why |
+|---|---|---|---|
+| Disney+ | film page | Wikidata (P4947 to P13902 / P7595), CC0 | Disney+ itself is never fetched |
+| Filmstriben | film page, else search | public sitemap, matched on the TMDB, Danish or original title | no terms found against it |
+| DR TV | search | none | terms forbid systematically collecting links to DR content (https://www.dr.dk/om-dr/vilkaar-paa-drdk) |
+| HBO Max | search | none | terms forbid robots and data collection (https://www.hbomax.com/terms-of-use/da-emea) |
+| Netflix, Prime Video | search | none | |
+
+A title that two Filmstriben films share gets the search link. A failed lookup keeps the previous link.
+The lookups run inside the daily radar run (terms checked 2026-12-28).

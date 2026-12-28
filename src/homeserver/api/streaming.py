@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
+from homeserver.api.films import WatchLinkOut
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import StreamingNowResult, get_streaming_now
@@ -27,6 +28,7 @@ class StreamingFilmOut(BaseModel):
     services: list[str]
     tmdb_id: int | None = None
     genres: list[str] = []
+    watch: list[WatchLinkOut] = []
 
 
 class StreamingNow(BaseModel):
@@ -38,7 +40,10 @@ class StreamingNow(BaseModel):
     @classmethod
     def from_result(cls, result: StreamingNowResult) -> "StreamingNow":
         return cls(
-            films=[StreamingFilmOut(**vars(f)) for f in result.films],
+            films=[
+                StreamingFilmOut(**{**vars(f), "watch": [vars(x) for x in f.watch]})
+                for f in result.films
+            ],
             attribution=ATTRIBUTION,
             as_of=result.as_of,
             stale=result.stale,

@@ -5,6 +5,8 @@ import { FilmPoster } from "./FilmRow";
 import type { FilmEntry } from "./filmEntries";
 import { MediaSheet } from "./MediaSheet";
 
+const SERVICE_NAMES: Record<string, string> = { "Disney Plus": "Disney+", DRTV: "DR TV" };
+
 /** Detail sheet for a film from the lists: where it is, its links and, when useful, Add to Radarr. */
 export function FilmDialog({
   film,
@@ -56,6 +58,19 @@ export function FilmDialog({
           {d}
         </p>
       ))}
+      {film.watch && film.watch.length > 0 && (
+        <p className="media-dialog-actions">
+          <span>Watch on</span>
+          {film.watch.map((w) => {
+            const name = SERVICE_NAMES[w.service] ?? w.service;
+            return (
+              <a key={w.service} className="media-chip" href={w.url} target="_blank" rel="noreferrer">
+                {w.direct ? name : `Search ${name}`}
+              </a>
+            );
+          })}
+        </p>
+      )}
       <p className="media-dialog-actions">
         {film.canAdd && !added && (
           <button type="button" className="media-chip" onClick={add} disabled={adding}>

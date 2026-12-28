@@ -87,6 +87,13 @@ async def test_streaming_now_lists_films_with_attribution(app: FastAPI, session:
             "services": ["Netflix"],
             "tmdb_id": 1,
             "genres": ["Comedy"],
+            "watch": [
+                {
+                    "service": "Netflix",
+                    "url": "https://www.netflix.com/search?q=Alpha",
+                    "direct": False,
+                }
+            ],
         }
     ]
     assert body["attribution"] == ATTRIBUTION
