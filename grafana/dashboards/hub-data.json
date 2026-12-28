@@ -1714,7 +1714,7 @@
           "format": "table",
           "editorMode": "code",
           "rawQuery": true,
-          "rawSql": "SELECT last_success, last_attempt, last_error\nFROM source_status\nWHERE source = 'letterboxd'"
+          "rawSql": "SELECT source, last_success, last_attempt, last_error\nFROM source_status\nWHERE source IN ('letterboxd', 'letterboxd_watchlist')\nORDER BY source"
         }
       ]
     },
@@ -6975,6 +6975,7 @@
           "rawSql": "SELECT coalesce(sum(CASE WHEN payload->>'cadence' = 'yearly' THEN (payload->>'amount')::float / 12 ELSE (payload->>'amount')::float END), 0) AS monthly_cost, max(observed_at) AS last_detected\nFROM grafana_records\nWHERE source = 'ynab' AND kind = 'subscription'\n  AND observed_at = (SELECT max(observed_at) FROM grafana_records WHERE source = 'ynab' AND kind = 'subscription')"
         }
       ]
-    }
+    },
+    {"id": 161, "type": "stat", "title": "Letterboxd: watchlist size", "description": "Films on the watchlist at the last daily sync, and when that was.", "datasource": {"type": "postgres", "uid": "hub-postgres"}, "gridPos": {"h": 8, "w": 6, "x": 0, "y": 747}, "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]}}, "overrides": []}, "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "background", "graphMode": "none", "textMode": "value"}, "targets": [{"refId": "A", "datasource": {"type": "postgres", "uid": "hub-postgres"}, "format": "table", "editorMode": "code", "rawQuery": true, "rawSql": "SELECT count(*) AS films\nFROM grafana_records\nWHERE source = 'letterboxd' AND kind = 'film_watchlist'"}]}
   ]
 }

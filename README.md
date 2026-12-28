@@ -395,6 +395,14 @@ whole list: re-importing replaces the stored set, so films removed on Letterboxd
 importing the same file twice changes nothing. Malformed rows are skipped and counted. Read it with
 `homeserver.queries.get_watchlist`.
 
+### Watchlist sync
+
+With `HOMESERVER_LETTERBOXD_USER` set, the `letterboxd_watchlist` source also reads the public
+watchlist page once a day (the owner has permission for this; do not enable it for an account
+without it). It stores the same `film_watchlist` records as the CSV import and drops films that left
+the list. It sends one request per page with an honest User-Agent, never works around a block, and
+keeps the previous list if a fetch fails or reads fewer films than the page says there are.
+
 ### What next (films and books)
 
 `GET /what-next?kind=film|book&minutes=&mood=` and the MCP tool `what_next(kind="film",

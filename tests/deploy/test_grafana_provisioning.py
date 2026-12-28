@@ -185,6 +185,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "StoryGraph: books and source health",
         "Letterboxd: films watched per month",
         "Letterboxd: recent films",
+        "Letterboxd: watchlist size",
         "Runway (days left)",
         "Letterboxd: average rating",
         "Letterboxd: source health",
@@ -546,7 +547,7 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "payload->>'title'" in recent
     assert "review" not in recent.lower()
     assert "payload->>'rating'" in by_title["Letterboxd: average rating"]
-    assert "source = 'letterboxd'" in by_title["Letterboxd: source health"]
+    assert "'letterboxd_watchlist'" in by_title["Letterboxd: source health"]
     jelly = by_title["Jellyfin: films on the shelf"]
     assert "source = 'jellyfin'" in jelly and "kind = 'film'" in jelly
     assert "source = 'jellyfin'" in by_title["Jellyfin: source health"]

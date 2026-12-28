@@ -119,6 +119,19 @@ async def test_successful_run_logs_info_line(
     assert any("fake" in r.getMessage() and "2" in r.getMessage() for r in infos)
 
 
+async def test_run_source_lets_a_list_source_prune_in_the_same_run(session: Session) -> None:
+    repo = Repository(session)
+    repo.upsert_record(rec("gone", 1))
+    source = FakeSource(records=[rec("kept", 2)])
+    source.prune = lambda r, new: r.delete_records_except(  # type: ignore[attr-defined]
+        new[0].source, new[0].kind, {n.external_id for n in new}
+    )
+    assert await run_source(source, repo, FixedClock(datetime(2026, 1, 1, tzinfo=UTC)))
+    assert [r.external_id for r in repo.list_records(rec("x", 0).source, rec("x", 0).kind)] == [
+        "kept"
+    ]
+
+
 async def test_run_source_reports_partial_error_but_keeps_success(session: Session) -> None:
     source = FakeSource([rec("a", 1)])
     source.partial_error = "adapter x: down"  # type: ignore[attr-defined]
