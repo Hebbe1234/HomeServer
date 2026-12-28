@@ -15,16 +15,19 @@ router = APIRouter()
 
 
 class TopSpeciesOut(BaseModel):
-    species: str
+    species: str  # the Latin name; also the key for the Ark article
     count: int
     nearest_km: float
+    name_da: str | None = None  # the Danish name, when known; show it in preference to `species`
     ark_url: str | None = None  # the local article for the species; Ark on only
 
     @model_serializer(mode="wrap")
-    def _drop_absent_ark_url(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    def _drop_absent_optionals(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
         if data.get("ark_url") is None:
             data.pop("ark_url", None)  # Ark off: the payload is exactly what it was before
+        if data.get("name_da") is None:
+            data.pop("name_da", None)
         return data
 
 

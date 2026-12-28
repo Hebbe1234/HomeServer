@@ -11,7 +11,7 @@ export function NatureNote({ nature }: { nature: Nature | null }) {
         .filter((s) => s.ark_url)
         .map((s) => (
           <p key={s.species} className="nature-note-text">
-            {s.species} <ReadLocally url={s.ark_url} />
+            {s.name_da ?? s.species} <ReadLocally url={s.ark_url} />
           </p>
         ))}
     </section>

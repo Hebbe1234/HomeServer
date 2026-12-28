@@ -24,6 +24,7 @@ class Sighting:
     week: date  # the Monday of the ISO week
     count: int
     nearest_km: float
+    name: str | None = None  # Danish name for the line; the Latin species when absent
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ def notable(
 
     candidates: list[_Candidate] = []
     for species, weeks in recent.items():
+        label = next((w.name for w in weeks if w.name), species)
         iso_weeks = {w.week.isocalendar().week for w in weeks}
         history = sum(b.count for b in baseline if b.species == species and b.week in iso_weeks)
         total = sum(w.count for w in weeks)
@@ -75,7 +77,7 @@ def notable(
                     0,
                     nearest,
                     species,
-                    f"Rare nearby: {species}, {total} logged {nearest:.0f} km away",
+                    f"Rare nearby: {label}, {total} logged {nearest:.0f} km away",
                 )
             )
         elif species not in earlier_this_season and history > 0:
@@ -84,7 +86,7 @@ def notable(
                     1,
                     nearest,
                     species,
-                    f"First {species} of the season: {total} logged, nearest {nearest:.0f} km away",
+                    f"First {label} of the season: {total} logged, nearest {nearest:.0f} km away",
                 )
             )
         mean = history / baseline_years
@@ -94,7 +96,7 @@ def notable(
                     2,
                     -float(total),
                     species,
-                    f"Unusually many {species}: {total} logged (about {mean:.0f} in a normal year)",
+                    f"Unusually many {label}: {total} logged (about {mean:.0f} in a normal year)",
                 )
             )
     if not candidates:

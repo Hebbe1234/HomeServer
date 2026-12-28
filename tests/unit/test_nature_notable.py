@@ -110,3 +110,13 @@ def test_ties_inside_a_kind_prefer_closest_then_name() -> None:
     twin = s("Bubo bubo", W48, 1, 4.0)
     assert notable([twin, a], [], TODAY) == "Rare nearby: Aquila chrysaetos, 1 logged 4 km away"
     assert notable([a, twin], [], TODAY) == notable([twin, a], [], TODAY)
+
+
+def test_line_uses_the_danish_name_when_the_sighting_has_one() -> None:
+    today = date(2026, 12, 1)
+    seen = [Sighting("Grus grus", date(2026, 11, 23), 4, 6.0, "Trane")]
+    base = [BaselineWeek("Grus grus", 2025, 48, 3)]
+    line = notable(seen, base, today)
+    assert line is not None
+    assert "Trane" in line
+    assert "Grus grus" not in line

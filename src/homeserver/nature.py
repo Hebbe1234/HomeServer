@@ -35,6 +35,7 @@ class TopSpecies:
     species: str
     count: int
     nearest_km: float
+    name_da: str | None = None  # the Danish name, when GBIF has one
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,16 @@ def _load(repo: Repository, today: date) -> tuple[list[Sighting], list[BaselineW
         week = r.observed_at.astimezone(UTC).date()
         if week > today:
             continue
-        sightings.append(Sighting(str(p["species"]), week, int(p["count"]), float(p["nearest_km"])))
+        name = p.get("name_da")
+        sightings.append(
+            Sighting(
+                str(p["species"]),
+                week,
+                int(p["count"]),
+                float(p["nearest_km"]),
+                name if isinstance(name, str) and name else None,
+            )
+        )
     baseline = [
         BaselineWeek(
             str(r.payload["species"]),
@@ -83,8 +93,9 @@ def _top(sightings: list[Sighting], today: date) -> list[TopSpecies]:
         if s.week >= recent_start:
             counts[s.species] = counts.get(s.species, 0) + s.count
             nearest[s.species] = min(nearest.get(s.species, s.nearest_km), s.nearest_km)
+    names = {s.species: s.name for s in sightings if s.name}
     ranked = sorted(counts, key=lambda sp: (-counts[sp], sp))[:TOP_SPECIES]
-    return [TopSpecies(sp, counts[sp], round(nearest[sp], 2)) for sp in ranked]
+    return [TopSpecies(sp, counts[sp], round(nearest[sp], 2), names.get(sp)) for sp in ranked]
 
 
 def _fresh(repo: Repository, now: datetime) -> tuple[Status, datetime | None]:
