@@ -68,7 +68,11 @@ STATE_DIR=~/.local/state/hub-impact deploy/impact-map-build.sh
 ```
 
 What it does:
-1. Runs the full suite with coverage contexts (the command from the Engine section) and times it.
+1. Runs the full suite with coverage contexts (the command from the Engine section) in batches of
+   `BATCH_SIZE` test files (default 20) and times them. With `BUDGET_SECONDS` set, a run stops starting
+   batches when the time is spent and the next run at the same commit carries on (check out
+   `$STATE_DIR/parts/sha` first; another commit throws the parts away). No map is written until every batch
+   is done.
 2. Converts the coverage JSON into the map (`python -m homeserver.impact_tools build-map`) and writes it to `$STATE_DIR/map.json.new`, then renames it over `map.json`. If the run produces no coverage or the conversion fails, the old map stays and the script exits 1.
 3. Before replacing the map, compares the failing test files of the full run with what the **old** map selected for the commits merged since the last build (`$STATE_DIR/last-sha`). A failing test file that no commit selected is a miss and is appended to `$STATE_DIR/impact-misses.jsonl` as `{at, commit, test, reason}`. A diff the map calls `unknown` counts as caught, because the agents run the full suite for it. The first build has no commit range, so nothing is audited.
 4. Appends `{at, full_seconds, caught, missed}` to `$STATE_DIR/impact-runs.jsonl`.
