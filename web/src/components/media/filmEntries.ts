@@ -96,8 +96,13 @@ const SERIES_ROWS = [
 
 function seriesEntry(s: Series): FilmEntry {
   const rating = s.rating != null ? `★ ${s.rating}/10` : null;
+  // Short: the line under a poster is cut after two rows.
   const seen =
-    s.watched_episodes && s.total_episodes ? `${s.watched_episodes} of ${s.total_episodes} episodes` : null;
+    s.watched_episodes && s.total_episodes
+      ? s.watched_episodes >= s.total_episodes
+        ? "all seen"
+        : `${s.watched_episodes}/${s.total_episodes} seen`
+      : null;
   const line = [rating, seen].filter(Boolean).join(" · ");
   const tmdbId = s.tmdb_id != null ? Number(s.tmdb_id) : null;
   return {

@@ -219,7 +219,7 @@ describe("MediaPage series lists", () => {
     render(<MediaPage />);
     const watched = await region("Series watched");
     expect(within(watched).getByAltText("Seen Show")).toHaveAttribute("src", "/series/poster/1396");
-    expect(within(watched).getByText("★ 9/10 · 62 of 62 episodes")).toBeInTheDocument();
+    expect(within(watched).getByText("★ 9/10 · all seen")).toBeInTheDocument();
     expect(tile(await region("Series watchlist"), "Later Show")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Watching" })).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("searchbox"), "seen sh");
