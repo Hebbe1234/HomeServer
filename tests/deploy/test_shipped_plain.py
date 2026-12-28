@@ -61,3 +61,12 @@ def test_nothing_missing_means_no_claude_call() -> None:
         raise AssertionError("claude called")
 
     assert sp.run(lambda: [], lambda p: None, boom, lambda a: "") == 0
+
+
+def test_claude_env_works_from_cron(tmp_path: Path) -> None:
+    token = tmp_path / ".config" / "claude" / "token.env"
+    token.parent.mkdir(parents=True)
+    token.write_text("# comment\nexport CLAUDE_CODE_OAUTH_TOKEN='abc'\n")
+    env = sp.claude_env({"PATH": "/usr/bin"}, tmp_path)
+    assert env["PATH"].split(":")[0] == str(tmp_path / ".local" / "bin")
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "abc"  # noqa: S105
