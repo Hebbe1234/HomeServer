@@ -136,3 +136,22 @@ async def test_everything_is_404_while_the_flag_is_off(off_app: FastAPI, session
         assert (await call(off_app, "POST", f"/admin/retyped/{pid}/{action}")).status_code == 404
     edit = await call(off_app, "POST", f"/admin/retyped/{pid}/edit", json={"draft_text": "a"})
     assert edit.status_code == 404
+
+
+async def test_scan_date_is_null_before_the_first_scan(app: FastAPI) -> None:
+    resp = await call(app, "GET", "/admin/retyped/scan")
+    assert resp.status_code == 200 and resp.json() == {"scanned_at": None}
+
+
+async def test_scan_date_is_the_latest_scan_even_with_no_patterns(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    repo.upsert_retyped([], NOW - timedelta(days=7))
+    repo.upsert_retyped([], NOW)
+    resp = await call(app, "GET", "/admin/retyped/scan")
+    assert datetime.fromisoformat(resp.json()["scanned_at"]) == NOW
+
+
+async def test_scan_date_is_404_while_the_flag_is_off(off_app: FastAPI) -> None:
+    assert (await call(off_app, "GET", "/admin/retyped/scan")).status_code == 404

@@ -3,6 +3,9 @@
 Retyped (#1080) spots the same instruction that you type again and again to the coding agents, so it
 can be turned into something permanent. It is off by default.
 
+The Admin section is there whenever the feature is on. With no patterns it says so, together with
+the date of the last scan.
+
 ## What is read
 
 - Only your own typed prompts: the user messages in the private Claude Code transcript copy that the

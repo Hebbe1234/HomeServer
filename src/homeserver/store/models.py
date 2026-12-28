@@ -564,6 +564,15 @@ class RetypedPatternRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class RetypedScanRow(Base):
+    """One row (id 1): when Retyped last scanned, also when it found nothing."""
+
+    __tablename__ = "retyped_scan"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class TripwireSampleRow(Base):
     """One observation of a tripwire's field, taken after a successful run of its source."""
 
