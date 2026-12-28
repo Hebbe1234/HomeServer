@@ -97,12 +97,35 @@ describe("MediaPage", () => {
     const user = userEvent.setup();
     render(<MediaPage />);
     await user.click(await screen.findByRole("button", { name: "Series" }));
+    await user.click(screen.getByRole("button", { name: "Genre" }));
     await user.click(screen.getByRole("button", { name: "Comedy" }));
     const results = screen.getByRole("region", { name: "Results" });
     expect(within(results).getByText("Long Show")).toBeInTheDocument();
     expect(within(results).queryByText("No Poster")).not.toBeInTheDocument();
     await user.type(screen.getByRole("searchbox", { name: "Search media" }), "zzz");
     expect(screen.getByText("Nothing matches these filters.")).toBeInTheDocument();
+  });
+
+  it("keeps genre chips hidden until Genre is pressed, then shows the chosen one on the button", async () => {
+    answer(200, SHELVES);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    const toggle = await screen.findByRole("button", { name: "Genre" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Comedy" })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: "Comedy" }));
+    expect(screen.queryByRole("button", { name: "Comedy" })).not.toBeInTheDocument();
+    expect(toggle).toHaveAccessibleName("Genre: Comedy");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Comedy" }));
+    expect(toggle).toHaveAccessibleName("Genre");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("region", { name: "Results" })).not.toBeInTheDocument();
   });
 
   it("opens a detail dialog on tap and closes it with Escape", async () => {
