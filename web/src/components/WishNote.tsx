@@ -1,12 +1,10 @@
 import { useState } from "react";
 
-import type { Wish, WishAnswer, WishInput, Wishes } from "../api/coolingOff";
+import type { Wish, WishAnswer, Wishes } from "../api/coolingOff";
 import { formatMoney } from "../api/budget";
-import { WishAdd } from "./WishAdd";
 
 interface Props {
   wishes: Wishes | null;
-  add: (input: WishInput) => Promise<Wish>;
   answer: (id: number, answer: WishAnswer) => Promise<Wish>;
   /** Reload the drawer after an add or an answer. */
   refresh: () => void;
@@ -64,8 +62,8 @@ function DueCard({ wish, answer, refresh, gone }: { wish: Wish; answer: Props["a
   );
 }
 
-/** Day screen: the due items as cards, and the "I want this" button. Hidden until the hub answers. */
-export function WishNote({ wishes, add, answer, refresh }: Props) {
+/** Me page: the due items as cards. Hidden until the hub answers. Adding is on the front page. */
+export function WishNote({ wishes, answer, refresh }: Props) {
   const [answered, setAnswered] = useState<Set<number>>(new Set());
   if (!wishes) return null;
   const due = wishes.open.filter((w) => w.due && !answered.has(w.id));
@@ -75,7 +73,6 @@ export function WishNote({ wishes, add, answer, refresh }: Props) {
       {due.map((w) => (
         <DueCard key={w.id} wish={w} answer={answer} refresh={refresh} gone={gone} />
       ))}
-      <WishAdd add={add} onAdded={refresh} />
     </section>
   );
 }

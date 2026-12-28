@@ -45,3 +45,20 @@ describe("installPolyfills", () => {
     expect(AbortSignal.any([new AbortController().signal, done.signal]).reason).toBe("old");
   });
 });
+
+describe("installPolyfills on Chrome 83", () => {
+  const at = Array.prototype.at;
+  const arrays = Array.prototype as unknown as Record<string, unknown>;
+  afterEach(() => {
+    arrays.at = at;
+  });
+
+  it("adds Array.prototype.at, without making it enumerable", () => {
+    delete arrays.at;
+    installPolyfills();
+    expect([1, 2, 3].at(-1)).toBe(3);
+    expect([1, 2, 3].at(0)).toBe(1);
+    expect([1].at(5)).toBeUndefined();
+    expect(Object.keys(Array.prototype)).not.toContain("at");
+  });
+});

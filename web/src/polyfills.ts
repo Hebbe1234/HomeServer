@@ -1,9 +1,19 @@
-// AbortSignal.any (Chrome 116, Safari 17.4) and AbortSignal.timeout (Chrome 103, Safari 16) are
+// The owner's phone runs Chrome 83. Array.at (Chrome 92), AbortSignal.any (Chrome 116, Safari 17.4) and AbortSignal.timeout (Chrome 103, Safari 16) are
 // newer than the browsers we build for, and the build only lowers syntax, never adds APIs. Without
 // them every loader throws before it sends its request and its card silently never appears.
 // Import this before anything else.
 
 export function installPolyfills(): void {
+  if (typeof Array.prototype.at !== "function") {
+    // Chrome 92. Defined, not assigned, so it does not show up when arrays are enumerated.
+    Object.defineProperty(Array.prototype, "at", {
+      configurable: true,
+      writable: true,
+      value(this: unknown[], index: number) {
+        return this[index < 0 ? this.length + index : index];
+      },
+    });
+  }
   if (typeof AbortSignal.timeout !== "function") {
     AbortSignal.timeout = (milliseconds: number) => {
       const controller = new AbortController();

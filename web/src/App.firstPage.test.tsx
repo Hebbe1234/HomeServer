@@ -76,3 +76,15 @@ describe("the first page", () => {
     expect(screen.getByRole("link", { name: "News 0" })).toHaveAttribute("href", "#/edition");
   });
 });
+
+describe("the wish button", () => {
+  it("is on the first page without fetching the drawer", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(screen.getByRole("button", { name: "I want this" })).toBeInTheDocument();
+    expect(requested.filter((u) => u.startsWith("/cooling-off"))).toEqual([]);
+  });
+});

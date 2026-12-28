@@ -23,6 +23,8 @@ import { ItemDetails } from "./components/ItemDetails";
 import { SourceNotes } from "./components/SourceNotes";
 import { SourcesRow } from "./components/SourcesRow";
 import { TopicLinks } from "./components/TopicLinks";
+import { WishAdd } from "./components/WishAdd";
+import { addWish } from "./api/coolingOff";
 import { TopicRoute } from "./pages/TopicRoute";
 import { Timeline } from "./components/Timeline";
 import { TomorrowPreview } from "./components/TomorrowPreview";
@@ -321,6 +323,11 @@ function DayScreen() {
             )}
           </div>
           {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
+          {shown("wish") && (
+            <section className="wish" aria-label="Add a wish">
+              <WishAdd add={addWish} onAdded={nothingToReload} />
+            </section>
+          )}
           <TopicLinks />
           {shown("sources") && <SourcesRow badges={badges} fresh={newSources} newsCount={edition?.stories.length ?? null} />}
           {shown("admin") && <AdminLink />}
@@ -335,6 +342,9 @@ function DayScreen() {
     </>
   );
 }
+
+/** The front page only adds wishes; the lists that show them load on their own pages. */
+const nothingToReload = () => {};
 
 export default function App() {
   const route = useRoute();
