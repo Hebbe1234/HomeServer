@@ -7,7 +7,7 @@ can be turned into something permanent. It is off by default.
 
 - Only your own typed prompts: the user messages in the private Claude Code transcript copy that the
   Claude usage source already keeps on the box (`HOMESERVER_CLAUDE_USAGE_DIR`).
-- Skipped: tool results, system reminders, slash-command wrappers, sidechains, and pasted blocks
+- Skipped: tool results, system reminders, slash-command wrappers, interrupt markers, sidechains, and pasted blocks
   (messages over 600 characters or with fenced code).
 - Everything is local. Nothing leaves the machine and nothing is sent to a model; clustering is token
   similarity only.

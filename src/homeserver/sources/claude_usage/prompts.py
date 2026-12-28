@@ -1,7 +1,7 @@
 """Extract the owner's own typed prompts from Claude Code transcripts (Retyped, #1080).
 
 Only genuine typed user messages are yielded. Tool results, system reminders and
-slash-command wrappers, sidechain (sub-agent) and meta messages, and long or
+slash-command wrappers, interrupt markers, sidechain (sub-agent) and meta messages, and long or
 code-fenced pasted blocks are skipped. Nothing is stored here; callers keep only
 fingerprints, counts and short quotes.
 """
@@ -18,6 +18,8 @@ from typing import Any
 from homeserver.sources.claude_usage.parser import _parse_ts
 
 MAX_PROMPT_CHARS = 600
+# Claude Code writes this as a user message when the owner interrupts it; nobody typed it.
+INTERRUPT_PREFIX = "[Request interrupted by user"
 
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -69,6 +71,8 @@ def _prompt(obj: Any, fallback_session: str) -> tuple[datetime, str, str] | None
         return None
     text = text.strip()
     if not text or len(text) > MAX_PROMPT_CHARS or "```" in text or text.startswith("<"):
+        return None
+    if text.startswith(INTERRUPT_PREFIX):
         return None
     ts = _parse_ts(obj.get("timestamp"))
     if ts is None:
