@@ -137,7 +137,7 @@ def build_gaps_body(
     now = clock.now()
     tz = ZoneInfo(settings.timezone)
     since = (now - timedelta(days=days + 1)).astimezone(tz)
-    out: list[SourceGapsOut] = []
+    covered: list[tuple[Source, bool, list[DayCoverage]]] = []
     for source in sources:
         if getattr(source, "manual", False):  # user-fed: no runs to expect
             continue
@@ -153,18 +153,29 @@ def build_gaps_body(
             replayable=replayable,
             dense=dense,
         )
+        covered.append((source, replayable, cov))
+    # Start on the first day any source has data; earlier days are all unknown and only noise.
+    skip = min(
+        (next((i for i, d in enumerate(c) if d.state != "unknown"), days) for _, _, c in covered),
+        default=0,
+    )
+    if skip >= days:  # nothing logged anywhere yet: keep the full range
+        skip = 0
+    out: list[SourceGapsOut] = []
+    for source, replayable, cov in covered:
+        shown = cov[skip:]
         counts: dict[str, int] = {}
-        for d in cov:
+        for d in shown:
             counts[d.state] = counts.get(d.state, 0) + 1
         out.append(
             SourceGapsOut(
                 source=source.name,
                 replayable=replayable,
-                days=[DayOut.from_day(d) for d in cov],
+                days=[DayOut.from_day(d) for d in shown],
                 counts=counts,
             )
         )
-    return GapsOut(days=days, sources=out).model_dump(mode="json")
+    return GapsOut(days=days - skip, sources=out).model_dump(mode="json")
 
 
 @router.get("/sources/gaps")
