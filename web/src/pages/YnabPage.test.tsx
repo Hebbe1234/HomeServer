@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { formatMoney, type Budget } from "../api/budget";
@@ -34,11 +34,14 @@ function budget(over: Partial<Budget> = {}): Budget {
   };
 }
 
+const NO_SUBS = { items: [], monthly_total: 0, line: null };
+
 function serve(
   body: unknown,
   status = 200,
   inflation: { line: string | null } = { line: null },
   lumps: { state: string; review_line: string | null } = { state: "no_data", review_line: null },
+  subscriptions: unknown = NO_SUBS,
 ) {
   vi.stubGlobal(
     "fetch",
@@ -47,7 +50,9 @@ function serve(
         ? new Response(JSON.stringify(inflation))
         : url === "/budget/lumps"
           ? new Response(JSON.stringify(lumps))
-          : new Response(JSON.stringify(body), { status }),
+          : url === "/subscriptions"
+            ? new Response(JSON.stringify(subscriptions))
+            : new Response(JSON.stringify(body), { status }),
     ),
   );
 }
@@ -71,7 +76,7 @@ describe("YnabPage", () => {
     expect(screen.getByText("Bills")).toBeInTheDocument();
     expect(screen.getByText("Rent")).toBeInTheDocument();
     expect(screen.getByText("Checking")).toBeInTheDocument();
-    expect(screen.getByText(/Subscriptions/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("Upcoming")).getByText(/Subscriptions/)).toBeInTheDocument();
   });
 
   it("shows the personal inflation line from the hub when there is one", async () => {
@@ -106,6 +111,50 @@ describe("YnabPage", () => {
     render(<YnabPage />);
     await screen.findByText("Day 15 of 30");
     expect(screen.queryByLabelText("Lumpy months")).not.toBeInTheDocument();
+  });
+
+  it("lists subscriptions with price change badge and last used, and an empty state", async () => {
+    serve(budget(), 200, { line: null }, undefined, {
+      items: [
+        {
+          payee: "Netflix",
+          cadence: "monthly",
+          amount: 149,
+          next_charge: "2026-11-28",
+          price_changed: true,
+          previous_amount: 129,
+          last_used: "unknown",
+          unused_days: null,
+          not_used_in_60_days: false,
+        },
+        {
+          payee: "Letterboxd Pro",
+          cadence: "yearly",
+          amount: 190,
+          next_charge: "2027-03-01",
+          price_changed: false,
+          previous_amount: null,
+          last_used: "2026-08-27",
+          unused_days: 90,
+          not_used_in_60_days: true,
+        },
+      ],
+      monthly_total: 165,
+      line: "2 subscriptions cost about 165 kr a month.",
+    });
+    render(<YnabPage />);
+    const card = await screen.findByLabelText("Subscriptions");
+    expect(await within(card).findByText("Netflix")).toBeInTheDocument();
+    expect(card).toHaveTextContent(/price up from/);
+    expect(card).toHaveTextContent("last used unknown");
+    expect(card).toHaveTextContent("not used in 90 days");
+  });
+
+  it("renders the subscriptions card empty state", async () => {
+    serve(budget());
+    render(<YnabPage />);
+    const card = await screen.findByLabelText("Subscriptions");
+    expect(card).toHaveTextContent("No subscriptions found");
   });
 
   it("shows a hero with the total left to spend", async () => {
@@ -160,7 +209,7 @@ describe("YnabPage", () => {
     );
     render(<YnabPage />);
     expect(await screen.findByLabelText("Accounts total")).toHaveTextContent(/1\.500/);
-    expect(screen.getByText(/Subscriptions/).closest("li")).toHaveClass("ynab-out");
+    expect(within(screen.getByLabelText("Upcoming")).getByText(/Subscriptions/).closest("li")).toHaveClass("ynab-out");
     expect(screen.getByText(/Salary/).closest("li")).toHaveClass("ynab-in");
   });
 

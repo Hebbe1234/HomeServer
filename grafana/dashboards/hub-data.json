@@ -6881,6 +6881,100 @@
           "rawSql": "SELECT observed_at AS time,\n       jsonb_array_length(jsonb_path_query_array(payload->'tasks', '$[*] ? (@.labels[*] like_regex \"^lektie$\" flag \"i\")')) AS \"labelled\"\nFROM grafana_records\nWHERE source = 'todoist' AND kind = 'task_snapshot' AND $__timeFilter(observed_at)\nORDER BY observed_at"
         }
       ]
+    },
+    {
+      "id": 159,
+      "type": "table",
+      "title": "Subscriptions: detected series",
+      "description": "Subscriptions the detector found in the budget, from the latest YNAB run. The view exposes payee, amount and cadence only: no dates, history or transactions.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 738
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT payload->>'payee' AS payee, (payload->>'amount')::float AS amount, payload->>'cadence' AS cadence\nFROM grafana_records\nWHERE source = 'ynab' AND kind = 'subscription'\n  AND observed_at = (SELECT max(observed_at) FROM grafana_records WHERE source = 'ynab' AND kind = 'subscription')\nORDER BY amount DESC"
+        }
+      ]
+    },
+    {
+      "id": 160,
+      "type": "stat",
+      "title": "Subscriptions: monthly cost and last detection",
+      "description": "Combined monthly cost of the detected subscriptions (yearly ones divided by 12) in the latest run, and when the detector last found any.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 738
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyDKK",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^monthly_cost$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(CASE WHEN payload->>'cadence' = 'yearly' THEN (payload->>'amount')::float / 12 ELSE (payload->>'amount')::float END), 0) AS monthly_cost, max(observed_at) AS last_detected\nFROM grafana_records\nWHERE source = 'ynab' AND kind = 'subscription'\n  AND observed_at = (SELECT max(observed_at) FROM grafana_records WHERE source = 'ynab' AND kind = 'subscription')"
+        }
+      ]
     }
   ]
 }

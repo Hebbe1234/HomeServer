@@ -4113,3 +4113,15 @@ button.gap-cell {
   min-height: 2.75rem;
   min-width: 4rem;
 }
+
+.ynab-badge {
+  color: var(--accent);
+  font-size: 0.85em;
+}
+
+.ynab-sub-meta {
+  display: block;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.85em;
+}

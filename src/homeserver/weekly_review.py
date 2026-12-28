@@ -46,6 +46,7 @@ from homeserver.queries import (
     get_lumps,
     get_personal_inflation,
     get_ship_clock,
+    get_subscriptions,
     get_task_drift,
 )
 from homeserver.rhythms import Rhythm, get_overdue_rhythms, rhythm_notes
@@ -157,6 +158,7 @@ class WeeklyReview:
     dark_launch_line: str | None = None  # 'Built, not running: newly dark X'; None unless changed
     squeeze_line: str | None = None  # 'Top squeezer: swap ...; cheapest fix: ...'; None if healthy
     folketing_line: str | None = None  # 'Folketinget: 2 sager rører dine emner, ...'; None if none
+    subscription_lines: list[str] = field(default_factory=list)  # price rises, unused; 1st review
 
 
 def last_full_week_start(today: date) -> date:
@@ -627,6 +629,26 @@ def worth_it_review_lines(repo: Repository, week_start: date, today: date) -> li
     return mirror_lines(verdicts, purchases)
 
 
+def subscription_review_lines(
+    repo: Repository, settings: Settings, clock: Clock, week_start: date, today: date
+) -> list[str]:
+    """Price changes and subscriptions not used in 60 days: first review of a month only."""
+    week_end = week_start + timedelta(days=6)
+    if week_end.day > 7 or week_end > today:
+        return []
+    lines: list[str] = []
+    items = get_subscriptions(repo, settings, clock).items
+    for i in items:
+        if i.price_changed and i.previous_amount is not None:
+            lines.append(f"{i.payee}: {i.previous_amount:g} -> {i.amount:g} kr {i.cadence}")
+    for i in items:
+        if i.unused_days is not None:
+            lines.append(
+                f"{i.payee}: {i.amount:g} kr {i.cadence}, not used in {i.unused_days} days"
+            )
+    return lines
+
+
 def get_weekly_review(
     repo: Repository, settings: Settings, clock: Clock, week_start: date | None = None
 ) -> WeeklyReview:
@@ -853,4 +875,5 @@ def get_weekly_review(
         dark_launch_review_line(repo, week_start, today),
         squeeze_review_line(repo, settings, clock),
         folketing_review_line(changed_between(repo, start, end)),
+        subscription_review_lines(repo, settings, clock, week_start, today),
     )
