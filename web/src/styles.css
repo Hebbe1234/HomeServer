@@ -4101,3 +4101,15 @@ button.gap-cell {
 .so-badge {
   font-weight: 600;
 }
+
+/* Facts ledger: the values the hub currently believes, one short line each. */
+.adm-facts-values {
+  margin: 0.25rem 0;
+  padding-left: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-facts li button {
+  min-height: 2.75rem;
+  min-width: 4rem;
+}

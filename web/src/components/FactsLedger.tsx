@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Fold } from "./Fold";
-import { fetchFacts, type Fact, type Facts } from "../api/facts";
+import { confirmFact, fetchFacts, type Fact, type Facts } from "../api/facts";
 import { ADMIN_HREF } from "../route";
 
 /** Where the fact lives: its settings for env facts, the table or module otherwise. */
@@ -14,6 +14,8 @@ export function factWhere(f: Fact): string {
 /** Admin section "What the hub believes": every assumption, where it lives, when it was last confirmed. */
 export default function FactsLedger() {
   const [data, setData] = useState<Facts | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     const c = new AbortController();
     fetchFacts(c.signal).then(setData, () => {
@@ -21,6 +23,14 @@ export default function FactsLedger() {
     });
     return () => c.abort();
   }, []);
+  const confirm = (key: string) => {
+    setBusy(key);
+    setFailed(null);
+    confirmFact(key)
+      .then(() => fetchFacts())
+      .then(setData, () => setFailed(key))
+      .finally(() => setBusy(null));
+  };
   if (!data) return null;
   return (
     <Fold
@@ -53,8 +63,30 @@ export default function FactsLedger() {
                   : "never confirmed"}
                 {f.due ? " (due)" : ""}
               </span>
+              {f.values.length > 0 ? (
+                <ul className="adm-facts-values">
+                  {f.values.map((v) => (
+                    <li key={v}>{v}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="adm-sub">Value not shown here: check where it lives.</p>
+              )}
               <p className="adm-sub">{factWhere(f)}</p>
               <p className="adm-sub">Used by {f.dependents.join(", ")}</p>
+              {failed === f.key && (
+                <p className="failure" role="alert">
+                  Could not save that. Try again.
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={busy === f.key}
+                aria-label={`Confirm ${f.label}`}
+                onClick={() => confirm(f.key)}
+              >
+                Still true
+              </button>
             </li>
           ))}
         </ul>

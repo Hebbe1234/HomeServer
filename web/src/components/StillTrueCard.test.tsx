@@ -16,6 +16,7 @@ const fact = (key: string, due: boolean): Fact => ({
   last_confirmed_at: null,
   due_at: null,
   due,
+  values: ["home_lat: 55.68"],
 });
 
 const ledger = (...facts: Fact[]): Facts => ({ facts, due_count: facts.filter((f) => f.due).length });
@@ -31,6 +32,11 @@ describe("StillTrueCard", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1);
     expect(screen.getByText(/Label a/)).toBeInTheDocument();
     expect(screen.queryByText(/Label b/)).toBeNull();
+  });
+
+  it("shows the value the hub believes so it can be checked", () => {
+    render(<StillTrueCard facts={ledger(fact("a", true))} onConfirm={vi.fn()} />);
+    expect(screen.getByText("home_lat: 55.68")).toBeInTheDocument();
   });
 
   it("Yes confirms and the card disappears", async () => {

@@ -40,6 +40,13 @@ export function StillTrueCard({ facts, onConfirm }: Props) {
         Still true? <strong>{fact.label}</strong>
         <span className="adm-sub"> (used by {fact.dependents.join(", ")})</span>
       </p>
+      {fact.values.length > 0 && (
+        <ul className="adm-facts-values">
+          {fact.values.map((v) => (
+            <li key={v}>{v}</li>
+          ))}
+        </ul>
+      )}
       {failed && (
         <p className="failure" role="alert">
           Could not save that. Try again.

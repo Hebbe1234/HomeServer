@@ -41,6 +41,7 @@ function bodies(): Record<string, unknown> {
           review_interval_days: 90,
           last_confirmed_at: null,
           due_at: "2026-12-01",
+          values: [],
           due: true,
         },
       ],

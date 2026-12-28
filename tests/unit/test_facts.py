@@ -85,3 +85,42 @@ def test_facts_status_due_exactly_at_interval() -> None:
     interval = FACTS_BY_KEY["timezone"].review_interval_days
     out = {f["key"]: f for f in facts_status({"timezone": now - timedelta(days=interval)}, now)}
     assert out["timezone"]["due"] is True
+
+
+def test_fact_values_show_what_the_hub_currently_believes() -> None:
+    from datetime import date
+
+    from homeserver.facts import fact_values
+
+    settings = Settings(
+        database_url="sqlite://",
+        home_lat=55.68,
+        home_lon=12.57,
+        owner_emails="me@example.com",
+        owner_sub="secret-sub",
+        presence_device_macs="aa:bb:cc:dd:ee:01,aa:bb:cc:dd:ee:02",
+    )
+    values = fact_values(settings, [("Anna", 1, 3), ("Bo", 6, 20)], date(2026, 12, 28))
+    assert values["home_location"] == ["home_lat: 55.68", "home_lon: 12.57"]
+    assert values["timezone"] == ["timezone: Europe/Copenhagen"]
+    assert values["commute_route"] == ["commute_home: not set", "commute_work: not set"]
+    assert values["sleep_window"] == ["Poor sleep: under 6 h"]
+    assert values["work_days_hours"] == ["Workdays: Mon-Fri, minus public holidays"]
+    assert values["birthday_people"] == ["2 people: Anna (3 Jan), Bo (20 Jun)"]
+    identity = values["owner_identity"]
+    assert "owner_emails: me@example.com" in identity
+    assert "owner_sub: set" in identity  # opaque ids are never echoed
+    assert "presence_device_macs: 2 set" in identity
+    assert not any("secret-sub" in line or "aa:bb" in line for v in values.values() for line in v)
+
+
+def test_every_fact_has_a_values_entry() -> None:
+    from datetime import date
+
+    from homeserver.facts import fact_values
+
+    settings = Settings(database_url="sqlite://", home_lat=0, home_lon=0)
+    values = fact_values(settings, [], date(2026, 12, 28))
+    assert set(values) == set(FACTS_BY_KEY)
+    for key, lines in values.items():
+        assert all(isinstance(line, str) for line in lines), key

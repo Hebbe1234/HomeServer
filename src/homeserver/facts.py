@@ -7,9 +7,12 @@ live in the database are listed too, so a review pass sees all of them in one pl
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+
+from homeserver.core.config import Settings
+from homeserver.timeline import POOR_SLEEP_SECONDS
 
 
 class Where(StrEnum):
@@ -176,7 +179,73 @@ def covered_settings() -> set[str]:
     return {name for fact in FACTS for name in fact.settings}
 
 
-def facts_status(confirmations: dict[str, datetime], now: datetime) -> list[dict[str, Any]]:
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_MAX_PEOPLE_SHOWN = 8
+
+
+def _setting_line(settings: Settings, name: str) -> str:
+    """One `name: value` line for a setting. Opaque ids and device addresses are never echoed."""
+    value = getattr(settings, name)
+    empty = value is None or value == ""
+    if name == "owner_sub":
+        return f"{name}: " + ("not set" if empty else "set")
+    if name == "presence_device_macs":
+        count = 0 if empty else len([m for m in str(value).split(",") if m.strip()])
+        return f"{name}: " + (f"{count} set" if count else "not set")
+    return f"{name}: " + ("not set" if empty else str(value))
+
+
+def _birthday_line(people: list[tuple[str, int, int]], today: date) -> str:
+    if not people:
+        return "No people yet"
+
+    def next_occurrence(month: int, day: int) -> date:
+        for year in (today.year, today.year + 1, today.year + 4):  # 29 Feb needs a leap year
+            try:
+                d = date(year, month, day)
+            except ValueError:
+                continue
+            if d >= today:
+                return d
+        return date.max
+
+    ordered = sorted(people, key=lambda p: next_occurrence(p[1], p[2]))
+    shown = [f"{name} ({day} {_MONTHS[month - 1]})" for name, month, day in ordered]
+    more = len(shown) - _MAX_PEOPLE_SHOWN
+    text = ", ".join(shown[:_MAX_PEOPLE_SHOWN]) + (f", +{more} more" if more > 0 else "")
+    return f"{len(people)} people: {text}"
+
+
+def fact_values(
+    settings: Settings, people: list[tuple[str, int, int]], today: date
+) -> dict[str, list[str]]:
+    """What the hub currently believes for every fact, as short readable lines.
+
+    `people` is (name, birth month, birth day) for the birthday list. Facts whose value lives
+    in an external calendar or task list have no lines; the UI then points at `where_detail`.
+    """
+    hours = POOR_SLEEP_SECONDS // 3600
+    code: dict[str, list[str]] = {
+        "work_days_hours": ["Workdays: Mon-Fri, minus public holidays"],
+        "sleep_window": [f"Poor sleep: under {hours} h"],
+        "day_off_holidays": ["Danish public holidays (Nager.Date, Easter fallback)"],
+        "birthday_people": [_birthday_line(people, today)],
+        "bin_schedule": [],
+    }
+    out: dict[str, list[str]] = {}
+    for fact in FACTS:
+        if fact.where == Where.ENV:
+            out[fact.key] = [_setting_line(settings, n) for n in fact.settings]
+        else:
+            out[fact.key] = code.get(fact.key, [])
+    return out
+
+
+def facts_status(
+    confirmations: dict[str, datetime],
+    now: datetime,
+    values: dict[str, list[str]] | None = None,
+) -> list[dict[str, Any]]:
     """Every registry fact with its last confirmation, due date and `due` flag.
 
     A fact never confirmed is due (its `due_at` is null). Due facts come first, never-confirmed
@@ -199,6 +268,7 @@ def facts_status(confirmations: dict[str, datetime], now: datetime) -> list[dict
             "last_confirmed_at": None if last is None else last.isoformat(),
             "due_at": None if due_at is None else due_at.isoformat(),
             "due": due,
+            "values": (values or {}).get(fact.key, []),
         }
         order = (0 if due else 1, due_at or datetime.min.replace(tzinfo=now.tzinfo), fact.key)
         rows.append((order, item))
