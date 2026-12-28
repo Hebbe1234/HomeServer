@@ -56,6 +56,7 @@ class Day:
         self.mine = mine
         self.free = free
         self.entries = [MATRIX, ALIEN] if entries is None else entries
+        self.links: Links | None = None
 
     async def run(self, at: datetime) -> dict[str, Record]:
         source = StreamingSource(
@@ -69,6 +70,9 @@ class Day:
             search=self.fake.search,
             providers=self.fake.lookup,
             genres=self.fake.genre_names,
+            filmstriben=self.links.filmstriben if self.links else None,
+            disney=self.links.disney_links if self.links else None,
+            titles=self.links.titles if self.links else None,
             now=lambda: at,
             sleep=_no_sleep,
         )
@@ -190,3 +194,84 @@ async def test_a_failed_genre_lookup_is_retried_next_time() -> None:
     fake.genres_down = False
     stored = await day.run(D2)
     assert stored[MATRIX.uri].payload["genres"] == ["Action", "Science Fiction"]
+
+
+FILMSTRIBEN = Provider(443, "Filmstriben")
+DISNEY = Provider(337, "Disney Plus")
+
+
+class Links:
+    """Fake Filmstriben sitemap, Wikidata and TMDB titles."""
+
+    def __init__(self) -> None:
+        self.index: dict[str, str] | None = {"the-matrix": "https://filmstriben.dk/film/1/x"}
+        self.disney: dict[int, str] | None = {348: "https://www.disneyplus.com/browse/entity-a"}
+        self.index_calls = 0
+        self.title_calls: list[int] = []
+
+    async def filmstriben(self) -> dict[str, str]:
+        self.index_calls += 1
+        if self.index is None:
+            raise TmdbFetchError("down")
+        return self.index
+
+    async def disney_links(self, ids: list[int]) -> dict[int, str]:
+        if self.disney is None:
+            raise TmdbFetchError("down")
+        return {i: u for i, u in self.disney.items() if i in ids}
+
+    async def titles(self, tmdb_id: int) -> list[str]:
+        self.title_calls.append(tmdb_id)
+        return {348: ["Alien - den 8. passager"]}.get(tmdb_id, [])
+
+
+async def _linked(
+    links: Links, providers: dict[int, list[Provider]], day: Day | None = None
+) -> Day:
+    day = day or Day(Fake(providers), mine=frozenset({443, 337}))
+    day.links = links
+    await day.run(D1)
+    return day
+
+
+async def test_stores_the_film_page_on_filmstriben_and_disney() -> None:
+    links = Links()
+    day = await _linked(links, {603: [FILMSTRIBEN], 348: [DISNEY]})
+
+    assert day.stored[MATRIX.uri].payload["links"] == {
+        "Filmstriben": "https://filmstriben.dk/film/1/x"
+    }
+    assert day.stored[ALIEN.uri].payload["links"] == {
+        "Disney Plus": "https://www.disneyplus.com/browse/entity-a"
+    }
+    assert links.title_calls == []  # the English title matched
+
+
+async def test_tries_the_danish_title_and_reads_the_sitemap_once() -> None:
+    links = Links()
+    links.index = {"alien-den-8-passager": "https://filmstriben.dk/film/2/y"}
+    day = await _linked(links, {603: [FILMSTRIBEN], 348: [FILMSTRIBEN]})
+
+    assert day.stored[ALIEN.uri].payload["links"] == {
+        "Filmstriben": "https://filmstriben.dk/film/2/y"
+    }
+    assert day.stored[MATRIX.uri].payload["links"] == {}
+    assert links.index_calls == 1
+
+
+async def test_keeps_the_links_when_a_lookup_fails() -> None:
+    links = Links()
+    day = await _linked(links, {603: [FILMSTRIBEN], 348: [DISNEY]})
+    links.index = None
+    links.disney = None
+    await day.run(D2)
+
+    assert day.stored[MATRIX.uri].payload["links"] != {}
+    assert day.stored[ALIEN.uri].payload["links"] != {}
+
+
+async def test_looks_nothing_up_for_other_services() -> None:
+    links = Links()
+    await _linked(links, {603: [NETFLIX]}, Day(Fake({603: [NETFLIX]})))
+
+    assert links.index_calls == 0

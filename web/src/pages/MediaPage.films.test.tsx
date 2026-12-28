@@ -84,6 +84,21 @@ describe("MediaPage film lists", () => {
     expect(within(recent).getByRole("img", { name: "Newest" })).toHaveTextContent("Newest");
   });
 
+  it("links a film to each service it is on, saying which links are only a search", async () => {
+    const watch = [
+      { service: "Disney Plus", url: "https://www.disneyplus.com/browse/entity-a", direct: true },
+      { service: "HBO Max", url: "https://www.hbomax.com/search/result?q=Wished", direct: false },
+    ];
+    const films = { ...FILMS, watchlist: [{ ...FILMS.watchlist![0]!, watch }] };
+    hub({ ...EVERYTHING, "/films": films });
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(tile(await region("Watchlist (1)"), "Wished"));
+    const dialog = screen.getByRole("dialog", { name: "Wished" });
+    expect(within(dialog).getByRole("link", { name: "Disney+" })).toHaveAttribute("href", watch[0]!.url);
+    expect(within(dialog).getByRole("link", { name: "Search HBO Max" })).toHaveAttribute("href", watch[1]!.url);
+  });
+
   it("opens a film with its links, and adds it to Radarr only once", async () => {
     const fetch = hub({ ...EVERYTHING, "/films/watchlist/add": { status: "added" } });
     const user = userEvent.setup();

@@ -242,6 +242,13 @@ async def test_rest_returns_watchlist(app: FastAPI, session: Session) -> None:
         "in_radarr": False,
         "tmdb_id": 7,
         "genres": ["Drama"],
+        "watch": [
+            {
+                "service": "Netflix",
+                "url": "https://www.netflix.com/search?q=Old%20Wish",
+                "direct": False,
+            }
+        ],
     }
     assert body["can_add"] is False  # no Radarr configured
 

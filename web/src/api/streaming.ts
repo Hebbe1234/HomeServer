@@ -1,5 +1,7 @@
 // Types mirror the hub's GET /streaming/now (src/homeserver/api/streaming.py).
 
+import type { WatchLink } from "./films";
+
 export interface StreamingFilm {
   title: string;
   year: number | null;
@@ -8,6 +10,7 @@ export interface StreamingFilm {
   services: string[];
   tmdb_id?: number | null;
   genres?: string[];
+  watch?: WatchLink[];
 }
 
 export interface StreamingNow {

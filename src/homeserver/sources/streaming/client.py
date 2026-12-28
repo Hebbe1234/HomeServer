@@ -160,3 +160,9 @@ async def fetch_genre_names(client: httpx.AsyncClient, api_key: str, tmdb_id: in
     """The genre names of one movie, the same names the Jellyfin library uses."""
     data = await _get(client, f"/movie/{tmdb_id}", api_key)
     return [str(g["name"]) for g in data.get("genres", [])]
+
+
+async def fetch_titles(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> list[str]:
+    """The Danish and the original title of one movie."""
+    data = await _get(client, f"/movie/{tmdb_id}", api_key, language="da-DK")
+    return [str(t) for t in (data.get("title"), data.get("original_title")) if t]

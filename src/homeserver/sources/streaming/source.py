@@ -22,7 +22,15 @@ from homeserver.sources.streaming.client import (
     TmdbMovie,
     fetch_dk_providers,
     fetch_genre_names,
+    fetch_titles,
     search_movies,
+)
+from homeserver.sources.streaming.links import (
+    DISNEY,
+    FILMSTRIBEN,
+    fetch_disney_links,
+    fetch_filmstriben_index,
+    slug,
 )
 from homeserver.sources.streaming.matcher import match_watchlist
 
@@ -35,6 +43,9 @@ FREE_SERVICE_NAMES = ("drtv", "tv 2 play", "filmstriben")
 Searcher = Callable[[str], Awaitable[list[TmdbMovie]]]
 ProviderFetcher = Callable[[int], Awaitable[list[Provider]]]
 GenreFetcher = Callable[[int], Awaitable[list[str]]]
+IndexFetcher = Callable[[], Awaitable[dict[str, str]]]
+DisneyFetcher = Callable[[list[int]], Awaitable[dict[int, str]]]
+TitleFetcher = Callable[[int], Awaitable[list[str]]]
 
 
 def is_free_service(name: str) -> bool:
@@ -59,6 +70,9 @@ class StreamingSource:
         search: Searcher | None = None,
         providers: ProviderFetcher | None = None,
         genres: GenreFetcher | None = None,
+        filmstriben: IndexFetcher | None = None,
+        disney: DisneyFetcher | None = None,
+        titles: TitleFetcher | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
@@ -71,6 +85,9 @@ class StreamingSource:
         self._search = search
         self._providers = providers
         self._genres = genres
+        self._filmstriben = filmstriben
+        self._disney = disney
+        self._titles = titles
         self._now = now
         self._sleep = sleep
         self.interval_minutes = interval_minutes
@@ -91,7 +108,14 @@ class StreamingSource:
             search = self._search or (lambda t: search_movies(client, self._api_key, t))
             providers = self._providers or (lambda i: fetch_dk_providers(client, self._api_key, i))
             genres = self._genres or (lambda i: fetch_genre_names(client, self._api_key, i))
-            return await self._build(entries, search, providers, genres)
+            records = await self._build(entries, search, providers, genres)
+            await self._add_links(
+                records,
+                self._filmstriben or (lambda: fetch_filmstriben_index(client)),
+                self._disney or (lambda ids: fetch_disney_links(client, ids)),
+                self._titles or (lambda i: fetch_titles(client, self._api_key, i)),
+            )
+            return records
 
     async def _build(
         self,
@@ -152,6 +176,48 @@ class StreamingSource:
                 )
             )
         return records
+
+    async def _add_links(
+        self,
+        records: list[Record],
+        filmstriben: IndexFetcher,
+        disney: DisneyFetcher,
+        titles: TitleFetcher,
+    ) -> None:
+        """Set `links` (service to film page); a failed lookup keeps the previous link."""
+        previous = self._read_previous()
+        for r in records:
+            old = previous.get(r.external_id, {}).get("links", {})
+            r.payload["links"] = {s: u for s, u in old.items() if s in r.payload["my_services"]}
+        wanted = [r for r in records if DISNEY in r.payload["my_services"]]
+        if wanted:
+            try:
+                found = await disney([r.payload["tmdb_id"] for r in wanted])
+            except TmdbFetchError:
+                found = {}
+            for r in wanted:
+                if url := found.get(r.payload["tmdb_id"]):
+                    r.payload["links"][DISNEY] = url
+        wanted = [r for r in records if FILMSTRIBEN in r.payload["my_services"]]
+        if not wanted:
+            return
+        try:
+            index = await filmstriben()
+        except TmdbFetchError:
+            return
+        for r in wanted:
+            url = index.get(slug(r.payload["title"]))
+            if url is None:
+                await self._sleep(REQUEST_PAUSE_SECONDS)
+                try:
+                    names = await titles(r.payload["tmdb_id"])
+                except TmdbFetchError:
+                    continue
+                url = next((index[slug(n)] for n in names if slug(n) in index), None)
+            if url:
+                r.payload["links"][FILMSTRIBEN] = url
+            else:
+                r.payload["links"].pop(FILMSTRIBEN, None)
 
     def _since(
         self, previous: dict[str, Any] | None, found: list[Provider], today: date

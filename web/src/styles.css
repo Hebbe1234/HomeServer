@@ -3587,6 +3587,11 @@ button.gap-cell {
   border-radius: 22px;
   cursor: pointer;
 }
+a.media-chip {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 .media-chip[aria-pressed="true"] {
   background: #ececf1;
   color: #101114;

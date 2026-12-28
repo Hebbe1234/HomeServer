@@ -47,6 +47,12 @@ class MonthCount(BaseModel):
     count: int
 
 
+class WatchLinkOut(BaseModel):
+    service: str
+    url: str
+    direct: bool
+
+
 class WatchlistOut(BaseModel):
     title: str
     year: int | None
@@ -58,6 +64,7 @@ class WatchlistOut(BaseModel):
     in_radarr: bool
     tmdb_id: int | None = None
     genres: list[str] = []
+    watch: list[WatchLinkOut] = []
 
 
 class AddRequest(BaseModel):
@@ -83,7 +90,10 @@ class Films(BaseModel):
             average_rating=result.average_rating,
             as_of=result.as_of,
             stale=result.stale,
-            watchlist=[WatchlistOut(**vars(w)) for w in result.watchlist],
+            watchlist=[
+                WatchlistOut(**{**vars(w), "watch": [vars(x) for x in w.watch]})
+                for w in result.watchlist
+            ],
         )
 
 
