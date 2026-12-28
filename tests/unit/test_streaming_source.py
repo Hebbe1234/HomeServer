@@ -9,7 +9,7 @@ from homeserver.sources.streaming.source import StreamingSource
 
 NETFLIX = Provider(8, "Netflix")
 VIAPLAY = Provider(76, "Viaplay")
-DRTV = Provider(999, "DR TV")
+DRTV = Provider(620, "DRTV")
 D1 = datetime(2026, 12, 4, 3, 0, tzinfo=UTC)
 D2 = D1 + timedelta(days=1)
 MATRIX = WatchlistEntry("The Matrix", 1999, date(2026, 1, 1), "https://boxd.it/m")
