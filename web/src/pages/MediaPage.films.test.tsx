@@ -135,11 +135,14 @@ describe("MediaPage film lists", () => {
   });
 
   it("shows a film's short description when you open it", async () => {
-    hub({ ...EVERYTHING, "/films/overview/12": { overview: "A man goes nowhere." } });
+    hub({ ...EVERYTHING, "/films/details/12": { overview: "A man goes nowhere.", runtime_min: 102, rating: 7.4, directors: ["Sofia"], cast: ["Ann", "Bo"], genres: [], seasons: null } });
     const user = userEvent.setup();
     render(<MediaPage />);
     await user.click(tile(await region("Watchlist (2)"), "Nowhere"));
     expect(await within(screen.getByRole("dialog")).findByText("A man goes nowhere.")).toBeInTheDocument();
+    expect(screen.getByText("1 h 42 min · ★ 7.4")).toBeInTheDocument();
+    expect(screen.getByText("Directed by Sofia")).toBeInTheDocument();
+    expect(screen.getByText("With Ann, Bo")).toBeInTheDocument();
   });
 
   it("asks for no description of a film TMDB does not know", async () => {
@@ -148,7 +151,7 @@ describe("MediaPage film lists", () => {
     render(<MediaPage />);
     await user.click(tile(await region("Watchlist (2)"), "Wished"));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(fetch.mock.calls.some(([url]) => String(url).startsWith("/films/overview"))).toBe(false);
+    expect(fetch.mock.calls.some(([url]) => String(url).startsWith("/films/details"))).toBe(false);
   });
 
   it("finds films from your lists when you search", async () => {

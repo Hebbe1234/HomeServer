@@ -12,6 +12,7 @@ export interface MediaItem {
   official_rating: string | null;
   has_poster: boolean;
   added: string | null;
+  tmdb_id?: number | null;
 }
 
 export interface MediaShelves {

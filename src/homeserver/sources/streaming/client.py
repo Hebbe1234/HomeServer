@@ -149,11 +149,44 @@ async def fetch_poster_path(client: httpx.AsyncClient, api_key: str, tmdb_id: in
     return path if isinstance(path, str) else None
 
 
-async def fetch_overview(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> str | None:
-    """TMDB's short description of one movie, None when it has none."""
-    data = await _get(client, f"/movie/{tmdb_id}", api_key)
-    overview = data.get("overview")
-    return overview if isinstance(overview, str) and overview else None
+CAST_SHOWN = 5
+
+
+@dataclass(frozen=True)
+class Details:
+    """What TMDB says about one movie or series; anything it does not know is empty."""
+
+    overview: str | None
+    runtime_min: int | None
+    rating: float | None  # 0-10, None without votes
+    directors: list[str]  # a series: its creators
+    cast: list[str]
+    genres: list[str]
+    seasons: int | None
+
+
+async def fetch_details(
+    client: httpx.AsyncClient, api_key: str, tmdb_id: int, *, series: bool = False
+) -> Details:
+    path = f"/{'tv' if series else 'movie'}/{tmdb_id}"
+    data = await _get(client, path, api_key, append_to_response="credits")
+    credits = data.get("credits") or {}
+    if series:
+        directors = [p["name"] for p in data.get("created_by") or []]
+        runtime = next(iter(data.get("episode_run_time") or []), None)
+    else:
+        directors = [p["name"] for p in credits.get("crew", []) if p.get("job") == "Director"]
+        runtime = data.get("runtime")
+    rated = data.get("vote_count") and data.get("vote_average")
+    return Details(
+        overview=data.get("overview") or None,
+        runtime_min=runtime or None,
+        rating=round(float(data["vote_average"]), 1) if rated else None,
+        directors=[str(n) for n in directors],
+        cast=[str(p["name"]) for p in credits.get("cast", [])[:CAST_SHOWN]],
+        genres=[str(g["name"]) for g in data.get("genres", [])],
+        seasons=data.get("number_of_seasons") if series else None,
+    )
 
 
 async def fetch_genre_names(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> list[str]:

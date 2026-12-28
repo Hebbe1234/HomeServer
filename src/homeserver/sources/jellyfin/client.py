@@ -40,6 +40,7 @@ class JellyfinMedia:
     official_rating: str | None
     has_poster: bool
     added: datetime | None
+    tmdb_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -144,13 +145,17 @@ async def fetch_media(
             "UserId": str(users[0]["Id"]),
             "IncludeItemTypes": "Movie,Series",
             "Recursive": "true",
-            "Fields": "Genres,Overview,DateCreated,ProductionYear,CommunityRating,OfficialRating",
+            "Fields": (
+                "Genres,Overview,DateCreated,ProductionYear,CommunityRating,OfficialRating,"
+                "ProviderIds"
+            ),
         },
     )
     out: list[JellyfinMedia] = []
     for item in data.get("Items", []):
         ticks = item.get("RunTimeTicks")
         rating = item.get("CommunityRating")
+        tmdb = (item.get("ProviderIds") or {}).get("Tmdb")
         out.append(
             JellyfinMedia(
                 item_id=str(item["Id"]),
@@ -164,6 +169,7 @@ async def fetch_media(
                 official_rating=item.get("OfficialRating") or None,
                 has_poster=bool((item.get("ImageTags") or {}).get("Primary")),
                 added=_dt(item.get("DateCreated")),
+                tmdb_id=int(tmdb) if tmdb and str(tmdb).isdigit() else None,
             )
         )
     return out

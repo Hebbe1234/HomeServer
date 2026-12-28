@@ -1,10 +1,11 @@
 import asyncio
 import logging
 import re
+import time
 from collections.abc import Iterator
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -21,7 +22,11 @@ from homeserver.sources.arr.client import (
     request_movie,
     usual_profile,
 )
-from homeserver.sources.streaming.client import TmdbFetchError, fetch_overview, fetch_poster_path
+from homeserver.sources.streaming.client import (
+    TmdbFetchError,
+    fetch_details,
+    fetch_poster_path,
+)
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -29,6 +34,8 @@ log = logging.getLogger(__name__)
 
 IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
 POSTER_TIMEOUT_SECONDS = 15.0
+# Ratings move; TMDB allows keeping its data for at most six months.
+DETAILS_MAX_AGE_SECONDS = 30 * 86400
 _POSTER_PATH = re.compile(r"/[A-Za-z0-9_-]+\.(?:jpg|png)")
 
 
@@ -161,36 +168,61 @@ def film_poster(
     return Response(data, media_type="image/jpeg", headers=headers)
 
 
-@router.get("/films/overview/{tmdb_id}")
-def film_overview(
-    tmdb_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
-) -> dict[str, str | None]:
-    """The short description of a film the hub has stored, fetched once and kept on disk."""
+class DetailsOut(BaseModel):
+    overview: str | None
+    runtime_min: int | None
+    rating: float | None
+    directors: list[str]
+    cast: list[str]
+    genres: list[str]
+    seasons: int | None
+
+
+def _known_title(repo: Repository, tmdb_id: int, kind: str) -> bool:
+    """A library title of that kind, or (films only) a film on the lists."""
+    if kind == "movie" and _known_film(repo, tmdb_id):
+        return True
+    return any(
+        r.payload.get("tmdb_id") == tmdb_id and r.payload.get("kind") == kind
+        for r in repo.list_records("jellyfin", "media")
+    )
+
+
+@router.get("/films/details/{tmdb_id}")
+def title_details(
+    tmdb_id: int,
+    request: Request,
+    repo: Annotated[Repository, Depends(get_repo)],
+    kind: Literal["movie", "series"] = "movie",
+) -> DetailsOut:
+    """Rating, length, people and description of a title the hub has stored, kept on disk."""
     settings: Settings = request.app.state.settings
-    path = Path(settings.media_poster_dir) / f"tmdb-{tmdb_id}.txt"
+    path = Path(settings.media_poster_dir) / f"tmdb-{kind}-{tmdb_id}.json"
     try:
-        return {"overview": path.read_text(encoding="utf-8")}
-    except OSError:
+        if time.time() - path.stat().st_mtime < DETAILS_MAX_AGE_SECONDS:
+            return DetailsOut.model_validate_json(path.read_bytes())
+    except (OSError, ValueError):
         pass
-    if settings.tmdb_api_key is None or not _known_film(repo, tmdb_id):
-        raise HTTPException(status_code=404, detail="no such description")
+    if settings.tmdb_api_key is None or not _known_title(repo, tmdb_id, kind):
+        raise HTTPException(status_code=404, detail="no such details")
     try:
-        text = asyncio.run(_download_overview(settings.tmdb_api_key.get_secret_value(), tmdb_id))
+        key = settings.tmdb_api_key.get_secret_value()
+        body = asyncio.run(_download_details(key, tmdb_id, kind))
     except TmdbFetchError as exc:
-        log.warning("tmdb description fetch failed: %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="description unavailable") from None
-    if text is not None:
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-        except OSError as exc:
-            log.warning("description cache write failed: %s", type(exc).__name__)
-    return {"overview": text}
+        log.warning("tmdb details fetch failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="details unavailable") from None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body.model_dump_json(), encoding="utf-8")
+    except OSError as exc:
+        log.warning("details cache write failed: %s", type(exc).__name__)
+    return body
 
 
-async def _download_overview(api_key: str, tmdb_id: int) -> str | None:
+async def _download_details(api_key: str, tmdb_id: int, kind: str) -> DetailsOut:
     async with httpx.AsyncClient(timeout=POSTER_TIMEOUT_SECONDS) as client:
-        return await fetch_overview(client, api_key, tmdb_id)
+        found = await fetch_details(client, api_key, tmdb_id, series=kind == "series")
+    return DetailsOut(**vars(found))
 
 
 async def _download_poster(api_key: str, tmdb_id: int) -> bytes | None:

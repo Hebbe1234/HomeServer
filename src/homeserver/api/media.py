@@ -43,6 +43,7 @@ class MediaItemOut(BaseModel):
     official_rating: str | None
     has_poster: bool
     added: datetime | None
+    tmdb_id: int | None = None
 
 
 class MediaShelves(BaseModel):

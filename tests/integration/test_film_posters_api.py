@@ -98,40 +98,81 @@ async def test_502_when_tmdb_fails_and_the_key_stays_out(app: FastAPI, session: 
     assert response.json() == {"detail": "poster unavailable"}
 
 
-async def test_overview_is_fetched_once_then_served_from_disk(
+MOVIE = {
+    "overview": "Two strangers meet in Tokyo.",
+    "runtime": 102,
+    "vote_average": 7.44,
+    "vote_count": 900,
+    "genres": [{"name": "Drama"}],
+    "credits": {
+        "crew": [{"job": "Director", "name": "Sofia"}, {"job": "Editor", "name": "Sarah"}],
+        "cast": [{"name": f"Actor {n}"} for n in range(1, 8)],
+    },
+}
+
+
+async def test_details_are_fetched_once_then_served_from_disk(
     app: FastAPI, session: Session
 ) -> None:
     known(session)
     with respx.mock:
-        meta = respx.get(META).respond(json={"overview": "Two strangers meet in Tokyo."})
-        first = await get(app, "/films/overview/7")
-        second = await get(app, "/films/overview/7")
+        meta = respx.get(META).respond(json=MOVIE)
+        first = await get(app, "/films/details/7")
+        second = await get(app, "/films/details/7")
 
-    assert first.json() == second.json() == {"overview": "Two strangers meet in Tokyo."}
+    assert (
+        first.json()
+        == second.json()
+        == {
+            "overview": "Two strangers meet in Tokyo.",
+            "runtime_min": 102,
+            "rating": 7.4,
+            "directors": ["Sofia"],
+            "cast": ["Actor 1", "Actor 2", "Actor 3", "Actor 4", "Actor 5"],
+            "genres": ["Drama"],
+            "seasons": None,
+        }
+    )
     assert meta.call_count == 1
 
 
-async def test_overview_is_null_when_tmdb_has_none(app: FastAPI, session: Session) -> None:
-    known(session)
+async def test_details_of_a_series_name_its_creators_and_seasons(
+    app: FastAPI, session: Session
+) -> None:
+    Repository(session).upsert_record(
+        Record("jellyfin", "media", "jellyfin-media:a", {"tmdb_id": 7, "kind": "series"}, NOW)
+    )
+    session.flush()
     with respx.mock:
-        respx.get(META).respond(json={"overview": ""})
-        response = await get(app, "/films/overview/7")
+        respx.get("https://api.themoviedb.org/3/tv/7").respond(
+            json={
+                "created_by": [{"name": "Russell"}],
+                "number_of_seasons": 2,
+                "episode_run_time": [],
+                "vote_average": 0,
+                "vote_count": 0,
+            }
+        )
+        body = (await get(app, "/films/details/7?kind=series")).json()
 
-    assert response.json() == {"overview": None}
+    assert (body["directors"], body["seasons"]) == (["Russell"], 2)
+    assert (body["rating"], body["runtime_min"]) == (None, None)
 
 
-async def test_overview_only_for_films_the_hub_knows(app: FastAPI) -> None:
+async def test_details_only_for_titles_the_hub_knows(app: FastAPI, session: Session) -> None:
+    known(session)
     with respx.mock:  # any outgoing request would fail the test
-        response = await get(app, "/films/overview/7")
+        unknown = await get(app, "/films/details/8")
+        other_kind = await get(app, "/films/details/7?kind=series")
 
-    assert response.status_code == 404
+    assert (unknown.status_code, other_kind.status_code) == (404, 404)
 
 
-async def test_overview_502_when_tmdb_fails(app: FastAPI, session: Session) -> None:
+async def test_details_502_when_tmdb_fails(app: FastAPI, session: Session) -> None:
     known(session)
     with respx.mock:
         respx.get(META).respond(500)
-        response = await get(app, "/films/overview/7")
+        response = await get(app, "/films/details/7")
 
     assert response.status_code == 502
-    assert response.json() == {"detail": "description unavailable"}
+    assert response.json() == {"detail": "details unavailable"}

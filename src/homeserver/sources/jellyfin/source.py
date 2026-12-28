@@ -65,6 +65,7 @@ class JellyfinSource:
                         "rating": m.rating,
                         "official_rating": m.official_rating,
                         "has_poster": m.has_poster,
+                        "tmdb_id": m.tmdb_id,
                         "added": m.added.isoformat() if m.added else None,
                     },
                     observed_at=m.added or datetime(1970, 1, 1, tzinfo=UTC),
