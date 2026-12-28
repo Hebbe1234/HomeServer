@@ -3011,6 +3011,16 @@ button.gap-cell {
   padding-left: 1.2em;
 }
 
+.edition-headline a {
+  color: var(--ink);
+}
+
+.edition-save,
+.edition-items a,
+.edition-card-link {
+  color: var(--ink);
+}
+
 .edition-closing {
   border-top: 2px solid var(--ink);
   padding-top: 0.6em;
