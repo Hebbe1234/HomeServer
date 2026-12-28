@@ -2,11 +2,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Conservative target for older tablets (Safari 15+, Chrome 90+), see the web frontend design.
+// Conservative target for older tablets and phones (Safari 15+, Chrome 80+).
 export default defineConfig({
   plugins: [react()],
   build: {
-    target: ["es2020", "safari15", "chrome90"],
+    target: ["es2020", "safari15", "chrome80"],
     outDir: "dist",
   },
   server: {

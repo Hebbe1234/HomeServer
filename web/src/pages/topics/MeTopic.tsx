@@ -1,4 +1,4 @@
-import { addWish, answerWish } from "../../api/coolingOff";
+import { answerWish } from "../../api/coolingOff";
 import { sayImFine } from "../../api/welfare";
 import { BirthdayNote } from "../../components/BirthdayNote";
 import { CircleNote } from "../../components/CircleNote";
@@ -91,7 +91,7 @@ export default function MeTopic() {
       )}
       {shown("wish") && wishes && (
         <div className="slot" data-slot="wish">
-          <WishNote wishes={wishes} add={addWish} answer={answerWish} refresh={refreshWishes} />
+          <WishNote wishes={wishes} answer={answerWish} refresh={refreshWishes} />
         </div>
       )}
       {shown("birthday") && birthdays && birthdays.length > 0 && budget.show("birthday") && (

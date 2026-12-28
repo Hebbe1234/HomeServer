@@ -69,6 +69,7 @@ export function formatMoney(amount: number, currency: string | null): string {
   return new Intl.NumberFormat("da-DK", {
     style: "currency",
     currency: currency ?? "DKK",
+    minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
 }
