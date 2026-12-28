@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetSession } from "../../api/awaySession";
 import App from "../../App";
@@ -88,6 +88,8 @@ function bodies(): Record<string, unknown> {
 let requested: string[];
 let guestActive: boolean;
 
+// Load the lazy page before the tests: on a busy host the first load can outlast a findBy wait.
+beforeAll(() => import("./UpkeepTopic"));
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);

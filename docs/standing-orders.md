@@ -60,9 +60,18 @@ Write one function and make one call at the bottom of `standing_orders.py`:
 
 ```python
 def my_promises(repo: Repository, now: datetime, settings: Settings) -> list[Promise]:
-    return [Promise(key=f"my:{r.id}", kind="my", text="...", next_fire_at=r.due,
-                    depends_on_source=None, link="/my")
-            for r in repo.list_my_open()]
+    return [
+        Promise(
+            key=f"my:{r.id}",
+            kind="my",
+            text="...",
+            next_fire_at=r.due,
+            depends_on_source=None,
+            link="/my",
+        )
+        for r in repo.list_my_open()
+    ]
+
 
 register_provider("my", my_promises)
 ```

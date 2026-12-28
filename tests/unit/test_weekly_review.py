@@ -93,6 +93,9 @@ class FakeRepo:
     def list_muted_rhythms(self) -> set[str]:
         return set()
 
+    def list_fresh_start_offers(self) -> list[Any]:
+        return []
+
     def list_quests_between(self, start: datetime, end: datetime) -> list[Any]:
         return [q for q in self.quests if start <= q.created_at < end or start <= q.starts_at < end]
 
