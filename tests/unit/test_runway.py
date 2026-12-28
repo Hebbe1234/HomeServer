@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from homeserver.core.config import Settings
-from homeserver.runway import fetch_cert_not_after, is_urgent, runway
+from homeserver.runway import disk_items, fetch_cert_not_after, is_urgent, runway
 from homeserver.sources.base import Record
 from homeserver.store.repo import OAuthToken
 from tests.helpers import FixedClock
@@ -116,34 +116,56 @@ def test_expired_certificate_is_zero_days() -> None:
     assert item.days_left == 0.0
 
 
+def disk(records: list[Record]) -> dict[str, Any]:
+    return {i.name: i for i in disk_items(Repo(records), NOW)}
+
+
 def test_disk_linear_fit_days_until_90_percent() -> None:
     # +1 GB per day, 50 GB used now: 40 GB to the 90 GB mark.
     records = [rec(NOW - timedelta(days=d), 50 - d) for d in range(10, -1, -1)]
 
-    assert run(records)["disk:/"].days_left == 40.0
+    assert disk(records)["disk:/"].days_left == 40.0
 
 
 def test_disk_unknown_when_not_growing() -> None:
     records = [rec(NOW - timedelta(days=d), 50) for d in range(5, -1, -1)]
-    item = run(records)["disk:/"]
+    item = disk(records)["disk:/"]
 
     assert item.days_left is None
     assert item.reason == "usage is not growing"
 
 
 def test_disk_unknown_with_too_little_history() -> None:
-    item = run([rec(NOW - timedelta(hours=1), 50), rec(NOW, 51)])["disk:/"]
+    item = disk([rec(NOW - timedelta(hours=1), 50), rec(NOW, 51)])["disk:/"]
 
     assert item.days_left is None
     assert item.reason == "less than a day of history"
 
 
 def test_disk_unknown_without_metrics() -> None:
-    assert run([])["disk"].reason == "no host metrics yet"
+    assert disk([])["disk"].reason == "no host metrics yet"
 
 
 def test_disk_already_over_90_percent_is_zero() -> None:
     records = [rec(NOW - timedelta(days=2), 91), rec(NOW, 92)]
+
+    assert run(records)["disk:/"].days_left == 0.0
+
+
+def test_runway_hides_disk_below_90_percent_even_when_filling_fast() -> None:
+    # 50 GB used, +10 GB per day: 4 days to 90 GB, but the runway stays quiet until it is over.
+    records = [rec(NOW - timedelta(days=d), 50 - 10 * d) for d in range(3, -1, -1)]
+    names = run(records)
+
+    assert not any(n.startswith("disk") for n in names)
+
+
+def test_runway_hides_disk_when_there_are_no_metrics() -> None:
+    assert not any(n.startswith("disk") for n in run([]))
+
+
+def test_runway_shows_disk_once_usage_is_exactly_90_percent() -> None:
+    records = [rec(NOW - timedelta(days=2), 80), rec(NOW, 90)]
 
     assert run(records)["disk:/"].days_left == 0.0
 
@@ -167,7 +189,7 @@ def test_backup_unknown_when_none_found() -> None:
 
 
 def test_sorted_ascending_with_unknown_last() -> None:
-    records = [rec(NOW - timedelta(days=d), 50 - d, backup_min=1440.0) for d in range(10, -1, -1)]
+    records = [rec(NOW - timedelta(days=d), 92 - d, backup_min=1440.0) for d in range(10, -1, -1)]
     items = runway(
         Repo(records),
         settings(public_host="h"),
@@ -175,8 +197,8 @@ def test_sorted_ascending_with_unknown_last() -> None:
         lambda h, p: NOW + timedelta(days=30),
     )
 
-    assert [i.name for i in items] == ["backup", "certificate", "disk:/", "restore"]
-    assert [i.days_left for i in items] == [2.0, 30.0, 40.0, None]
+    assert [i.name for i in items] == ["disk:/", "backup", "certificate", "restore"]
+    assert [i.days_left for i in items] == [0.0, 2.0, 30.0, None]
     unknown = runway(Repo([]), settings(), FixedClock(NOW))
     assert all(i.days_left is None for i in unknown)
 

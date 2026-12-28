@@ -138,9 +138,14 @@ def _fit_days_to_full(
     return max(0.0, remaining / slope / 86400)
 
 
-def disk_items(repo: Repository, now: datetime) -> list[RunwayItem]:
+def disk_items(
+    repo: Repository, now: datetime, *, only_when_full: bool = False
+) -> list[RunwayItem]:
+    """Disk runway per mount; with only_when_full, nothing until a disk is at the full mark."""
     records = repo.list_records("server", "metrics", since=now - timedelta(days=DISK_WINDOW_DAYS))
     if not records:
+        if only_when_full:
+            return []
         return [RunwayItem("disk", None, DISK_HINT, "no host metrics yet")]
     paths: dict[str, list[tuple[float, float, float]]] = {}
     for rec in records:
@@ -151,6 +156,8 @@ def disk_items(repo: Repository, now: datetime) -> list[RunwayItem]:
                     (rec.observed_at.timestamp(), float(used), float(total))
                 )
     if not paths:
+        if only_when_full:
+            return []
         return [RunwayItem("disk", None, DISK_HINT, "no disk readings in the metrics")]
     items: list[RunwayItem] = []
     for path, samples in sorted(paths.items()):
@@ -159,6 +166,8 @@ def disk_items(repo: Repository, now: datetime) -> list[RunwayItem]:
         total = samples[-1][2]
         if samples[-1][1] >= total * DISK_FULL_PERCENT / 100:
             items.append(RunwayItem(name, 0.0, DISK_HINT))
+        elif only_when_full:
+            continue
         elif len(samples) < 2 or span < DISK_MIN_SPAN.total_seconds():
             items.append(RunwayItem(name, None, DISK_HINT, "less than a day of history"))
         else:
@@ -286,7 +295,7 @@ def runway(
     now = clock.now()
     items = [
         certificate_item(settings, now, cert_fetcher),
-        *disk_items(repo, now),
+        *disk_items(repo, now, only_when_full=True),
         backup_item(repo, settings),
         restore_item(repo, now),
         *subscription_items(repo, now),
