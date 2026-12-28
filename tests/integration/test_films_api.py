@@ -163,6 +163,7 @@ async def test_rest_returns_data(app: FastAPI, session: Session) -> None:
         "rewatch": False,
         "watched": "2026-11-23",
         "link": "https://letterboxd.com/u/film/a/",
+        "tmdb_id": 1,
     }
     assert body["average_rating"] == 3.5
     assert {"month": 11, "count": 2} in body["monthly_counts"]
@@ -233,6 +234,7 @@ async def test_rest_returns_watchlist(app: FastAPI, session: Session) -> None:
         "checked": True,
         "on_shelf": False,
         "in_radarr": False,
+        "tmdb_id": 7,
     }
     assert body["can_add"] is False  # no Radarr configured
 
@@ -369,3 +371,19 @@ async def test_mcp_unavailable_when_empty(app: FastAPI) -> None:
         result = await client.call_tool("list_films", {})
 
     assert result.structured_content == {"available": False, "reason": "no film data yet"}
+
+
+async def test_rest_watchlist_carries_tmdb_id_even_when_the_radar_is_old(
+    app: FastAPI, session: Session
+) -> None:
+    seed(session)
+    seed_watchlist(session)
+    Repository(session).mark_success("streaming", NOW - timedelta(days=30))
+    session.flush()
+
+    body = (await get(app, "/films")).json()
+
+    assert [(w["title"], w["tmdb_id"], w["checked"]) for w in body["watchlist"]] == [
+        ("New Wish", None, False),
+        ("Old Wish", 7, False),
+    ]

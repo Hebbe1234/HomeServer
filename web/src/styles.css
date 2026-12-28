@@ -3493,6 +3493,44 @@ button.gap-cell {
   background: #101114;
   color: #ececf1;
 }
+.media-page {
+  /* cards borrowed from the paper pages read on the dark background */
+  --ink: #ececf1;
+  --muted: #a3a5ae;
+  --rule: #3a3d47;
+  --paper: #101114;
+  --accent: #e8a27c;
+}
+.media-page a {
+  color: inherit;
+}
+.media-page button {
+  color: inherit;
+}
+.media-page .lib-section button {
+  min-height: 44px;
+  margin: 0 6px 6px 0;
+  padding: 0 14px;
+  font: inherit;
+  background: #1b1d23;
+  border: 1px solid #3a3d47;
+  border-radius: 22px;
+  cursor: pointer;
+}
+.media-tile-line {
+  display: block;
+  opacity: 0.6;
+}
+.media-year {
+  max-width: 30em;
+  margin: 0 0 1.5em;
+}
+.media-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
 .media-page .source-page {
   /* posters use the whole screen, unlike the reading column of the other source pages */
   max-width: none;

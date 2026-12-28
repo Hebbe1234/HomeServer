@@ -1,6 +1,6 @@
 import type { ArrItem, ArrShelf } from "../api/arrShelf";
 import type { ShelfTrim } from "../api/shelfTrim";
-import { sourceHref } from "../route";
+import { MEDIA_STORAGE_HREF } from "../route";
 
 const MAX_TITLES = 3;
 
@@ -58,7 +58,7 @@ export function ArrShelfNote({ shelf, trim = null }: { shelf: ArrShelf | null; t
       )}
       {trimLine && (
         <p className="arr-shelf-trim">
-          <a href={sourceHref("letterboxd")}>{trimLine}</a>
+          <a href={MEDIA_STORAGE_HREF}>{trimLine}</a>
         </p>
       )}
     </section>

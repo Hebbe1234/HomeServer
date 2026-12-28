@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Books } from "../api/books";
 import { BooksPage, BooksView } from "./BooksPage";
-import { stars } from "./FilmsPage";
+import { stars } from "../format";
 
 const NOW = new Date("2026-12-25T12:00:00");
 

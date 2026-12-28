@@ -1,0 +1,155 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Films } from "../api/films";
+import MediaPage from "./MediaPage";
+
+const wish = { year: 2001, services: [], other_services: [], checked: true, on_shelf: false, in_radarr: false, tmdb_id: null };
+
+const FILMS: Films = {
+  films: [
+    { title: "Newest", year: 2025, rating: 4.5, rewatch: false, watched: "2026-11-22", link: "https://boxd.it/a", tmdb_id: 11, ark_url: "http://kiwix/c/Newest" },
+    { title: "Again", year: 1999, rating: null, rewatch: true, watched: "2026-11-10", link: "https://boxd.it/b", tmdb_id: null },
+  ],
+  monthly_counts: [{ month: 11, count: 2 }],
+  year: 2026,
+  average_rating: 4.25,
+  as_of: "2026-11-25T11:50:00Z",
+  stale: false,
+  can_add: true,
+  watchlist: [
+    { ...wish, title: "Wished", link: "https://boxd.it/w", services: ["Netflix"], on_shelf: true },
+    { ...wish, title: "Nowhere", link: "https://boxd.it/n", other_services: ["Viaplay"], tmdb_id: 12 },
+  ],
+};
+
+const STREAMING = {
+  films: [{ title: "Alpha", year: 2020, link: "https://boxd.it/x", available_since: "2026-11-23", services: ["Netflix"], tmdb_id: 13 }],
+  attribution: "Streaming data from JustWatch, via TMDB.",
+  as_of: "2026-11-25T03:00:00Z",
+  stale: false,
+};
+
+const PICK = {
+  id: 7, month: "2026-12", tmdb_id: 10, title: "Stalker", year: 1979, poster_path: null,
+  reason: "Nothing before 1980 yet.", available_on: "streaming", verdict: null, verdict_at: null,
+};
+
+const TRIM = { candidates: [{ key: "k", title: "Old Film", service: "radarr", size_gb: 8, score: 1, reason: "Seen it" }] };
+
+/** Answer each hub URL from `routes`; anything else is a 404. */
+function hub(routes: Record<string, unknown>, guest = false) {
+  const all: Record<string, unknown> = { "/guest-mode": { active: guest, reason: null, until: null }, ...routes };
+  const fetch = vi.fn((url: string) => {
+    const path = url.split("?")[0]!;
+    return Promise.resolve(path in all ? new Response(JSON.stringify(all[path])) : new Response("{}", { status: 404 }));
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+const EVERYTHING = { "/films": FILMS, "/streaming/now": STREAMING, "/contrarian": PICK, "/shelf-trim": TRIM };
+
+afterEach(() => vi.unstubAllGlobals());
+
+const region = (name: string | RegExp) => screen.findByRole("region", { name });
+const tile = (row: HTMLElement, title: string) => within(row).getByRole("button", { name: new RegExp(title) });
+
+describe("MediaPage film lists", () => {
+  it("shows now streaming, the watchlist and recently watched as poster rows", async () => {
+    hub(EVERYTHING);
+    render(<MediaPage />);
+    const streaming = await region("Now streaming");
+    expect(within(streaming).getByAltText("Alpha")).toHaveAttribute("src", "/films/poster/13");
+    expect(within(streaming).getByText("Netflix")).toBeInTheDocument();
+    expect(screen.getByText(/JustWatch, via TMDB/)).toBeInTheDocument();
+    const watchlist = await region("Watchlist (2)");
+    expect(within(watchlist).getByText("On your shelf · Netflix")).toBeInTheDocument();
+    expect(within(watchlist).getByText("Not on your services · elsewhere: Viaplay")).toBeInTheDocument();
+    const recent = await region("Recently watched");
+    expect(within(recent).getByText(/★★★★½/)).toBeInTheDocument();
+    expect(within(recent).getByText(/Rewatch/)).toBeInTheDocument();
+    expect(screen.getByText("2 films in 2026, average 4.25 of 5")).toBeInTheDocument();
+    expect(screen.getByLabelText("Films per month")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Stalker/ })).toBeInTheDocument();
+  });
+
+  it("uses a title tile when there is no poster or it will not load", async () => {
+    hub(EVERYTHING);
+    render(<MediaPage />);
+    const recent = await region("Recently watched");
+    expect(within(recent).getByRole("img", { name: "Again" })).toHaveTextContent("Again");
+    fireEvent.error(within(recent).getByAltText("Newest"));
+    expect(within(recent).getByRole("img", { name: "Newest" })).toHaveTextContent("Newest");
+  });
+
+  it("opens a film with its links, and adds it to Radarr only once", async () => {
+    const fetch = hub({ ...EVERYTHING, "/films/watchlist/add": { status: "added" } });
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(tile(await region("Watchlist (2)"), "Nowhere"));
+    let dialog = screen.getByRole("dialog", { name: "Nowhere" });
+    expect(within(dialog).getByRole("link", { name: "Letterboxd" })).toHaveAttribute("href", "https://boxd.it/n");
+    await user.click(within(dialog).getByRole("button", { name: "Add to Radarr" }));
+    expect(await within(dialog).findByText("Added to Radarr")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("/films/watchlist/add", expect.objectContaining({ body: JSON.stringify({ link: "https://boxd.it/n" }) }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await user.click(tile(screen.getByRole("region", { name: "Watchlist (2)" }), "Nowhere"));
+    dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByRole("button", { name: "Add to Radarr" })).not.toBeInTheDocument();
+  });
+
+  it("says why adding failed and lets you retry", async () => {
+    hub(EVERYTHING);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(tile(await region("Watchlist (2)"), "Nowhere"));
+    await user.click(screen.getByRole("button", { name: "Add to Radarr" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not added");
+    expect(screen.getByRole("button", { name: "Add to Radarr" })).toBeEnabled();
+  });
+
+  it("offers no Radarr button for a film you can already watch, and links the local article", async () => {
+    hub(EVERYTHING);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await user.click(tile(await region("Recently watched"), "Newest"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("link", { name: "Read locally" })).toHaveAttribute("href", "http://kiwix/c/Newest");
+    expect(within(dialog).queryByRole("button", { name: "Add to Radarr" })).not.toBeInTheDocument();
+  });
+
+  it("finds films from your lists when you search", async () => {
+    hub(EVERYTHING);
+    const user = userEvent.setup();
+    render(<MediaPage />);
+    await region("Watchlist (2)");
+    await user.type(await screen.findByRole("searchbox", { name: "Search media" }), "now");
+    const found = screen.getByRole("region", { name: "From your film lists" });
+    expect(within(found).getByText("Nowhere")).toBeInTheDocument();
+    expect(within(found).queryByText("Newest")).not.toBeInTheDocument();
+  });
+
+  it("still shows the film lists when the library cannot be read", async () => {
+    hub(EVERYTHING);
+    render(<MediaPage />);
+    expect(await screen.findByText(/No media yet/)).toBeInTheDocument();
+    expect(await region("Watchlist (2)")).toBeInTheDocument();
+  });
+
+  it("keeps the film lists away from guests", async () => {
+    const fetch = hub(EVERYTHING, true);
+    render(<MediaPage />);
+    await screen.findByText(/No media yet/);
+    expect(screen.queryByRole("region", { name: /Watchlist|Recently watched|Now streaming/ })).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => String(url).startsWith("/films"))).toBe(false);
+  });
+
+  it("has Leaving soon on the storage view, which a link can open directly", async () => {
+    hub(EVERYTHING);
+    render(<MediaPage view="storage" />);
+    expect(await region("Leaving soon")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Storage" })).toHaveAttribute("aria-pressed", "true");
+  });
+});

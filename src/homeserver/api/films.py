@@ -1,9 +1,13 @@
+import asyncio
+import logging
+import re
 from collections.abc import Iterator
 from datetime import date, datetime
+from pathlib import Path
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 from homeserver.ark import ark_link
@@ -18,9 +22,15 @@ from homeserver.sources.arr.client import (
     request_movie,
     usual_profile,
 )
+from homeserver.sources.streaming.client import TmdbFetchError, fetch_poster_path
 from homeserver.store.repo import Repository
 
 router = APIRouter()
+log = logging.getLogger(__name__)
+
+IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
+POSTER_TIMEOUT_SECONDS = 15.0
+_POSTER_PATH = re.compile(r"/[A-Za-z0-9_-]+\.(?:jpg|png)")
 
 
 class FilmOut(BaseModel):
@@ -31,6 +41,7 @@ class FilmOut(BaseModel):
     watched: date
     link: str
     ark_url: str | None = None  # the local article for the film; Ark on only
+    tmdb_id: int | None = None
 
     @model_serializer(mode="wrap")
     def _drop_absent_ark_url(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -54,6 +65,7 @@ class WatchlistOut(BaseModel):
     checked: bool
     on_shelf: bool
     in_radarr: bool
+    tmdb_id: int | None = None
 
 
 class AddRequest(BaseModel):
@@ -114,6 +126,54 @@ def films(
     if body is None:
         raise HTTPException(status_code=404, detail="no film data yet")
     return body
+
+
+def _known_film(repo: Repository, tmdb_id: int) -> bool:
+    return any(
+        r.payload.get("tmdb_id") == tmdb_id
+        for source, kind in (("streaming", "film_streaming"), ("letterboxd", "film_watch"))
+        for r in repo.list_records(source, kind)
+    )
+
+
+@router.get("/films/poster/{tmdb_id}")
+def film_poster(
+    tmdb_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> Response:
+    """The TMDB poster of a film the hub has stored, fetched once and kept on disk."""
+    settings: Settings = request.app.state.settings
+    headers = {"Cache-Control": "max-age=86400"}
+    missing = HTTPException(status_code=404, detail="no such poster")
+    path = Path(settings.media_poster_dir) / f"tmdb-{tmdb_id}.img"
+    try:
+        return Response(path.read_bytes(), media_type="image/jpeg", headers=headers)
+    except OSError:
+        pass
+    if settings.tmdb_api_key is None or not _known_film(repo, tmdb_id):
+        raise missing
+    try:
+        data = asyncio.run(_download_poster(settings.tmdb_api_key.get_secret_value(), tmdb_id))
+    except (TmdbFetchError, httpx.HTTPError) as exc:
+        log.warning("tmdb poster fetch failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="poster unavailable") from None
+    if data is None:
+        raise missing
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    except OSError as exc:
+        log.warning("poster cache write failed: %s", type(exc).__name__)
+    return Response(data, media_type="image/jpeg", headers=headers)
+
+
+async def _download_poster(api_key: str, tmdb_id: int) -> bytes | None:
+    async with httpx.AsyncClient(timeout=POSTER_TIMEOUT_SECONDS) as client:
+        poster = await fetch_poster_path(client, api_key, tmdb_id)
+        if poster is None or not _POSTER_PATH.fullmatch(poster):
+            return None
+        response = await client.get(f"{IMAGE_BASE}{poster}")
+        response.raise_for_status()
+        return response.content
 
 
 @router.post("/films/watchlist/add")

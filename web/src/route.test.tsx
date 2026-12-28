@@ -30,6 +30,9 @@ describe("parseRoute", () => {
     expect(parseRoute("#/meals/")).toEqual({ kind: "meals" });
     expect(parseRoute("#/media")).toEqual({ kind: "media" });
     expect(parseRoute("#/media/")).toEqual({ kind: "media" });
+    expect(parseRoute("#/media/storage")).toEqual({ kind: "media", view: "storage" });
+    // the old Films page lives on Media now
+    expect(parseRoute("#/s/letterboxd")).toEqual({ kind: "media" });
     expect(parseRoute("#/s/instapaper")).toEqual({ kind: "source", id: "instapaper" });
     expect(parseRoute("#/s/a%20b")).toEqual({ kind: "source", id: "a b" });
     expect(parseRoute("#/garbage")).toEqual({ kind: "day" });
