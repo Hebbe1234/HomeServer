@@ -141,14 +141,15 @@ async def test_gaps_reports_missing_unknown_and_permanent_days(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["days"] == 4
     [weather] = body["sources"]
     assert weather["source"] == "weather"
     assert weather["replayable"] is False
     states = {d["day"]: d["state"] for d in weather["days"]}
-    assert list(states.values())[:2] == ["unknown", "unknown"]
+    # The range starts on the first day with any data, so no leading unknown days.
+    assert "unknown" not in states.values()
+    assert body["days"] == 2
     assert "permanent" in states.values()
-    assert weather["counts"]["unknown"] == 2
+    assert "unknown" not in weather["counts"]
     assert bad.status_code == 422
 
 
