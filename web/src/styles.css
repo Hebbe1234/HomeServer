@@ -1326,6 +1326,24 @@ body {
   font-weight: 600;
 }
 
+.lib-renew {
+  margin-top: 0.4em;
+  min-height: 44px;
+  padding: 0 1.2em;
+  border: 1px solid var(--rule);
+  border-radius: 1em;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lib-renew:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .lib-tag {
   display: inline-block;
   padding: 0 0.5em;

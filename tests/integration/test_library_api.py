@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import pytest
@@ -8,8 +8,17 @@ from sqlalchemy.orm import Session
 
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
+from homeserver.guest_mode import ManualGuest, save_manual
 from homeserver.main import create_app
-from homeserver.sources.base import Record
+from homeserver.sources.base import Record, SourceRegistry
+from homeserver.sources.library.client import (
+    FakeLibraryClient,
+    LibraryAuthError,
+    LibrarySnapshot,
+    Loan,
+    RenewOutcome,
+)
+from homeserver.sources.library.source import LibrarySource
 from homeserver.store.repo import Repository
 from tests.helpers import FixedClock
 
@@ -246,3 +255,115 @@ async def test_loans_carry_loan_forecast(app: FastAPI, session: Session) -> None
     assert forecast["verdict"] == "behind"
     assert forecast["renew_by"] == "2026-11-28"
     assert forecast["progress_known"] is True
+
+
+LOAN = {"id": "1001", "title": "Bog", "due": "2026-11-29", "renewable": True}
+
+
+def _renew_app(
+    database_url: str, session: Session, clock: FixedClock, client: FakeLibraryClient | None
+) -> FastAPI:
+    settings = Settings(database_url=database_url, home_lat=57.0488, home_lon=9.9217)
+    registry = SourceRegistry()
+    if client is not None:
+        registry.register(LibrarySource(client, [], 360, 1440, now=clock.now))
+    app = create_app(settings, clock=clock, registry=registry)
+    app.dependency_overrides[get_repo] = lambda: Repository(session)
+    return app
+
+
+async def _renew(app: FastAPI, loan_id: str = "1001") -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.post(f"/library/loans/{loan_id}/renew")
+
+
+def _answer(statuses: list[str], due: date, *, reread: bool = True) -> FakeLibraryClient:
+    client = FakeLibraryClient()
+    snapshot = LibrarySnapshot(loans=[Loan("1001", "Bog", due, renewable=True)])
+    client.outcome = RenewOutcome(statuses, due, snapshot if reread else None)
+    return client
+
+
+@pytest.mark.parametrize("reread", [True, False])
+async def test_renew_updates_the_stored_due_date(
+    database_url: str, session: Session, clock: FixedClock, reread: bool
+) -> None:
+    _store(session, T0, [LOAN], [])
+    client = _answer(["renewed"], date(2026, 12, 27), reread=reread)
+    app = _renew_app(database_url, session, clock, client)
+
+    response = await _renew(app)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "renewed": True,
+        "reasons": [],
+        "due": "2026-12-27",
+        "previous_due": "2026-11-29",
+    }
+    assert (await get_library(app)).json()["loans"][0]["due"] == "2026-12-27"
+
+
+async def test_renew_refusal_carries_the_reason(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [LOAN], [])
+    client = _answer(["deniedReserved"], date(2026, 11, 29))
+    response = await _renew(_renew_app(database_url, session, clock, client))
+
+    assert response.json()["renewed"] is False
+    assert response.json()["reasons"] == ["deniedReserved"]
+
+
+async def test_renew_unknown_loan_is_404_without_a_login(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [LOAN], [])
+    client = FakeLibraryClient()
+    response = await _renew(_renew_app(database_url, session, clock, client), "9999")
+
+    assert response.status_code == 404
+    assert client.calls == 0
+
+
+async def test_renew_is_403_for_guests(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [LOAN], [])
+    save_manual(Repository(session), ManualGuest(True, clock.now() + timedelta(hours=1)), T0)
+    client = FakeLibraryClient()
+    response = await _renew(_renew_app(database_url, session, clock, client))
+
+    assert response.status_code == 403
+    assert client.calls == 0
+
+
+async def test_renew_is_503_without_a_library_source(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    response = await _renew(_renew_app(database_url, session, clock, None))
+
+    assert response.status_code == 503
+
+
+async def test_renew_failure_is_502_without_details(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [LOAN], [])
+    client = FakeLibraryClient(error=httpx.ReadTimeout("secret detail"))
+    response = await _renew(_renew_app(database_url, session, clock, client))
+
+    assert response.status_code == 502
+    assert "secret" not in response.text
+
+
+async def test_renew_rejected_login_is_503(
+    database_url: str, session: Session, clock: FixedClock
+) -> None:
+    _store(session, T0, [LOAN], [])
+    client = FakeLibraryClient(error=LibraryAuthError("denied"))
+    response = await _renew(_renew_app(database_url, session, clock, client))
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "library login failed"}

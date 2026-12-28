@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 
 import {
   fetchLibrary,
+  renewLoan,
   type Library,
   type Loan,
   type LoanForecast,
+  type RenewResult,
   type Reservation,
 } from "../api/library";
 import { SourcePage } from "../components/SourcePage";
 import { formatDate, formatDayMonth, isoDate } from "../format";
+import { useGuest } from "../hooks/useGuest";
 import { isDueSoon } from "../libraryDue";
 import { registerSourcePage } from "./registry";
 
@@ -41,6 +44,57 @@ function renewalLine(loan: Loan): string | null {
   return null;
 }
 
+const REFUSALS: Record<string, string> = {
+  deniedReserved: "reserved by someone else",
+  deniedMaxRenewalsReached: "no renewals left",
+  deniedLoanerIsBlocked: "your library card is blocked",
+  loginFailed: "the library login is not working",
+};
+
+function renewalMessage(result: RenewResult): string {
+  if (!result.renewed) {
+    const why = result.reasons.map((r) => REFUSALS[r]).find(Boolean);
+    return `Not renewed: ${why ?? "the library refused"}`;
+  }
+  if (!result.due || result.due <= result.previous_due) return "The due date did not change";
+  return `Renewed, now due ${weekdayDate(result.due)}`;
+}
+
+function RenewControl({ loan, onRenewed }: { loan: Loan; onRenewed: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const renew = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setMessage(renewalMessage(await renewLoan(loan.id)));
+      onRenewed();
+    } catch {
+      setMessage("Could not confirm the renewal. Check the due date before trying again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {loan.renewable === true && (
+        <button
+          type="button"
+          className="lib-renew"
+          disabled={busy}
+          aria-label={`Renew ${loan.title}`}
+          onClick={() => void renew()}
+        >
+          {busy ? "Renewing…" : "Renew"}
+        </button>
+      )}
+      {message && <p role="status">{message}</p>}
+    </>
+  );
+}
+
 function forecastChip(
   forecast: LoanForecast | null | undefined,
 ): { cls: string; text: string } | null {
@@ -66,7 +120,15 @@ function summary(library: Library): string {
   return parts.join(", ");
 }
 
-function LoanItem({ loan, today }: { loan: Loan; today: string }) {
+function LoanItem({
+  loan,
+  today,
+  onRenewed,
+}: {
+  loan: Loan;
+  today: string;
+  onRenewed?: (() => void) | undefined;
+}) {
   const due = dueWording(loan.due, today);
   const renewal = renewalLine(loan);
   const chip = forecastChip(loan.loan_forecast);
@@ -98,6 +160,7 @@ function LoanItem({ loan, today }: { loan: Loan; today: string }) {
         </p>
       )}
       {renewal && <p>{renewal}</p>}
+      {onRenewed && <RenewControl loan={loan} onRenewed={onRenewed} />}
     </li>
   );
 }
@@ -119,7 +182,16 @@ function ReservationItem({ item }: { item: Reservation }) {
   );
 }
 
-export function LibraryView({ library, now }: { library: Library; now: Date }) {
+export function LibraryView({
+  library,
+  now,
+  onRenewed,
+}: {
+  library: Library;
+  now: Date;
+  /** Given when loans may be renewed from here; absent in guest mode. */
+  onRenewed?: (() => void) | undefined;
+}) {
   const today = isoDate(now);
   const loans = [...library.loans].sort((a, b) => a.due.localeCompare(b.due));
   return (
@@ -136,7 +208,7 @@ export function LibraryView({ library, now }: { library: Library; now: Date }) {
           <h2 id="lib-loans">Loans</h2>
           <ul className="lib-list">
             {loans.map((loan) => (
-              <LoanItem key={loan.id} loan={loan} today={today} />
+              <LoanItem key={loan.id} loan={loan} today={today} onRenewed={onRenewed} />
             ))}
           </ul>
         </section>
@@ -159,6 +231,12 @@ export function LibraryPage() {
   const [library, setLibrary] = useState<Library | null>(null);
   const [failed, setFailed] = useState(false);
   const [now] = useState(() => new Date());
+  const { guestOn } = useGuest();
+
+  const reload = () => {
+    // A failed reload keeps the list: the renewal message is already on screen.
+    fetchLibrary().then(setLibrary, () => {});
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -174,7 +252,9 @@ export function LibraryPage() {
     return () => controller.abort();
   }, []);
 
-  if (library && !failed) return <LibraryView library={library} now={now} />;
+  if (library && !failed) {
+    return <LibraryView library={library} now={now} onRenewed={guestOn ? undefined : reload} />;
+  }
   return <SourcePage label="Library" now={now} error={failed} empty={false} />;
 }
 

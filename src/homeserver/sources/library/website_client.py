@@ -18,6 +18,7 @@ from homeserver.sources.library.client import (
     LibraryAuthError,
     LibrarySnapshot,
     Loan,
+    RenewOutcome,
     Reservation,
 )
 
@@ -78,34 +79,63 @@ class WebsiteLibraryClient:
         self._transport = transport
 
     async def fetch(self) -> LibrarySnapshot:
-        async with httpx.AsyncClient(
+        async with self._http() as http:
+            token, library_token, base = await self._session(http)
+            return await self._snapshot(http, token, library_token, base)
+
+    async def renew(self, loan_id: str) -> RenewOutcome:
+        """Renew one loan. Exactly one renewal request: an unanswered one is never repeated."""
+        number = int(loan_id)
+        async with self._http() as http:
+            token, library_token, base = await self._session(http)
+            response = await http.post(
+                f"{base}/external/{AGENCY}/patrons/patronid/loans/renew/v2",
+                headers={"Authorization": f"Bearer {token}"},
+                json=[number],
+            )
+            response.raise_for_status()
+            statuses, due = _renewal(response.json(), loan_id)
+            try:
+                snapshot = await self._snapshot(http, token, library_token, base)
+            except Exception:
+                # The renewal has happened; losing the re-read must not report it as failed.
+                log.warning("library re-read after renewal failed")
+                snapshot = None
+        return RenewOutcome(statuses, due, snapshot)
+
+    def _http(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
             transport=self._transport,
             follow_redirects=True,
             timeout=httpx.Timeout(20.0),
             headers={"User-Agent": USER_AGENT},
-        ) as http:
-            await self._login(http)
-            tokens = await self._tokens(http)
-            token = tokens[0]
-            base = await self._fbs_base(http)
-            auth = {"Authorization": f"Bearer {token}"}
-            loans = await _get_json(
-                http, f"{base}/external/{AGENCY}/patrons/patronid/loans/v2", auth
-            )
-            reservations = await _get_json(
-                http, f"{base}/external/v1/{AGENCY}/patrons/patronid/reservations/v2", auth
-            )
-            loan_list = [_loan(item) for item in loans]
-            reservation_list = [_reservation(item) for item in reservations]
-            # Interlibrary loans are not in the catalogue lookup but carry their own title.
-            own = _own_records(loans)
-            found = await _resolve_titles(
-                http,
-                tokens[1],
-                [x.title for x in loan_list if x.title not in own]
-                + [x.title for x in reservation_list],
-            )
-            meta = {**found, **own}
+        )
+
+    async def _session(self, http: httpx.AsyncClient) -> tuple[str, str | None, str]:
+        """Log in; the user token, the public library token and the data API base URL."""
+        await self._login(http)
+        token, library_token = await self._tokens(http)
+        return token, library_token, await self._fbs_base(http)
+
+    async def _snapshot(
+        self, http: httpx.AsyncClient, token: str, library_token: str | None, base: str
+    ) -> LibrarySnapshot:
+        auth = {"Authorization": f"Bearer {token}"}
+        loans = await _get_json(http, f"{base}/external/{AGENCY}/patrons/patronid/loans/v2", auth)
+        reservations = await _get_json(
+            http, f"{base}/external/v1/{AGENCY}/patrons/patronid/reservations/v2", auth
+        )
+        loan_list = [_loan(item) for item in loans]
+        reservation_list = [_reservation(item) for item in reservations]
+        # Interlibrary loans are not in the catalogue lookup but carry their own title.
+        own = _own_records(loans)
+        found = await _resolve_titles(
+            http,
+            library_token,
+            [x.title for x in loan_list if x.title not in own]
+            + [x.title for x in reservation_list],
+        )
+        meta = {**found, **own}
         return LibrarySnapshot(
             loans=[
                 replace(
@@ -214,6 +244,16 @@ def _own_records(loans: list[dict[str, Any]]) -> dict[str, tuple[str, str | None
         if title:
             own[str(details["recordId"])] = (title, _clean(record.get("author")))
     return own
+
+
+def _renewal(data: Any, loan_id: str) -> tuple[list[str], date | None]:
+    """(statuses, due date) for this loan from the renewal answer."""
+    for item in data if isinstance(data, list) else []:
+        details = item.get("loanDetails") or {}
+        if str(details.get("loanId")) == loan_id:
+            statuses = [str(x) for x in item.get("renewalStatus") or []]
+            return statuses, _date(details.get("dueDate"))
+    raise RuntimeError("unexpected library response")
 
 
 def _loan(item: dict[str, Any]) -> Loan:
