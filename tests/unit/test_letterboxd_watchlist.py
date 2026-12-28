@@ -129,6 +129,12 @@ async def test_failure_is_not_retried_within_a_day_and_stays_visible() -> None:
 
 
 def test_registered_with_a_letterboxd_user() -> None:
-    settings = Settings(_env_file=None, letterboxd_user="film_fan")
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://unused/unused",
+        home_lat=0,
+        home_lon=0,
+        letterboxd_user="film_fan",
+    )
     registry = default_registry(settings, lambda: None)  # type: ignore[arg-type,return-value]
     assert "letterboxd_watchlist" in [s.name for s in registry.all()]
