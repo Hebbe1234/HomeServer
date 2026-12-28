@@ -10,6 +10,7 @@ from homeserver.sources.streaming.client import (
     TmdbFetchError,
     TmdbMovie,
     fetch_dk_providers,
+    fetch_titles,
     search_movies,
 )
 
@@ -154,3 +155,19 @@ async def test_fetch_movie_meta_parses_and_tolerates_errors() -> None:
         async with httpx.AsyncClient() as client:
             assert await fetch_movie_meta(client, KEY, 5) == ((18,), "ja")
             assert await fetch_movie_meta(client, KEY, 6) is None
+
+
+@respx.mock
+async def test_titles_count_as_danish_only_when_tmdb_has_a_danish_one() -> None:
+    def movie(tmdb_id: int, title: str, original: str, language: str) -> None:
+        respx.get(f"https://api.themoviedb.org/3/movie/{tmdb_id}").respond(
+            json={"title": title, "original_title": original, "original_language": language}
+        )
+
+    movie(1, "Chihiro og heksene", "千と千尋の神隠し", "ja")
+    movie(2, "千年女優", "千年女優", "ja")  # untranslated: TMDB hands back the original
+    movie(3, "Idioterne", "Idioterne", "da")
+    async with httpx.AsyncClient() as client:
+        found = [await fetch_titles(client, "k", i) for i in (1, 2, 3)]
+
+    assert [t.danish for t in found] == ["Chihiro og heksene", None, "Idioterne"]

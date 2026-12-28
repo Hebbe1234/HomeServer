@@ -4,7 +4,7 @@ from homeserver.core.config import Settings
 from homeserver.main import default_registry
 from homeserver.sources.base import Record
 from homeserver.sources.letterboxd.import_csv import WatchlistEntry
-from homeserver.sources.streaming.client import Provider, TmdbFetchError, TmdbMovie
+from homeserver.sources.streaming.client import Provider, Titles, TmdbFetchError, TmdbMovie
 from homeserver.sources.streaming.source import StreamingSource
 
 NETFLIX = Provider(8, "Netflix")
@@ -220,9 +220,10 @@ class Links:
             raise TmdbFetchError("down")
         return {i: u for i, u in self.disney.items() if i in ids}
 
-    async def titles(self, tmdb_id: int) -> list[str]:
+    async def titles(self, tmdb_id: int) -> Titles:
         self.title_calls.append(tmdb_id)
-        return {348: ["Alien - den 8. passager"]}.get(tmdb_id, [])
+        danish = {348: "Alien - den 8. passager"}.get(tmdb_id)
+        return Titles(danish, None)
 
 
 async def _linked(
@@ -244,7 +245,7 @@ async def test_stores_the_film_page_on_filmstriben_and_disney() -> None:
     assert day.stored[ALIEN.uri].payload["links"] == {
         "Disney Plus": "https://www.disneyplus.com/browse/entity-a"
     }
-    assert links.title_calls == []  # the English title matched
+    assert links.title_calls == [603]  # for the Filmstriben title only, not for Disney+
 
 
 async def test_tries_the_danish_title_and_reads_the_sitemap_once() -> None:
@@ -275,3 +276,13 @@ async def test_looks_nothing_up_for_other_services() -> None:
     await _linked(links, {603: [NETFLIX]}, Day(Fake({603: [NETFLIX]})))
 
     assert links.index_calls == 0
+
+
+async def test_stores_the_danish_title_for_drtv_and_asks_only_once() -> None:
+    links = Links()
+    day = Day(Fake({348: [DRTV]}), free=True)
+    await _linked(links, {}, day)
+    await day.run(D2)
+
+    assert day.stored[ALIEN.uri].payload["danish_title"] == "Alien - den 8. passager"
+    assert links.title_calls == [348]

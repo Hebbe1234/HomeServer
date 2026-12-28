@@ -43,5 +43,6 @@ Each film carries `watch`: one link per service it is on, shown in the film pop-
 | HBO Max | search | none | terms forbid robots and data collection (https://www.hbomax.com/terms-of-use/da-emea) |
 | Netflix, Prime Video | search | none | |
 
+DR TV and Filmstriben are searched by the Danish title from TMDB, when it has one.
 A title that two Filmstriben films share gets the search link. A failed lookup keeps the previous link.
 The lookups run inside the daily radar run (terms checked 2026-12-28).

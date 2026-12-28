@@ -162,7 +162,19 @@ async def fetch_genre_names(client: httpx.AsyncClient, api_key: str, tmdb_id: in
     return [str(g["name"]) for g in data.get("genres", [])]
 
 
-async def fetch_titles(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> list[str]:
-    """The Danish and the original title of one movie."""
+@dataclass(frozen=True)
+class Titles:
+    danish: str | None  # None when TMDB has no Danish title
+    original: str | None
+
+
+async def fetch_titles(client: httpx.AsyncClient, api_key: str, tmdb_id: int) -> Titles:
+    """The Danish and the original title of one movie.
+
+    TMDB answers with the original title when there is no Danish one; that only counts as Danish
+    for a Danish film.
+    """
     data = await _get(client, f"/movie/{tmdb_id}", api_key, language="da-DK")
-    return [str(t) for t in (data.get("title"), data.get("original_title")) if t]
+    title, original = data.get("title") or None, data.get("original_title") or None
+    danish = title if title != original or data.get("original_language") == "da" else None
+    return Titles(danish, original)

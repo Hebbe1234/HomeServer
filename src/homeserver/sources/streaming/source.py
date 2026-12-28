@@ -18,6 +18,7 @@ from homeserver.sources.base import Record
 from homeserver.sources.letterboxd.import_csv import WatchlistEntry
 from homeserver.sources.streaming.client import (
     Provider,
+    Titles,
     TmdbFetchError,
     TmdbMovie,
     fetch_dk_providers,
@@ -26,6 +27,7 @@ from homeserver.sources.streaming.client import (
     search_movies,
 )
 from homeserver.sources.streaming.links import (
+    DANISH_CATALOGUES,
     DISNEY,
     FILMSTRIBEN,
     fetch_disney_links,
@@ -45,7 +47,7 @@ ProviderFetcher = Callable[[int], Awaitable[list[Provider]]]
 GenreFetcher = Callable[[int], Awaitable[list[str]]]
 IndexFetcher = Callable[[], Awaitable[dict[str, str]]]
 DisneyFetcher = Callable[[list[int]], Awaitable[dict[int, str]]]
-TitleFetcher = Callable[[int], Awaitable[list[str]]]
+TitleFetcher = Callable[[int], Awaitable[Titles]]
 
 
 def is_free_service(name: str) -> bool:
@@ -198,6 +200,7 @@ class StreamingSource:
             for r in wanted:
                 if url := found.get(r.payload["tmdb_id"]):
                     r.payload["links"][DISNEY] = url
+        await self._add_titles(records, previous, titles)
         wanted = [r for r in records if FILMSTRIBEN in r.payload["my_services"]]
         if not wanted:
             return
@@ -206,18 +209,30 @@ class StreamingSource:
         except TmdbFetchError:
             return
         for r in wanted:
-            url = index.get(slug(r.payload["title"]))
-            if url is None:
-                await self._sleep(REQUEST_PAUSE_SECONDS)
-                try:
-                    names = await titles(r.payload["tmdb_id"])
-                except TmdbFetchError:
-                    continue
-                url = next((index[slug(n)] for n in names if slug(n) in index), None)
+            names = [r.payload.get(k) for k in ("title", "danish_title", "original_title")]
+            url = next((index[slug(n)] for n in names if n and slug(n) in index), None)
             if url:
                 r.payload["links"][FILMSTRIBEN] = url
             else:
                 r.payload["links"].pop(FILMSTRIBEN, None)
+
+    async def _add_titles(
+        self, records: list[Record], previous: dict[str, dict[str, Any]], titles: TitleFetcher
+    ) -> None:
+        """Set `danish_title` and `original_title` where a Danish catalogue needs them, once."""
+        for r in records:
+            old = previous.get(r.external_id, {})
+            if "danish_title" in old:
+                r.payload["danish_title"] = old["danish_title"]
+                r.payload["original_title"] = old.get("original_title")
+            elif set(DANISH_CATALOGUES) & set(r.payload["my_services"]):
+                await self._sleep(REQUEST_PAUSE_SECONDS)
+                try:
+                    found = await titles(r.payload["tmdb_id"])
+                except TmdbFetchError:
+                    continue  # asked again next run
+                r.payload["danish_title"] = found.danish
+                r.payload["original_title"] = found.original
 
     def _since(
         self, previous: dict[str, Any] | None, found: list[Provider], today: date
