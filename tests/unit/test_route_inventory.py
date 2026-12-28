@@ -6,6 +6,7 @@ A new endpoint is therefore closed by default; opening one is a visible diff to 
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -16,6 +17,7 @@ from starlette.routing import Mount
 from homeserver.core.config import Settings
 from homeserver.main import create_app
 from homeserver.sources.base import SourceRegistry
+from homeserver.tap import hash_token
 from tests.unit.auth_helpers import FakeRepo, open_repo_for
 
 # The reviewed public surface: liveness and the sign-in endpoints (the web shell is covered
@@ -39,6 +41,12 @@ SESSION_ONLY = {
     ("POST", "/auth/feed-token"),
     ("GET", "/auth/sessions"),
     ("DELETE", "/auth/sessions/1"),
+}
+# Opened by an NFC tag, which cannot sign in: the token in the URL is the credential, and the
+# handler answers 404 without the right one.
+TOKEN_IN_URL = {
+    ("GET", "/tap/1"),
+    ("GET", "/tap/1/undo"),
 }
 CATCH_ALL = "/{path:path}"
 OUTSIDE = ("203.0.113.9", 5000)
@@ -116,7 +124,7 @@ async def test_every_route_rejects_anonymous_requests_unless_public(app: FastAPI
     open_routes: list[str] = []
     async with anonymous(app) as c:
         for method, path in inventory(app):
-            if (method, path) in PUBLIC:
+            if (method, path) in PUBLIC | TOKEN_IN_URL:
                 continue
             response = await c.request(method, path)
             if response.status_code not in (401, 403):
@@ -128,6 +136,23 @@ def test_every_route_under_auth_is_on_the_reviewed_list(app: FastAPI) -> None:
     under_auth = {(m, p) for m, p in inventory(app) if p.startswith("/auth/")}
     assert under_auth <= PUBLIC | SESSION_ONLY, sorted(under_auth - PUBLIC - SESSION_ONLY)
     assert under_auth >= SESSION_ONLY
+
+
+@pytest.mark.parametrize("token", ["", "wrong"])
+async def test_token_in_url_routes_refuse_a_missing_or_wrong_token(
+    app: FastAPI, token: str
+) -> None:
+    assert set(inventory(app)) >= TOKEN_IN_URL
+    repo = FakeRepo()
+    tag = SimpleNamespace(token_hash=hash_token("right"), enabled=True)
+    repo.session.get = lambda _model, _id: tag
+    app.state.open_repo = open_repo_for(repo)
+    async with anonymous(app) as c:
+        for method, path in TOKEN_IN_URL:
+            response = await c.request(method, path, params={"t": token, "e": 1})
+            assert response.status_code == 404, (method, path)
+            assert response.json() == {"detail": "Not found"}
+    assert repo.commits == 0
 
 
 async def test_session_only_routes_refuse_anyone_without_a_browser_session(app: FastAPI) -> None:
