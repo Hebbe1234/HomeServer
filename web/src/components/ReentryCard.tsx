@@ -6,6 +6,8 @@ interface Props {
   reentry: Reentry | null;
   /** Storage for dismissals; defaults to localStorage. */
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
+  /** Told when the card is dismissed. */
+  onDismiss?: (() => void) | undefined;
 }
 
 const KEY_PREFIX = "reentry-dismissed:";
@@ -49,6 +51,17 @@ const REASON: Record<string, string> = {
   soon: "coming up",
 };
 
+/** Whether this away window's card has been dismissed in this browser. */
+export function reentryDismissed(reentry: Reentry, storage?: Props["storage"]): boolean {
+  const key = windowKey(reentry);
+  return key !== null && isDismissed(key, storage);
+}
+
+export function dismissReentry(reentry: Reentry, storage?: Props["storage"]): void {
+  const key = windowKey(reentry);
+  if (key) remember(key, storage);
+}
+
 function dayLabel(day: string | null): string {
   if (!day) return "";
   const d = new Date(`${day}T12:00:00`);
@@ -80,7 +93,7 @@ function DismissButton({ onClick }: { onClick: () => void }) {
  * back, first days only). Hidden for `none` and `away`. Dismissal is stored per away window, so a
  * dismissed card does not return on reload.
  */
-export function ReentryCard({ reentry, storage }: Props) {
+export function ReentryCard({ reentry, storage, onDismiss }: Props) {
   const [dismissedNow, setDismissedNow] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   if (!reentry) return null;
@@ -90,6 +103,7 @@ export function ReentryCard({ reentry, storage }: Props) {
   const dismiss = () => {
     remember(key, storage);
     setDismissedNow(key);
+    onDismiss?.();
   };
 
   if (reentry.state === "before") {

@@ -8,6 +8,8 @@ interface Props {
   data: NightShift | null;
   /** Storage for the last-seen time; defaults to localStorage. */
   storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
+  /** Told when the line is dismissed. */
+  onDismiss?: (() => void) | undefined;
 }
 
 export function plural(count: number, word: string): string {
@@ -27,7 +29,7 @@ export function summary(data: NightShift): string {
  * "While you were away": one short line with a link to the details page. Dismissing it (or opening the
  * details page) stores the hub's `until` as this browser's last-seen time. Hidden when empty.
  */
-export function NightShiftCard({ data: all, storage }: Props) {
+export function NightShiftCard({ data: all, storage, onDismiss }: Props) {
   const [gone, setGone] = useState(false);
   if (!all || gone) return null;
   const data = applyPrefs(all, readHidden());
@@ -47,6 +49,7 @@ export function NightShiftCard({ data: all, storage }: Props) {
         onClick={() => {
           markSeen();
           setGone(true);
+          onDismiss?.();
         }}
       >
         Dismiss
