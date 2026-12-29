@@ -335,14 +335,17 @@ function DayScreen() {
             )}
           </div>
           {data && shown("tomorrow-preview") && <TomorrowPreview items={data.tomorrow_preview} />}
-          {shown("wish") && (
-            <section className="wish" aria-label="Add a wish">
-              <WishAdd add={addWish} onAdded={nothingToReload} />
-            </section>
-          )}
           <TopicLinks />
           {shown("sources") && <SourcesRow badges={badges} fresh={newSources} newsCount={edition?.stories.length ?? null} />}
-          {shown("admin") && <AdminLink />}
+          {shown("admin") ? (
+            <AdminLink>{shown("wish") && <WishAdd add={addWish} onAdded={nothingToReload} />}</AdminLink>
+          ) : (
+            shown("wish") && (
+              <section className="wish" aria-label="Add a wish">
+                <WishAdd add={addWish} onAdded={nothingToReload} />
+              </section>
+            )
+          )}
           {data && (
             <TrackedCard id="source-notes">
               <SourceNotes sources={data.sources} now={now} />
