@@ -116,6 +116,14 @@ export function useTodayData(): UseToday {
   return useContext(TodayContext);
 }
 
+/** Set around the previews of the Arrange page. */
+export const PreviewContext = createContext(false);
+
+/** True in a preview, which is for looking only: report nothing to the hub from there. */
+export function useInPreview(): boolean {
+  return useContext(PreviewContext);
+}
+
 export function useDay(): Day {
   return useContext(DayContext);
 }

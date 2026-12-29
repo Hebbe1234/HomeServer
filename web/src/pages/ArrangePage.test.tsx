@@ -1,9 +1,11 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setAdminToken } from "../api/admin";
-import type { LayoutDoc } from "../sections/layout";
+import { MAX_PAGES, type LayoutDoc } from "../sections/layout";
+import { BUILTIN_PAGES } from "../sections/pages";
 import { docOf, fake, fakeHub, json, place, renderWith, settle, type Handler } from "../sections/testHub";
 import { recentCardEvents, resetCardEvents } from "../hooks/useCardEvents";
 import ArrangePage from "./ArrangePage";
@@ -332,6 +334,42 @@ describe("while something is under way", () => {
     expect(h.saved).toHaveLength(2);
   });
 
+  it("still blocks changes when the page is left and opened again before the undo has answered", async () => {
+    let release = () => {};
+    const h = hub(undefined, {
+      "POST /admin/layout/undo": async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return json({ version: 9, doc: startDoc(), can_undo: true });
+      },
+    });
+    function Leavable() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(!open)}>
+            {open ? "Leave" : "Come back"}
+          </button>
+          {open && <ArrangePage />}
+        </>
+      );
+    }
+    await renderWith(catalog, <Leavable />);
+    await open("Shipped log");
+    await choose("Move to...", "Dev");
+    await click("Undo");
+    await click("Leave");
+    await click("Come back");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await open("Shipped log");
+    await choose("Move to...", "Garden");
+    expect(h.saved).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Undoing...");
+    await act(async () => release());
+    await settle();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    expect(names("Today & home")).toEqual(["shipped", "money"]);
+  });
+
   it("drops the change queued behind a failing save and keeps the first reason", async () => {
     let release = () => {};
     let puts = 0;
@@ -428,6 +466,22 @@ describe("pages", () => {
     expect(column("Summer house")).toBeInTheDocument();
     expect(h.last().pages.at(-1)).toMatchObject({ id: "c-summer-house", button: true, custom: true });
     expect(field).toHaveValue("");
+  });
+
+  it("says so instead of passing the hub's limit of pages", async () => {
+    const start = startDoc();
+    // With the built-in pages merged in and Garden, one short of the limit.
+    const filler = Array.from({ length: MAX_PAGES - BUILTIN_PAGES.length - 2 }, (_, i) => page(`c-${i}`, `P${i}`, { custom: true }));
+    const h = await render({ ...start, pages: [...start.pages, ...filler] });
+    const field = screen.getByLabelText("Name of a new page");
+    await userEvent.type(field, "Last one");
+    await click("New page");
+    expect(h.last().pages).toHaveLength(MAX_PAGES);
+    await userEvent.type(field, "Too many");
+    await click("New page");
+    expect(screen.getByRole("alert")).toHaveTextContent("That is as many pages as fit");
+    expect(h.saved).toHaveLength(1);
+    expect(field).toHaveValue("Too many"); // not lost
   });
 
   it("renames, reorders, hides and links a custom page", async () => {

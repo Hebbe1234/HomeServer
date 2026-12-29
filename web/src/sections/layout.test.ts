@@ -303,22 +303,53 @@ describe("resetPage", () => {
   });
 });
 
+describe("resetPage after a move", () => {
+  it("gives the page its section back and leaves it where it was moved to", () => {
+    const moved = frozen(moveSection(base(), "weather", "front:side", "github", 0));
+    const reset = resetPage(moved, "front", catalog);
+    expect(reset.areas["front:side"]).toEqual(defaultLayout(catalog).areas["front:side"]);
+    expect(reset.areas.github).toEqual(moved.areas.github);
+    expect(ids(mergeLayout(reset, catalog), "front:side")).toEqual(["weather", "prices"]);
+  });
+
+  it("drops a section that was moved in, which is then not shown", () => {
+    const moved = frozen(moveSection(base(), "weather", "front:side", "github", 0));
+    const reset = resetPage(moved, "github", catalog);
+    expect(ids(reset, "github")).toEqual(["counts"]);
+    expect(notShown(reset, catalog)).toEqual(["weather", "boxpet"]);
+    expect(notShown(mergeLayout(reset, catalog), catalog)).toEqual(["weather", "boxpet"]);
+  });
+});
+
 describe("known", () => {
-  it("holds every catalog id after every operation", () => {
-    const added = addPage(base(), "Garden");
-    const start = frozen(added.doc);
+  /** A document that has recorded nothing yet, so that whatever is known afterwards was recorded now. */
+  const forgetful = () => frozen({ ...addPage(base(), "Garden").doc, known: [] });
+
+  it("is filled with every catalog id by the operations that take the catalog", () => {
+    expect(mergeLayout(forgetful(), catalog).known).toEqual(allIds);
+    expect(resetPage(forgetful(), "front", catalog).known).toEqual(allIds);
+  });
+
+  it("gets the sections that an operation moves, copies or drops with a page", () => {
+    expect(moveSection(forgetful(), "weather", "front:side", null, 0).known).toEqual(["weather"]);
+    expect(moveSection(forgetful(), "boxpet", null, "me", 0).known).toEqual(["boxpet"]);
+    expect(addCopy(forgetful(), "prices", "me").known).toEqual(["prices"]);
+    const filled = frozen({ ...addCopy(forgetful(), "brief", "c-garden"), known: [] });
+    expect(deletePage(filled, "c-garden").known).toEqual(["brief"]);
+  });
+
+  it("is left alone by the operations that keep every section where it is", () => {
+    const start = frozen({ ...addPage(base(), "Garden").doc, known: ["weather"] });
     const results = [
-      mergeLayout(frozen({ pages: [], areas: {}, known: [] }), catalog),
-      moveSection(start, "weather", "front:side", null, 0),
-      addCopy(start, "weather", "me"),
       setAlways(start, "front:side", "weather", true),
-      added.doc,
+      addPage(start, "Shed").doc,
       updatePage(start, "me", { button: false }),
       movePage(start, "me", 1),
-      deletePage(start, added.id),
-      resetPage(frozen({ ...start, known: [] }), "front", catalog),
     ];
-    for (const doc of results) expect(doc.known).toEqual(expect.arrayContaining(allIds));
+    for (const doc of results) {
+      expect(doc).not.toBe(start);
+      expect(doc.known).toEqual(["weather"]);
+    }
   });
 
   it("records a section it removes, so that the next merge does not bring it back", () => {

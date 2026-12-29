@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 
-import { useLayoutContext, placementsIn } from "../../hooks/useLayout";
+import { emptyForGuest, useLayoutContext } from "../../hooks/useLayout";
 import { useSectionGuest } from "../PageData";
-import { BUILTIN_PAGES, pageHref } from "../pages";
+import { pageHref } from "../pages";
 import { defineSection, type ViewProps } from "../types";
 
 interface PageLink {
@@ -52,14 +52,7 @@ export default defineSection<PageLink[]>({
   use: () => {
     const { doc, catalog } = useLayoutContext();
     const { guestOn } = useSectionGuest();
-    const privateById = new Map(catalog.map((m) => [m.id, m.private]));
-    /** A page a guest would find empty: it has sections, and every one is private. */
-    const allPrivate = (id: string, custom: boolean) => {
-      if (!custom && !BUILTIN_PAGES.find((p) => p.id === id)?.movable) return false;
-      const placed = placementsIn(doc, id).filter((p) => privateById.has(p.section));
-      return placed.length > 0 && placed.every((p) => privateById.get(p.section));
-    };
-    const links = doc.pages.filter((p) => p.button && !(guestOn && allPrivate(p.id, p.custom)));
+    const links = doc.pages.filter((p) => p.button && !(guestOn && emptyForGuest(doc, catalog, p)));
     return { data: links, relevant: links.length > 0 };
   },
   Mini,

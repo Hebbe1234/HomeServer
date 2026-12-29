@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { fetchLayout, LayoutConflictError, parseDoc, saveLayout, undoLayout, type HubLayout } from "../api/layout";
-import { defaultLayout, mergeLayout, type AreaId, type LayoutDoc } from "../sections/layout";
+import { defaultLayout, mergeLayout, type AreaId, type LayoutDoc, type PageEntry } from "../sections/layout";
+import { BUILTIN_PAGES } from "../sections/pages";
 import type { SectionMeta } from "../sections/types";
 import { usePolled } from "./usePolled";
 
@@ -20,12 +21,16 @@ export interface LayoutActions {
   /** Shows `doc` at once and stores it on the hub. Rejects when it was not stored. */
   save: (doc: LayoutDoc) => Promise<void>;
   undo: () => Promise<void>;
+  /** An undo has not answered yet: a change built now would be saved over it. */
+  isUndoing: () => boolean;
 }
 
 interface LayoutValue extends UseLayout {
   catalog: SectionMeta[];
   /** The hub has answered, or failed to, at least once. */
   settled: boolean;
+  /** As `isUndoing`, for drawing. */
+  undoing: boolean;
 }
 
 /** An undo that changed nothing; unlike a failed write it leaves what is queued behind it alone. */
@@ -79,6 +84,9 @@ export function LayoutProvider({ catalog, children }: { catalog: SectionMeta[]; 
   /** The document being saved; shown instead of the saved one until the hub has answered. */
   const [draft, setDraft] = useState<LayoutDoc | null>(null);
   const [settled, setSettled] = useState(false);
+  // Held here and not by the Arrange page, which can be left and opened again meanwhile.
+  const [undoing, setUndoing] = useState(false);
+  const undoPending = useRef(false);
 
   const version = useRef<number | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -157,11 +165,18 @@ export function LayoutProvider({ catalog, children }: { catalog: SectionMeta[]; 
           }
         });
       },
-      undo: () =>
-        enqueue(() => {
+      undo: () => {
+        undoPending.current = true;
+        setUndoing(true);
+        return enqueue(() => {
           if (version.current === null) return Promise.reject(new Error(NOTHING_TO_UNDO));
           return undoLayout(version.current);
-        }),
+        }).finally(() => {
+          undoPending.current = false;
+          setUndoing(false);
+        });
+      },
+      isUndoing: () => undoPending.current,
     }),
     [enqueue],
   );
@@ -177,8 +192,8 @@ export function LayoutProvider({ catalog, children }: { catalog: SectionMeta[]; 
   }, [shown, catalog]);
 
   const value = useMemo<LayoutValue>(
-    () => ({ doc, version: saved.version, canUndo: saved.canUndo, source: saved.source, catalog, settled }),
-    [doc, saved, catalog, settled],
+    () => ({ doc, version: saved.version, canUndo: saved.canUndo, source: saved.source, catalog, settled, undoing }),
+    [doc, saved, catalog, settled, undoing],
   );
 
   return (
@@ -209,6 +224,13 @@ export function useLayoutActions(): LayoutActions {
 /** The sections placed in an area, as a list even for an area name nothing was saved under. */
 export function placementsIn(doc: LayoutDoc, area: AreaId) {
   return Object.prototype.hasOwnProperty.call(doc.areas, area) ? (doc.areas[area] ?? []) : [];
+}
+
+/** A page a guest would find empty: sections can be arranged on it, it has some, and all are private. */
+export function emptyForGuest(doc: LayoutDoc, catalog: SectionMeta[], page: PageEntry): boolean {
+  if (!page.custom && !BUILTIN_PAGES.find((p) => p.id === page.id)?.movable) return false;
+  const placed = placementsIn(doc, page.id).flatMap((p) => catalog.find((m) => m.id === p.section) ?? []);
+  return placed.length > 0 && placed.every((m) => m.private);
 }
 
 /** Whether any section in these areas reads useTodayData(); pass it to PageData. */

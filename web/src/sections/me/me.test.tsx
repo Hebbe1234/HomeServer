@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Preview } from "../../arrange/Preview";
 import { LayoutProvider } from "../../hooks/useLayout";
 import { PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
@@ -129,6 +130,21 @@ describe("tripwires", () => {
     await show("tripwires", "full");
     expect(screen.getByText("Petrol dropped under 12 kr")).toBeInTheDocument();
     expect(calls(fn, "/tripwires/5/shown")).toBe(0);
+  });
+
+  it("is not reported as shown by a preview, which leaves the reporting to the real section", async () => {
+    const fn = hub([fired(5, "Petrol dropped under 12 kr")]);
+    const preview = render(
+      <LayoutProvider catalog={meCatalog}>
+        <Preview meta={meta("tripwires")} />
+      </LayoutProvider>,
+    );
+    await settle();
+    expect(screen.getAllByText(/Petrol dropped under 12 kr/)).toHaveLength(3);
+    expect(calls(fn, "/tripwires/5/shown")).toBe(0);
+    preview.unmount();
+    await show("tripwires", "mini");
+    expect(calls(fn, "/tripwires/5/shown")).toBe(1);
   });
 
   it("is quiet without firings", async () => {

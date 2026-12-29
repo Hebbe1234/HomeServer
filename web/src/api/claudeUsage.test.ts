@@ -1,6 +1,7 @@
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchClaudeUsage, isClaudeUsage, UsageNotEnabled } from "./claudeUsage";
+import { fetchClaudeUsage, isClaudeUsage, useClaudeUsage, UsageNotEnabled, type Granularity } from "./claudeUsage";
 
 const totals = {
   input_tokens: 1,
@@ -60,5 +61,20 @@ describe("fetchClaudeUsage", () => {
   it("rejects a wrong shape", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }));
     await expect(fetchClaudeUsage({ granularity: "auto" })).rejects.toThrow();
+  });
+});
+
+describe("useClaudeUsage", () => {
+  it("keeps the seeded data when the first switch away from it fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+    const seed = sample;
+    const hook = renderHook((granularity: Granularity) => useClaudeUsage({ granularity }, seed), {
+      initialProps: "auto" as Granularity,
+    });
+    hook.rerender("week");
+    expect(hook.result.current.data).toBe(seed);
+    await waitFor(() => expect(hook.result.current.failed).toBe(true));
+    expect(hook.result.current.data).toBe(seed);
+    cleanup();
   });
 });

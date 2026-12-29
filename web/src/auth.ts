@@ -2,12 +2,14 @@
  * Sign-in plumbing. The hub answers 401 to anything it does not know once authentication is on.
  * Every same-origin request goes through one wrapped `fetch`, so no endpoint module has to care:
  * writes carry the CSRF header the hub requires for cookie sessions, and a 401 raises one event
- * that the AuthGate turns into the sign-in screen.
+ * that the AuthGate turns into the sign-in screen. A request that carries an admin token is left to
+ * its caller: there a 401 is about the token, and an ended session shows on the other requests.
  */
 
 export const UNAUTHENTICATED_EVENT = "hub-unauthenticated";
 const CSRF_HEADER = "X-Requested-With";
 const CSRF_VALUE = "homeserver";
+const ADMIN_HEADER = "X-Admin-Token";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export interface SessionInfo {
@@ -50,16 +52,20 @@ export function installAuthFetch(): void {
     const method = (
       init?.method ?? (input instanceof Request ? input.method : "GET")
     ).toUpperCase();
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
     let options = init;
     if (!SAFE_METHODS.has(method)) {
-      const headers = new Headers(
-        init?.headers ?? (input instanceof Request ? input.headers : undefined),
-      );
       headers.set(CSRF_HEADER, CSRF_VALUE);
       options = { ...init, headers };
     }
     const response = await original(input, options);
-    if (response.status === 401 && !pathOf(input).startsWith("/auth/")) {
+    if (
+      response.status === 401 &&
+      !headers.has(ADMIN_HEADER) &&
+      !pathOf(input).startsWith("/auth/")
+    ) {
       window.dispatchEvent(new Event(UNAUTHENTICATED_EVENT));
     }
     return response;

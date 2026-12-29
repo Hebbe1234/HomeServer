@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Types mirror the hub's GET /claude-usage (src/homeserver/api/claude_usage.py).
 // Every cost is an ESTIMATE from a price table, never what was billed.
@@ -155,6 +155,11 @@ export function useClaudeUsage(q: UsageQuery, seed?: ClaudeUsage | null): UsageS
   const { granularity, from, to } = q;
   const key = `${granularity}|${from ?? ""}|${to ?? ""}`;
   const seeded = seed !== undefined && granularity === "auto" && !from && !to;
+  // A ref: the caller polls the seed, and a new one must not ask for the period again.
+  const latestSeed = useRef(seed);
+  useEffect(() => {
+    latestSeed.current = seed;
+  }, [seed]);
   useEffect(() => {
     if (seeded) return;
     const ctl = new AbortController();
@@ -163,7 +168,7 @@ export function useClaudeUsage(q: UsageQuery, seed?: ClaudeUsage | null): UsageS
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return;
         const off = e instanceof UsageNotEnabled;
-        setSettled((s) => ({ key, data: s?.data ?? null, failed: !off, notEnabled: off }));
+        setSettled((s) => ({ key, data: s?.data ?? latestSeed.current ?? null, failed: !off, notEnabled: off }));
       });
     return () => ctl.abort();
   }, [key, granularity, from, to, seeded]);

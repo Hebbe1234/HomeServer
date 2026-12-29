@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode, type SyntheticEvent } from "react";
 
-import { PageData, useSectionGuest } from "../sections/PageData";
+import { PageData, PreviewContext, useSectionGuest } from "../sections/PageData";
 import { SectionHost } from "../sections/SectionHost";
 import type { SectionMeta, View } from "../sections/types";
 
@@ -68,11 +68,13 @@ function Views({ meta }: { meta: SectionMeta }) {
 
 export function Preview({ meta }: { meta: SectionMeta }) {
   return (
-    <PageData needsToday={meta.today === true}>
-      {/* The page's own look for section links, as on a real page. */}
-      <div className="source-page arr-preview">
-        <Views meta={meta} />
-      </div>
-    </PageData>
+    <PreviewContext.Provider value>
+      <PageData needsToday={meta.today === true}>
+        {/* The page's own look for section links, as on a real page. */}
+        <div className="source-page arr-preview">
+          <Views meta={meta} />
+        </div>
+      </PageData>
+    </PreviewContext.Provider>
   );
 }

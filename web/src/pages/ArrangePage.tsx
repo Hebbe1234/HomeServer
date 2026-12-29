@@ -15,6 +15,7 @@ import {
   addCopy,
   addPage,
   deletePage,
+  MAX_PAGES,
   movePage,
   moveSection,
   resetPage,
@@ -36,8 +37,8 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : "So
 
 /** `#/admin/arrange`: every page as a column of its sections. */
 export default function ArrangePage() {
-  const { doc, catalog, settled, source, canUndo } = useLayoutContext();
-  const { save, undo } = useLayoutActions();
+  const { doc, catalog, settled, source, canUndo, undoing } = useLayoutContext();
+  const { save, undo, isUndoing } = useLayoutActions();
   const [hasToken, setHasToken] = useState(() => getAdminToken() !== null);
   const [notice, setNotice] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -47,9 +48,6 @@ export default function ArrangePage() {
   const [narrow] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
   const [folds, setFolds] = useState<Record<string, boolean | undefined>>({});
   const [opened, setOpened] = useState<Opened | null>(null);
-  const [undoing, setUndoing] = useState(false);
-  /** A change built before the undo answers would be saved over it. */
-  const undoPending = useRef(false);
 
   // The newest shown arrangement: two quick changes must build on each other.
   const latest = useRef(doc);
@@ -78,12 +76,17 @@ export default function ArrangePage() {
 
   /** Shows and stores a change; does nothing when there is none. */
   const change = (make: (now: LayoutDoc) => LayoutDoc, message: (next: LayoutDoc) => string): boolean => {
-    if (undoPending.current) {
+    if (isUndoing()) {
       setStatus("Undoing... Make the change again in a moment.");
       return false;
     }
     const next = make(latest.current);
     if (next === latest.current) return false;
+    if (next.pages.length > MAX_PAGES) {
+      setStatus("");
+      setError("That is as many pages as fit.");
+      return false;
+    }
     latest.current = next;
     setError(null);
     setStatus(message(next));
@@ -191,22 +194,7 @@ export default function ArrangePage() {
   const undoLast = () => {
     setError(null);
     setStatus("Undoing...");
-    undoPending.current = true;
-    setUndoing(true);
-    const done = () => {
-      undoPending.current = false;
-      setUndoing(false);
-    };
-    undo().then(
-      () => {
-        done();
-        setStatus("Undid the last change.");
-      },
-      (e: unknown) => {
-        done();
-        failed(e);
-      },
-    );
+    undo().then(() => setStatus("Undid the last change."), failed);
   };
 
   // Where the panel's section is now; a move elsewhere or a failed save can take it from its column.
@@ -229,7 +217,7 @@ export default function ArrangePage() {
   const takeOffAndMoveOn = (section: string, column: ColumnSpec, items: Item[]) => {
     const next = items[items.findIndex((i) => i.meta.id === section) + 1]?.meta.id;
     const within = `[data-arr-column="${columnKey(column.area)}"]`;
-    if (undoPending.current) return takeOff(section, column.area as AreaId);
+    if (isUndoing()) return takeOff(section, column.area as AreaId);
     const target =
       document.querySelector<HTMLElement>(`${within} [data-arr-item="${next}"] .arr-name`) ??
       document.querySelector<HTMLElement>(`${within} .arr-fold`);
@@ -350,7 +338,7 @@ export default function ArrangePage() {
                   line={drag?.target && drag.target.to === column.area ? drag.target.index : null}
                   onOpen={(section) => setOpened({ section, from: column.area })}
                   onHandle={(event, item) => {
-                    if (undoPending.current) return setStatus("Undoing...");
+                    if (isUndoing()) return setStatus("Undoing...");
                     setOpened(null);
                     start(event, { section: item.meta.id, from: column.area, label: item.meta.label });
                   }}

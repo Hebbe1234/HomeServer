@@ -5,11 +5,19 @@ row means the web app shows its built-in arrangement. Writes are not audited: th
 needs an issue number.
 """
 
+import unicodedata
 from collections.abc import Hashable, Iterable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from homeserver.api.films import get_repo
 from homeserver.api.taste import admin_guard
@@ -21,7 +29,20 @@ router = APIRouter()
 KEEP_VERSIONS = 50
 
 Id = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9:_-]{0,59}$")]
-Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
+def no_control_characters(value: str) -> str:
+    """JSONB cannot store NUL, and no other control character belongs in a name either."""
+    if any(unicodedata.category(c) == "Cc" for c in value):
+        raise ValueError("control character")
+    return value
+
+
+Label = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
+    AfterValidator(no_control_characters),
+]
 
 
 class Strict(BaseModel):

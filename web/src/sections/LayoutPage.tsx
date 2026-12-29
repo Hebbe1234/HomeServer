@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
 import { BackLink, NotFoundPage } from "../components/SourcePage";
-import { useLayoutContext, useNeedsToday } from "../hooks/useLayout";
+import { emptyForGuest, useLayoutContext, useNeedsToday } from "../hooks/useLayout";
 import { Area } from "./Area";
-import { PageData } from "./PageData";
+import type { PageEntry } from "./layout";
+import { PageData, useSectionGuest } from "./PageData";
 import { SectionHost } from "./SectionHost";
 
 /** Whether there is such a page cannot be told yet; the next poll asks again. */
@@ -32,15 +33,27 @@ export function LayoutPage({ id, notice }: { id: string; notice?: ReactNode }) {
   }
   return (
     <PageData key={id} needsToday={needsToday}>
-      <div className="source-page">
-        <header className="source-head">
-          <BackLink />
-          <h1 className="source-title">{page.label}</h1>
-        </header>
-        {notice}
-        <Area area={id} foldable />
-      </div>
+      <Arranged page={page} notice={notice} />
     </PageData>
+  );
+}
+
+/** Its title says what is on it, so a guest is not shown that of a page with nothing for them. */
+function Arranged({ page, notice }: { page: PageEntry; notice: ReactNode }) {
+  const { doc, catalog } = useLayoutContext();
+  const { known, guestOn } = useSectionGuest();
+  if (guestOn && emptyForGuest(doc, catalog, page)) {
+    return known ? <NotFoundPage /> : <p className="empty">Loading…</p>;
+  }
+  return (
+    <div className="source-page">
+      <header className="source-head">
+        <BackLink />
+        <h1 className="source-title">{page.label}</h1>
+      </header>
+      {notice}
+      <Area area={page.id} foldable />
+    </div>
   );
 }
 

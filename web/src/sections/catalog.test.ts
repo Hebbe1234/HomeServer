@@ -24,7 +24,8 @@ describe("the section catalog", () => {
   it("has 59 unique ids the hub accepts", () => {
     expect(ids).toHaveLength(59);
     expect(new Set(ids).size).toBe(59);
-    for (const id of ids) expect(id).toMatch(/^[a-z0-9][a-z0-9:_-]{0,59}$/);
+    // The narrower rule of src/homeserver/api/ui_events.py, which refuses a whole batch for one bad id.
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,40}$/);
   });
 
   it("puts every section in its default place, in today's order", () => {
@@ -43,15 +44,28 @@ describe("the section catalog", () => {
     for (const m of catalog) if (m.area !== null) expect(areas, m.id).toContain(m.area);
   });
 
-  it("agrees with the guest mode list on what is private", () => {
-    for (const m of catalog) {
-      const listed = SENSITIVITY[m.id];
-      if (listed) expect(m.private, m.id).toBe(listed === "private");
-    }
+  it("has every section on the guest mode list, saying the same about what is private", () => {
+    for (const m of catalog) expect(SENSITIVITY[m.id], m.id).toBe(m.private ? "private" : "public");
   });
 
-  it("has every private section on the guest mode list, so the list is complete", () => {
-    for (const m of catalog.filter((s) => s.private)) expect(SENSITIVITY[m.id], m.id).toBe("private");
+  it("marks `today` on the sections that read the day, and on no others", { timeout: 30_000 }, async () => {
+    const sources = import.meta.glob<string>(["./*/*.{ts,tsx}", "!./*/*.test.{ts,tsx}"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    });
+    const modules = import.meta.glob<{ default?: unknown }>("./*/*Section.tsx");
+    const sections = await Promise.all(catalog.map(async (m) => ({ m, view: (await m.load()).default })));
+    const reading: string[] = [];
+    for (const [path, source] of Object.entries(sources)) {
+      if (!/\buseTodayData\s*\(/.test(source)) continue;
+      const module = await modules[path]?.();
+      const found = sections.find((s) => s.view === module?.default);
+      expect(found, `${path} calls useTodayData but is no section in the catalog`).toBeDefined();
+      reading.push(found!.m.id);
+    }
+    expect(reading.length).toBeGreaterThan(0);
+    expect(reading.sort()).toEqual(catalog.filter((m) => m.today).map((m) => m.id).sort());
   });
 
   it("loads every section with a hook and three views", { timeout: 30_000 }, async () => {

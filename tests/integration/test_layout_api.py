@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
@@ -6,7 +7,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.orm import Session
 
 from homeserver.api.films import get_repo
@@ -162,6 +163,49 @@ async def test_bad_id_and_blank_label_are_422(app: FastAPI) -> None:
         await assert_rejected(app, doc)
     for label in ["", "   ", "x" * 41]:
         await assert_rejected(app, make_doc(label))
+
+
+@pytest.mark.parametrize("label", ["a\x00b", "a\x07b", "a\nb", "a\x9fb"])
+async def test_label_with_a_character_the_store_cannot_keep_is_422(
+    app: FastAPI, label: str
+) -> None:
+    r = await put(app, None, make_doc(label))
+    assert r.status_code == 422, r.text
+    assert await read(app) == EMPTY
+
+
+async def test_second_writer_waits_for_the_first_and_then_gets_409(
+    database_url: str, engine: Engine
+) -> None:
+    """Two real sessions: the other tests share one, so the table lock never blocks in them."""
+
+    def own_session() -> Iterator[Repository]:
+        with Session(engine) as session:
+            session.execute(text("SET LOCAL lock_timeout = '10s'"))
+            yield Repository(session)
+
+    app = make_app(database_url, Session(engine), TOKEN)
+    app.dependency_overrides[get_repo] = own_session
+    waiting = text(
+        "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'ui_layout'::regclass"
+    )
+    try:
+        with Session(engine) as first, engine.connect() as watcher:
+            repo = Repository(first)
+            repo.lock_ui_layout()
+            repo.add_ui_layout(None, make_doc("first"), NOW)
+            second = asyncio.create_task(put(app, None, make_doc("second")))
+            async with asyncio.timeout(5):
+                while not watcher.scalar(waiting):
+                    assert not second.done(), "the second writer did not wait"
+                    await asyncio.sleep(0.01)
+            first.commit()
+            assert (await second).status_code == 409
+        assert (await read(app))["doc"] == make_doc("first")
+    finally:
+        with engine.begin() as conn:
+            conn.execute(delete(UiLayoutRow))
+        app.state.engine.dispose()
 
 
 async def test_limits_and_extra_fields_are_422(app: FastAPI) -> None:

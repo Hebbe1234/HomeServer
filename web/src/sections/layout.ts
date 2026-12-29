@@ -30,6 +30,8 @@ export interface LayoutDoc {
   known: string[];
 }
 
+/** The most pages the hub stores, built-in ones included (src/homeserver/api/layout.py). */
+export const MAX_PAGES = 60;
 const LABEL_MAX = 40;
 /** Leaves room within the hub's 60 characters for "c-" and a number. */
 const SLUG_MAX = 50;

@@ -47,6 +47,25 @@ describe("auth fetch wrapper", () => {
     window.removeEventListener(UNAUTHENTICATED_EVENT, seen);
   });
 
+  it("leaves a rejected admin token to the caller, however the header was given", async () => {
+    const mod = await import("./auth");
+    const seen = vi.fn();
+    window.addEventListener(mod.UNAUTHENTICATED_EVENT, seen);
+    base.mockResolvedValue(new Response("no", { status: 401 }));
+    mod.installAuthFetch();
+    const token = { "X-Admin-Token": "old" };
+    await window.fetch("/admin/ideas", { headers: token });
+    await window.fetch("/admin/ideas", { headers: new Headers(token) });
+    await window.fetch("/admin/ideas", { headers: [["x-admin-token", "old"]] });
+    await window.fetch("/admin/layout", { method: "PUT", headers: token });
+    await window.fetch(new Request(new URL("/admin/ideas", window.location.href), { headers: token }));
+    expect(seen).not.toHaveBeenCalled();
+    // init.headers replaces the Request's own, as fetch does it.
+    await window.fetch(new Request(new URL("/admin/ideas", window.location.href), { headers: token }), { headers: {} });
+    expect(seen).toHaveBeenCalledTimes(1);
+    window.removeEventListener(mod.UNAUTHENTICATED_EVENT, seen);
+  });
+
   it("installs only once", () => {
     installAuthFetch();
     const wrapped = window.fetch;

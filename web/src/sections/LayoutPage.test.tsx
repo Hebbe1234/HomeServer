@@ -62,6 +62,45 @@ describe("LayoutPage", () => {
   });
 });
 
+describe("a page a guest would find empty", () => {
+  const mine = () => {
+    const doc = docOf({ "c-mine": [place("a", { placed: true })] }, ["a"]);
+    doc.pages.push({ id: "c-mine", label: "Gift ideas", button: true, custom: true });
+    return hubDoc(doc);
+  };
+  const secret = [fake("a", { private: true, area: null })];
+
+  it("is not found while guest mode is on, title and all", async () => {
+    fakeHub({ "/ui/layout": mine(), "/guest-mode": () => json({ active: true, reason: null, until: null }) });
+    await renderWith(secret, <LayoutPage id="c-mine" />);
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.queryByText("Gift ideas")).toBeNull();
+  });
+
+  it("says Loading while guest mode is unknown", async () => {
+    fakeHub({ "/ui/layout": mine(), "/guest-mode": () => new Promise<Response>(() => {}) });
+    await renderWith(secret, <LayoutPage id="c-mine" />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByText("Gift ideas")).toBeNull();
+  });
+
+  it("is the page itself for the owner", async () => {
+    fakeHub({ "/ui/layout": mine(), "/guest-mode": () => json({ active: false, reason: null, until: null }) });
+    await renderWith(secret, <LayoutPage id="c-mine" />);
+    expect(screen.getByRole("heading", { name: "Gift ideas" })).toBeInTheDocument();
+    expect(screen.getByText("a full")).toBeInTheDocument();
+  });
+
+  it("is still there for a guest when one section on it is public", async () => {
+    const doc = docOf({ "c-mine": [place("a"), place("b")] }, ["a", "b"]);
+    doc.pages.push({ id: "c-mine", label: "Garden", button: true, custom: true });
+    fakeHub({ "/ui/layout": hubDoc(doc), "/guest-mode": () => json({ active: true, reason: null, until: null }) });
+    await renderWith([...secret, fake("b")], <LayoutPage id="c-mine" />);
+    expect(screen.getByRole("heading", { name: "Garden" })).toBeInTheDocument();
+    expect(screen.getByText("b full")).toBeInTheDocument();
+  });
+});
+
 describe("SingleSection", () => {
   it("shows the full view, always on, even for a section in no area", async () => {
     fakeHub();
