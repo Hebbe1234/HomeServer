@@ -5,7 +5,7 @@ rule), `overdue` (its time is past and it has not fired) and `orphaned` (the own
 source no longer exists). The check reports only; it never repairs. The latest verdict per
 promise key is stored with `since`, the moment the verdict last changed. The API and MCP do not
 serve the stored rows: they evaluate the promises on each read, so an answer given today shows at
-once.
+once. Only rhythms are read from the stored rows, because finding them replays the task history.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.queries import get_source_statuses
 from homeserver.sources.base import Source
-from homeserver.standing_orders import Promise, list_promises
+from homeserver.standing_orders import ERROR_KIND_PREFIX, Promise, Provider, list_promises
 from homeserver.store.db import OpenRepo
 from homeserver.store.models import (
     CoolingItemRow,
@@ -88,16 +88,55 @@ class StandingOrder:
     checked_at: datetime
 
 
+def stored_rhythm_promises(repo: Repository, now: datetime, settings: Settings) -> list[Promise]:
+    """The rhythms of the last nightly check, minus those muted or restarted since."""
+    muted = repo.list_muted_rhythms()
+    restarted = {
+        o.item_id: o.resolved_at
+        for o in repo.list_fresh_start_offers()
+        if o.item_kind == "rhythm" and o.status == "restarted" and o.resolved_at is not None
+    }
+    found = []
+    for o in list_standing_orders(repo):
+        if o.kind != "rhythm":
+            continue
+        ident = o.key.partition(":")[2]
+        at = restarted.get(ident)
+        if ident in muted or (at is not None and at > o.checked_at):
+            continue
+        found.append(
+            Promise(
+                key=o.key,
+                kind=o.kind,
+                text=o.text,
+                next_fire_at=o.next_fire_at,
+                depends_on_source=o.depends_on_source,
+                link=o.link,
+                error=o.key.startswith(f"{ERROR_KIND_PREFIX}:"),
+            )
+        )
+    return found
+
+
+# Providers too slow to run while a page waits: reads use these instead.
+READ_PROVIDERS: Mapping[str, Provider] = {"rhythm": stored_rhythm_promises}
+
+
 def current_standing_orders(
-    repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]
+    repo: Repository,
+    settings: Settings,
+    clock: Clock,
+    sources: Sequence[Source],
+    instead: Mapping[str, Provider] | None = None,
 ) -> list[StandingOrder]:
     """Every promise as it stands right now, sorted; reads only.
 
+    Pass READ_PROVIDERS as `instead` when somebody is waiting for the answer.
     `since` comes from the stored verdict while the verdict is unchanged, else it is now.
     """
     now = clock.now()
     stale = {s.source: s.stale for s in get_source_statuses(repo, clock, sources)}
-    promises = list_promises(repo, now, settings)
+    promises = list_promises(repo, now, settings, instead)
     failed_kinds = {p.kind for p in promises if p.error}
     stored = {o.key: o for o in list_standing_orders(repo)}
 

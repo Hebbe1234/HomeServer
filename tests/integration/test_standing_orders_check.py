@@ -10,6 +10,7 @@ from homeserver.api.films import get_repo as get_films_repo
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
+from homeserver.sources.base import Record
 from homeserver.standing_orders_check import list_standing_orders, run_check
 from homeserver.store.models import CoolingItemRow, TripwireRow
 from homeserver.store.repo import Repository
@@ -129,3 +130,27 @@ async def test_endpoint_reflects_an_answer_given_after_the_nightly_check(
     assert promise["key"] == f"cooling-off:{late.id}"
     assert promise["verdict"] == "armed"
     assert datetime.fromisoformat(promise["next_fire_at"]) > NOW
+
+
+async def test_reads_use_last_nights_rhythms_without_replaying_the_history(
+    app: FastAPI, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeserver import standing_orders
+
+    repo = Repository(session)
+    for n in range(4):
+        at = NOW - timedelta(days=60 + 42 * n)
+        event = {"id": f"h{n}", "summary": "Haircut", "start": at.isoformat(), "all_day": False}
+        repo.upsert_record(Record("gcal", "event_history", f"h{n}@{at.isoformat()}", event, at))
+    session.flush()
+    run_check(repo, app.state.settings, FixedClock(NOW - timedelta(hours=7)), [])
+
+    calls = []
+    monkeypatch.setattr(standing_orders, "get_overdue_rhythms", lambda *a: calls.append(1) or [])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        (group,) = (await http.get("/standing-orders")).json()["groups"]
+        assert [p["key"] for p in group["promises"]] == ["rhythm:haircut"]
+        assert (await http.post("/rhythms/haircut/mute")).status_code == 204
+        assert (await http.get("/standing-orders")).json()["groups"] == []
+    assert calls == []
