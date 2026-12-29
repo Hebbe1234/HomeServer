@@ -50,3 +50,10 @@ JSON array of up to 40 objects.
 `GET /parcels` (active first), `POST /parcels` (`number` 1-50 characters, `label`; 409 when the
 number is already followed, 422 when empty or too long), `PATCH /parcels/{id}` (`label`,
 `carrier`, `archived`), `DELETE /parcels/{id}`.
+
+## Screens
+
+The Day screen sidebar shows a `parcels` card ("On its way", count, next ETA, out for delivery
+highlighted) only while a parcel is active; it links to `#/parcels`, the page with the active
+parcels, an add form (number and label), delete, and a folded "Delivered" list. The daily brief
+gets a "Parcel out for delivery today" heads-up line. The card is private (hidden in guest mode).
