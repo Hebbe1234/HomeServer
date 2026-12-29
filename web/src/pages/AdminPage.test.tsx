@@ -88,6 +88,13 @@ describe("AdminPage", () => {
     expect(localStorage.getItem("homeserver.adminToken")).toBeNull();
   });
 
+  it("links to the engine room", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    expect(await screen.findByRole("link", { name: "Engine room" })).toHaveAttribute("href", "#/engine");
+  });
+
   it("opens on the review card with the rest folded away under one-line headings", async () => {
     setAdminToken("tok");
     install();

@@ -1,6 +1,6 @@
 import type { SourceBadge } from "../api/sourceBadges";
 import { getSourcePage } from "../pages/registry";
-import { EDITION_HREF, sourceHref } from "../route";
+import { EDITION_HREF, ENGINE_HREF, sourceHref } from "../route";
 
 /** A quiet row of pills, one per enabled source page. Hidden when there is nothing to show. */
 export function SourcesRow({
@@ -27,6 +27,11 @@ export function SourcesRow({
             </a>
           </li>
         )}
+        <li>
+          <a className="source-pill" href={ENGINE_HREF}>
+            Engine room
+          </a>
+        </li>
         {shown.map((b) => {
           const classes = ["source-pill"];
           if (b.stale) classes.push("source-pill-stale");

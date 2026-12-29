@@ -20,6 +20,11 @@ describe("SourcesRow", () => {
     expect(link).toHaveClass("source-pill");
   });
 
+  it("links to the engine room", () => {
+    render(<SourcesRow badges={[badge({ id: "a", label: "Alpha" })]} />);
+    expect(screen.getByRole("link", { name: "Engine room" })).toHaveAttribute("href", "#/engine");
+  });
+
   it("shows the count only when it is not null", () => {
     render(
       <SourcesRow
