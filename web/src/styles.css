@@ -4547,6 +4547,8 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   display: flex;
   flex-direction: column;
   font-size: 0.9em;
+}
+
 .note-link {
   background: none;
   border: 0;
