@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { Films } from "../api/films";
-import MediaPage from "./MediaPage";
+import type { Films } from "../../api/films";
+import { resetAnswered } from "../answered";
+import { loadMedia, MediaPage } from "./testMedia";
 
 const wish = { year: 2001, services: [], other_services: [], checked: true, on_shelf: false, in_radarr: false, tmdb_id: null };
 
@@ -51,7 +52,12 @@ function hub(routes: Record<string, unknown>, guest = false) {
 
 const EVERYTHING = { "/films": FILMS, "/streaming/now": STREAMING, "/contrarian": PICK, "/shelf-trim": TRIM };
 
-afterEach(() => vi.unstubAllGlobals());
+beforeAll(loadMedia, 30_000);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetAnswered();
+  window.location.hash = "";
+});
 
 const region = (name: string | RegExp) => screen.findByRole("region", { name });
 const tile = (row: HTMLElement, title: string) => within(row).getByRole("button", { name: new RegExp(title) });

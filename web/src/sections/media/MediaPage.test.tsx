@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { MediaItem, MediaShelves } from "../api/media";
-import MediaPage from "./MediaPage";
+import type { MediaItem, MediaShelves } from "../../api/media";
+import { loadMedia, MediaPage } from "./testMedia";
 
 function item(id: string, title: string, extra: Partial<MediaItem> = {}): MediaItem {
   return {
@@ -47,7 +47,11 @@ function answer(status: number, body: unknown) {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+beforeAll(loadMedia, 30_000);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.location.hash = "";
+});
 
 describe("MediaPage", () => {
   it("shows the hero, the local rows, with no per-genre rows", async () => {

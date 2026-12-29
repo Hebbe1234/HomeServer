@@ -45,7 +45,7 @@ interface Pick extends MarkRef {
   kind: StoredItem["kind"];
 }
 
-function picks(items: StoredItem[]): Pick[] {
+export function picks(items: StoredItem[]): Pick[] {
   return items.flatMap((i) => {
     const whole = { id: i.id, season: null, name: i.title, size_bytes: i.size_bytes, kind: i.kind };
     if (i.marked) return [whole];
@@ -69,7 +69,7 @@ function Bar({ bytes, max, kind }: { bytes: number; max: number; kind: StoredIte
   );
 }
 
-function Disk({ storage }: { storage: MediaStorage }) {
+export function Disk({ storage }: { storage: MediaStorage }) {
   const { disk, movies_bytes: movies, series_bytes: series } = storage;
   const parts = [
     { id: "movie", label: "Movies", bytes: movies },
