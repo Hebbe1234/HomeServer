@@ -1784,6 +1784,7 @@ body {
 }
 
 .wish-actions button,
+.wish-putoff,
 .wish-open,
 .wish-save {
   flex: 1 1 0;
@@ -1808,9 +1809,19 @@ body {
 }
 
 .wish-actions button:disabled,
+.wish-putoff:disabled,
 .wish-save:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.wish-drawer li {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.wish-putoff {
+  flex: 0 0 100%;
 }
 
 .wish-form {

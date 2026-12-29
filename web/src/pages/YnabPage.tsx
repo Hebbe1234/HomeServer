@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { addWish } from "../api/coolingOff";
+import { addWish, answerWish } from "../api/coolingOff";
 import { fetchInflationLine } from "../api/inflation";
 import { fetchSubscriptions, type Subscriptions } from "../api/subscriptions";
 import { fetchBudget, formatMoney, type Budget, type BudgetCategory } from "../api/budget";
@@ -101,7 +101,7 @@ export default function YnabPage() {
           </section>
 
           <div className="ynab-grid">
-            <WishDrawer wishes={wishes} today={isoDate(now)} add={addWish} refresh={refreshWishes} />
+            <WishDrawer wishes={wishes} today={isoDate(now)} add={addWish} answer={answerWish} refresh={refreshWishes} />
           </div>
 
           {inflation && (
