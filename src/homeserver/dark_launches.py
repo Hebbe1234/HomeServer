@@ -69,6 +69,12 @@ ENTRIES: tuple[Entry, ...] = (
         "letterboxd", ("letterboxd_user",), "Set HOMESERVER_LETTERBOXD_USER to the profile name."
     ),
     Entry(
+        "parcels",
+        ("parcels_api_key",),
+        "Create a 17TRACK API key and set HOMESERVER_PARCELS_API_KEY.",
+        issue=1885,
+    ),
+    Entry(
         "jellyfin",
         ("jellyfin_url", "jellyfin_api_key"),
         "Create a Jellyfin API key and set HOMESERVER_JELLYFIN_URL and _API_KEY.",

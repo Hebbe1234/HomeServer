@@ -162,6 +162,8 @@ class Settings(BaseSettings):
     # refresh token once with the device sign-in (wiki page Source-Simkl).
     simkl_client_id: str | None = personal(None)
     simkl_refresh_token: SecretStr | None = None
+    # Parcel tracking through the 17TRACK API (docs/parcels.md). Unset: off.
+    parcels_api_key: SecretStr | None = None
     # Streaming radar: TMDB watch providers (data from JustWatch) for Letterboxd watchlist films.
     # `streaming_my_services` is a comma list of TMDB provider ids; empty surfaces nothing.
     tmdb_api_key: SecretStr | None = None
@@ -609,6 +611,7 @@ class Settings(BaseSettings):
         "letterboxd_user",
         "simkl_client_id",
         "simkl_refresh_token",
+        "parcels_api_key",
         "jellyfin_url",
         "jellyfin_api_key",
         "sonarr_url",

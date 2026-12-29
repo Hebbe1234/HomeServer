@@ -51,6 +51,7 @@ ALL_SET: dict[str, Any] = {
     "storygraph_username": "me",
     "simkl_client_id": "cid",
     "simkl_refresh_token": SecretStr("rt"),
+    "parcels_api_key": SecretStr("pk"),
     "google_client_id": "id",
     "google_client_secret": SecretStr("s"),
 }

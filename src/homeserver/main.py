@@ -228,6 +228,8 @@ from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.news.client import NewsFeed, parse_news_feeds_config
 from homeserver.sources.news.source import NewsSource
 from homeserver.sources.obsidian.source import ObsidianSource
+from homeserver.sources.parcels.client import ParcelsClient
+from homeserver.sources.parcels.source import ParcelsSource
 from homeserver.sources.run_log import make_run_prune_job
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
@@ -429,6 +431,14 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 SimklHttpClient(
                     settings.simkl_client_id, settings.simkl_refresh_token.get_secret_value()
                 ),
+            )
+        )
+    if settings.parcels_api_key is not None and open_repo is not None:
+        registry.register(
+            ParcelsSource(
+                open_repo,
+                ParcelsClient(settings.parcels_api_key.get_secret_value(), httpx.AsyncClient()),
+                SystemClock(),
             )
         )
     if settings.jellyfin_url is not None and settings.jellyfin_api_key is not None:

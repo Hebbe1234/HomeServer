@@ -1223,6 +1223,53 @@ class Repository:
         )
         return [_parcel(r) for r in self._session.scalars(stmt)]
 
+    def list_parcels_to_poll(self) -> list[Parcel]:
+        """Parcels still on their way: not delivered and not archived, oldest first."""
+        stmt = (
+            select(ParcelRow)
+            .where(ParcelRow.delivered_at.is_(None), ParcelRow.archived.is_(False))
+            .order_by(ParcelRow.id)
+        )
+        return [_parcel(r) for r in self._session.scalars(stmt)]
+
+    def record_parcel_poll(
+        self,
+        parcel_id: int,
+        *,
+        carrier: str | None,
+        status: str | None = None,
+        status_text: str | None = None,
+        eta: datetime | None = None,
+        last_event_at: datetime | None = None,
+        delivered_at: datetime | None = None,
+    ) -> None:
+        """Store what a poll learned. Without `status` only the carrier is saved (a registration).
+
+        `delivered_at` is only ever set once: a parcel that already has one keeps it.
+        """
+        row = self._session.get(ParcelRow, parcel_id)
+        if row is None:
+            return
+        if carrier is not None:
+            row.carrier = carrier
+        if status is not None:
+            row.status = status
+            row.status_text = status_text
+            row.eta = eta
+            row.last_event_at = last_event_at
+            if row.delivered_at is None:
+                row.delivered_at = delivered_at
+        self._session.flush()
+
+    def archive_delivered_parcels(self, delivered_before: datetime) -> int:
+        """Archive parcels delivered at or before the given time; how many were archived."""
+        result = self._session.execute(
+            update(ParcelRow)
+            .where(ParcelRow.delivered_at <= delivered_before, ParcelRow.archived.is_(False))
+            .values(archived=True)
+        )
+        return int(getattr(result, "rowcount", 0))
+
     def update_parcel(self, parcel_id: int, changes: dict[str, Any]) -> Parcel | None:
         """Set label, carrier and/or archived (PARCEL_EDITABLE); None if the parcel is unknown."""
         row = self._session.get(ParcelRow, parcel_id)
