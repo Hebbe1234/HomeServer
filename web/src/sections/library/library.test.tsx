@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, within, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Library } from "../../api/library";
 import { PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
+import { loadSections } from "../loadSections";
 import { libraryCatalog } from "./catalog";
 import { frontCatalog } from "../front/catalog";
 import { LibraryNotice } from "../notices";
@@ -39,6 +40,8 @@ function lib(extra: Partial<Library> = {}): Library {
   };
 }
 
+// The section code is fetched before the tests, so that none of them waits for it on a busy machine.
+beforeAll(loadSections, 60_000);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -62,9 +65,9 @@ async function show(ids: string[], view: View = "full", always = false) {
       ))}
     </PageData>,
   );
-  // The first load of a section's code takes a few turns longer.
   await settle();
-  await settle();
+  // Until the hub's answer is on the screen, as sections or as the page's word about it.
+  await waitFor(() => expect(document.querySelector(".slot, [role=alert], .empty")).not.toBeNull(), { timeout: 10_000 });
   return result;
 }
 

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fetchGuestMode } from "../api/guestMode";
-import { isPrivateCard } from "../sensitivity";
 
 export const GUEST_POLL_MS = 60_000;
 
@@ -72,14 +71,4 @@ export function useGuestActive(): [boolean | null, (active: boolean) => void] {
     setActive(value);
   }, []);
   return [active, set];
-}
-
-/**
- * Guest mode for the topic pages. Fails closed: guest is treated as ON until the hub answers, and
- * goes (back) ON when a request fails, so private cards never show on a guess.
- */
-export function useGuest(): { guestOn: boolean; shown: (id: string) => boolean } {
-  const [active] = useGuestActive();
-  const guestOn = active ?? true;
-  return { guestOn, shown: (id) => !(guestOn && isPrivateCard(id)) };
 }

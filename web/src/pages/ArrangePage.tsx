@@ -4,7 +4,6 @@ import { AdminError, getAdminToken } from "../api/admin";
 import { Column } from "../arrange/Column";
 import { ItemPanel } from "../arrange/ItemPanel";
 import { columnKey, columnsOf, columnsWith, docIndex, itemsIn, matches, type ColumnSpec, type Item } from "../arrange/model";
-import { OtherPages } from "../arrange/OtherPages";
 import { PageTools, type PageActions } from "../arrange/PageTools";
 import { useDrag, type Drop } from "../arrange/useDrag";
 import { BackLink } from "../components/SourcePage";
@@ -352,7 +351,6 @@ export default function ArrangePage() {
               );
             })}
           </div>
-          <OtherPages doc={doc} actions={pageActions} />
         </>
       )}
       {meta && panel && (

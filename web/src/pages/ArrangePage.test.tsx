@@ -110,13 +110,13 @@ describe("columns", () => {
     expect(names("Not shown")).toEqual(["pet"]);
   });
 
-  it("lists a page it cannot arrange as not movable yet, with its button switch", async () => {
-    // Every page of this build is movable; one saved by a newer build is not.
+  it("gives a page it does not know, saved by a newer build, a column like any other", async () => {
     const start = startDoc();
     const h = await render({ ...start, pages: [...start.pages, page("newer", "Newer")] });
-    const other = column("Not movable yet");
-    expect(within(other).getByRole("link", { name: "Newer" })).toBeInTheDocument();
-    await userEvent.click(within(other).getByRole("checkbox", { name: "Button on the home page for Newer" }));
+    expect(screen.queryByRole("region", { name: "Not movable yet" })).toBeNull();
+    const other = column("Newer");
+    await click("Page settings", other);
+    await userEvent.click(within(other).getByRole("checkbox", { name: "Button on the home page" }));
     await settle();
     expect(h.last().pages.find((p) => p.id === "newer")?.button).toBe(false);
   });

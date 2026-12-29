@@ -1,12 +1,12 @@
 import { useNow } from "../../hooks/useNow";
 import { LayoutPage } from "../LayoutPage";
 import { PageNotice } from "../PageNotice";
-import { isNight } from "./poller";
+import { outcomeOf } from "../shared";
+import { isNight, NIGHT_POLL_MS } from "./poller";
 import { feedPoller } from "./useEngine";
 
 function Notice() {
-  const { value, failed } = feedPoller.useState();
-  return <PageNotice label="Engine room" outcome={{ value, failed: failed && value === null }} />;
+  return <PageNotice label="Engine room" pollMs={NIGHT_POLL_MS} outcome={outcomeOf(feedPoller.useState())} />;
 }
 
 /** The engine room: a quiet live feed of what the hub does, a lamp per source and the box vitals. */

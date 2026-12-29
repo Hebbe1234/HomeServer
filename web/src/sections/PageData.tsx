@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { setGuestMode } from "../api/guestMode";
-import { MAX_DAY_OFFSET } from "../components/DayNav";
-import { addDays, isoDate } from "../format";
+import { addDays, isoDate, MAX_DAY_OFFSET } from "../format";
 import { useGuestActive } from "../hooks/useGuest";
 import { useNow } from "../hooks/useNow";
 import { useToday, type UseToday } from "../hooks/useToday";

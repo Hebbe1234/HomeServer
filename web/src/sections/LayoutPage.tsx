@@ -4,9 +4,11 @@ import { BackLink, NotFoundPage } from "../components/SourcePage";
 import { emptyForGuest, useLayoutContext, useNeedsToday } from "../hooks/useLayout";
 import { useAdminToken } from "./adminToken";
 import { Area } from "./Area";
+import { FoldsStartOpen } from "./foldsStartOpen";
 import type { PageEntry } from "./layout";
 import { PageData, useSectionGuest } from "./PageData";
 import { SectionHost } from "./SectionHost";
+import type { SectionMeta } from "./types";
 
 /** Whether there is such a page cannot be told yet; the next poll asks again. */
 function Unreached() {
@@ -17,6 +19,20 @@ function Unreached() {
       </header>
       <p className="source-error" role="alert">
         Could not reach the hub
+      </p>
+    </div>
+  );
+}
+
+/** A page with nothing for a guest. It may well be the owner looking: the calendar can turn guest mode on. */
+function GuestAway({ known }: { known: boolean }) {
+  return (
+    <div className="source-page">
+      <header className="source-head">
+        <BackLink />
+      </header>
+      <p className="empty">
+        {known ? "Nothing to show while guest mode is on. You can turn it off on the home page." : "Loading…"}
       </p>
     </div>
   );
@@ -68,17 +84,7 @@ function Arranged({
   const { doc, catalog } = useLayoutContext();
   const { known, guestOn } = useSectionGuest();
   const { token } = useAdminToken();
-  if (guestOn && emptyForGuest(doc, catalog, page)) {
-    if (known) return <NotFoundPage />;
-    return (
-      <div className="source-page">
-        <header className="source-head">
-          <BackLink />
-        </header>
-        <p className="empty">Loading…</p>
-      </div>
-    );
-  }
+  if (guestOn && emptyForGuest(doc, catalog, page)) return <GuestAway known={known} />;
   const sections = locked && token === null ? locked : <Area area={page.id} foldable />;
   return (
     <div className={className ? `source-page ${className}` : "source-page"}>
@@ -100,12 +106,22 @@ export function SingleSection({ id }: { id: string }) {
   if (!meta) return <NotFoundPage />;
   return (
     <PageData key={id} needsToday={meta.today === true}>
-      <div className="source-page">
-        <header className="source-head">
-          <BackLink />
-        </header>
-        <SectionHost meta={meta} view="full" always />
-      </div>
+      <Alone meta={meta} />
     </PageData>
+  );
+}
+
+function Alone({ meta }: { meta: SectionMeta }) {
+  const { known, guestOn } = useSectionGuest();
+  if (meta.private && guestOn) return <GuestAway known={known} />;
+  return (
+    <div className="source-page">
+      <header className="source-head">
+        <BackLink />
+      </header>
+      <FoldsStartOpen.Provider value={true}>
+        <SectionHost meta={meta} view="full" always />
+      </FoldsStartOpen.Provider>
+    </div>
   );
 }

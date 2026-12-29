@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Note, NoteItem } from "../../api/notes";
@@ -198,7 +198,29 @@ describe("an open note", () => {
     await screen.findByText("old words");
     text = "new words";
     fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("new words")).toBeInTheDocument();
+  });
+});
+
+describe("a tag that keeps failing", () => {
+  it("keeps its message while the retry is out, and drops it on success", async () => {
+    let answer: (() => Promise<Response>) | null = () => Promise.resolve(json({}, 500));
+    fakeHub({
+      "/notes": (url) => (url.includes("tag=") ? answer!() : json(LIST)),
+      "/notes/tags": () => json([{ tag: "dagbog", count: 1 }]),
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /#dagbog/ }));
     await settle();
-    expect(screen.getByText("new words")).toBeInTheDocument();
+    let release!: (r: Response) => void;
+    answer = () => new Promise<Response>((resolve) => (release = resolve));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Notes");
+    release(json(LIST));
+    await settle();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

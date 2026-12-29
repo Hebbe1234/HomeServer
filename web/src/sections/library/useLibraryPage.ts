@@ -1,8 +1,9 @@
 import { fetchLibrary, type Library } from "../../api/library";
-import { LIBRARY_POLL_MS } from "../../hooks/useLibrary";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
 import { shared } from "../shared";
+
+export const LIBRARY_POLL_MS = 10 * 60_000; // the hub itself only refreshes the library slowly
 
 const request = shared<Library>(() => fetchLibrary());
 

@@ -227,6 +227,18 @@ describe("changing the chosen person", () => {
     }
   });
 
+  it("keeps the Change control when the hub cannot be reached", async () => {
+    for (const view of ["mini", "medium", "full"] as const) {
+      localStorage.setItem("person-section-name", "Mette Hansen");
+      hubWith(500, {});
+      await showSections(personCatalog, ["person-gifts"], { view });
+      expect(screen.getByText("Could not reach Mette Hansen")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      expect(screen.getByLabelText("Which person?")).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
   it("offers no change on the Person page, and wraps the card as the page did", async () => {
     hubWith(200, FULL);
     const { container } = await page("Mette Hansen", ["person-gifts"]);

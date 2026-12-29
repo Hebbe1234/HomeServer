@@ -1,8 +1,9 @@
 import { fetchParcels, type Parcel } from "../../api/parcels";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
-import { PARCELS_POLL_MS } from "../../hooks/useParcels";
 import { useCopies } from "../home/copies";
 import { shared } from "../shared";
+
+export const PARCELS_POLL_MS = 10 * 60_000; // the hub itself refreshes parcels every 2 hours
 
 export const parcelsRequest = shared<Parcel[]>(() => fetchParcels());
 

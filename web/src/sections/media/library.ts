@@ -183,3 +183,6 @@ export function useHoldMedia(): void {
   seriesStore.useHold();
   streamingStore.useHold();
 }
+
+/** Said over library data the hub has not refreshed. */
+export const LIBRARY_STALE = "This data is out of date.";

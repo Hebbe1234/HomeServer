@@ -20,9 +20,11 @@ export function useNotes(tag: string | null): {
   const [failedTag, setFailedTag] = useState<string | null>(null);
   const load = useCallback(
     (signal: AbortSignal) => {
-      setFailedTag(null);
       return (tag === null ? unfiltered.load() : fetchNotes(tag, signal)).then(
-        (list) => ({ tag, list }),
+        (list) => {
+          if (!signal.aborted) setFailedTag(null);
+          return { tag, list };
+        },
         (error: unknown) => {
           if (!signal.aborted) setFailedTag(tag);
           throw error;

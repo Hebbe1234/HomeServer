@@ -1,7 +1,15 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GUEST_POLL_MS, useGuest, useGuestActive } from "./useGuest";
+import { isPrivateCard } from "../sensitivity";
+import { GUEST_POLL_MS, useGuestActive } from "./useGuest";
+
+/** As the pages read it: guest is on until the hub says otherwise, and private cards are hidden. */
+function useGuest(): { guestOn: boolean; shown: (id: string) => boolean } {
+  const [active] = useGuestActive();
+  const guestOn = active ?? true;
+  return { guestOn, shown: (id) => !(guestOn && isPrivateCard(id)) };
+}
 
 afterEach(() => vi.unstubAllGlobals());
 

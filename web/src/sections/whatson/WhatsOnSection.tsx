@@ -8,7 +8,7 @@ import { useFilmNight } from "../../hooks/useFilmNight";
 import { usePolled } from "../../hooks/usePolled";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { whatsOnRequest } from "./request";
+import { whatsOnRequest, WHATS_ON_POLL_MS } from "./request";
 import {
   buildComingUp,
   buildLayout,
@@ -184,8 +184,6 @@ function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date }) {
   );
 }
 
-const POLL_MS = 30 * 60_000; // programmes change slowly
-
 /** Polls for itself, so only the full view asks for film night ideas. */
 function FilmNightNote({ now }: { now: Date }) {
   return <FilmNightCard filmNight={useFilmNight()} now={now} />;
@@ -239,7 +237,7 @@ function Mini({ data }: ViewProps<WhatsOn>) {
 
 export default defineSection<WhatsOn>({
   use: () => {
-    const data = usePolled(whatsOnRequest.load, POLL_MS);
+    const data = usePolled(whatsOnRequest.load, WHATS_ON_POLL_MS);
     return { data, relevant: data !== null && data.events.length > 0 };
   },
   Mini,

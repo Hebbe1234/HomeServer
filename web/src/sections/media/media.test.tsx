@@ -10,13 +10,14 @@ import { showSections } from "../showSections";
 import { calls, docOf, fakeHub, hubDoc, json, place, renderWith, settle, type Handler } from "../testHub";
 import type { View } from "../types";
 import { catalog } from "../catalog";
+import { loadSections } from "../loadSections";
 import { mediaCatalog } from "./catalog";
 import { MEDIA_POLL_MS } from "./library";
 import MediaScreen from "./MediaScreen";
-import { loadMedia } from "./testMedia";
 
-// Fetched once before, so that no test waits for the section code on a busy machine.
-beforeAll(loadMedia, 30_000);
+// Fetched once before, so that no test waits for the section code on a busy machine: every section,
+// as some tests draw the whole app.
+beforeAll(loadSections, 60_000);
 afterEach(() => {
   cleanup();
   resetAnswered();

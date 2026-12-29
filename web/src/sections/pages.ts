@@ -22,12 +22,10 @@ export interface BuiltinPage {
   href: string;
   /** Whether the front page links to it by default. */
   button: boolean;
-  /** Whether sections can be arranged on it. */
-  movable: boolean;
 }
 
-const topic = (id: string, label: string): BuiltinPage => ({ id, label, href: topicHref(id), button: true, movable: true });
-const fixed = (id: string, label: string, href: string): BuiltinPage => ({ id, label, href, button: false, movable: false });
+const topic = (id: string, label: string): BuiltinPage => ({ id, label, href: topicHref(id), button: true });
+const fixed = (id: string, label: string, href: string): BuiltinPage => ({ id, label, href, button: false });
 const source = (id: string, label: string): BuiltinPage => fixed(id, label, sourceHref(id));
 
 /** Every page with a fixed address, except the front page. */
@@ -36,35 +34,35 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
   topic("outdoors", "Outdoors"),
   topic("me", "Me"),
   topic("upkeep", "Housekeeping"),
-  { ...fixed("media", "Media", MEDIA_HREF), button: true, movable: true },
-  { ...source("github", "Dev"), movable: true },
-  { ...fixed("media-storage", "Media storage", MEDIA_STORAGE_HREF), movable: true },
-  { ...fixed("admin", "Admin", ADMIN_HREF), movable: true },
-  { ...fixed("backlog", "Backlog", BACKLOG_HREF), movable: true },
-  { ...fixed("access", "Access", ACCESS_HREF), movable: true },
-  { ...fixed("triage", "Triage", TRIAGE_HREF), movable: true },
-  { ...fixed("inbox", "Inbox", INBOX_HREF), movable: true },
-  { ...fixed("away", "Night shift", AWAY_HREF), movable: true },
-  { ...fixed("away-details", "While you were away", AWAY_DETAILS_HREF), movable: true },
-  { ...fixed("edition", "Edition", EDITION_HREF), movable: true },
-  { ...fixed("meals", "Meals", MEALS_HREF), movable: true },
-  { ...fixed("shipped", "Shipped", SHIPPED_HREF), movable: true },
-  { ...fixed("engine", "Engine room", ENGINE_HREF), movable: true },
-  { ...fixed("parcels", "Parcels", "#/parcels"), movable: true },
-  { ...source("instapaper", "Instapaper"), movable: true },
-  { ...source("ynab", "YNAB"), movable: true },
-  { ...source("network", "Network"), movable: true },
-  { ...source("weather", "Weather"), movable: true },
-  { ...source("whats_on", "What's on"), movable: true },
-  { ...source("goals", "Goals"), movable: true },
-  { ...source("trips", "Trips"), movable: true },
-  { ...source("notes", "Notes"), movable: true },
-  { ...source("gaps", "Data completeness"), movable: true },
-  { ...source("standing-orders", "Standing orders"), movable: true },
-  { ...source("library", "Library"), movable: true },
-  { ...source("storygraph", "Books"), movable: true },
+  { ...fixed("media", "Media", MEDIA_HREF), button: true },
+  source("github", "Dev"),
+  fixed("media-storage", "Media storage", MEDIA_STORAGE_HREF),
+  fixed("admin", "Admin", ADMIN_HREF),
+  fixed("backlog", "Backlog", BACKLOG_HREF),
+  fixed("access", "Access", ACCESS_HREF),
+  fixed("triage", "Triage", TRIAGE_HREF),
+  fixed("inbox", "Inbox", INBOX_HREF),
+  fixed("away", "Night shift", AWAY_HREF),
+  fixed("away-details", "While you were away", AWAY_DETAILS_HREF),
+  fixed("edition", "Edition", EDITION_HREF),
+  fixed("meals", "Meals", MEALS_HREF),
+  fixed("shipped", "Shipped", SHIPPED_HREF),
+  fixed("engine", "Engine room", ENGINE_HREF),
+  fixed("parcels", "Parcels", "#/parcels"),
+  source("instapaper", "Instapaper"),
+  source("ynab", "YNAB"),
+  source("network", "Network"),
+  source("weather", "Weather"),
+  source("whats_on", "What's on"),
+  source("goals", "Goals"),
+  source("trips", "Trips"),
+  source("notes", "Notes"),
+  source("gaps", "Data completeness"),
+  source("standing-orders", "Standing orders"),
+  source("library", "Library"),
+  source("storygraph", "Books"),
   // The Person page has no address of its own: #/p/<name>.
-  { ...fixed("person", "Person", "#/"), movable: true },
+  fixed("person", "Person", "#/"),
 ];
 
 export function pageHref(id: string): string {

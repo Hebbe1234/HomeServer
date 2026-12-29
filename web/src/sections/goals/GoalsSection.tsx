@@ -3,9 +3,7 @@ import type { GoalProgress, GoalStatus } from "../../api/goals";
 import { usePolled } from "../../hooks/usePolled";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { goalsRequest } from "./request";
-
-const GOALS_POLL_MS = 10 * 60_000;
+import { goalsRequest, GOALS_POLL_MS } from "./request";
 
 const STATUS_WORD: Record<GoalStatus, string> = {
   ahead: "ahead",

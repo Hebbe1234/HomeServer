@@ -2345,10 +2345,6 @@ body {
   color: var(--muted);
 }
 
-.films-rewatch {
-  margin-left: 0.6em;
-}
-
 /* Task graveyard card: one quiet row until opened, same paper look as the brief. */
 .graveyard {
   border-bottom: 1px solid var(--rule);
@@ -2547,7 +2543,6 @@ body {
   padding: 0.25rem 0;
 }
 
-.night-shift-toggle,
 .night-shift-dismiss {
   appearance: none;
   background: none;
@@ -2558,20 +2553,6 @@ body {
   min-height: var(--touch);
   padding: 0;
   text-align: left;
-}
-
-.night-shift-toggle {
-  font-family: var(--serif);
-  width: 100%;
-}
-
-.night-shift-group-title {
-  margin: 0.5rem 0 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: normal;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .night-shift-list {
@@ -4881,37 +4862,6 @@ a.arr-btn {
   padding: 0.3em 0;
   border-top: 1px dashed var(--rule);
   border-bottom: 1px dashed var(--rule);
-}
-
-.arr-other {
-  margin-top: 2.5rem;
-  border-top: 1px solid var(--rule);
-  color: var(--muted);
-  font-size: 0.9em;
-}
-
-.arr-other-list {
-  padding: 0;
-  list-style: none;
-}
-
-.arr-other-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  border-bottom: 1px solid var(--rule);
-}
-
-.arr-other-list li > * {
-  margin-right: 1em;
-}
-
-.arr-other-name {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 11em;
-  min-height: var(--touch);
-  color: var(--ink);
 }
 
 .arr-panel {

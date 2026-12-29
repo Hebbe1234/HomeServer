@@ -2,7 +2,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_DAY_OFFSET } from "../components/DayNav";
+import { MAX_DAY_OFFSET } from "../format";
 import { PageData, useDay, useSectionGuest, useSectionNow, useTodayData } from "./PageData";
 import { fakeHub, json, settle, today } from "./testHub";
 

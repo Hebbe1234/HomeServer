@@ -2,12 +2,11 @@ import { useId } from "react";
 
 import type { Library, Reservation } from "../../api/library";
 import { usePolled } from "../../hooks/usePolled";
-import { LIBRARY_POLL_MS } from "../../hooks/useLibrary";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { LibraryHeader } from "./LibraryHeader";
 import { plural, weekdayDate } from "./words";
-import { libraryRequest } from "./useLibraryPage";
+import { LIBRARY_POLL_MS, libraryRequest } from "./useLibraryPage";
 
 interface Data {
   library: Library;

@@ -11,6 +11,8 @@ export interface PersonData {
   card: PersonCard | null;
   /** Placed away from the Person page: it says whose card it shows, and lets the owner change that. */
   placed: boolean;
+  /** The hub could not be asked about the chosen person, and never could. */
+  failed?: boolean;
 }
 
 interface Part {
@@ -40,8 +42,16 @@ function Change() {
 /** A section about one person: it asks which one when it is not on the Person page and none was chosen. */
 export function personSection(part: Part): AnySection {
   const Body = part.Body;
-  function Full({ data: { name, card, placed } }: ViewProps<PersonData>) {
+  function Full({ data: { name, card, placed, failed } }: ViewProps<PersonData>) {
     if (name === null) return <AskPerson />;
+    if (card === null && failed) {
+      return (
+        <div className="person-card">
+          <p className="source-error">Could not reach {name}</p>
+          <Change />
+        </div>
+      );
+    }
     if (card === null) {
       return (
         <div className="person-card">
@@ -61,12 +71,12 @@ export function personSection(part: Part): AnySection {
       </div>
     );
   }
-  function Mini({ data: { name, card, placed } }: ViewProps<PersonData>) {
+  function Mini({ data: { name, card, placed, failed } }: ViewProps<PersonData>) {
     const lines =
       name === null
         ? ["Choose a person"]
         : card === null
-          ? [`I do not know ${name}`]
+          ? [failed ? `Could not reach ${name}` : `I do not know ${name}`]
           : [card.name, ...(part.has(card) ? part.lines(card) : [part.none])].slice(0, 3);
     return (
       <section className="mini-section" aria-label={part.title}>
@@ -88,10 +98,10 @@ export function personSection(part: Part): AnySection {
       // Without a chosen person the section asks.
       if (name === null) return { data: { name, card, placed }, relevant: true };
       // A chosen one can always be changed away from the Person page, also when the hub does not know it.
-      const unknown = !loading && !failed && card === null;
+      const nothing = !loading && card === null;
       const known = card !== null && (placed || part.has(card));
-      const relevant = known || (placed && unknown);
-      return { data: card || relevant ? { name, card, placed } : null, relevant, showWhenAlways: true };
+      const relevant = known || (placed && nothing);
+      return { data: card || relevant ? { name, card, placed, failed } : null, relevant, showWhenAlways: true };
     },
     Mini,
     Medium: Full,

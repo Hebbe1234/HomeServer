@@ -106,7 +106,7 @@ describe("the promises section", () => {
     });
     await renderWith(ordersCatalog, <LayoutPage id="standing-orders" notice={<OrdersNotice />} />);
     await settle();
-    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing to show while guest mode is on/)).toBeInTheDocument();
     expect(screen.queryByText("Laundry timer")).toBeNull();
     expect(calls(hub, "/standing-orders")).toBe(0);
   });

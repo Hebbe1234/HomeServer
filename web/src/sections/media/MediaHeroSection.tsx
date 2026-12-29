@@ -2,9 +2,9 @@ import type { MediaItem } from "../../api/media";
 import { MediaHero } from "../../components/media/MediaHero";
 import { defineSection, type ViewProps } from "../types";
 import { useMediaFilter, isFiltering } from "./filters";
-import { useMedia } from "./library";
+import { useMedia, LIBRARY_STALE } from "./library";
 import { MediaBox } from "./MediaBox";
-import { LIBRARY_STALE, Mini, MoreLink, OUT_OF_DATE, Stale } from "./rows";
+import { Mini, MoreLink, OUT_OF_DATE, Stale } from "./rows";
 
 interface Data {
   hero: MediaItem | null;

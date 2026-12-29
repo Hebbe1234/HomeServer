@@ -70,8 +70,8 @@ describe("the section catalog", () => {
     ]);
   });
 
-  it("has no default place outside the front page and the movable pages", () => {
-    const areas = new Set(["front:side", "front:main", ...BUILTIN_PAGES.filter((p) => p.movable).map((p) => p.id)]);
+  it("has no default place outside the front page and the built-in pages", () => {
+    const areas = new Set(["front:side", "front:main", ...BUILTIN_PAGES.map((p) => p.id)]);
     for (const m of catalog) if (m.area !== null) expect(areas, m.id).toContain(m.area);
   });
 

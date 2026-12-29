@@ -1,7 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 
+import { heard, SILENCE, type Heard } from "../shared";
+
 const DAY_POLL_MS = 5_000;
-const NIGHT_POLL_MS = 15_000;
+export const NIGHT_POLL_MS = 15_000;
 /** Anywhere but the engine page: these views can stay open on a home page for weeks. */
 const AWAY_POLL_MS = 60_000;
 
@@ -10,17 +12,14 @@ export function isNight(now: Date): boolean {
   return now.getHours() < 6;
 }
 
-export interface Polled<S> {
-  value: S | null;
-  failed: boolean;
-}
+export type Polled<S> = Heard<S>;
 
 /**
  * One poll for every view that reads the same engine data: fast while one of them is on the engine
  * page, once a minute otherwise, paused while the tab is hidden, and forgotten with the last view.
  */
 export function poller<T, S>(request: () => Promise<T>, reduce: (old: S | null, answer: T) => S) {
-  let state: Polled<S> = { value: null, failed: false };
+  let state: Polled<S> = SILENCE;
   const listeners = new Set<() => void>();
   let users = 0;
   let own = 0;
@@ -53,8 +52,9 @@ export function poller<T, S>(request: () => Promise<T>, reduce: (old: S | null, 
       schedule();
     };
     request().then(
-      (answer) => settle(() => ({ value: reduce(state.value, answer), failed: false })),
-      () => settle(() => ({ value: state.value, failed: true })),
+      // Unlike a listener of shared(), a view here is told "failed" only while the latest request did.
+      (answer) => settle(() => ({ ...heard(state, true, reduce(state.value, answer)), failed: false })),
+      () => settle(() => heard(state, false)),
     );
   };
   const onVisible = () => {
@@ -74,7 +74,7 @@ export function poller<T, S>(request: () => Promise<T>, reduce: (old: S | null, 
       stop();
       flight = 0;
       document.removeEventListener("visibilitychange", onVisible);
-      publish({ value: null, failed: false });
+      publish(SILENCE);
     };
   };
 

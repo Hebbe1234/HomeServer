@@ -29,8 +29,8 @@ export const weekRequest = shared<MealsWeek>(() =>
  * empty week. It asks nothing itself.
  */
 export function useWeekOutcome(current: string) {
-  const { value, failed } = weekRequest.useOutcome();
-  if (value === null || value.week === current) return { value, failed };
+  const outcome = weekRequest.useOutcome();
+  if (outcome.value === null || outcome.value.week === current) return outcome;
   return { value: null, failed: lastFailed };
 }
 

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import { applyPrefs } from "../../api/nightShiftPrefs";
-import { plural } from "../../components/NightShiftCard";
 import { AWAY_HREF } from "../../route";
 import { LayoutPage } from "../LayoutPage";
 import { useSectionGuest } from "../PageData";
@@ -31,7 +30,7 @@ function Totals() {
   return (
     <p className="adm-sub">
       <a href={AWAY_HREF}>Choose what to show</a>
-      {all && ` · ${fmt(all.newRecords.reduce((a, n) => a + n.count, 0))} ${plural(2, "record")} in total`}
+      {all && ` · ${fmt(all.newRecords.reduce((a, n) => a + n.count, 0))} records in total`}
     </p>
   );
 }

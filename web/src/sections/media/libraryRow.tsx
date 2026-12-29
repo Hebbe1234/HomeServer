@@ -4,9 +4,9 @@ import { MediaRow } from "../../components/media/MediaRow";
 import { defineSection, type ViewProps } from "../types";
 import { useTitleDialog } from "./dialogs";
 import { useHidden } from "./filters";
-import { useLocal } from "./library";
+import { useLocal, LIBRARY_STALE } from "./library";
 import { MediaBox } from "./MediaBox";
-import { FEW, LIBRARY_STALE, Mini, MoreLink, OUT_OF_DATE, plural, Stale } from "./rows";
+import { FEW, Mini, MoreLink, OUT_OF_DATE, plural, Stale } from "./rows";
 
 interface Data {
   /** The finder hides the row. */

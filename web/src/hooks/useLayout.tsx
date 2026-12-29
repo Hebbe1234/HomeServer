@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 
 import { fetchLayout, LayoutConflictError, parseDoc, saveLayout, undoLayout, type HubLayout } from "../api/layout";
 import { defaultLayout, mergeLayout, type AreaId, type LayoutDoc, type PageEntry } from "../sections/layout";
-import { BUILTIN_PAGES } from "../sections/pages";
 import type { SectionMeta } from "../sections/types";
 import { usePolled } from "./usePolled";
 
@@ -226,9 +225,8 @@ export function placementsIn(doc: LayoutDoc, area: AreaId) {
   return Object.prototype.hasOwnProperty.call(doc.areas, area) ? (doc.areas[area] ?? []) : [];
 }
 
-/** A page a guest would find empty: sections can be arranged on it, it has some, and all are private. */
+/** A page a guest would find empty: it has sections, and all are private. */
 export function emptyForGuest(doc: LayoutDoc, catalog: SectionMeta[], page: PageEntry): boolean {
-  if (!page.custom && !BUILTIN_PAGES.find((p) => p.id === page.id)?.movable) return false;
   const placed = placementsIn(doc, page.id).flatMap((p) => catalog.find((m) => m.id === p.section) ?? []);
   return placed.length > 0 && placed.every((m) => m.private);
 }

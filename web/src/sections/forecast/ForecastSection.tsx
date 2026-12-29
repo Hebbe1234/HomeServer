@@ -1,9 +1,7 @@
 import type { ForecastSkill, VariableSkill } from "../../api/forecastSkill";
 import { usePolled } from "../../hooks/usePolled";
 import { defineSection, type ViewProps } from "../types";
-import { skillRequest } from "./request";
-
-const POLL_MS = 6 * 60 * 60_000; // the report card changes once a day
+import { skillRequest, SKILL_POLL_MS } from "./request";
 
 const MODEL_NAMES: Record<string, string> = {
   best_match: "Best match",
@@ -77,7 +75,7 @@ function Mini({ data }: ViewProps<ForecastSkill>) {
 
 export default defineSection<ForecastSkill>({
   use: () => {
-    const data = usePolled(skillRequest.load, POLL_MS);
+    const data = usePolled(skillRequest.load, SKILL_POLL_MS);
     return { data, relevant: data !== null && data.enough_data && data.variables.length > 0 };
   },
   Mini,

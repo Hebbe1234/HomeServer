@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { docOf, fake, place } from "../sections/testHub";
-import { docIndex, dropIndex, edgeScroll, itemsIn, matches, pageColumns } from "./model";
+import { docIndex, dropIndex, edgeScroll, itemsIn, matches, columnsOf } from "./model";
 
 const catalog = [fake("a"), fake("b"), fake("c"), fake("d")];
 
@@ -50,13 +50,13 @@ describe("columns", () => {
     expect(itemsIn(doc, "front:main", catalog).map((i) => i.meta.id)).toEqual(["a"]);
   });
 
-  it("puts sections that are only on pages this build lacks under Not shown", () => {
+  it("counts a page saved by a newer build as a column, so its sections are not under Not shown", () => {
     const withUnknown = {
       ...doc,
       pages: [...doc.pages, { id: "c-new-build", label: "Later", button: true, custom: false }],
     };
-    expect(pageColumns(withUnknown).map((p) => p.id)).toEqual(["home"]);
-    expect(itemsIn(withUnknown, null, catalog).map((i) => i.meta.id)).toEqual(["b", "d"]);
+    expect(columnsOf(withUnknown).map((c) => c.label)).toContain("Later");
+    expect(itemsIn(withUnknown, null, catalog).map((i) => i.meta.id)).toEqual(["d"]);
   });
 
   it("matches on label and id", () => {

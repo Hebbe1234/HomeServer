@@ -1,10 +1,11 @@
 import { fetchCircleLine } from "../../api/circle";
 import { CircleNote } from "../../components/CircleNote";
-import { CIRCLE_POLL_MS } from "../../hooks/useCircle";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
+
+const CIRCLE_POLL_MS = 60 * 60_000;
 
 interface Data {
   line: string | null;

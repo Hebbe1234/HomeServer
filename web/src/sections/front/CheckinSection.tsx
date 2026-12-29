@@ -1,11 +1,12 @@
 import { fetchCheckins, saveCheckin, type CheckinInput, type Checkins } from "../../api/checkin";
 import { CheckinNote } from "../../components/CheckinNote";
 import { isoDate } from "../../format";
-import { CHECKIN_POLL_MS } from "../../hooks/useCheckins";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
 import { useDay, useSectionNow, useTodayData } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
+
+const CHECKIN_POLL_MS = 10 * 60_000;
 
 interface Data {
   today: Checkins["today"];

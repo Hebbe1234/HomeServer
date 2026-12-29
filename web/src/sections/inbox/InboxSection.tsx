@@ -11,9 +11,8 @@ import { useCopies } from "../home/copies";
 import { usePageArea, useSectionNow } from "../PageData";
 import { cut } from "../text";
 import { defineSection, type ViewProps } from "../types";
-import { inboxRequest } from "./request";
+import { inboxRequest, INBOX_POLL_MS } from "./request";
 
-const POLL_MS = 5 * 60_000;
 const ID = "inbox-queue";
 const MINI_TEXT = 60;
 /** A key acts only on an item that has been on screen this long. */
@@ -209,7 +208,7 @@ function Mini({ data: { items } }: ViewProps<Data>) {
 
 export default defineSection<Data>({
   use: () => {
-    const { value, refetch } = usePolledWithRefetch(inboxRequest.load, POLL_MS);
+    const { value, refetch } = usePolledWithRefetch(inboxRequest.load, INBOX_POLL_MS);
     const copies = useCopies(ID, refetch);
     const [handled, answer] = useAnswered("inbox-handled");
     const changed = useCallback(

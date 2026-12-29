@@ -22,7 +22,6 @@ export function Stale({ when, text }: { when: boolean; text: string }) {
 export const OUT_OF_DATE = "Out of date";
 
 export const FILMS_STALE = "Your film lists are out of date.";
-export const LIBRARY_STALE = "This data is out of date.";
 
 export function MoreLink({ children, href = MEDIA_HREF }: { children: ReactNode; href?: string }) {
   return (

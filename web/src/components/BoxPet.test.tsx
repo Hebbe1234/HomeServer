@@ -2,7 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Accessory, BoxPetData, PetMood } from "../api/boxPet";
-import { BoxPetCard, BoxPetCompact, BoxPetHubCard, BoxPetSlot } from "./BoxPet";
+import { useBoxPet } from "../hooks/useBoxPet";
+import { BoxPetCard, BoxPetCompact } from "./BoxPet";
 
 const pet = (mood: PetMood, over: Partial<BoxPetData> = {}): BoxPetData => ({
   mood,
@@ -83,6 +84,9 @@ describe("BoxPetCard", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+const BoxPetSlot = () => <BoxPetCompact pet={useBoxPet()} />;
+const BoxPetHubCard = () => <BoxPetCard pet={useBoxPet()} />;
 
 describe("loading and failure", () => {
   it("renders nothing while loading and when the fetch fails", async () => {

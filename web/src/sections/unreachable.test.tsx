@@ -1,11 +1,14 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import { registerSourcePages } from "../pages";
 import { clearSourcePages } from "../pages/registry";
-import { fakeHub, json, settle, type Handler } from "./testHub";
+import { loadSections } from "./loadSections";
+import { fakeHub, json, type Handler } from "./testHub";
 
+// The section code is fetched before the tests, so that none of them waits for it on a busy machine.
+beforeAll(loadSections, 60_000);
 afterEach(() => {
   cleanup();
   clearSourcePages();
@@ -19,15 +22,16 @@ async function open(hash: string, handlers: Record<string, Handler> = {}) {
   window.location.hash = hash;
   registerSourcePages();
   render(<App />);
-  for (let i = 0; i < 5; i++) await settle();
 }
 
 async function again() {
   await act(async () => {
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await settle();
 }
+
+// A busy machine can take more than the usual second.
+const WAIT = { timeout: 10_000 };
 
 const down: Handler = () => json({ detail: "down" }, 500);
 
@@ -45,10 +49,10 @@ describe("each page says when it cannot reach the hub", () => {
   it.each(PAGES)("%s", async (hash, label, route, empty, emptyText) => {
     let up = false;
     await open(hash, { [route]: (url) => (up ? json(empty) : down(url)) });
-    expect(screen.getByRole("alert")).toHaveTextContent(`Could not reach ${label}`);
+    expect(await screen.findByRole("alert", {}, WAIT)).toHaveTextContent(`Could not reach ${label}`);
     up = true;
     await again();
-    expect(screen.queryByText(`Could not reach ${label}`)).toBeNull();
-    if (emptyText) expect(screen.getByText(emptyText)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(`Could not reach ${label}`)).toBeNull(), WAIT);
+    if (emptyText) expect(await screen.findByText(emptyText, {}, WAIT)).toBeInTheDocument();
   });
 });
