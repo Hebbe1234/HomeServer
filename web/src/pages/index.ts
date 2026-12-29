@@ -1,6 +1,8 @@
 import { createElement } from "react";
 
 import { DevUnreachable } from "../sections/dev/DevUnreachable";
+import { LibraryNotice } from "../sections/library/LibraryNotice";
+import { YnabNotice } from "../sections/ynab/YnabNotice";
 import { LayoutPage } from "../sections/LayoutPage";
 import GapsPage from "./GapsPage";
 import GoalsPage, { goalsBadgeCount } from "./GoalsPage";
@@ -12,13 +14,16 @@ import StandingOrdersPage from "./StandingOrdersPage";
 import TripsPage from "./TripsPage";
 import WeatherPage from "./WeatherPage";
 import WhatsOnPage from "./WhatsOnPage";
-import YnabPage from "./YnabPage";
 
 /** The Dev page is nothing but sections. */
 const DevPage = () => createElement(LayoutPage, { id: "github", notice: createElement(DevUnreachable) });
 
+const LibraryPage = () => createElement(LayoutPage, { id: "library", notice: createElement(LibraryNotice) });
+const YnabPage = () => createElement(LayoutPage, { id: "ynab", notice: createElement(YnabNotice) });
+
 /** Register every real source page; the badge shows only when the hub reports the source enabled. */
 export function registerSourcePages(): void {
+  registerSourcePage({ id: "library", label: "Library", Page: LibraryPage, entry: "card" });
   registerSourcePage({ id: "github", label: "Dev", Page: DevPage, entry: "badge" });
   registerSourcePage({ id: "instapaper", label: "Instapaper", Page: InstapaperPage, count: instapaperBadgeCount });
   registerSourcePage({ id: "ynab", label: "YNAB", Page: YnabPage });
