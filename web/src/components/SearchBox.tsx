@@ -19,7 +19,8 @@ export function SearchBox() {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      // Two copies can be on one page: the first to take the key keeps it.
+      if (event.key === "/" && !event.defaultPrevented && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         input.current?.focus();
       }
