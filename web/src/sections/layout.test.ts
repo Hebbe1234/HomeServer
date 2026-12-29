@@ -67,7 +67,7 @@ describe("pages", () => {
     ]);
     expect(BUILTIN_PAGES.slice(6).some((p) => p.button)).toBe(false);
     // The pages converted since, in page order.
-    expect(BUILTIN_PAGES.slice(6).filter((p) => p.movable).map((p) => p.id)).toEqual(["parcels"]);
+    expect(BUILTIN_PAGES.slice(6).filter((p) => p.movable).map((p) => p.id)).toEqual(["parcels", "ynab", "library"]);
   });
 
   it("has unique ids the hub accepts, and short labels", () => {

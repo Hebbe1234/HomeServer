@@ -1,8 +1,13 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { formatMoney, type Budget } from "../api/budget";
-import YnabPage from "./YnabPage";
+import { formatMoney, type Budget } from "../../api/budget";
+import { PageData } from "../PageData";
+import { SectionHost } from "../SectionHost";
+import { calls, fakeHub, json, renderWith, settle } from "../testHub";
+import type { View } from "../types";
+import { ynabCatalog } from "./catalog";
+import { YnabNotice } from "./YnabNotice";
 
 function budget(over: Partial<Budget> = {}): Budget {
   return {
@@ -42,22 +47,40 @@ function serve(
   inflation: { line: string | null } = { line: null },
   lumps: { state: string; review_line: string | null } = { state: "no_data", review_line: null },
   subscriptions: unknown = NO_SUBS,
+  extra: Parameters<typeof fakeHub>[0] = {},
 ) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) =>
-      url === "/inflation"
-        ? new Response(JSON.stringify(inflation))
-        : url === "/budget/lumps"
-          ? new Response(JSON.stringify(lumps))
-          : url === "/subscriptions"
-            ? new Response(JSON.stringify(subscriptions))
-            : new Response(JSON.stringify(body), { status }),
-    ),
-  );
+  return fakeHub({
+    "/budget": () => json(body, status),
+    "/inflation": () => json(inflation),
+    "/budget/lumps": () => json(lumps),
+    "/subscriptions": () => json(subscriptions),
+    ...extra,
+  });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const ALL = ynabCatalog.map((m) => m.id);
+
+/** The sections in the order of the default Ynab page, with its notice. */
+async function show(ids: string[] = ALL, view: View = "full", always = false) {
+  const result = await renderWith(
+    ynabCatalog,
+    <PageData needsToday={false}>
+      <YnabNotice />
+      {ids.map((id, i) => (
+        <SectionHost key={`${id}-${i}`} meta={ynabCatalog.find((m) => m.id === id)!} view={view} always={always} />
+      ))}
+    </PageData>,
+  );
+  // The first load of a section's code takes a few turns longer.
+  await settle();
+  await settle();
+  return result;
+}
 
 describe("formatMoney", () => {
   it("formats for da-DK with the budget currency", () => {
@@ -67,10 +90,10 @@ describe("formatMoney", () => {
   });
 });
 
-describe("YnabPage", () => {
+describe("the YNAB sections", () => {
   it("shows month progress, groups, accounts and upcoming", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByText("Day 15 of 30")).toBeInTheDocument();
     expect(screen.getByText(/Spent/)).toBeInTheDocument();
     expect(screen.getByText("Bills")).toBeInTheDocument();
@@ -82,13 +105,13 @@ describe("YnabPage", () => {
   it("shows the personal inflation line from the hub when there is one", async () => {
     const line = "Your prices rose 3.2% over 12 months; the headline says 1.9%. Food +6.1% is why.";
     serve(budget(), 200, { line });
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByLabelText("Personal inflation")).toHaveTextContent(line);
   });
 
   it("shows no inflation line without data", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show();
     await screen.findByText("Day 15 of 30");
     expect(screen.queryByLabelText("Personal inflation")).not.toBeInTheDocument();
   });
@@ -96,19 +119,19 @@ describe("YnabPage", () => {
   it("shows the lumpy-month line when the hub has one", async () => {
     const review_line = "Næste store udgiftsmåned: marts ca. 2 520 kr (Insurance); læg ca. 630 kr/md til side";
     serve(budget(), 200, { line: null }, { state: "ok", review_line });
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByLabelText("Lumpy months")).toHaveTextContent(review_line);
   });
 
   it("hides the lumpy-month line on insufficient history or when no month is lumpy", async () => {
     serve(budget(), 200, { line: null }, { state: "insufficient_history", review_line: "stale text" });
-    const { unmount } = render(<YnabPage />);
+    await show();
     await screen.findByText("Day 15 of 30");
     expect(screen.queryByLabelText("Lumpy months")).not.toBeInTheDocument();
-    unmount();
+    cleanup();
 
     serve(budget(), 200, { line: null }, { state: "ok", review_line: null });
-    render(<YnabPage />);
+    await show();
     await screen.findByText("Day 15 of 30");
     expect(screen.queryByLabelText("Lumpy months")).not.toBeInTheDocument();
   });
@@ -142,7 +165,7 @@ describe("YnabPage", () => {
       monthly_total: 165,
       line: "2 subscriptions cost about 165 kr a month.",
     });
-    render(<YnabPage />);
+    await show();
     const card = await screen.findByLabelText("Subscriptions");
     expect(await within(card).findByText("Netflix")).toBeInTheDocument();
     expect(card).toHaveTextContent(/price up from/);
@@ -152,14 +175,14 @@ describe("YnabPage", () => {
 
   it("renders the subscriptions card empty state", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show(ALL, "full", true);
     const card = await screen.findByLabelText("Subscriptions");
     expect(card).toHaveTextContent("No subscriptions found");
   });
 
   it("shows a hero with the total left to spend", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show();
     const hero = await screen.findByLabelText("Left to spend");
     expect(hero).toHaveTextContent(formatMoney(400, "DKK").replace(/\s/g, " "));
   });
@@ -180,7 +203,7 @@ describe("YnabPage", () => {
         ],
       }),
     );
-    render(<YnabPage />);
+    await show();
     const hero = await screen.findByLabelText("Left to spend");
     expect(hero).toHaveTextContent(formatMoney(400, "DKK").replace(/\s/g, " "));
     expect(screen.getByText("Opsparing")).toBeInTheDocument();
@@ -188,7 +211,7 @@ describe("YnabPage", () => {
 
   it("shows a per-category progress bar, in the accent colour when overspent", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show();
     const power = (await screen.findByText("Power")).closest("li");
     expect(power?.querySelector(".goal-bar")).toHaveClass("goal-behind");
     expect((await screen.findByText("Rent")).closest("li")?.querySelector(".goal-bar")).not.toHaveClass("goal-behind");
@@ -207,7 +230,7 @@ describe("YnabPage", () => {
         ],
       }),
     );
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByLabelText("Accounts total")).toHaveTextContent(/1\.500/);
     expect(within(screen.getByLabelText("Upcoming")).getByText(/Subscriptions/).closest("li")).toHaveClass("ynab-out");
     expect(screen.getByText(/Salary/).closest("li")).toHaveClass("ynab-in");
@@ -215,7 +238,7 @@ describe("YnabPage", () => {
 
   it("marks overspent categories only", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show();
     const power = (await screen.findByText("Power")).closest("li");
     expect(power).toHaveClass("ynab-over");
     expect(screen.getByText("Rent").closest("li")).not.toHaveClass("ynab-over");
@@ -223,34 +246,27 @@ describe("YnabPage", () => {
 
   it("renders the empty state without data", async () => {
     serve(budget({ groups: [], accounts: [], scheduled: [], as_of: null, stale: true, spent_share: null }));
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByText("No budget data yet")).toBeInTheDocument();
   });
 
   it("shows empty notes for accounts and nothing scheduled", async () => {
     serve(budget({ accounts: [], scheduled: [] }));
-    render(<YnabPage />);
+    await show(ALL, "full", true);
     expect(await screen.findByText("No accounts")).toBeInTheDocument();
     expect(screen.getByText("Nothing scheduled")).toBeInTheDocument();
   });
 
   it("shows the error state when the hub fails", async () => {
     serve({}, 500);
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByText(/could not|unavailable|error/i)).toBeInTheDocument();
   });
 });
 
-describe("YnabPage cooling-off drawer", () => {
+describe("the cooling-off drawer section", () => {
   function serveBoth(drawer: unknown) {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        url.startsWith("/cooling-off")
-          ? new Response(JSON.stringify(drawer), { status: 200 })
-          : new Response(JSON.stringify(budget()), { status: 200 }),
-      ),
-    );
+    serve(budget(), 200, undefined, undefined, undefined, { "/cooling-off": () => json(drawer) });
   }
 
   it("shows the open drawer with days left and the saved total", async () => {
@@ -262,14 +278,14 @@ describe("YnabPage cooling-off drawer", () => {
       open: [{ id: 1, name: "Kindle", price: 1099, link: null, decide_on: iso, due: false, outcome: null }],
       decided: [],
     });
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByText("Kindle · 5 days left")).toBeInTheDocument();
     expect(screen.getByLabelText("Saved by waiting")).toBeInTheDocument();
   });
 
   it("puts the drawer above the category groups so adding does not need a long scroll", async () => {
     serveBoth({ cooling_off_days: 14, saved_total: 0, open: [], decided: [] });
-    render(<YnabPage />);
+    await show();
     const drawer = await screen.findByLabelText("Cooling-off drawer");
     const group = screen.getAllByRole("region").find((r) => r.getAttribute("aria-label") === "Accounts");
     expect(group).toBeDefined();
@@ -278,8 +294,83 @@ describe("YnabPage cooling-off drawer", () => {
 
   it("leaves the section out when the hub has no drawer", async () => {
     serve(budget());
-    render(<YnabPage />);
+    await show();
     expect(await screen.findByText("Day 15 of 30")).toBeInTheDocument();
     expect(screen.queryByLabelText("Cooling-off drawer")).toBeNull();
+  });
+});
+
+describe("the views", () => {
+  it("draws a mini view of a few lines for every section", async () => {
+    serve(
+      budget(),
+      200,
+      { line: "Prices rose 3.2%." },
+      { state: "ok", review_line: "Næste store udgiftsmåned: marts" },
+      { items: [{ payee: "Netflix", cadence: "monthly", amount: 149, next_charge: "2026-11-28", price_changed: true, previous_amount: 129, last_used: "unknown", unused_days: null, not_used_in_60_days: false }], monthly_total: 149, line: null },
+      { "/cooling-off": () => json({ cooling_off_days: 14, saved_total: 300, open: [], decided: [] }) },
+    );
+    await show(ALL, "mini");
+    expect(screen.getByRole("region", { name: "Left to spend" })).toHaveTextContent("Day 15 of 30");
+    expect(screen.getByRole("region", { name: "Cooling-off drawer" })).toHaveTextContent("Nothing in the drawer");
+    expect(screen.getByRole("region", { name: "Money notes" })).toHaveTextContent("Prices rose 3.2%.");
+    expect(screen.getByRole("region", { name: "Budget groups" })).toHaveTextContent("1 overspent: Power");
+    expect(screen.getByRole("region", { name: "Accounts" })).toHaveTextContent("1 accounts");
+    expect(screen.getByRole("region", { name: "Next 14 days" })).toHaveTextContent("1 scheduled");
+    expect(screen.getByRole("region", { name: "Subscriptions" })).toHaveTextContent("A price went up");
+    for (const region of screen.getAllByRole("region")) {
+      expect(region.querySelectorAll(".mini-line").length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("draws the medium view like the full one", async () => {
+    serve(budget());
+    await show(ALL, "medium");
+    expect(screen.getByLabelText("Left to spend")).toBeInTheDocument();
+    expect(screen.getByText("Rent")).toBeInTheDocument();
+  });
+
+  it("asks the hub once for the budget, however many sections read it", async () => {
+    const hub = serve(budget());
+    await show();
+    expect(calls(hub, "/budget")).toBe(1);
+  });
+
+  it("draws nothing without data, and the page says so", async () => {
+    serve(budget({ groups: [], accounts: [], scheduled: [], as_of: null, stale: true, spent_share: null }));
+    for (const view of ["mini", "medium", "full"] as const) {
+      const { container } = await show(ALL.filter((id) => id !== "ynab-subscriptions" && id !== "ynab-wishes"), view);
+      expect(container.querySelector(".slot")).toBeNull();
+      expect(screen.getByText("No budget data yet")).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("draws nothing and the page says so when the hub fails", async () => {
+    serve({}, 500, undefined, undefined, undefined, {
+      "/inflation": () => json({}, 500),
+      "/budget/lumps": () => json({}, 500),
+      "/subscriptions": () => json({}, 500),
+    });
+    for (const view of ["mini", "medium", "full"] as const) {
+      const { container } = await show(ALL, view);
+      expect(container.querySelector(".slot")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not reach YNAB");
+      cleanup();
+    }
+  });
+
+  it("is private: every section is listed so, and a guest sees none of it", async () => {
+    expect(ynabCatalog.every((m) => m.private)).toBe(true);
+    expect(ynabCatalog.every((m) => m.area === "ynab")).toBe(true);
+  });
+
+  it("has no fixed element ids", async () => {
+    serve(budget());
+    const { container } = await show([...ALL, "ynab-left"]);
+    const ids = [...container.querySelectorAll("[id]")].map((e) => e.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.some((id) => id.startsWith("ynab"))).toBe(false);
   });
 });

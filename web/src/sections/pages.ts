@@ -52,7 +52,7 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
   fixed("engine", "Engine room", ENGINE_HREF),
   { ...fixed("parcels", "Parcels", "#/parcels"), movable: true },
   source("instapaper", "Instapaper"),
-  source("ynab", "YNAB"),
+  { ...source("ynab", "YNAB"), movable: true },
   source("network", "Network"),
   source("weather", "Weather"),
   source("whats_on", "What's on"),
@@ -61,7 +61,7 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
   source("notes", "Notes"),
   source("gaps", "Data completeness"),
   source("standing-orders", "Standing orders"),
-  source("library", "Library"),
+  { ...source("library", "Library"), movable: true },
   source("storygraph", "Books"),
 ];
 
