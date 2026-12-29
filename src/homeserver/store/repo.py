@@ -60,6 +60,9 @@ from homeserver.store.models import (
     SourceRunRow,
     SourceStatusRow,
     TasteDecisionRow,
+    TripBookingRow,
+    TripPackItemRow,
+    TripRow,
     TripwireRow,
     TripwireSampleRow,
     UiCardRetiredRow,
@@ -277,6 +280,39 @@ class GiftIdea:
 
 
 @dataclass(frozen=True)
+class Trip:
+    id: int
+    name: str
+    destination: str
+    lat: float | None
+    lon: float | None
+    start_date: date
+    end_date: date
+    note: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class TripBooking:
+    id: int
+    trip_id: int
+    kind: str
+    title: str
+    reference: str | None
+    starts_at: datetime | None
+    note: str | None
+
+
+@dataclass(frozen=True)
+class TripPackItem:
+    id: int
+    trip_id: int
+    text: str
+    packed: bool
+    position: int
+
+
+@dataclass(frozen=True)
 class Goal:
     id: int
     name: str
@@ -416,6 +452,30 @@ def _cooling(row: CoolingItemRow) -> CoolingItem:
         row.decided_at,
         row.snoozed_count,
     )
+
+
+def _trip(row: TripRow) -> Trip:
+    return Trip(
+        row.id,
+        row.name,
+        row.destination,
+        row.lat,
+        row.lon,
+        row.start_date,
+        row.end_date,
+        row.note,
+        row.created_at,
+    )
+
+
+def _trip_booking(row: TripBookingRow) -> TripBooking:
+    return TripBooking(
+        row.id, row.trip_id, row.kind, row.title, row.reference, row.starts_at, row.note
+    )
+
+
+def _trip_pack_item(row: TripPackItemRow) -> TripPackItem:
+    return TripPackItem(row.id, row.trip_id, row.text, row.packed, row.position)
 
 
 def _gift(row: GiftIdeaRow) -> GiftIdea:
@@ -1275,6 +1335,161 @@ class Repository:
             select(GoalEntryRow).where(GoalEntryRow.goal_id == goal_id).order_by(GoalEntryRow.id)
         )
         return [_goal_entry(r) for r in rows]
+
+    def add_trip(
+        self,
+        name: str,
+        destination: str,
+        start_date: date,
+        end_date: date,
+        note: str | None,
+        pack_items: Sequence[str],
+        at: datetime,
+    ) -> Trip:
+        name, destination = name.strip(), destination.strip()
+        if not name or not destination:
+            raise ValueError("name and destination must not be empty")
+        if end_date < start_date:
+            raise ValueError("end_date must not be before start_date")
+        row = TripRow(
+            name=name,
+            destination=destination,
+            start_date=start_date,
+            end_date=end_date,
+            note=note,
+            created_at=at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        for position, text_ in enumerate(pack_items):
+            self._session.add(TripPackItemRow(trip_id=row.id, text=text_, position=position))
+        self._session.flush()
+        return _trip(row)
+
+    def get_trip(self, trip_id: int) -> Trip | None:
+        row = self._session.get(TripRow, trip_id)
+        return None if row is None else _trip(row)
+
+    def list_trips(self) -> list[Trip]:
+        rows = self._session.scalars(select(TripRow).order_by(TripRow.start_date, TripRow.id))
+        return [_trip(r) for r in rows]
+
+    def update_trip(self, trip_id: int, changes: dict[str, Any]) -> Trip | None:
+        """Apply the given fields (name, destination, lat, lon, start_date, end_date, note)."""
+        row = self._session.get(TripRow, trip_id)
+        if row is None:
+            return None
+        for key in ("name", "destination"):
+            if key in changes:
+                value = str(changes[key]).strip()
+                if not value:
+                    raise ValueError(f"{key} must not be empty")
+                changes[key] = value
+        start = changes.get("start_date", row.start_date)
+        end = changes.get("end_date", row.end_date)
+        if end < start:
+            raise ValueError("end_date must not be before start_date")
+        for key in ("name", "destination", "lat", "lon", "start_date", "end_date", "note"):
+            if key in changes:
+                setattr(row, key, changes[key])
+        self._session.flush()
+        return _trip(row)
+
+    def delete_trip(self, trip_id: int) -> bool:
+        """Delete the trip with its bookings and pack items."""
+        self._session.execute(delete(TripBookingRow).where(TripBookingRow.trip_id == trip_id))
+        self._session.execute(delete(TripPackItemRow).where(TripPackItemRow.trip_id == trip_id))
+        result = self._session.execute(delete(TripRow).where(TripRow.id == trip_id))
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_trip_booking(
+        self,
+        trip_id: int,
+        kind: str,
+        title: str,
+        reference: str | None,
+        starts_at: datetime | None,
+        note: str | None,
+    ) -> TripBooking:
+        if self._session.get(TripRow, trip_id) is None:
+            raise ValueError(f"no trip with id {trip_id}")
+        kind, title = kind.strip(), title.strip()
+        if not kind or not title:
+            raise ValueError("kind and title must not be empty")
+        row = TripBookingRow(
+            trip_id=trip_id,
+            kind=kind,
+            title=title,
+            reference=reference,
+            starts_at=starts_at,
+            note=note,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _trip_booking(row)
+
+    def list_trip_bookings(self, trip_id: int) -> list[TripBooking]:
+        rows = self._session.scalars(
+            select(TripBookingRow)
+            .where(TripBookingRow.trip_id == trip_id)
+            .order_by(TripBookingRow.starts_at.nulls_last(), TripBookingRow.id)
+        )
+        return [_trip_booking(r) for r in rows]
+
+    def delete_trip_booking(self, trip_id: int, booking_id: int) -> bool:
+        result = self._session.execute(
+            delete(TripBookingRow).where(
+                TripBookingRow.id == booking_id, TripBookingRow.trip_id == trip_id
+            )
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
+    def add_trip_pack_item(self, trip_id: int, text_: str) -> TripPackItem:
+        if self._session.get(TripRow, trip_id) is None:
+            raise ValueError(f"no trip with id {trip_id}")
+        text_ = text_.strip()
+        if not text_:
+            raise ValueError("text must not be empty")
+        last = self._session.scalar(
+            select(func.max(TripPackItemRow.position)).where(TripPackItemRow.trip_id == trip_id)
+        )
+        row = TripPackItemRow(trip_id=trip_id, text=text_, position=0 if last is None else last + 1)
+        self._session.add(row)
+        self._session.flush()
+        return _trip_pack_item(row)
+
+    def list_trip_pack_items(self, trip_id: int) -> list[TripPackItem]:
+        rows = self._session.scalars(
+            select(TripPackItemRow)
+            .where(TripPackItemRow.trip_id == trip_id)
+            .order_by(TripPackItemRow.position, TripPackItemRow.id)
+        )
+        return [_trip_pack_item(r) for r in rows]
+
+    def update_trip_pack_item(
+        self, trip_id: int, item_id: int, changes: dict[str, Any]
+    ) -> TripPackItem | None:
+        """Toggle `packed` and/or rename (`text`); None when the item is not on that trip."""
+        row = self._session.get(TripPackItemRow, item_id)
+        if row is None or row.trip_id != trip_id:
+            return None
+        if "text" in changes:
+            value = str(changes["text"]).strip()
+            if not value:
+                raise ValueError("text must not be empty")
+            row.text = value
+        if "packed" in changes:
+            row.packed = bool(changes["packed"])
+        self._session.flush()
+        return _trip_pack_item(row)
+
+    def delete_trip_pack_item(self, trip_id: int, item_id: int) -> bool:
+        result = self._session.execute(
+            delete(TripPackItemRow).where(
+                TripPackItemRow.id == item_id, TripPackItemRow.trip_id == trip_id
+            )
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
 
     def set_device_label(
         self, mac: str, name: str | None, known: bool, at: datetime
