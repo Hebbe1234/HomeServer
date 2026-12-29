@@ -299,13 +299,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def git_changed_files(base: str) -> list[str]:
-    out = subprocess.run(  # noqa: S603
-        ["git", "diff", "--name-only", f"{base}...HEAD"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=True,
+    """Committed changes since ``base`` plus staged, unstaged and untracked files."""
+    commands = (
+        ["git", "diff", "--name-only", f"{base}...HEAD"],
+        ["git", "diff", "--name-only", "HEAD"],
+        ["git", "ls-files", "--others", "--exclude-standard"],
     )
-    return out.stdout.split()
+    names: dict[str, None] = {}
+    for cmd in commands:
+        out = subprocess.run(cmd, capture_output=True, text=True, check=True)  # noqa: S603
+        names.update(dict.fromkeys(out.stdout.split()))
+    return list(names)
 
 
 def run_impacted(args: argparse.Namespace, env: dict[str, str], git_diff: Any) -> int:
