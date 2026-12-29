@@ -6,6 +6,7 @@ import { PageData, useDay } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, settle, today } from "../testHub";
 import type { View } from "../types";
+import { resetAnswered } from "../answered";
 import { frontCatalog } from "./catalog";
 import { body, meta, preload, show } from "./testFront";
 
@@ -17,6 +18,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 afterEach(() => {
+  resetAnswered();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -83,12 +85,12 @@ describe("search shortcut", () => {
 
 const BRIEF = {
   date: "2026-12-29",
-  text: "Lead\nMore",
+  text: "First up: 09:00 Standup.\nMore",
   as_of: "2026-12-29T05:00:00Z",
   sections: {
-    lead: "A quiet Tuesday with two meetings, a dentist appointment in the afternoon and rain coming in after dinner tonight.",
+    lead: "First up: 09:00 Quarterly planning with the whole team about next year's budget and the move to the new office.",
     weather: null,
-    schedule: [{ time: "09:00", title: "Standup", kind: "event" }],
+    schedule: [{ time: "09:00", title: "Quarterly planning", kind: "event" }],
     heads_up: [],
   },
 };
@@ -98,7 +100,7 @@ describe("brief", () => {
     fakeHub({ "/brief": body(BRIEF) });
     await show("brief", "mini");
     expect(screen.getByRole("heading", { name: "Daily brief" })).toBeInTheDocument();
-    expect(screen.getByText("A quiet Tuesday with two meetings, a dentist appointment in the afternoon and rain coming…")).toBeInTheDocument();
+    expect(screen.getByText("First up: 09:00 Quarterly planning with the whole team about next year's budget and the…")).toBeInTheDocument();
   });
 
   it.each(["medium", "full"] as const)("%s is today's card", async (view) => {
@@ -117,7 +119,7 @@ describe("brief", () => {
 
 const ATTENTION = {
   items: [
-    { id: "birthday", text: "Mia turns 7 tomorrow", topic: "me" },
+    { id: "birthday", text: "Mia's birthday is tomorrow", topic: "me" },
     { id: "almanac", text: "VAT is due in 3 days", topic: "upkeep" },
   ],
 };
@@ -126,7 +128,7 @@ describe.each(VIEWS)("attention %s", (view) => {
   it("shows the most urgent item and the count of the rest", async () => {
     fakeHub({ "/attention": body(ATTENTION) });
     await show("attention", view);
-    expect(screen.getByRole("link", { name: "Mia turns 7 tomorrow" })).toHaveAttribute("href", "#/t/me");
+    expect(screen.getByRole("link", { name: "Mia's birthday is tomorrow" })).toHaveAttribute("href", "#/t/me");
     expect(screen.getByText("+1 more")).toBeInTheDocument();
   });
 
@@ -134,7 +136,7 @@ describe.each(VIEWS)("attention %s", (view) => {
     fakeHub({ "/attention": body(ATTENTION), "/guest-mode": GUEST_ON });
     await show("attention", view);
     expect(screen.getByRole("link", { name: "VAT is due in 3 days" })).toBeInTheDocument();
-    expect(screen.queryByText("Mia turns 7 tomorrow")).toBeNull();
+    expect(screen.queryByText("Mia's birthday is tomorrow")).toBeNull();
     expect(screen.queryByText(/more/)).toBeNull();
   });
 
@@ -142,7 +144,7 @@ describe.each(VIEWS)("attention %s", (view) => {
     fakeHub({ "/attention": body(ATTENTION), "/guest-mode": () => json({}, 500) });
     await show("attention", view);
     expect(screen.getByRole("link", { name: "VAT is due in 3 days" })).toBeInTheDocument();
-    expect(screen.queryByText("Mia turns 7 tomorrow")).toBeNull();
+    expect(screen.queryByText("Mia's birthday is tomorrow")).toBeNull();
   });
 
   it("is not relevant with nothing to say", async () => {
@@ -166,6 +168,21 @@ describe("fresh start", () => {
     await show("fresh-start", "mini");
     expect(screen.getByText("Run")).toBeInTheDocument();
     expect(screen.getByText("Lapsed goal: restart smaller or drop it")).toBeInTheDocument();
+  });
+
+  it("leaves both copies once one is answered", async () => {
+    fakeHub({ "/fresh-start": body(OFFER), "POST /fresh-start/7/drop": () => json({}) });
+    await renderWith(
+      frontCatalog,
+      <PageData needsToday={false}>
+        <SectionHost meta={meta("fresh-start")} view="mini" always={false} />
+        <SectionHost meta={meta("fresh-start")} view="medium" always={false} />
+      </PageData>,
+    );
+    expect(document.querySelectorAll('[data-slot="fresh-start"]')).toHaveLength(2);
+    await user().click(screen.getByRole("button", { name: "Let it go" }));
+    await settle();
+    expect(document.querySelector('[data-slot="fresh-start"]')).toBeNull();
   });
 
   it.each(["medium", "full"] as const)("%s is today's card and goes away once answered", async (view) => {
@@ -243,16 +260,16 @@ describe("tomorrow preview", () => {
       item("a", "Dentist", "2026-12-30T08:30:00+01:00"),
       item("b", "Lunch", "2026-12-30T12:00:00+01:00"),
       item("c", "Film", "2026-12-30T19:00:00+01:00"),
-      item("d", "Call", "2026-12-30T20:00:00+01:00"),
     ],
   };
 
-  it("mini shows two things and the rest as a count", async () => {
+  it("mini shows the three things the hub sends", async () => {
     fakeHub({ "/today": body(DATA) });
     await show("tomorrow-preview", "mini");
     expect(screen.getByText("08:30 Dentist")).toBeInTheDocument();
     expect(screen.getByText("12:00 Lunch")).toBeInTheDocument();
-    expect(screen.getByText("+2 more")).toBeInTheDocument();
+    expect(screen.getByText("19:00 Film")).toBeInTheDocument();
+    expect(screen.queryByText(/more/)).toBeNull();
   });
 
   it.each(["medium", "full"] as const)("%s is today's card", async (view) => {
@@ -302,6 +319,15 @@ describe("page buttons", () => {
     expect(screen.getByRole("link", { name: "Media" })).toHaveAttribute("href", "#/media");
   });
 
+  it("mini runs the links along one line", async () => {
+    fakeHub({ "/ui/layout": hubDoc(doc) });
+    await draw("mini");
+    const lines = document.querySelectorAll(".mini-line");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.textContent?.startsWith("Today & home · Media · Diary · Mixed · Empty")).toBe(true);
+    expect(document.querySelector("ul")).toBeNull();
+  });
+
   it.each(VIEWS)("%s leaves out all-private pages for guests", async (view) => {
     fakeHub({ "/ui/layout": hubDoc(doc), "/guest-mode": GUEST_ON });
     await draw(view);
@@ -324,6 +350,13 @@ describe("sources", () => {
     await show("sources", "mini");
     expect(screen.getByText("Needs a look: Network, Notes")).toBeInTheDocument();
     expect(screen.getByText("2 news stories")).toBeInTheDocument();
+  });
+
+  it("mini does not count zero stories", async () => {
+    fakeHub({ "/sources/badges": body([BADGES[0]]), "/edition": body({ ...EDITION, stories: [] }) });
+    await show("sources", "mini");
+    expect(screen.queryByText(/news stor/)).toBeNull();
+    expect(screen.getByText("All quiet")).toBeInTheDocument();
   });
 
   it("mini says when all is quiet", async () => {

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,7 @@ import type { DayItem, Today } from "../../api/today";
 import { PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { fakeHub, json, renderWith, settle } from "../testHub";
+import { resetAnswered } from "../answered";
 import { frontCatalog } from "./catalog";
 import { body, meta, preload, show } from "./testFront";
 
@@ -50,6 +51,7 @@ beforeEach(() => {
   items = [event("e0", "Breakfast", "08:00", "09:00"), event("e1", "Lunch", "12:30", "13:00"), event("e2", "Review", "15:00", "16:00"), task("t1", "Call mum"), task("t2", "Pay bill")];
 });
 afterEach(() => {
+  resetAnswered();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -75,6 +77,52 @@ describe("timeline mini", () => {
     hub();
     await show("timeline", "mini");
     expect(screen.getByText("Nothing more today")).toBeInTheDocument();
+  });
+
+  it("keeps an undone task whose time has passed, first and marked due", async () => {
+    // As the hub sends it at 12:00: queries.py, _task_entry.
+    const late: DayItem = { kind: "task", id: "t9", title: "Call the bank", group: "timed", start: "2026-12-29T09:00:00", end: null, priority: 1, state: "ended" };
+    items = [event("e0", "Breakfast", "08:00", "09:00"), event("e1", "Lunch", "12:30", "13:00"), late];
+    hub();
+    await show("timeline", "mini");
+    expect([...document.querySelectorAll(".mini-line")].map((p) => p.textContent)).toEqual(["09:00 Call the bank, due", "12:30 Lunch"]);
+  });
+
+  it("claims nothing for a day the hub has no data for", async () => {
+    hub({ "/today": body(day("2026-12-29", [], { in_window: false })) });
+    await show("timeline", "mini");
+    expect(screen.getByText("No data for this day")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing more today")).toBeNull();
+  });
+
+  it("claims nothing without calendar and task data", async () => {
+    const none = { available: false, as_of: null, stale: false };
+    hub({ "/today": body(day("2026-12-29", [], { sources: { weather: FRESH, gcal: none, todoist: none } })) });
+    await show("timeline", "mini");
+    expect(screen.getByText("No calendar or task data")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing more today")).toBeNull();
+  });
+
+  it("drops yesterday's plan after midnight while the screen is left on another day", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 29, 23, 59, 0));
+    items = [event("e9", "Late show", "23:59", "23:59"), task("t1", "Call mum")];
+    hub();
+    await renderWith(
+      frontCatalog,
+      <PageData needsToday>
+        <SectionHost meta={meta("timeline")} view="mini" always={false} />
+        <SectionHost meta={meta("timeline")} view="medium" always={false} />
+      </PageData>,
+    );
+    const mini = () => document.querySelector(".mini-section")!.textContent;
+    await press("ArrowRight");
+    expect(mini()).toContain("Call mum");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+    });
+    expect(mini()).not.toContain("Call mum");
+    expect(mini()).toContain("Showing another day");
   });
 
   it("shows guests the coming events only", async () => {
@@ -190,6 +238,45 @@ describe.each(["medium", "full"] as const)("timeline %s", (view) => {
     expect(screen.getByText("Nothing planned")).toBeInTheDocument();
     await press("ArrowRight");
     expect(screen.getByText("No data for this day")).toBeInTheDocument();
+  });
+
+  it("keeps guest mode when the status is lost after it was known", async () => {
+    let answer: () => Response = () => json({ active: false, reason: null, until: null });
+    const off = { active: false, reason: null, until: null };
+    hub({
+      "/guest-mode": () => answer(),
+      "POST /guest-mode": () => {
+        answer = () => json({ active: true, reason: "manual", until: null });
+        return answer();
+      },
+      // /today was answered while guest mode was off, and stays that way once the hub is lost.
+      "/today": body(day("2026-12-29", items, { guest: off })),
+    });
+    await renderWith(
+      frontCatalog,
+      <PageData needsToday>
+        <SectionHost meta={meta("guest-chip")} view="medium" always={false} />
+        <SectionHost meta={meta("timeline")} view={view} always={false} />
+      </PageData>,
+    );
+    expect(screen.getByText("Call mum")).toBeInTheDocument();
+    await user().click(screen.getByRole("button", { name: "Guests" }));
+    await settle();
+    expect(screen.queryByText("Call mum")).toBeNull();
+    answer = () => json({}, 500);
+    fireEvent(document, new Event("visibilitychange"));
+    await settle();
+    expect(screen.queryByText("Call mum")).toBeNull();
+    expect(screen.getByRole("region", { name: "Today's plan" })).toBeInTheDocument();
+  });
+
+  it("lets the day's guest field decide before the first guest answer", async () => {
+    hub({
+      "/guest-mode": () => new Promise<Response>(() => {}),
+      "/today": body(day("2026-12-29", items, { guest: { active: false, reason: null, until: null } })),
+    });
+    await show("timeline", view);
+    expect(screen.getByText("Call mum")).toBeInTheDocument();
   });
 
   it("shows guests the calm face", async () => {

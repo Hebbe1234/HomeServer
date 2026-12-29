@@ -2,8 +2,12 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fakeHub, json, settle, today } from "../testHub";
-import { body, preload, show } from "./testFront";
+import { resetAnswered } from "../answered";
+import { PageData } from "../PageData";
+import { SectionHost } from "../SectionHost";
+import { fakeHub, json, renderWith, settle, today } from "../testHub";
+import { frontCatalog } from "./catalog";
+import { body, meta, preload, show } from "./testFront";
 
 preload();
 
@@ -13,6 +17,7 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 afterEach(() => {
+  resetAnswered();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -152,5 +157,34 @@ describe.each(["mini", "medium", "full"] as const)("checkin %s", (view) => {
     fakeHub({ "/checkins": body({ entries: [], today: null }), "/today": body(today("2026-12-28")) });
     await show("checkin", view, true);
     expect(screen.getByText("Nothing right now")).toBeInTheDocument();
+  });
+});
+
+describe("two copies of checkin", () => {
+  it("show the saved answer in both", async () => {
+    const saved = { date: "2026-12-29", mood: 4, energy: 3, note: null };
+    let answered: unknown = null;
+    fakeHub({
+      "/checkins": () => json({ entries: [], today: answered }),
+      "POST /checkin": () => {
+        answered = saved;
+        return json(saved);
+      },
+    });
+    await renderWith(
+      frontCatalog,
+      <PageData needsToday>
+        <SectionHost meta={meta("checkin")} view="mini" always={false} />
+        <SectionHost meta={meta("checkin")} view="medium" always={false} />
+      </PageData>,
+    );
+    const first = within(screen.getAllByRole("region", { name: "Check-in" })[0]!);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(first.getByRole("radio", { name: "Mood 4" }));
+    await user.click(first.getByRole("radio", { name: "Energy 3" }));
+    await user.click(first.getByRole("button", { name: "Save" }));
+    await settle();
+    expect(screen.getAllByText("Mood 4/5 · Energy 3/5")).toHaveLength(2);
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 });

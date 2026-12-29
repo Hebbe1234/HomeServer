@@ -2,9 +2,10 @@ import { fetchFreshStart, postFreshStart, type FreshStartAction, type FreshStart
 import { FreshStartCard } from "../../components/FreshStartCard";
 import { FRESH_START_POLL_MS } from "../../hooks/useFreshStart";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
+import { useAnswered } from "../answered";
 import { useDay } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { cut } from "./text";
+import { cut } from "../text";
 
 const MINI_MAX = 60;
 
@@ -36,13 +37,15 @@ export default defineSection<Data>({
   use: () => {
     const { offset } = useDay();
     const { value, refetch } = usePolledWithRefetch(load, FRESH_START_POLL_MS);
+    const [answered, answer] = useAnswered("fresh-start"); // every copy goes at once
     const act = async (id: number, action: FreshStartAction) => {
       await postFreshStart(id, action);
+      answer(String(id));
       refetch();
     };
     return {
       data: value ? { offer: value.offer, act } : null,
-      relevant: offset === 0 && value !== null && value.offer !== null,
+      relevant: offset === 0 && !!value?.offer && !answered.has(String(value.offer.id)),
     };
   },
   Mini,

@@ -10,7 +10,7 @@ import { clockTime, isoDate } from "../../format";
 import { guestPlan } from "../../sensitivity";
 import { useDay, useSectionGuest, useSectionNow, useTodayData } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { cut } from "./text";
+import { cut } from "../text";
 
 const MINI_LINES = 3;
 const MINI_MAX = 40;
@@ -39,23 +39,40 @@ function without(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
 
 const keyOf = (item: DayItem) => `${item.kind}-${item.id}`;
 
-/** Still ahead: timed things that have not ended, then everything without a time. */
+/** An undone task whose time has passed; the hub keeps sending it until it is completed. */
+const isDue = (item: DayItem, now: Date) =>
+  item.kind === "task" && item.group === "timed" && Date.parse(item.start ?? "") <= now.getTime();
+
+/** Without any calendar or task data "nothing planned" would be a claim we cannot back up. */
+const hasNoFeed = (day: Today) => !day.sources.gcal?.available && !day.sources.todoist?.available;
+
+/** Still ahead: due tasks, timed things that have not ended, then everything without a time. */
 function leftToday(items: DayItem[], now: Date): DayItem[] {
   const t = now.getTime();
-  const timed = items.filter((i) => i.group === "timed" && Date.parse(i.end ?? i.start ?? "") > t);
+  const due = items.filter((i) => isDue(i, now));
+  const timed = items.filter((i) => i.group === "timed" && !isDue(i, now) && Date.parse(i.end ?? i.start ?? "") > t);
   const rest = (group: DayItem["group"]) => items.filter((i) => i.group === group);
-  return [...timed, ...rest("all_day"), ...rest("anytime"), ...rest("overdue")];
+  return [...due, ...timed, ...rest("all_day"), ...rest("anytime"), ...rest("overdue")];
 }
 
 const WHEN = { all_day: "All day", anytime: "Anytime", overdue: "Overdue" };
 
-function miniLine(item: DayItem): string {
+function miniLine(item: DayItem, now: Date): string {
   const when = item.group === "timed" ? clockTime(item.start) : WHEN[item.group];
-  return `${when} ${cut(item.title, MINI_MAX)}`;
+  return `${when} ${cut(item.title, MINI_MAX)}${isDue(item, now) ? ", due" : ""}`;
+}
+
+/** What to say when there is nothing to list. */
+function emptyLine(day: Today | null, offset: number): string {
+  if (!day) return offset === 0 ? "Waiting for today's plan" : "Showing another day";
+  if (!day.in_window) return "No data for this day";
+  return hasNoFeed(day) ? "No calendar or task data" : "Nothing more today";
 }
 
 function Mini({ data }: ViewProps<Data>) {
-  const all = data.today?.items.filter((i) => !data.gone.has(keyOf(i))) ?? [];
+  // A screen left on another day must not show yesterday's plan after midnight.
+  const today = data.today?.date === isoDate(data.now) ? data.today : null;
+  const all = today?.items.filter((i) => !data.gone.has(keyOf(i))) ?? [];
   // The guest plan goes by the hub's state, which can be a poll old; the clock drops what has ended since.
   const left = leftToday(data.guest ? guestPlan(all) : all, data.now);
   const shown = left.length > MINI_LINES ? left.slice(0, MINI_LINES - 1) : left;
@@ -64,11 +81,11 @@ function Mini({ data }: ViewProps<Data>) {
       <h2 className="mini-title">Day plan</h2>
       {shown.map((item) => (
         <p key={keyOf(item)} className="mini-line">
-          {miniLine(item)}
+          {miniLine(item, data.now)}
         </p>
       ))}
       {left.length > shown.length && <p className="mini-line">+{left.length - shown.length} more</p>}
-      {left.length === 0 && <p className="mini-line">{data.today ? "Nothing more today" : "Showing another day"}</p>}
+      {left.length === 0 && <p className="mini-line">{emptyLine(today, data.offset)}</p>}
     </section>
   );
 }
@@ -90,8 +107,7 @@ function Full({ data }: ViewProps<Data>) {
 
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const isToday = day?.date === isoDate(now);
-  // Without any calendar or task data "nothing planned" would be a claim we cannot back up.
-  const noFeed = day && !day.sources.gcal?.available && !day.sources.todoist?.available;
+  const noFeed = day && hasNoFeed(day);
 
   return (
     <>
@@ -144,15 +160,15 @@ export default defineSection<Data>({
   use: () => {
     const now = useSectionNow();
     const { offset, setOffset } = useDay();
-    const { guestOn, known } = useSectionGuest();
+    const { guestOn, wasKnown } = useSectionGuest();
     const { data: day, lastGoodAt, refetch } = useTodayData();
     const [opened, open] = useState<DayItem | null>(null);
     const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
     const [gone, setGone] = useState<ReadonlySet<string>>(new Set()); // completed, until the data agrees
     const [failure, setFailure] = useState<string | null>(null);
     const move = useCallback((delta: number) => setOffset(offset + delta), [offset, setOffset]);
-    // Until the guest poll answers, the day's own guest field decides; without one, hide on doubt.
-    const guest = known ? guestOn : day?.guest?.active !== false;
+    // Before the first guest answer the day's own guest field may decide; after it, doubt means guest.
+    const guest = wasKnown ? guestOn : day?.guest?.active !== false;
 
     // Adjusting state while rendering, as React recommends, instead of in an effect.
     const [seenOffset, setSeenOffset] = useState(offset);

@@ -3,7 +3,7 @@ import { TomorrowPreview } from "../../components/TomorrowPreview";
 import { clockTime } from "../../format";
 import { useTodayData } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { cut } from "./text";
+import { cut } from "../text";
 
 const MINI_LINES = 3;
 const MINI_MAX = 40;
@@ -14,16 +14,14 @@ function line(item: DayItem): string {
 }
 
 function Mini({ data }: ViewProps<DayItem[]>) {
-  const shown = data.length > MINI_LINES ? data.slice(0, MINI_LINES - 1) : data;
   return (
     <section className="mini-section" aria-label="Tomorrow">
       <h2 className="mini-title">Tomorrow</h2>
-      {shown.map((item) => (
+      {data.slice(0, MINI_LINES).map((item) => (
         <p key={`${item.kind}-${item.id}`} className="mini-line">
           {line(item)}
         </p>
       ))}
-      {data.length > shown.length && <p className="mini-line">+{data.length - shown.length} more</p>}
     </section>
   );
 }

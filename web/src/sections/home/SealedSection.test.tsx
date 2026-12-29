@@ -22,7 +22,7 @@ afterEach(() => {
 
 const masked = {
   id: 3,
-  label: "Forseglet aften",
+  label: "Sealed evening", // pencil.py SEALED_LABEL
   date: "2027-01-12",
   reveal_at: new Date(NOW.getTime() + 135 * 60_000).toISOString(),
   status: "sealed",
@@ -48,7 +48,7 @@ const guest = { "/guest-mode": () => json({ active: true, reason: "manual", unti
 describe("sealed section", () => {
   it("mini keeps the masked label and the countdown", async () => {
     await show(meta, "mini", hub(masked));
-    expect(screen.getByRole("heading", { name: "Forseglet aften" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sealed evening" })).toBeInTheDocument();
     expect(lines()).toEqual(["12 Jan · åbnes om 2 t 15 min"]);
     expect(screen.queryByRole("button")).toBeNull();
     expect(openLink()).not.toBeNull();
@@ -62,7 +62,7 @@ describe("sealed section", () => {
 
   it.each(["mini", "medium", "full"] as const)("%s hides the event from guests", async (view) => {
     await show(meta, view, { ...hub(revealed), ...guest });
-    expect(screen.getByRole("heading", { name: "Forseglet aften" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sealed evening" })).toBeInTheDocument();
     expect(screen.getByText("12 Jan")).toBeInTheDocument();
     expect(screen.queryByText(/Jazz|Musikhuset|åbnes/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();

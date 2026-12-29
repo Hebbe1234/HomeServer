@@ -20,16 +20,16 @@ afterEach(() => {
 
 const pocket = (extra = {}) => ({
   items: [
-    { kind: "always", text: "Umbrella", reason: "rain at 15:00" },
-    { kind: "errand", text: "Batteries", reason: "Netto on the way" },
-    { kind: "gift", text: "Book", reason: "birthday" },
-    { kind: "always", text: "Keys", reason: "always" },
+    { kind: "weather", text: "Umbrella", reason: "0.4 mm of rain at 15:00" },
+    { kind: "errand", text: "Batteries", reason: "errand task" },
+    { kind: "gift", text: "Book", reason: "Ada has a birthday today" },
+    { kind: "always", text: "Keys", reason: "always carry" },
   ],
   leave_by: new Date(NOW.getTime() + 3_600_000).toISOString(),
   show_from: new Date(NOW.getTime() - 3_600_000).toISOString(),
-  return_time: null,
-  leave_by_source: "typical",
-  return_time_source: "typical",
+  return_time: new Date(NOW.getTime() + 8 * 3_600_000).toISOString(),
+  leave_by_source: "presence",
+  return_time_source: "calendar",
   ...extra,
 });
 const hub = (body: unknown = pocket()) => ({ "/pocket": () => json(body) });
@@ -42,11 +42,19 @@ describe("pocket section", () => {
     expect(openLink()).toHaveAttribute("href", "#/x/pocket");
   });
 
+  it("mini cuts long titles", async () => {
+    const items = [
+      { kind: "return", text: "Return The Hitchhiker's Guide to the Galaxy, the complete radio series", reason: "due today" },
+    ];
+    await show(meta, "mini", hub(pocket({ items })));
+    expect(lines()[0]).toBe("Return The Hitchhiker's…");
+  });
+
   it.each(["medium", "full"] as const)("%s is the card with reasons", async (view) => {
     await show(meta, view, hub());
     expect(screen.getByRole("region", { name: "Take with you" })).toBeInTheDocument();
     expect(screen.getByText("Umbrella")).toBeInTheDocument();
-    expect(screen.getByText("rain at 15:00")).toBeInTheDocument();
+    expect(screen.getByText("0.4 mm of rain at 15:00")).toBeInTheDocument();
     expect(screen.getByText("Keys")).toBeInTheDocument();
   });
 

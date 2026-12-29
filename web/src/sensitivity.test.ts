@@ -15,7 +15,7 @@ const base: DayItem = {
 };
 
 describe("sensitivity list", () => {
-  it.each(["birthday", "budget", "runway", "wish", "garmin", "checkin", "welfare", "search"])(
+  it.each(["birthday", "budget", "runway", "wish", "garmin", "checkin", "welfare", "search", "storygraph-shelf"])(
     "%s is private",
     (id) => expect(isPrivateCard(id)).toBe(true),
   );

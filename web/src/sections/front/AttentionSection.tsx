@@ -7,7 +7,7 @@ import { topicHref } from "../../route";
 import { isPrivateCard } from "../../sensitivity";
 import { useDay, useSectionGuest } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { cut } from "./text";
+import { cut } from "../text";
 
 const MINI_MAX = 70;
 

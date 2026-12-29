@@ -5,7 +5,7 @@ import { SHIPPED_HREF, sectionHref } from "../../route";
 import { useAnswered } from "../answered";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { cut } from "./text";
+import { cut } from "../text";
 
 /** How many items the home page lists before linking to the rest. */
 const MEDIUM_ITEMS = 5;
@@ -52,17 +52,23 @@ function Full({ data }: ViewProps<Data>) {
   );
 }
 
+/** The hub ends a sentence that stands for several changes with their count, which must survive. */
+function short(sentence: string): string {
+  const count = / \(\+\d+ more\)$/.exec(sentence)?.[0] ?? "";
+  return cut(sentence.slice(0, sentence.length - count.length), 48 - count.length) + count;
+}
+
 function Mini({ data }: ViewProps<Data>) {
   const { items } = data.shipped;
   return (
     <section className="mini-section" aria-label="New this week">
       <h2 className="mini-title">New this week</h2>
       <p className="mini-line">
-        {items.length} {items.length === 1 ? "thing" : "things"} shipped
+        {items.length} {items.length === 1 ? "area" : "areas"} updated
       </p>
       {items.slice(0, 2).map((item) => (
         <p className="mini-line" key={`${item.area}:${item.sentence}`}>
-          {cut(item.plain ?? item.sentence, 48)}
+          {short(item.plain ?? item.sentence)}
         </p>
       ))}
     </section>

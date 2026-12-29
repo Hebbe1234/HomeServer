@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { json } from "../testHub";
@@ -23,6 +23,7 @@ const film = (title: string, extra = {}) => ({
   year: 1979,
   source: "cinema",
   seen: false,
+  on_shelf: false,
   venue: null,
   start: null,
   url: null,
@@ -37,7 +38,9 @@ const night = {
 };
 const streaming = {
   films: ["Solaris", "Mirror", "Nostalghia"].map((title) => ({ title, services: ["MUBI"] })),
-  attribution: "Streaming data from JustWatch, via TMDB. Not endorsed by TMDB.",
+  attribution:
+    "Streaming data from JustWatch, via TMDB. This product uses TMDB and the TMDB APIs " +
+    "but is not endorsed, certified, or otherwise approved by TMDB.",
   as_of: "2026-12-29T10:00:00",
   stale: false,
 };
@@ -50,14 +53,21 @@ describe("film night section", () => {
     expect(lines()).toEqual([
       "Stalker: Friday 19:00, Empire",
       "New: Solaris +2 more",
-      "Streaming data from JustWatch, via TMDB",
     ]);
-    expect(openLink()).not.toBeNull();
+    expect(openLink()).toHaveAttribute("href", "#/x/film-night");
+  });
+
+  it("mini keeps the whole source notice behind the card's button", async () => {
+    await show(meta, "mini", hub);
+    fireEvent.click(screen.getByRole("button", { name: "About this data" }));
+    expect(screen.getByText(streaming.attribution)).toBeInTheDocument();
   });
 
   it("mini falls back to the shelf", async () => {
     await show(meta, "mini", { "/film-night": () => json({ ...night, cinema_on_watchlist: [] }) });
     expect(lines()).toEqual(["On your shelf: Heat"]);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(openLink()).not.toBeNull();
   });
 
   it.each(["medium", "full"] as const)("%s is the film night card", async (view) => {

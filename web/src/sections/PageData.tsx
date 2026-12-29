@@ -12,6 +12,8 @@ export interface SectionGuest {
   known: boolean;
   /** True while unknown: private things are hidden on doubt. */
   guestOn: boolean;
+  /** It has been known at some point since this page was opened, even if it is not now. */
+  wasKnown: boolean;
   toggle: (on: boolean) => Promise<void>;
 }
 
@@ -52,7 +54,11 @@ function useGuestSwitch(onToggled: () => void): SectionGuest {
     },
     [setActive, onToggled],
   );
-  return useMemo(() => ({ known: active !== null, guestOn: active ?? true, toggle }), [active, toggle]);
+  // Adjusted while rendering, so no render sees a known status without it.
+  const [been, setBeen] = useState(false);
+  if (active !== null && !been) setBeen(true);
+  const wasKnown = been || active !== null;
+  return useMemo(() => ({ known: active !== null, guestOn: active ?? true, wasKnown, toggle }), [active, wasKnown, toggle]);
 }
 
 /** One clock, guest poll and /today poll per page, shared by its sections. */

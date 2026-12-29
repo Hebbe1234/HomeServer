@@ -3,7 +3,7 @@ import { BriefCard } from "../../components/BriefCard";
 import { useBrief } from "../../hooks/useBrief";
 import { useDay } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { cut } from "./text";
+import { cut } from "../text";
 
 const MINI_MAX = 90;
 

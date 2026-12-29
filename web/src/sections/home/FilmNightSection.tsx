@@ -9,9 +9,11 @@ import {
   visibleFilmNightText,
   visibleStreamingText,
 } from "../../components/FilmNightCard";
+import { InfoNote } from "../../components/InfoNote";
 import { useContrarian } from "../../hooks/useContrarian";
 import { useFilmNight } from "../../hooks/useFilmNight";
 import { useStreamingNow } from "../../hooks/useStreamingNow";
+import { sectionHref } from "../../route";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { some } from "./text";
@@ -55,8 +57,12 @@ function Mini({ data }: ViewProps<Data>) {
               1,
             )}
           </p>
-          {/* The source must be named wherever its data shows; its first sentence does that. */}
-          <p className="mini-line">{arrivals.attribution.split(". ")[0]}</p>
+          {/* The notice must be reachable wherever this data shows (docs/streaming-radar.md). */}
+          <InfoNote text={arrivals.attribution} />
+          {/* The host adds no "Open" below a view with a button of its own. */}
+          <a className="mini-open" href={sectionHref("film-night")} aria-label="Open Film night">
+            Open
+          </a>
         </>
       )}
     </section>

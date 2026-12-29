@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { useLayoutContext, placementsIn } from "../../hooks/useLayout";
 import { useSectionGuest } from "../PageData";
 import { BUILTIN_PAGES, pageHref } from "../pages";
@@ -26,7 +28,14 @@ function Mini({ data }: ViewProps<PageLink[]>) {
   return (
     <nav className="mini-section" aria-label="Topics">
       <h2 className="mini-title">Pages</h2>
-      <Links data={data} />
+      <p className="mini-line">
+        {data.map((page, index) => (
+          <Fragment key={page.id}>
+            {index > 0 && " · "}
+            <a href={pageHref(page.id)}>{page.label}</a>
+          </Fragment>
+        ))}
+      </p>
     </nav>
   );
 }

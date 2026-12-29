@@ -28,13 +28,14 @@ function Mini({ data }: ViewProps<Data>) {
   const all = pills(data.badges);
   const look = all.filter((b) => b.stale || b.error || b.attention);
   const fresh = all.filter((b) => !look.includes(b) && data.fresh.has(b.id));
+  const news = data.newsCount || null; // "0 news stories" says nothing
   return (
     <section className="mini-section" aria-label="Sources">
       <h2 className="mini-title">Sources</h2>
       {look.length > 0 && <p className="mini-line">Needs a look: {names(look)}</p>}
       {fresh.length > 0 && <p className="mini-line">New: {names(fresh)}</p>}
-      {data.newsCount !== null && <p className="mini-line">{data.newsCount === 1 ? "1 news story" : `${data.newsCount} news stories`}</p>}
-      {look.length === 0 && fresh.length === 0 && data.newsCount === null && <p className="mini-line">All quiet</p>}
+      {news !== null && <p className="mini-line">{news === 1 ? "1 news story" : `${news} news stories`}</p>}
+      {look.length === 0 && fresh.length === 0 && news === null && <p className="mini-line">All quiet</p>}
     </section>
   );
 }

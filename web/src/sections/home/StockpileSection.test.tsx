@@ -22,13 +22,13 @@ afterEach(() => {
 
 const offer = {
   offer: {
-    text: "A rainy week: add 3 films (12 GB)?",
+    text: "Rain on Saturday. Add 3 watchlist films to the shelf? (Heat, Dune, Alien)",
     total_gb: 12.4,
     films: ["Heat", "Dune", "Alien"].map((title, i) => ({ tmdb_id: i, title, size_gb: 4 })),
   },
   added: [],
 };
-const added = { offer: null, added: [{ id: 1, title: "Heat" }, { id: 2, title: "Dune" }] };
+const added = { offer: null, added: ["Heat", "Dune"].map((title, i) => ({ id: i + 1, tmdb_id: i, title, size_gb: 4 })) };
 const hub = (body: unknown) => ({ "/stockpile": () => json(body) });
 
 describe("stockpile section", () => {
@@ -47,7 +47,7 @@ describe("stockpile section", () => {
 
   it.each(["medium", "full"] as const)("%s offers to add", async (view) => {
     const { fetched } = await show(meta, view, { ...hub(offer), "POST /stockpile/add": () => json({}) });
-    expect(screen.getByText("A rainy week: add 3 films (12 GB)?")).toBeInTheDocument();
+    expect(screen.getByText("Rain on Saturday. Add 3 watchlist films to the shelf? (Heat, Dune, Alien)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await settle();
     expect(fetched.mock.calls.some(([url]) => url === "/stockpile/add")).toBe(true);

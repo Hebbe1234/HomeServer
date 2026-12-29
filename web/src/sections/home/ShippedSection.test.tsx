@@ -22,10 +22,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const item = (sentence: string) => ({ area: "web", sentence, link: null });
+// As shipped.py writes them: one sentence per area, "Area: latest change (+N more)".
+const item = (sentence: string) => ({ area: sentence.split(":")[0], sentence, link: null, plain: null });
 const log = (extra = {}) => ({
   week: "2026-W52",
-  items: [item("Topic pages arrived"), item("The fuel card now shows petrol prices for the whole week ahead of time"), item("Third thing")],
+  items: [item("Web: Topic pages arrived"), item("Fuel: The card now shows petrol prices for the whole week ahead (+12 more)"), item("Third thing")],
   generated_at: "2026-12-27T06:00:00Z",
   dismissed: false,
   ...extra,
@@ -39,11 +40,16 @@ const gotIt = () => screen.queryByRole("button", { name: "Got it" });
 const slot = () => document.querySelector('[data-slot="shipped"]');
 
 describe("shipped section", () => {
-  it("mini counts the week and cuts long items", async () => {
+  it("mini counts the areas and cuts long sentences but not their count", async () => {
     await show(meta, "mini", hub());
     expect(screen.getByRole("heading", { name: "New this week" })).toBeInTheDocument();
-    expect(lines()).toEqual(["3 things shipped", "Topic pages arrived", "The fuel card now shows petrol prices for the…"]);
+    expect(lines()).toEqual(["3 areas updated", "Web: Topic pages arrived", "Fuel: The card now shows petrol… (+12 more)"]);
     expect(openLink()).not.toBeNull();
+  });
+
+  it("mini counts one area", async () => {
+    await show(meta, "mini", hub(log({ items: [item("Web: Topic pages arrived")] })));
+    expect(lines()[0]).toBe("1 area updated");
   });
 
   it.each(["medium", "full"] as const)("%s has the card, Got it and All weeks", async (view) => {
@@ -86,7 +92,7 @@ describe("shipped section", () => {
 
     it.each(["medium", "full"] as const)("%s shows the latest week without Got it", async (view) => {
       await show(meta, view, hub(body), true);
-      expect(screen.getByText("Topic pages arrived")).toBeInTheDocument();
+      expect(screen.getByText("Web: Topic pages arrived")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "All weeks" })).toBeInTheDocument();
       expect(gotIt()).toBeNull();
       expect(screen.queryByText("Nothing right now")).toBeNull();
@@ -94,7 +100,7 @@ describe("shipped section", () => {
 
     it("mini shows it too", async () => {
       await show(meta, "mini", hub(body), true);
-      expect(lines()[0]).toBe("3 things shipped");
+      expect(lines()[0]).toBe("3 areas updated");
     });
   });
 

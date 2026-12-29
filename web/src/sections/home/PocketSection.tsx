@@ -3,6 +3,7 @@ import { PocketCard } from "../../components/PocketCard";
 import { formatClock } from "../../format";
 import { usePocket } from "../../hooks/usePocket";
 import { inPocketWindow } from "../../pocket";
+import { cut } from "../text";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { some } from "./text";
@@ -27,7 +28,7 @@ export default defineSection<Data>({
       <h2 className="mini-title">Take with you</h2>
       <p className="mini-line">
         {some(
-          data.pocket.items.map((i) => i.text),
+          data.pocket.items.map((i) => cut(i.text, 28)),
           3,
         )}
       </p>

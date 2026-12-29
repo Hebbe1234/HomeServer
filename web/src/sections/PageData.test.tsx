@@ -66,3 +66,18 @@ describe("PageData", () => {
     expect(result.current).toMatchObject({ known: true, guestOn: true });
   });
 });
+
+describe("useSectionGuest", () => {
+  it("remembers that guest status has been known once it is lost", async () => {
+    let status = 200;
+    fakeHub({ "/guest-mode": () => json({ active: false, reason: null, until: null }, status) });
+    const { result } = renderHook(() => useSectionGuest(), { wrapper });
+    expect(result.current.wasKnown).toBe(false);
+    await settle();
+    expect(result.current.wasKnown).toBe(true);
+    status = 500;
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await settle();
+    expect(result.current).toMatchObject({ known: false, guestOn: true, wasKnown: true });
+  });
+});
