@@ -4,7 +4,7 @@ import { defineSection, type ViewProps } from "../types";
 import { useMediaFilter, isFiltering } from "./filters";
 import { useMedia } from "./library";
 import { MediaBox } from "./MediaBox";
-import { LIBRARY_STALE, Mini, MoreLink, Stale } from "./rows";
+import { LIBRARY_STALE, Mini, MoreLink, OUT_OF_DATE, Stale } from "./rows";
 
 interface Data {
   hero: MediaItem | null;
@@ -37,9 +37,16 @@ export default defineSection<Data>({
       showWhenAlways: hidden,
     };
   },
-  Mini: ({ data: { hero, hidden } }: ViewProps<Data>) =>
+  Mini: ({ data: { hero, hidden, stale } }: ViewProps<Data>) =>
     hidden || !hero ? null : (
-      <Mini title="Featured" lines={[hero.title, [hero.kind === "series" ? "Series" : "Film", hero.year].filter(Boolean).join(" · ")]} />
+      <Mini
+        title="Featured"
+        lines={[
+          hero.title,
+          [hero.kind === "series" ? "Series" : "Film", hero.year].filter(Boolean).join(" · "),
+          stale ? OUT_OF_DATE : null,
+        ]}
+      />
     ),
   Medium: ({ data }: ViewProps<Data>) => <Hero data={data} short />,
   Full: ({ data }: ViewProps<Data>) => <Hero data={data} />,

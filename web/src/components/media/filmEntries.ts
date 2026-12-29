@@ -4,6 +4,11 @@ import type { Series } from "../../api/series";
 import type { StreamingFilm } from "../../api/streaming";
 import { formatDate, formatDayMonth, stars } from "../../format";
 
+/** The hub's own words (src/homeserver/api/streaming.py), for where its answer is not at hand. */
+export const STREAMING_ATTRIBUTION =
+  "Streaming data from JustWatch, via TMDB. This product uses TMDB and the TMDB APIs " +
+  "but is not endorsed, certified, or otherwise approved by TMDB.";
+
 export interface FilmEntry {
   key: string;
   title: string;
@@ -20,6 +25,8 @@ export interface FilmEntry {
   watch?: WatchLink[] | undefined;
   /** Empty when unknown (the radar has genres for watchlist films only). */
   genres: string[];
+  /** Says where to watch, from JustWatch via TMDB, which must be credited. */
+  radar?: boolean;
   /** A series: its poster and details come from TMDB's series side. */
   series?: boolean;
 }
@@ -57,6 +64,7 @@ export function watchlistEntries(films: Films): FilmEntry[] {
     const where = whereToWatch(f);
     return {
       ...base(f),
+      radar: true,
       watch: f.watch,
       key: f.link || f.title,
       line: where,
@@ -79,6 +87,7 @@ export function diaryEntries(films: Films): FilmEntry[] {
 export function streamingEntries(films: StreamingFilm[]): FilmEntry[] {
   return films.map((f) => ({
     ...base(f),
+    radar: true,
     watch: f.watch,
     key: f.link,
     line: f.services.join(", "),

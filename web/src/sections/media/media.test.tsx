@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import App from "../../App";
 import { LayoutProvider } from "../../hooks/useLayout";
 import { Area } from "../Area";
 import { resetAnswered } from "../answered";
@@ -12,7 +13,10 @@ import { catalog } from "../catalog";
 import { mediaCatalog } from "./catalog";
 import { MEDIA_POLL_MS } from "./library";
 import MediaScreen from "./MediaScreen";
+import { loadMedia } from "./testMedia";
 
+// Fetched once before, so that no test waits for the section code on a busy machine.
+beforeAll(loadMedia, 30_000);
 afterEach(() => {
   cleanup();
   resetAnswered();
@@ -307,6 +311,127 @@ describe("copies", () => {
   });
 });
 
+describe("the streaming notice and old data away from the Media page", () => {
+  it("is carried by each row and dialog that says where to watch", async () => {
+    hub();
+    await show_(["media-watchlist", "media-contrarian"], "medium");
+    expect(screen.getAllByRole("button", { name: "About this data" })).toHaveLength(2);
+    await click(screen.getByRole("button", { name: /Older Wish/ }));
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "About this data" })).toBeInTheDocument();
+  });
+
+  it("is in the contrarian mini", async () => {
+    hub();
+    await show_(["media-contrarian"], "mini");
+    expect(screen.getByRole("button", { name: "About this data" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Contrarian pick" })).toHaveAttribute("href", "#/x/media-contrarian");
+  });
+
+  it("says out of date in the minis, in three lines", async () => {
+    hub({ "/media": ok({ ...SHELVES, stale: true }), "/films": ok({ ...FILMS, stale: true }) });
+    const ids = ["media-hero", "media-local-movies", "media-local-series", "media-watchlist", "media-year", "media-watched"];
+    const { container } = await show_(ids, "mini");
+    expect(screen.getAllByText("Out of date")).toHaveLength(ids.length);
+    for (const mini of container.querySelectorAll(".mini-section")) {
+      expect(mini.querySelectorAll(".mini-line").length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it("is said by a film or library row on the storage page", async () => {
+    const doc = docOf(
+      { "media-storage": [place("media-local-movies"), place("media-watchlist")] },
+      catalog.map((m) => m.id),
+    );
+    doc.pages.push({ id: "media-storage", label: "Media storage", button: false, custom: false });
+    hub({ "/media": ok({ ...SHELVES, stale: true }), "/films": ok({ ...FILMS, stale: true }), "/ui/layout": hubDoc(doc) });
+    await renderWith(catalog, <MediaScreen view="storage" />);
+    for (let i = 0; i < 4; i++) await settle();
+    expect(screen.getByText("This data is out of date.")).toBeInTheDocument();
+    expect(screen.getByText("Your film lists are out of date.")).toBeInTheDocument();
+  });
+});
+
+describe("a mark on its way", () => {
+  it("is not unticked by a poll answered before the hub had it", async () => {
+    let done: (() => void) | undefined;
+    const h = hub({
+      [`PUT /media/marks/${"a".repeat(32)}`]: () =>
+        new Promise<Response>((resolve) => (done = () => resolve(new Response(null, { status: 204 })))),
+    });
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    await show_(["media-storage-view"]);
+    const box = () => screen.getByRole("checkbox", { name: "Mark Big Film for deletion" });
+    await click(box());
+    // The hub has not stored the mark: every answer still says unmarked.
+    await act(() => vi.advanceTimersByTimeAsync(MEDIA_POLL_MS));
+    await settle();
+    expect(box()).toBeChecked();
+    expect(calls(h, "/media/storage")).toBe(1);
+    await act(async () => done?.());
+    await act(() => vi.advanceTimersByTimeAsync(MEDIA_POLL_MS));
+    expect(calls(h, "/media/storage")).toBe(2);
+  });
+});
+
+describe("dialogs", () => {
+  /** The app, with the watchlist in the front page's main column. */
+  async function home(section: string) {
+    const doc = docOf({ "front:main": [place(section, { placed: true })] }, catalog.map((m) => m.id));
+    hub({ "/ui/layout": hubDoc(doc) });
+    window.location.hash = "#/";
+    render(<App />);
+    for (let i = 0; i < 6; i++) await settle();
+  }
+
+  async function go(hash: string) {
+    await act(async () => {
+      window.location.hash = hash;
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await settle();
+  }
+
+  it("closes on Escape from a row on home, stays there and gives the focus back", async () => {
+    await home("media-watchlist");
+    const tile = screen.getByRole("button", { name: /Older Wish/ });
+    tile.focus();
+    await click(tile);
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(tile).toHaveFocus();
+    expect(window.location.hash).toBe("#/");
+  });
+
+  it("closes when the page changes", async () => {
+    await home("media-watchlist");
+    await click(screen.getByRole("button", { name: /Older Wish/ }));
+    await go("#/t/me");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".media-portal")).toBeNull();
+  });
+
+  it.each([
+    ["turns on", ok({ active: true, reason: null, until: null })],
+    ["cannot be told", () => json({}, 500)],
+  ])("closes a film opened from the finder when guest mode %s", async (_, guest) => {
+    let answer: Handler = ok({ active: false, reason: null, until: null });
+    hub({ "/guest-mode": (url, init) => answer(url, init) });
+    await show_(["media-finder"]);
+    await type(screen.getByRole("searchbox"), "older");
+    await click(screen.getByRole("button", { name: /Older Wish/ }));
+    expect(screen.getByRole("dialog", { name: "Older Wish" })).toBeInTheDocument();
+    answer = guest;
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Older Wish")).toBeNull();
+  });
+});
+
 describe("the two pages", () => {
   async function open() {
     const h = hub();
@@ -347,6 +472,36 @@ describe("the two pages", () => {
     expect(window.location.hash).toBe("#/media/storage");
     await click(screen.getByRole("button", { name: "Browse" }));
     expect(window.location.hash).toBe("#/media");
+  });
+
+  it("says the film lists are out of date directly above the first film row", async () => {
+    const STALE = "Your film lists are out of date.";
+    hub({ "/films": ok({ ...FILMS, stale: true }) });
+    await renderWith(catalog, <MediaScreen />);
+    for (let i = 0; i < 4; i++) await settle();
+    const slot = (id: string) => document.querySelector(`[data-slot="${id}"]`)!;
+    expect(screen.getAllByText(STALE)).toHaveLength(1);
+    expect(slot("media-streaming")).toHaveTextContent(STALE);
+  });
+
+  it("says it above the watchlist when nothing newly streams", async () => {
+    hub({ "/films": ok({ ...FILMS, stale: true }), "/streaming/now": ok({ ...STREAMING, films: [] }) });
+    await renderWith(catalog, <MediaScreen />);
+    for (let i = 0; i < 4; i++) await settle();
+    expect(screen.getAllByText("Your film lists are out of date.")).toHaveLength(1);
+    expect(document.querySelector('[data-slot="media-watchlist"]')).toHaveTextContent("Your film lists are out of date.");
+    // The notice moves with the data: now the watchlist is the row that carries it.
+    expect(screen.getAllByRole("button", { name: "About this data" })).toHaveLength(1);
+    expect(document.querySelector('[data-slot="media-watchlist"] .info-note')).not.toBeNull();
+  });
+
+  it("credits the streaming data once on the page", async () => {
+    await open();
+    expect(screen.getAllByRole("button", { name: "About this data" })).toHaveLength(1);
+    expect(document.querySelector('[data-slot="media-streaming"] .info-note')).not.toBeNull();
+    await type(screen.getByRole("searchbox", { name: "Search media" }), "older");
+    await click(screen.getByRole("button", { name: "About this data" }));
+    expect(screen.getByText(/not endorsed, certified/)).toBeInTheDocument();
   });
 
   it("says the film lists are out of date only among the film rows", async () => {

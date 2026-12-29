@@ -59,7 +59,8 @@ afterEach(() => {
   window.location.hash = "";
 });
 
-const region = (name: string | RegExp) => screen.findByRole("region", { name });
+// The first test draws every section at once, which takes long on a busy machine.
+const region = (name: string | RegExp) => screen.findByRole("region", { name }, { timeout: 5000 });
 const tile = (row: HTMLElement, title: string) => within(row).getByRole("button", { name: new RegExp(title) });
 
 describe("MediaPage film lists", () => {

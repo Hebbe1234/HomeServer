@@ -2,14 +2,16 @@ import type { Films } from "../../api/films";
 import { defineSection, type ViewProps } from "../types";
 import { useHidden } from "./filters";
 import { useFilms } from "./library";
+import { useFilmRows } from "./pageRows";
 import { MediaBox } from "./MediaBox";
-import { FILMS_STALE, Mini, plural, Stale } from "./rows";
+import { FILMS_STALE, Mini, OUT_OF_DATE, plural } from "./rows";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 interface Data {
   hidden: boolean;
   films: Films | null;
+  says: boolean;
 }
 
 const total = (films: Films) => films.monthly_counts.reduce((sum, m) => sum + m.count, 0);
@@ -17,14 +19,14 @@ const average = (films: Films) =>
   films.average_rating != null ? `average ${films.average_rating.toFixed(2)} of 5` : null;
 
 /** This year in numbers. It is short, so the medium view is the whole of it. */
-function YearInFilms({ data: { hidden, films } }: ViewProps<Data>) {
+function YearInFilms({ data: { hidden, films, says } }: ViewProps<Data>) {
   if (hidden || !films) return null;
   const counts = new Map(films.monthly_counts.map((m) => [m.month, m.count]));
   const max = Math.max(1, ...counts.values());
   const rating = average(films);
   return (
     <MediaBox>
-      <Stale when={films.stale} text={FILMS_STALE} />
+      {films.stale && says && <p className="source-stale">{FILMS_STALE}</p>}
       <div className="media-year">
         <p>
           {plural(total(films), "film")} in {films.year}
@@ -50,8 +52,9 @@ export default defineSection<Data>({
   use: () => {
     const { films } = useFilms();
     const hidden = useHidden("movie");
+    const says = useFilmRows().saysStale("media-year");
     return {
-      data: hidden || films ? { hidden, films } : null,
+      data: hidden || films ? { hidden, films, says } : null,
       relevant: !hidden && films !== null,
       showWhenAlways: hidden,
     };
@@ -62,7 +65,11 @@ export default defineSection<Data>({
     return (
       <Mini
         title="Year in films"
-        lines={[`${plural(total(films), "film")} in ${films.year}`, rating && `A${rating.slice(1)}`]}
+        lines={[
+          `${plural(total(films), "film")} in ${films.year}`,
+          rating && `A${rating.slice(1)}`,
+          films.stale ? OUT_OF_DATE : null,
+        ]}
       />
     );
   },

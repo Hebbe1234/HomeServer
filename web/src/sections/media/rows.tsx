@@ -5,18 +5,21 @@ import { InfoNote } from "../../components/InfoNote";
 import { FilmRow } from "../../components/media/FilmRow";
 import type { FilmEntry } from "../../components/media/filmEntries";
 import { MEDIA_HREF } from "../../route";
+import { usePageArea } from "../PageData";
 import { useListDialog } from "./dialogs";
-import { MediaBox, useOnMediaPages } from "./MediaBox";
+import { MediaBox } from "./MediaBox";
 
 /** How many posters a row shows in the main column. */
 export const FEW = 6;
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** On the Media page the page says it; a row placed elsewhere says it itself. */
+/** For the library: the Media page says it at the top, a row placed elsewhere says it itself. */
 export function Stale({ when, text }: { when: boolean; text: string }) {
-  return useOnMediaPages() || !when ? null : <p className="source-stale">{text}</p>;
+  return usePageArea() === "media" || !when ? null : <p className="source-stale">{text}</p>;
 }
+
+export const OUT_OF_DATE = "Out of date";
 
 export const FILMS_STALE = "Your film lists are out of date.";
 export const LIBRARY_STALE = "This data is out of date.";
@@ -56,7 +59,7 @@ export function ListRow({
   const { open, dialog } = useListDialog();
   return (
     <MediaBox>
-      <Stale when={stale} text={FILMS_STALE} />
+      {stale && <p className="source-stale">{FILMS_STALE}</p>}
       <FilmRow title={title} films={short ? films.slice(0, FEW) : films} onOpen={open} />
       {attribution !== undefined && <InfoNote text={attribution} />}
       {short && <MoreLink>See all in Media</MoreLink>}

@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { MediaShelves } from "../../api/media";
 import { InfoNote } from "../../components/InfoNote";
 import { FilmRow } from "../../components/media/FilmRow";
-import type { FilmEntry } from "../../components/media/filmEntries";
+import { STREAMING_ATTRIBUTION, type FilmEntry } from "../../components/media/filmEntries";
 import { MediaFilters } from "../../components/media/MediaFilters";
 import { MediaRow } from "../../components/media/MediaRow";
 import { sectionHref } from "../../route";
@@ -12,7 +12,7 @@ import { defineSection, type ViewProps } from "../types";
 import { useListDialog, useTitleDialog } from "./dialogs";
 import { isFiltering, useFilterState, useMediaFilter } from "./filters";
 import { useFilms, useMedia, useSeries, useStreaming } from "./library";
-import { MediaBox, useOnMediaPages } from "./MediaBox";
+import { MediaBox } from "./MediaBox";
 import { Mini, plural } from "./rows";
 
 interface Data {
@@ -22,14 +22,12 @@ interface Data {
   watchlist: FilmEntry[];
   diary: FilmEntry[];
   arrived: FilmEntry[];
-  attribution: string;
   series: { title: string; entries: FilmEntry[] }[];
 }
 
 /** Search, type and genre, and the results while a search or a genre is chosen. */
 function Finder({ data }: ViewProps<Data>) {
   const { media, watchlist, diary, arrived, series: seriesLists } = data;
-  const onMedia = useOnMediaPages();
   // On the Media page the choices are the page's, so the rows can follow them.
   const own = useFilterState();
   const filter = useMediaFilter() ?? own;
@@ -88,14 +86,13 @@ function Finder({ data }: ViewProps<Data>) {
         <>
           {results.length > 0 && <MediaRow title="Results" items={results} onOpen={titleDialog.open} wrap />}
           {foundStreaming.length > 0 && (
-            <>
-              <FilmRow title="Now streaming" films={foundStreaming} onOpen={listDialog.open} wrap />
-              {!onMedia && <InfoNote text={data.attribution} />}
-            </>
+            <FilmRow title="Now streaming" films={foundStreaming} onOpen={listDialog.open} wrap />
           )}
           {foundWatchlist.length > 0 && (
             <FilmRow title={`Watchlist (${foundWatchlist.length})`} films={foundWatchlist} onOpen={listDialog.open} wrap />
           )}
+          {/* Both say where to watch, and the rows with the notice are hidden meanwhile. */}
+          {foundStreaming.length + foundWatchlist.length > 0 && <InfoNote text={STREAMING_ATTRIBUTION} />}
           {foundWatched.length > 0 && <FilmRow title="Recently watched" films={foundWatched} onOpen={listDialog.open} wrap />}
           {foundSeries.map((row) => (
             <FilmRow key={row.title} title={row.title} films={row.entries} onOpen={listDialog.open} wrap />
@@ -115,7 +112,7 @@ export default defineSection<Data>({
     const lists = known && !guestOn;
     const { media } = useMedia();
     const { films, watchlist, diary } = useFilms(lists);
-    const { streaming, arrived } = useStreaming(lists);
+    const { arrived } = useStreaming(lists);
     const { rows: series } = useSeries(lists);
     const any = media !== null || films !== null || series.length > 0;
     return {
@@ -126,7 +123,6 @@ export default defineSection<Data>({
             watchlist,
             diary,
             arrived: films ? arrived : [],
-            attribution: streaming?.attribution ?? "",
             series,
           }
         : null,

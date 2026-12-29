@@ -14,6 +14,8 @@ export interface MediaStorageControls extends MediaStorageState {
   reload: () => void;
   /** Show a mark at once; the caller saves it. */
   markLocally: (ref: MarkRef, marked: boolean) => void;
+  /** Around a change on the hub: a poll must not show what was there before it. */
+  saving: <R>(request: Promise<R>) => Promise<R>;
 }
 
 /** The sizes, shared: a mark or a deletion in one list shows in all of them. */
@@ -27,5 +29,5 @@ export function useMediaStorage(): MediaStorageControls {
     };
     storageStore.change((old) => old && { ...old, items: old.items.map(apply) });
   }, []);
-  return { loaded, failed, storage: value, reload: storageStore.reload, markLocally };
+  return { loaded, failed, storage: value, reload: storageStore.reload, markLocally, saving: storageStore.write };
 }

@@ -4,9 +4,9 @@ import { placementsIn, useLayoutContext } from "../../hooks/useLayout";
 import { MEDIA_HREF, MEDIA_STORAGE_HREF } from "../../route";
 import { LayoutPage } from "../LayoutPage";
 import { useSectionGuest, useSectionNow } from "../PageData";
-import { isFiltering, MediaFilterContext, useFilterState, useMediaFilter } from "./filters";
+import { MediaFilterContext, useFilterState } from "./filters";
 import { useFilms, useHoldMedia, useMedia, useSeries } from "./library";
-import { FILMS_STALE, LIBRARY_STALE } from "./rows";
+import { LIBRARY_STALE } from "./rows";
 
 function Views({ storage }: { storage: boolean }) {
   return (
@@ -53,8 +53,6 @@ function BrowseNotice() {
   const lists = known && !guestOn;
   const films = useFilms(lists);
   const series = useSeries(lists);
-  const filter = useMediaFilter();
-  const filmRows = !filter || (!isFiltering(filter) && filter.type !== "series");
   return (
     <>
       {media?.stale && (
@@ -69,7 +67,6 @@ function BrowseNotice() {
       {loaded && !failed && media === null && (
         <p className="empty">No media yet. The library has not been read from Jellyfin.</p>
       )}
-      {films.films?.stale && filmRows && <p className="source-stale">{FILMS_STALE}</p>}
     </>
   );
 }

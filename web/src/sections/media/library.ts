@@ -32,6 +32,8 @@ function store<T>(request: (signal: AbortSignal) => Promise<T>) {
   let controller: AbortController | null = null;
   let timer: ReturnType<typeof setInterval> | undefined;
   let holders = 0;
+  /** Changes on their way to the hub: an answer from before they end may not know of them. */
+  let writes = 0;
   const listeners = new Set<() => void>();
 
   const publish = (next: Loaded<T>) => {
@@ -41,6 +43,8 @@ function store<T>(request: (signal: AbortSignal) => Promise<T>) {
 
   /** `strict`: a failure replaces the answer we have, as after a change. */
   const load = (strict = false) => {
+    // The next poll after the change asks.
+    if (writes > 0) return;
     controller?.abort();
     const mine = new AbortController();
     controller = mine;
@@ -110,6 +114,15 @@ function store<T>(request: (signal: AbortSignal) => Promise<T>) {
       publish({ ...state, value: apply(state.value) });
     },
     reload: () => load(true),
+    /** While `request` changes the hub, nothing asked for is shown; what was under way is dropped. */
+    write<R>(request: Promise<R>): Promise<R> {
+      writes += 1;
+      controller?.abort();
+      controller = null;
+      return request.finally(() => {
+        writes -= 1;
+      });
+    },
   };
 }
 

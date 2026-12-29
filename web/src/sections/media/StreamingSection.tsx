@@ -5,18 +5,21 @@ import { usePageArea } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { useHidden } from "./filters";
 import { useFilms, useStreaming } from "./library";
+import { useFilmRows } from "./pageRows";
 import { ListRow, Mini, plural } from "./rows";
 
 interface Data {
   hidden: boolean;
   films: FilmEntry[];
   attribution: string;
+  /** The film lists are out of date, and this row is the one to say it. */
+  stale: boolean;
 }
 
 function Row({ data, short }: { data: Data; short?: boolean }) {
   if (data.hidden) return null;
-  // An out of date report is left out, so there is nothing stale to say.
-  return <ListRow title="Now streaming" films={data.films} attribution={data.attribution} stale={false} short={short} />;
+  // An out of date report is left out altogether.
+  return <ListRow title="Now streaming" films={data.films} attribution={data.attribution} stale={data.stale} short={short} />;
 }
 
 export default defineSection<Data>({
@@ -27,8 +30,10 @@ export default defineSection<Data>({
     const { streaming, arrived } = useStreaming();
     const hidden = useHidden("movie");
     const present = arrived.length > 0 && (!onMedia || films !== null);
+    const says = useFilmRows().saysStale("media-streaming");
+    const stale = says && films?.stale === true;
     return {
-      data: hidden || present ? { hidden, films: arrived, attribution: streaming?.attribution ?? "" } : null,
+      data: hidden || present ? { hidden, films: arrived, attribution: streaming?.attribution ?? "", stale } : null,
       relevant: !hidden && present,
       showWhenAlways: hidden,
     };

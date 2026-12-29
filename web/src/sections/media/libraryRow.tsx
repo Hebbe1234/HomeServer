@@ -6,7 +6,7 @@ import { useTitleDialog } from "./dialogs";
 import { useHidden } from "./filters";
 import { useLocal } from "./library";
 import { MediaBox } from "./MediaBox";
-import { FEW, LIBRARY_STALE, Mini, MoreLink, plural, Stale } from "./rows";
+import { FEW, LIBRARY_STALE, Mini, MoreLink, OUT_OF_DATE, plural, Stale } from "./rows";
 
 interface Data {
   /** The finder hides the row. */
@@ -44,7 +44,10 @@ export function libraryRow(kind: "movie" | "series", title: string, noun: (n: nu
     },
     Mini: ({ data }: ViewProps<Data>) =>
       data.hidden ? null : (
-        <Mini title={title} lines={[`${noun(data.items.length)} on the server`, `Newest: ${data.items[0]?.title}`]} />
+        <Mini
+          title={title}
+          lines={[`${noun(data.items.length)} on the server`, `Newest: ${data.items[0]?.title}`, data.stale ? OUT_OF_DATE : null]}
+        />
       ),
     Medium: ({ data }: ViewProps<Data>) => <Row data={data} short />,
     Full: ({ data }: ViewProps<Data>) => <Row data={data} />,
