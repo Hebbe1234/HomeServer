@@ -51,6 +51,16 @@ describe.each(VIEWS)("standing orders %s", (view) => {
     expect(screen.getByRole("link", { name: "2 promises are not armed" })).toHaveAttribute("href", "#/s/standing-orders");
   });
 
+  it.each([
+    ["a guest", GUEST_ON],
+    ["a screen not yet known to be the owner's", () => new Promise<Response>(() => {})],
+  ])("gives %s the line without a link", async (_who, guest) => {
+    fakeHub({ "/guest-mode": guest, "/standing-orders": body({ groups: [], not_armed: 1 }) });
+    await show("standing-orders", view);
+    expect(screen.getByText("1 promise is not armed")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("is not relevant when all are armed", async () => {
     fakeHub({ "/standing-orders": body({ groups: [], not_armed: 0 }) });
     await show("standing-orders", view, true);

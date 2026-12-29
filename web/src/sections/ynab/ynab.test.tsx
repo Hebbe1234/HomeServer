@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatMoney, type Budget } from "../../api/budget";
+import { Area } from "../Area";
 import { PageAreaContext, PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
-import { calls, fakeHub, json, renderWith, settle } from "../testHub";
+import { calls, docOf, fakeHub, hubDoc, json, place, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { ynabCatalog } from "./catalog";
 import { frontCatalog } from "../front/catalog";
@@ -407,15 +408,48 @@ describe("on the YNAB page itself", () => {
     await showOnPage(["ynab-accounts", "ynab-upcoming", "ynab-subscriptions"]);
     expect(document.querySelector(".slot")).toBeNull();
   });
+});
 
-  it("puts Accounts and Next 14 days side by side", async () => {
-    serve(budget());
-    const { container } = { container: document.body };
-    await showOnPage(["ynab-accounts", "ynab-upcoming"]);
-    expect(container.querySelector('.slot[data-slot="ynab-accounts"] + .slot[data-slot="ynab-upcoming"]')).not.toBeNull();
+describe("Accounts and Next 14 days as neighbours", () => {
+  async function showArea(ids: string[], page: string = "ynab") {
+    const doc = docOf({ [page]: ids.map((id) => place(id)) }, ynabCatalog.map((m) => m.id));
+    doc.pages.push({ id: page, label: page, button: true, custom: page !== "ynab" });
+    serve(budget(), 200, undefined, undefined, undefined, { "/ui/layout": hubDoc(doc) });
+    const result = await renderWith(
+      ynabCatalog,
+      <PageData needsToday={false}>
+        <Area area={page} />
+      </PageData>,
+    );
+    for (let i = 0; i < 4; i++) await settle();
+    return result;
+  }
+  const paired = () => Array.from(document.querySelectorAll(".ynab-pair > .slot"), (e) => e.getAttribute("data-slot"));
+
+  beforeEach(() => window.localStorage.clear());
+
+  it.each([
+    [["ynab-accounts", "ynab-upcoming"]],
+    [["ynab-upcoming", "ynab-accounts"]],
+  ])("share a row on the YNAB page: %j", async (ids) => {
+    await showArea(ids);
+    expect(paired()).toEqual(ids);
+  });
+
+  it.each([
+    ["apart", ["ynab-accounts", "ynab-left", "ynab-upcoming"], "ynab"],
+    ["alone", ["ynab-accounts"], "ynab"],
+    ["on another page", ["ynab-accounts", "ynab-upcoming"], "mine"],
+  ])("take the full width when %s", async (_how, ids, page) => {
+    await showArea(ids, page);
+    expect(document.querySelectorAll(".slot")).toHaveLength(ids.length);
+    expect(document.querySelector(".ynab-pair")).toBeNull();
+  });
+
+  it("has a row that gives a lone card the whole width", () => {
     const css = readFileSync("src/styles.css", "utf8");
-    expect(css).toMatch(/\.slot\[data-slot="ynab-accounts"\]:not\(:last-child\),[^{]*\{\s*display: inline-block;/);
-    expect(css).toMatch(/\.slot\[data-slot="ynab-accounts"\] \+ \.slot\[data-slot="ynab-upcoming"\] \{\s*margin-left:/);
+    expect(css).toMatch(/\.ynab-pair \{\s*display: grid;\s*grid-template-columns: repeat\(auto-fit,/);
+    expect(css).not.toContain('data-slot="ynab-');
   });
 });
 
