@@ -19,7 +19,7 @@ CREATE OR REPLACE VIEW grafana_records AS
               ELSE payload END AS payload,
          observed_at
   FROM records
-  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'agent_runs', 'guest_mode', 'meter', 'line', 'dark_launches', 'meals', 'unblock', 'news', 'lumps', 'autopsy', 'detour', 'folketing', 'simkl');
+  WHERE source IN ('weather', 'todoist', 'electricity', 'server', 'fuel', 'library', 'github', 'garmin', 'instapaper', 'ynab', 'network', 'whats_on', 'checkin', 'commute', 'claude_usage', 'storygraph', 'letterboxd', 'jellyfin', 'weather_forecast', 'runway', 'space_weather', 'spoken_brief', 'ui_engagement', 'pencilled', 'nature', 'vault', 'light', 'streaming', 'arr', 'fjord', 'edition', 'climate', 'inflation', 'data_diet', 'agent_runs', 'guest_mode', 'meter', 'line', 'dark_launches', 'meals', 'unblock', 'news', 'lumps', 'autopsy', 'detour', 'folketing', 'simkl', 'obsidian');
 
 -- Auth monitoring (#549). Metadata only: never token hashes, session ids, subjects or emails.
 -- The tables come from migrations 0007-0009, which have run by the time this file is applied.
@@ -646,5 +646,21 @@ DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
     GRANT SELECT ON grafana_homework_answer TO grafana_ro;
+  END IF;
+END $$;
+
+-- Obsidian (#1879): indexed notes per top-level folder, aggregated. Only the first path segment
+-- (notes in the vault root count as '(root)'), the count and the latest index time; never a full
+-- path, title, tag, link or text. The table comes from migration 0076.
+CREATE OR REPLACE VIEW grafana_note_folder AS
+  SELECT CASE WHEN position('/' IN path) > 0 THEN split_part(path, '/', 1) ELSE '(root)' END AS folder,
+         count(*) AS notes,
+         max(indexed_at) AS indexed_at
+  FROM note
+  GROUP BY 1;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_note_folder TO grafana_ro;
   END IF;
 END $$;
