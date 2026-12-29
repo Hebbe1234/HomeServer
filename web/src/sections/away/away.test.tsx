@@ -10,6 +10,8 @@ import { showSections } from "../showSections";
 import { docOf, fakeHub, hubDoc, json, place, renderWith, settle } from "../testHub";
 import { upkeepCatalog } from "../upkeep/catalog";
 import { resetHandled } from "../upkeep/handled";
+import { Area } from "../Area";
+import { PageData } from "../PageData";
 import { awayCatalog } from "./catalog";
 import { AwayDetailsRoom, AwaySettingsRoom } from "./AwayRooms";
 
@@ -64,6 +66,23 @@ describe("the While you were away page", () => {
   });
 
   it("only its own page marks as seen", async () => {
+    fakeHub({
+      "/ui/layout": hubDoc(docOf({ home: DETAILS.map((id) => place(id)) })),
+      "/night-shift": () => json(body),
+    });
+    await load(
+      renderWith(
+        awayCatalog,
+        <PageData needsToday={false}>
+          <Area area="home" />
+        </PageData>,
+      ),
+    );
+    expect(screen.getByText(/#1 One/)).toBeInTheDocument();
+    expect(readLastSeen()).toBeNull();
+  });
+
+  it("does not mark as seen in any view outside a page", async () => {
     for (const view of ["mini", "medium", "full"] as const) {
       await load(showSections(awayCatalog, DETAILS, { view }));
     }

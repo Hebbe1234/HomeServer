@@ -42,15 +42,16 @@ describe("the shipped log page", () => {
     expect(screen.queryByText("Moot detector")).toBeNull();
   });
 
-  it("says so when there are no weeks, and when the hub cannot be reached", async () => {
+  it("says so when there are no weeks", async () => {
     weeks = [];
     await page();
     expect(screen.getByText("No finished weeks yet")).toBeInTheDocument();
   });
 
-  it("says when the hub cannot be reached", async () => {
+  it("says so when the hub cannot be reached", async () => {
     await page(500);
     expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Shipped log");
+    expect(screen.queryByText("No finished weeks yet")).toBeNull();
   });
 });
 

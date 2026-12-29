@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { showSections } from "../showSections";
 import { calls, docOf, fakeHub, hubDoc, json, place, renderWith, settle } from "../testHub";
+import { Area } from "../Area";
+import { PageData } from "../PageData";
 import { engineCatalog } from "./catalog";
 import { EngineRoom } from "./EngineRoom";
+import { merge } from "./useEngine";
 
 const ev = (id: string, label: string, ok = true) => ({ id, at: "2026-12-29T10:00:00Z", kind: "source_run", label, detail: "run: 3 records", ok });
 let events: ReturnType<typeof ev>[];
@@ -131,9 +134,42 @@ describe("the engine room page", () => {
   });
 });
 
+function fakeHubOnHome() {
+  hub = fakeHub({
+    "/ui/layout": hubDoc(docOf({ home: IDS.map((id) => place(id)) })),
+    "/engine/events": () => json({ events }),
+    "/engine/lamps": () => json(lamps),
+  });
+}
+
 describe("engine sections away from their page", () => {
+  it("remembers only the last few hundred events", () => {
+    const batch = (from: number) => Array.from({ length: 40 }, (_, i) => ev(`e${from - i}`, "x"));
+    let feed = merge(null, batch(39));
+    for (let n = 1; n < 30; n++) feed = merge(feed, batch(39 + n * 40));
+    expect(feed.seen.size).toBe(300);
+    expect(feed.seen.has(`e${39 + 29 * 40}`)).toBe(true);
+    expect(feed.seen.has("e0")).toBe(false);
+  });
+
+  it("does not call idle sources fine", async () => {
+    const lamp = (name: string, state: string) => ({ name, state, last_ok_at: null });
+    lamps = { sources: [...Array.from({ length: 10 }, (_, i) => lamp(`s${i}`, "up")), lamp("a", "idle"), lamp("b", "idle")], vitals: null, next_run: null };
+    await showSections(engineCatalog, ["engine-lamps"], { view: "mini" });
+    expect(screen.getByText("12 sources, 2 never tried")).toBeInTheDocument();
+    expect(screen.queryByText(/all fine/)).toBeNull();
+  });
+
   it("polls once a minute away from its own page", async () => {
-    await showSections(engineCatalog, IDS, { view: "mini" });
+    fakeHubOnHome();
+    await renderWith(
+      engineCatalog,
+      <PageData needsToday={false}>
+        <Area area="home" />
+      </PageData>,
+    );
+    for (let i = 0; i < 4; i++) await settle();
+    expect(screen.getByRole("list", { name: "What the hub did lately" })).toBeInTheDocument();
     const feed = calls(hub, "/engine/events");
     const lampCalls = calls(hub, "/engine/lamps");
     await advance(55_000);

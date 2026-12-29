@@ -1,12 +1,14 @@
+import { weekOf } from "../../api/meals";
 import { LayoutPage } from "../LayoutPage";
+import { useSectionNow } from "../PageData";
 import { PageNotice } from "../PageNotice";
-import { weekRequest } from "./useMeals";
+import { useWeekOutcome } from "./useMeals";
 
 function Notice() {
   return (
     <PageNotice
       label="Meal plan"
-      outcome={weekRequest.useOutcome()}
+      outcome={useWeekOutcome(weekOf(useSectionNow()).week)}
       isEmpty={(week) => week.plan.length === 0}
       emptyText="Nothing planned this week. Ask Claude to plan the week."
     />

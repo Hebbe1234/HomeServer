@@ -24,10 +24,12 @@ function Mini({ data }: ViewProps<EngineLamps>) {
     { word: "out of date", names: named("stale") },
   ].filter((g) => g.names.length > 0);
   const first = groups[0];
+  const idle = named("idle").length;
+  const total = count(data.sources.length);
   return (
     <section className="mini-section" aria-label="Source lamps">
       <h2 className="mini-title">Source lamps</h2>
-      {!first && <p className="mini-line">{count(data.sources.length)}, all fine</p>}
+      {!first && <p className="mini-line">{idle > 0 ? `${total}, ${idle} never tried` : `${total}, all fine`}</p>}
       {groups.map((g) => (
         <p className="mini-line" key={g.word}>
           {count(g.names.length)} {g.word}

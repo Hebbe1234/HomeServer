@@ -94,7 +94,68 @@ describe("the meal plan page", () => {
   });
 });
 
+describe("a new week that cannot be fetched", () => {
+  it("says so and tries again after a minute", async () => {
+    vi.setSystemTime(new Date(2026, 11, 20, 23, 59, 30)); // Sunday
+    let down = false;
+    await page({ "/meals/plan": () => (down ? json({}, 500) : json(plan)) });
+    down = true;
+    const wait = async (ms: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+      for (let i = 0; i < 4; i++) await settle();
+    };
+    await wait(40_000);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Meal plan");
+    expect(document.querySelector(".slot")).toBeNull();
+    down = false;
+    plan = [{ date: "2026-12-21", recipe_id: null, free_text: "Soup" }];
+    await wait(61_000);
+    expect(screen.getByText("Soup")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("send to Todoist", () => {
+  it("forgets a finished or failed result once every copy has left", async () => {
+    for (const status of [200, 502]) {
+      pushStatus = status;
+      const first = await showSections(mealsCatalog, ["meals-grocery"]);
+      for (let i = 0; i < 4; i++) await settle();
+      fireEvent.click(screen.getByRole("button", { name: "Send to Todoist" }));
+      for (let i = 0; i < 4; i++) await settle();
+      first.unmount();
+      const second = await showSections(mealsCatalog, ["meals-grocery"]);
+      for (let i = 0; i < 4; i++) await settle();
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      second.unmount();
+    }
+  });
+
+  it("keeps a running send blocked, and drops its result if nobody waited for it", async () => {
+    const answer: ((r: Response) => void)[] = [];
+    hub = fakeHub(handlers({ "POST /meals/grocery/push": () => new Promise<Response>((resolve) => answer.push(resolve)) }));
+    const draw = async () => {
+      const result = await showSections(mealsCatalog, ["meals-grocery"]);
+      for (let i = 0; i < 4; i++) await settle();
+      return result;
+    };
+    const first = await draw();
+    fireEvent.click(screen.getByRole("button", { name: "Send to Todoist" }));
+    first.unmount();
+    const second = await draw();
+    expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
+    second.unmount();
+    await act(async () => answer[0]?.(json({ week: "2026-W51", created: 2, skipped: 0 })));
+    await draw();
+    expect(screen.getByRole("button", { name: "Send to Todoist" })).toBeEnabled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("send to Todoist in copies", () => {
   it("shows the result in every copy", async () => {
     await load(showSections(mealsCatalog, ["meals-grocery", "meals-grocery"]));
     fireEvent.click(screen.getAllByRole("button", { name: "Send to Todoist" })[0]!);
