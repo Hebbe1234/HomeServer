@@ -11,7 +11,6 @@ import {
   getAdminToken,
   runAction,
   runBulk,
-  setAdminToken,
   undoDecision,
   undoLast,
   type Children,
@@ -51,35 +50,13 @@ import ShipWhatIfMarker from "../components/ShipWhatIfMarker";
 import TasteLedger from "../components/TasteLedger";
 import WishGaps from "../components/WishGaps";
 import { BackLink } from "../components/SourcePage";
+import { TokenForm } from "../components/TokenForm";
+import { ARRANGE_HREF } from "../route";
 
 const POLL_MS = 60_000;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
-}
-
-function TokenForm({ notice, onSaved }: { notice: string | null; onSaved: () => void }) {
-  const [draft, setDraft] = useState("");
-  return (
-    <form
-      className="adm-token"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!draft.trim()) return;
-        setAdminToken(draft);
-        onSaved();
-      }}
-    >
-      <p>{notice ?? "Enter the admin token to manage ideas. It is kept on this device."}</p>
-      <label>
-        Admin token
-        <input className="net-input" type="password" value={draft} onChange={(e) => setDraft(e.target.value)} />
-      </label>
-      <button className="adm-btn" type="submit">
-        Save token
-      </button>
-    </form>
-  );
 }
 
 function Select<T extends string>({
@@ -292,6 +269,7 @@ export default function AdminPage() {
           <h1 className="source-title">Admin</h1>
         </header>
         <TokenForm
+          purpose="manage ideas"
           notice={notice}
           onSaved={() => {
             setNotice(null);
@@ -460,6 +438,9 @@ export default function AdminPage() {
         <BackLink />
         <h1 className="source-title">Admin</h1>
         <p className="source-updated">Inbox: {inbox}</p>
+        <a className="adm-btn arr-link" href={ARRANGE_HREF}>
+          Arrange pages
+        </a>
       </header>
       <IdeaReviewCard
         queue={(ideas ?? []).filter((i) => i.status === "inbox").sort(byAge)}

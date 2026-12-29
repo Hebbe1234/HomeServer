@@ -69,6 +69,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AdminPage", () => {
+  it("links to the Arrange page", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    expect(await screen.findByRole("link", { name: "Arrange pages" })).toHaveAttribute("href", "#/admin/arrange");
+  });
+
   it("asks for the token when missing and keeps it once entered", async () => {
     install();
     render(<AdminPage />);

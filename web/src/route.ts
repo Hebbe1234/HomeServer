@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 
-export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "meals" } | { kind: "shipped" } | { kind: "engine" } | { kind: "parcels" } | { kind: "media"; view?: "storage" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string } | { kind: "person"; name: string } | { kind: "section"; id: string };
+export type Route = { kind: "day" } | { kind: "admin" } | { kind: "arrange" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "meals" } | { kind: "shipped" } | { kind: "engine" } | { kind: "parcels" } | { kind: "media"; view?: "storage" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string } | { kind: "person"; name: string } | { kind: "section"; id: string };
 
 /** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page, `#/admin` the admin page. */
 export function parseRoute(hash: string): Route {
   if (/^#\/admin\/?$/.test(hash)) return { kind: "admin" };
+  if (/^#\/admin\/arrange\/?$/.test(hash)) return { kind: "arrange" };
   if (/^#\/backlog\/?$/.test(hash)) return { kind: "backlog" };
   if (/^#\/access\/?$/.test(hash)) return { kind: "access" };
   if (/^#\/triage\/?$/.test(hash)) return { kind: "triage" };
@@ -56,6 +57,7 @@ export function parseRoute(hash: string): Route {
 }
 
 export const ADMIN_HREF = "#/admin";
+export const ARRANGE_HREF = "#/admin/arrange";
 export const BACKLOG_HREF = "#/backlog";
 export const ACCESS_HREF = "#/access";
 export const TRIAGE_HREF = "#/triage";
