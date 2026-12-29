@@ -11,6 +11,8 @@ import {
 
 interface Props {
   card: WorthItCardData | null;
+  /** Called once the hub has stored the verdict. */
+  onAnswered?: (transactionId: string) => void;
 }
 
 const CHOICES: readonly { verdict: Verdict; label: string }[] = [
@@ -24,7 +26,7 @@ const CHOICES: readonly { verdict: Verdict; label: string }[] = [
  * Yes / Meh / No. A tap posts the verdict once and the card disappears; a failure keeps the card and
  * offers the tap again. Renders nothing when there is no card.
  */
-export function WorthItCard({ card }: Props) {
+export function WorthItCard({ card, onAnswered }: Props) {
   const [answered, setAnswered] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -36,7 +38,10 @@ export function WorthItCard({ card }: Props) {
     setFailure(null);
     setBusy(true);
     postVerdict(card.transaction_id, verdict).then(
-      () => setAnswered(card.transaction_id),
+      () => {
+        setAnswered(card.transaction_id);
+        onAnswered?.(card.transaction_id);
+      },
       () => {
         setBusy(false);
         setFailure("Could not reach the hub. Tap again to retry.");

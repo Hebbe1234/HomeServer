@@ -1,0 +1,54 @@
+import { fetchCircleLine } from "../../api/circle";
+import { CircleNote } from "../../components/CircleNote";
+import { CIRCLE_POLL_MS } from "../../hooks/useCircle";
+import { usePolled } from "../../hooks/usePolled";
+import { useSectionNow } from "../PageData";
+import { defineSection, type ViewProps } from "../types";
+
+interface Data {
+  line: string | null;
+  now: Date;
+}
+
+// Wrapped, so that "nobody is overdue" differs from "no answer yet". Nothing is asked on other days.
+const sundayLoad = (signal: AbortSignal) => fetchCircleLine(signal).then((line) => ({ line }));
+const otherDays = () => Promise.resolve({ line: null });
+
+/** The hub's sentence cut into who, how often and when you are free; else left whole. */
+function parts(line: string): string[] {
+  const match = /^(.*?), you usually meet (every .*?)(?:\. You are free (.*?))?\.?$/.exec(line);
+  if (!match) return [line];
+  const [, who = "", often = "", free] = match;
+  return [who, `usually ${often}`, ...(free ? [`Free ${free}`] : [])];
+}
+
+function Mini({ data: { line } }: ViewProps<Data>) {
+  if (!line) return null;
+  return (
+    <section className="mini-section" aria-label="Circle">
+      <h2 className="mini-title">Circle</h2>
+      {parts(line).map((part) => (
+        <p key={part} className="mini-line">
+          {part}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+function Card({ data }: ViewProps<Data>) {
+  return <CircleNote line={data.line} now={data.now} />;
+}
+
+export default defineSection<Data>({
+  use: () => {
+    const now = useSectionNow();
+    const sunday = now.getDay() === 0;
+    const answer = usePolled(sunday ? sundayLoad : otherDays, CIRCLE_POLL_MS);
+    const line = answer?.line ?? null;
+    return { data: answer ? { line, now } : null, relevant: sunday && line !== null };
+  },
+  Mini,
+  Medium: Card,
+  Full: Card,
+});

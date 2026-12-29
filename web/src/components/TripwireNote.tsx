@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-
-import { markTripwireShown, type FiredTripwire } from "../api/tripwires";
+import type { FiredTripwire } from "../api/tripwires";
+import { useLatchedTripwires } from "../hooks/useLatchedTripwires";
 
 interface Props {
   tripwires: FiredTripwire[] | undefined;
@@ -12,23 +11,8 @@ interface Props {
  * "You asked me to watch": tripwires that fired since the screen last showed them. Each firing is
  * reported as shown once, and stays on screen until the page is reloaded.
  */
-export function TripwireNote({ tripwires, onShown = (id) => void markTripwireShown(id) }: Props) {
-  const [latched, setLatched] = useState<FiredTripwire[]>([]);
-  const reported = useRef(new Set<string>());
-
-  const incoming = (tripwires ?? []).filter(
-    (t) => !latched.some((l) => l.id === t.id && l.fired_at === t.fired_at),
-  );
-  if (incoming.length > 0) setLatched([...latched, ...incoming]);
-
-  useEffect(() => {
-    for (const t of latched) {
-      const key = `${t.id}@${t.fired_at}`;
-      if (reported.current.has(key)) continue;
-      reported.current.add(key);
-      onShown(t.id);
-    }
-  }, [latched, onShown]);
+export function TripwireNote({ tripwires, onShown }: Props) {
+  const latched = useLatchedTripwires(tripwires, onShown);
 
   if (latched.length === 0) return null;
   return (
