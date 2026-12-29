@@ -7,7 +7,7 @@ interface Props {
 }
 
 // Garmin type names are snake_case ("virtual_ride"); unknown ones are shown generically the same way.
-function typeLabel(type: string): string {
+export function typeLabel(type: string): string {
   const text = type.replace(/_/g, " ").trim();
   return text === "" ? "Activity" : text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -17,7 +17,7 @@ function hoursMinutes(seconds: number): string {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-function detail(a: GarminActivity): string {
+export function detail(a: GarminActivity): string {
   const parts: string[] = [];
   if (a.distance_m > 0) parts.push(`${(a.distance_m / 1000).toFixed(1)} km`);
   parts.push(hoursMinutes(a.duration_s));

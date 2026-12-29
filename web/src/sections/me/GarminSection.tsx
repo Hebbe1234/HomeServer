@@ -1,5 +1,5 @@
 import type { Garmin, GarminActivity } from "../../api/garmin";
-import { GarminNote } from "../../components/GarminNote";
+import { detail, GarminNote, typeLabel } from "../../components/GarminNote";
 import { addDays, isoDate } from "../../format";
 import { useGarmin } from "../../hooks/useGarmin";
 import { useSectionNow } from "../PageData";
@@ -11,13 +11,7 @@ interface Data {
 }
 
 /** "Running 5.0 km · 0:30, today", in the card's wording. */
-function summary(a: GarminActivity, day: "today" | "yesterday"): string {
-  const type = a.type.replace(/_/g, " ").trim() || "activity";
-  const minutes = Math.round(a.duration_s / 60);
-  const time = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
-  const distance = a.distance_m > 0 ? `${(a.distance_m / 1000).toFixed(1)} km · ` : "";
-  return `${type.charAt(0).toUpperCase()}${type.slice(1)} ${distance}${time}, ${day}`;
-}
+const summary = (a: GarminActivity, day: "today" | "yesterday") => `${typeLabel(a.type)} ${detail(a)}, ${day}`;
 
 function lastActivity(garmin: Garmin, now: Date): string {
   const today = isoDate(now);

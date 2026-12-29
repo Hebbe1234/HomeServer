@@ -475,17 +475,24 @@ describe("rhythms", () => {
 });
 
 describe("circle", () => {
-  const line = "Ida: 9 weeks, you usually meet every 3 weeks. You are free Tue evening and Sat lunch";
+  // As circle_line() in circle.py writes it.
+  const line = "Mette: 9 weeks, you usually meet every 5. You are free Thursday evening and Saturday lunch";
 
   it("shows mini, medium and full on a Sunday", async () => {
     fakeHub({ "/circle": answers({ people: [{ line }] }) });
     await show("circle", ...VIEWS);
     expect(lines(screen.getByTestId("mini-0"))).toEqual([
-      "Ida: 9 weeks",
-      "usually every 3 weeks",
-      "Free Tue evening and Sat lunch",
+      "Mette: 9 weeks ago",
+      "usually every 5 weeks",
+      "Free Thursday evening and Saturday lunch",
     ]);
     for (const id of ["medium-1", "full-2"]) expect(within(screen.getByTestId(id)).getByText(line)).toBeInTheDocument();
+  });
+
+  it("counts a single week as one, with or without free slots", async () => {
+    fakeHub({ "/circle": answers({ people: [{ line: "Bo: 1 weeks, you usually meet every 1" }] }) });
+    await show("circle", "mini");
+    expect(lines(screen.getByTestId("mini-0"))).toEqual(["Bo: 1 week ago", "usually every 1 week"]);
   });
 
   it("keeps a line it cannot take apart", async () => {
@@ -644,5 +651,44 @@ describe("copies of one section", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     await settle();
     expect(container.querySelector(".slot")).toBeNull();
+  });
+});
+
+describe("a muted rhythm", () => {
+  const rhythm = (key: string, title: string) => ({
+    title,
+    typical_days: 7,
+    last_seen: "2026-11-22",
+    overdue_ratio: 3,
+    source: "todoist",
+    key,
+  });
+  const flush = async (ms = 0) => {
+    for (let i = 0; i < 3; i++) await act(() => vi.advanceTimersByTimeAsync(i === 0 ? ms : 0));
+  };
+
+  it("shows again after two hours if the hub still sends it", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(SUNDAY);
+    fakeHub({
+      "/rhythms/overdue": answers({ rhythms: [rhythm("a", "Call mum"), rhythm("b", "Haircut")] }),
+      "POST /rhythms/a/mute": answers({}),
+    });
+    render(
+      <LayoutProvider catalog={meCatalog}>
+        <PageData needsToday={false}>
+          <SectionHost meta={meta("rhythms")} view="mini" always={false} />
+          <SectionHost meta={meta("rhythms")} view="full" always={false} />
+        </PageData>
+      </LayoutProvider>,
+    );
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
+    await flush();
+    expect(screen.queryByText(/Call mum/)).toBeNull();
+    await flush(119 * 60_000);
+    expect(screen.queryByText(/Call mum/)).toBeNull();
+    await flush(2 * 60_000);
+    expect(screen.getAllByText(/Call mum/)).toHaveLength(2);
   });
 });

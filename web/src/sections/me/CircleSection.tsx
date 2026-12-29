@@ -19,7 +19,9 @@ function parts(line: string): string[] {
   const match = /^(.*?), you usually meet (every .*?)(?:\. You are free (.*?))?\.?$/.exec(line);
   if (!match) return [line];
   const [, who = "", often = "", free] = match;
-  return [who, `usually ${often}`, ...(free ? [`Free ${free}`] : [])];
+  // The hub counts in weeks but leaves the unit off "every 5".
+  const every = often.replace(/^every (\d+)$/, "every $1 weeks").replace(/\b1 weeks$/, "1 week");
+  return [`${who.replace(/\b1 weeks$/, "1 week")} ago`, `usually ${every}`, ...(free ? [`Free ${free}`] : [])];
 }
 
 function Mini({ data: { line } }: ViewProps<Data>) {

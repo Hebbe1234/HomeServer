@@ -5,6 +5,9 @@ import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { useAnswered } from "../answered";
 
+/** Rhythm keys come round again, and the hub remembers the mute itself: longer than the poll is enough. */
+const MUTED_MS = 2 * 60 * 60_000;
+
 interface Data {
   rhythms: OverdueRhythm[];
   now: Date;
@@ -28,14 +31,17 @@ function Mini({ data: { rhythms, now } }: ViewProps<Data>) {
 }
 
 function Card({ data }: ViewProps<Data>) {
-  return <RhythmNote rhythms={data.rhythms} now={data.now} onMuted={data.onMuted} />;
+  // The card remembers what it muted itself, so it starts afresh when the list changes.
+  const key = data.rhythms.map((r) => r.key).join();
+  return <RhythmNote key={key} rhythms={data.rhythms} now={data.now} onMuted={data.onMuted} />;
 }
 
 export default defineSection<Data>({
   use: () => {
     const rhythms = useRhythms();
     const now = useSectionNow();
-    const [muted, onMuted] = useAnswered("rhythms");
+    const [muted, addMuted] = useAnswered("rhythms");
+    const onMuted = (key: string) => addMuted(key, MUTED_MS);
     const left = rhythms?.filter((r) => !muted.has(r.key)) ?? null;
     return { data: left ? { rhythms: left, now, onMuted } : null, relevant: left !== null && left.length > 0 };
   },
