@@ -84,6 +84,7 @@ from homeserver.api.novelty import router as novelty_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
 from homeserver.api.papercuts import router as papercuts_router
+from homeserver.api.parcels import router as parcels_router
 from homeserver.api.pencilled import make_weekly_job as make_pencilled_job
 from homeserver.api.pencilled import router as pencilled_router
 from homeserver.api.people import router as people_router
@@ -1183,6 +1184,7 @@ def create_app(
     app.include_router(trips_router)
     app.include_router(guest_mode_router)
     app.include_router(tripwires_router)
+    app.include_router(parcels_router)
     app.include_router(meals_router)
     app.include_router(papercuts_router)
     app.include_router(pruning_router)
