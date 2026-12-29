@@ -1,6 +1,8 @@
 /** Every section the app has, in default order. Only names and loaders: the views are lazy chunks. */
 import { devCatalog } from "./dev/catalog";
+import { forecastCatalog } from "./forecast/catalog";
 import { frontCatalog } from "./front/catalog";
+import { goalsCatalog } from "./goals/catalog";
 import { homeCatalog } from "./home/catalog";
 import { meCatalog } from "./me/catalog";
 import { outdoorsCatalog } from "./outdoors/catalog";
@@ -9,6 +11,7 @@ import { parcelsCatalog } from "./parcels/catalog";
 import type { SectionMeta } from "./types";
 import { upkeepCatalog } from "./upkeep/catalog";
 import { ynabCatalog } from "./ynab/catalog";
+import { whatsOnCatalog } from "./whatson/catalog";
 
 export const catalog: SectionMeta[] = [
   ...frontCatalog,
@@ -20,4 +23,7 @@ export const catalog: SectionMeta[] = [
   ...parcelsCatalog,
   ...ynabCatalog,
   ...libraryCatalog,
+  ...whatsOnCatalog,
+  ...forecastCatalog,
+  ...goalsCatalog,
 ];

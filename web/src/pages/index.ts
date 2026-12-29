@@ -1,25 +1,27 @@
 import { createElement } from "react";
 
 import { DevUnreachable } from "../sections/dev/DevUnreachable";
+import { goalsBadgeCount } from "../sections/goals/badge";
 import { LibraryNotice } from "../sections/library/LibraryNotice";
 import { YnabNotice } from "../sections/ynab/YnabNotice";
 import { LayoutPage } from "../sections/LayoutPage";
 import GapsPage from "./GapsPage";
-import GoalsPage, { goalsBadgeCount } from "./GoalsPage";
 import InstapaperPage, { instapaperBadgeCount } from "./InstapaperPage";
 import NetworkPage from "./NetworkPage";
 import NotesPage from "./NotesPage";
 import { registerSourcePage } from "./registry";
 import StandingOrdersPage from "./StandingOrdersPage";
 import TripsPage from "./TripsPage";
-import WeatherPage from "./WeatherPage";
-import WhatsOnPage from "./WhatsOnPage";
 
 /** The Dev page is nothing but sections. */
 const DevPage = () => createElement(LayoutPage, { id: "github", notice: createElement(DevUnreachable) });
 
 const LibraryPage = () => createElement(LayoutPage, { id: "library", notice: createElement(LibraryNotice) });
 const YnabPage = () => createElement(LayoutPage, { id: "ynab", notice: createElement(YnabNotice) });
+/** Pages that are nothing but sections. */
+const WeatherPage = () => createElement(LayoutPage, { id: "weather" });
+const WhatsOnPage = () => createElement(LayoutPage, { id: "whats_on" });
+const GoalsPage = () => createElement(LayoutPage, { id: "goals" });
 
 /** Register every real source page; the badge shows only when the hub reports the source enabled. */
 export function registerSourcePages(): void {
