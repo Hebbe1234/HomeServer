@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const SHAPES = [
   { name: "phone-portrait", width: 390, height: 844 },
@@ -44,6 +45,8 @@ async function open(page: Page, graveyard: unknown): Promise<string[]> {
   await page.goto("/");
   return posts;
 }
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {

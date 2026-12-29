@@ -1,9 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Today } from "./api/today";
 import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 const FRESH = { available: true, as_of: "2026-12-12T09:00:00Z", stale: false };
 const DAY: Today = {
@@ -31,6 +32,7 @@ function stub(today: Today, posts: unknown[] = []) {
         guest = { active: on, reason: on ? "manual" : null, until: null };
         return new Response(JSON.stringify(guest));
       }
+      if (url === "/guest-mode") return new Response(JSON.stringify(guest));
       if (url.startsWith("/today")) return new Response(JSON.stringify({ ...today, guest }));
       return new Response("{}", { status: 404 });
     }),
@@ -39,6 +41,7 @@ function stub(today: Today, posts: unknown[] = []) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+beforeAll(loadSections, 60_000);
 describe("guest mode on the Day screen", () => {
   it("hides private cards and tasks and shows the plan", async () => {
     stub(DAY);

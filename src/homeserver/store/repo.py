@@ -69,6 +69,7 @@ from homeserver.store.models import (
     TripwireSampleRow,
     UiCardRetiredRow,
     UiEventDailyRow,
+    UiLayoutRow,
     WelfareStateRow,
     WhatsOnRunStatRow,
     WishEventRow,
@@ -2733,3 +2734,28 @@ class Repository:
         self._session.add(row)
         self._session.flush()
         return row
+
+    # --- ui layout -------------------------------------------------------------------------
+
+    def lock_ui_layout(self) -> None:
+        """Serialise writers until commit, so two saves cannot both pass the version check."""
+        self._session.execute(text("LOCK TABLE ui_layout IN EXCLUSIVE MODE"))
+
+    def latest_ui_layout(self) -> UiLayoutRow | None:
+        return self._session.scalar(
+            select(UiLayoutRow).order_by(UiLayoutRow.version.desc()).limit(1)
+        )
+
+    def has_ui_layout(self, version: int) -> bool:
+        return self._session.get(UiLayoutRow, version) is not None
+
+    def add_ui_layout(self, base_version: int | None, doc: dict[str, Any], at: datetime) -> None:
+        self._session.add(UiLayoutRow(base_version=base_version, doc=doc, created_at=at))
+        self._session.flush()
+
+    def delete_ui_layout(self, version: int) -> None:
+        self._session.execute(delete(UiLayoutRow).where(UiLayoutRow.version == version))
+
+    def prune_ui_layout(self, keep: int) -> None:
+        kept = select(UiLayoutRow.version).order_by(UiLayoutRow.version.desc()).limit(keep)
+        self._session.execute(delete(UiLayoutRow).where(UiLayoutRow.version.not_in(kept)))

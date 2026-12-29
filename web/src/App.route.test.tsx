@@ -1,10 +1,12 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetSession } from "./api/awaySession";
 import App from "./App";
+import { loadSections } from "./sections/loadSections";
 import { clearSourcePages, registerSourcePage } from "./pages/registry";
 
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   clearSourcePages();

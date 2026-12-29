@@ -1,8 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DayItem, Today } from "./api/today";
 import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 function item(id: string, title: string): DayItem {
   return { kind: "event", id, title, group: "timed", start: "2026-11-23T20:30:00+01:00", end: null, priority: null, state: "upcoming" };
@@ -24,6 +25,7 @@ function day(extra: Partial<Today> = {}): Today {
 
 let answers: Array<Today | Error>;
 
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.setSystemTime(new Date(2026, 10, 23, 12, 0));
@@ -31,6 +33,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string) => {
+      if (url === "/guest-mode") return Promise.resolve(new Response(JSON.stringify({ active: false, reason: null, until: null })));
       // Only /today gets the queued answers: any other request (every new card adds one) must not use them up.
       if (url !== "/today" && !url.startsWith("/today?")) return Promise.reject(new TypeError(`${url} is not stubbed here`));
       const next = answers.length > 1 ? answers.shift()! : answers[0]!;

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { Idea } from "../src/api/admin";
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const SHAPES = [
   { name: "phone-portrait", width: 390, height: 844 },
@@ -31,6 +32,8 @@ const idea = (number: number, over: Partial<Idea>): Idea => ({
   status: "inbox",
   ...over,
 });
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {

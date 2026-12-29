@@ -33,10 +33,13 @@ export async function fetchAgentYield(days: number, signal?: AbortSignal): Promi
   return body as AgentYield;
 }
 
-export function useAgentYield(days: number): { data: AgentYield | null; failed: boolean } {
+/** With `seed` (data the caller already holds) it returns that and asks nothing. */
+export function useAgentYield(days: number, seed?: AgentYield | null): { data: AgentYield | null; failed: boolean } {
   const [data, setData] = useState<AgentYield | null>(null);
   const [failed, setFailed] = useState(false);
+  const seeded = seed !== undefined;
   useEffect(() => {
+    if (seeded) return;
     const ctl = new AbortController();
     fetchAgentYield(days, ctl.signal).then(
       (d) => {
@@ -48,6 +51,7 @@ export function useAgentYield(days: number): { data: AgentYield | null; failed: 
       },
     );
     return () => ctl.abort();
-  }, [days]);
+  }, [days, seeded]);
+  if (seeded) return { data: seed ?? null, failed: false };
   return { data, failed };
 }

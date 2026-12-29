@@ -9,17 +9,23 @@ export function hasShipped(shipped: Shipped | null): boolean {
   return shipped !== null && !shipped.dismissed && shipped.items.length > 0;
 }
 
-/** "New this week": what the builders shipped, one tap anywhere on the button hides it. */
+/**
+ * "New this week": what the builders shipped, one tap anywhere on the button hides it. With `force`
+ * the latest week is shown when it is not due as well, then without the button.
+ */
 export function ShippedCard({
   shipped,
   now,
   onDismiss,
+  force = false,
 }: {
   shipped: Shipped | null;
   now: Date;
   onDismiss: () => void;
+  force?: boolean;
 }) {
-  if (!shippedDue(now) || shipped === null || !hasShipped(shipped)) return null;
+  const due = shippedDue(now) && hasShipped(shipped);
+  if (shipped === null || (!due && !(force && shipped.items.length > 0))) return null;
   return (
     <section className="shipped-card" aria-label="New this week">
       <h2 className="shipped-title">New this week</h2>
@@ -30,9 +36,11 @@ export function ShippedCard({
           </li>
         ))}
       </ul>
-      <button type="button" className="shipped-dismiss" onClick={onDismiss}>
-        Got it
-      </button>
+      {due && (
+        <button type="button" className="shipped-dismiss" onClick={onDismiss}>
+          Got it
+        </button>
+      )}
     </section>
   );
 }

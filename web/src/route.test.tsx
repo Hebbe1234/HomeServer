@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { parseRoute, topicHref, useEscapeToDay, useRoute } from "./route";
+import { parseRoute, sectionHref, topicHref, useEscapeToDay, useRoute } from "./route";
 
 function setHash(hash: string) {
   act(() => {
@@ -19,6 +19,8 @@ describe("parseRoute", () => {
     expect(parseRoute("")).toEqual({ kind: "day" });
     expect(parseRoute("#/")).toEqual({ kind: "day" });
     expect(parseRoute("#/admin")).toEqual({ kind: "admin" });
+    expect(parseRoute("#/admin/arrange")).toEqual({ kind: "arrange" });
+    expect(parseRoute("#/admin/arrange/")).toEqual({ kind: "arrange" });
     expect(parseRoute("#/backlog")).toEqual({ kind: "backlog" });
     expect(parseRoute("#/engine")).toEqual({ kind: "engine" });
     expect(parseRoute("#/triage")).toEqual({ kind: "triage" });
@@ -37,6 +39,9 @@ describe("parseRoute", () => {
     expect(parseRoute("#/s/instapaper")).toEqual({ kind: "source", id: "instapaper" });
     expect(parseRoute("#/s/a%20b")).toEqual({ kind: "source", id: "a b" });
     expect(parseRoute("#/garbage")).toEqual({ kind: "day" });
+    expect(parseRoute("#/x/shipped-log")).toEqual({ kind: "section", id: "shipped-log" });
+    expect(parseRoute("#/x/a%3Ab/")).toEqual({ kind: "section", id: "a:b" });
+    expect(parseRoute("#/x/%E0%A4%A")).toEqual({ kind: "section", id: "%E0%A4%A" });
   });
 
   it("maps topic hashes, known or not", () => {
@@ -81,5 +86,18 @@ describe("useEscapeToDay", () => {
     render(<Probe active={false} />);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(window.location.hash).toBe("#/s/films");
+  });
+});
+
+describe("section route", () => {
+  it("follows from one section to another", () => {
+    const { result } = renderHook(() => useRoute());
+    setHash(sectionHref("a"));
+    expect(result.current).toEqual({ kind: "section", id: "a" });
+    const first = result.current;
+    setHash("#/x/a/");
+    expect(result.current).toBe(first);
+    setHash(sectionHref("b:c"));
+    expect(result.current).toEqual({ kind: "section", id: "b:c" });
   });
 });

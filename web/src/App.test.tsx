@@ -1,8 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Today } from "./api/today";
 import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 const DAY: Today = {
   date: "2026-11-23",
@@ -17,8 +18,13 @@ const DAY: Today = {
   },
 };
 
+/** The hub's answers: guest mode off, and `body` for everything else. */
+const answer = (url: string, body: unknown) =>
+  new Response(JSON.stringify(url === "/guest-mode" ? { active: false, reason: null, until: null } : body));
+
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(DAY))));
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => answer(url, DAY)));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,11 +45,15 @@ describe("App shell", () => {
     expect(side.querySelector(".date")?.textContent).toBe("Mon 23 November");
   });
 
-  it("has a slot for the weather note and a main area for the timeline", async () => {
+  it("has the weather in the sidebar and the timeline in the main area", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T12:00:00"));
     render(<App />);
     expect(await screen.findByRole("main", { name: "Timeline" })).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="weather"]')).not.toBeNull();
-    expect(document.querySelector('[data-slot="timeline"]')).not.toBeNull();
+    expect(await screen.findByRole("region", { name: "Day plan" })).toBeInTheDocument();
+    expect(document.querySelector('aside.side [data-slot="weather"]')).not.toBeNull();
+    expect(document.querySelector('main [data-slot="timeline"]')).not.toBeNull();
+    vi.useRealTimers();
   });
 
   it("shows today's weather note under the date", async () => {
@@ -53,7 +63,7 @@ describe("App shell", () => {
       ...DAY,
       weather: { temperature_c: 7.4, wind_kmh: 12.6, weather_code: 61, as_of: "2026-11-23T11:50:00Z", stale: false },
     };
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withWeather))));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => answer(url, withWeather)));
     render(<App />);
     expect(await screen.findByText("7°")).toBeInTheDocument();
     expect(screen.getByText("Light rain")).toBeInTheDocument();
@@ -66,11 +76,11 @@ describe("App shell", () => {
     expect(screen.queryByText(navigator.userAgent)).toBeNull();
   });
 
-  it("falls back to the viewer's own date while nothing has loaded yet", () => {
+  it("falls back to the viewer's own date while nothing has loaded yet", async () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     render(<App />);
     const side = screen.getByRole("complementary", { name: "Date and weather" });
-    expect(within(side).getByText(String(new Date().getDate()))).toBeInTheDocument();
+    expect(await within(side).findByText(String(new Date().getDate()))).toBeInTheDocument();
   });
 });
 
@@ -84,18 +94,19 @@ describe("App clock", () => {
         { kind: "event", id: "a", title: "Dinner", group: "timed", start: "2026-11-23T19:00:00+01:00", end: "2026-11-23T20:00:00+01:00", priority: null, state: "current" },
       ],
     };
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(withItems))));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => answer(url, withItems)));
     render(<App />);
     const side = screen.getByRole("complementary", { name: "Date and weather" });
-    expect(within(side).getByText("19:42")).toBeInTheDocument();
+    expect(await within(side).findByText("19:42")).toBeInTheDocument();
     expect(await screen.findByText("Mon 23 Nov · 19:42")).toBeInTheDocument();
     vi.useRealTimers();
   });
 
-  it("puts the time above the date", () => {
+  it("puts the time above the date", async () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     render(<App />);
     const side = screen.getByRole("complementary", { name: "Date and weather" });
+    await within(side).findByText(String(new Date().getDate()));
     const time = side.querySelector("time.clock")!;
     const date = side.querySelector(".date")!;
     expect(time.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -111,7 +122,7 @@ describe("Server health", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url === "/server/health" ? new Response(JSON.stringify(health)) : new Response(JSON.stringify(DAY)),
+        answer(url, url === "/server/health" ? health : DAY),
       ),
     );
     render(<App />);
@@ -124,7 +135,7 @@ describe("Day screen", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        new Response(JSON.stringify(url === "/pet" ? { mood: "hungry" } : DAY)),
+        answer(url, url === "/pet" ? { mood: "hungry" } : DAY),
       ),
     );
     render(<App />);

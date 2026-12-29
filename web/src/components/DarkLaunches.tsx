@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-
-import { fetchDarkLaunches, type DarkLaunches as Data } from "../api/darkLaunches";
+import type { DarkLaunches as Data } from "../api/darkLaunches";
+import { useDarkLaunches } from "../hooks/useDarkLaunches";
 
 const ISSUES_URL = "https://github.com/Hebbe1234/HomeServer/issues";
 
@@ -9,17 +8,7 @@ function age(days: number): string {
 }
 
 /** "Built, not running": features merged but waiting for a setting. Hidden when there are none. */
-export default function DarkLaunches() {
-  const [data, setData] = useState<Data | null>(null);
-
-  useEffect(() => {
-    const c = new AbortController();
-    fetchDarkLaunches(c.signal).then(setData, () => {
-      // Not available (old hub): the section stays hidden.
-    });
-    return () => c.abort();
-  }, []);
-
+export function DarkLaunchesView({ data }: { data: Data | null }) {
   if (!data || data.entries.length === 0) return null;
   return (
     <section className="dark-launches" aria-label="Built, not running">
@@ -47,4 +36,8 @@ export default function DarkLaunches() {
       {data.parked > 0 && <p className="dark-launches-sub">{data.parked} parked on purpose</p>}
     </section>
   );
+}
+
+export default function DarkLaunches() {
+  return <DarkLaunchesView data={useDarkLaunches()} />;
 }

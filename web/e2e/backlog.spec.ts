@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { Task } from "../src/api/admin";
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const SHAPES = [
   { name: "phone-portrait", width: 390, height: 844 },
@@ -19,6 +20,8 @@ const DAY: Today = {
   weather: null,
   sources: { weather: FRESH, todoist: FRESH, gcal: FRESH },
 };
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {

@@ -1,4 +1,4 @@
-import { useAgentYield } from "../api/agentYield";
+import { useAgentYield, type AgentYield } from "../api/agentYield";
 
 const DAYS = 28;
 
@@ -9,8 +9,8 @@ function tokens(n: number): string {
 }
 
 /** Dev page table: what each agent type cost in tokens and shipped over the last four weeks. */
-export function AgentYieldSection() {
-  const { data, failed } = useAgentYield(DAYS);
+export function AgentYieldSection({ preloaded }: { preloaded?: AgentYield | null } = {}) {
+  const { data, failed } = useAgentYield(DAYS, preloaded);
   return (
     <section className="ay" aria-label="Agent yield">
       <h2 className="cu-title">Agent yield, last 4 weeks</h2>

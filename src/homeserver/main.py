@@ -68,6 +68,7 @@ from homeserver.api.guest_mode import router as guest_mode_router
 from homeserver.api.homework import router as homework_router
 from homeserver.api.horizon import router as horizon_router
 from homeserver.api.inflation import router as inflation_router
+from homeserver.api.layout import router as layout_router
 from homeserver.api.library import router as library_router
 from homeserver.api.light import make_weekly_job as make_light_job
 from homeserver.api.light import router as light_router
@@ -1203,6 +1204,7 @@ def create_app(
     app.include_router(gap_reads_router)
     app.include_router(fuel_router)
     app.include_router(checkin_router)
+    app.include_router(layout_router)
     app.include_router(ui_events_router)
     app.include_router(capture_router)
     app.include_router(ui_engagement_router)

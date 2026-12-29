@@ -1,8 +1,9 @@
 import { act, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { registerSourcePage } from "./pages/registry";
+import { loadSections } from "./sections/loadSections";
 
 // A registered source page, so the Sources row asks for new records.
 registerSourcePage({ id: "letterboxd", label: "Films", Page: () => null });
@@ -27,11 +28,14 @@ const ALLOWED = new Set([
   "/fresh-start", // the fresh-start card on a landmark day (one small request, no card when empty)
   "/standing-orders", // the one-line note when a promise is not armed (hidden when all are)
   "/parcels", // the "On its way" card (one small request, no card when nothing is active)
+  "/ui/layout", // the saved arrangement: which sections are on which page
+  "/guest-mode", // whether private sections may be shown
 ]);
-const MAX_DISTINCT = 17;
+const MAX_DISTINCT = 19;
 
 let requested: string[];
 
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
@@ -41,6 +45,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       requested.push(url);
       if (init?.method && init.method !== "GET") throw new Error(`unexpected ${init.method} ${url}`);
+      if (url === "/guest-mode") return new Response(JSON.stringify({ active: false, reason: null, until: null }));
       if (url.split("?")[0] === "/sources/badges")
         return new Response(JSON.stringify([{ id: "letterboxd", label: "Films", count: null, stale: false, error: null, enabled: true }]));
       if (url.split("?")[0] === "/edition")

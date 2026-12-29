@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const NOW = new Date("2026-12-03T18:42:00Z");
 const FRESH = { available: true, as_of: "2026-12-03T18:30:00Z", stale: false };
@@ -12,6 +13,8 @@ const DAY: Today = {
   weather: null,
   sources: { weather: FRESH, todoist: FRESH, gcal: FRESH },
 };
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 test("make a task from the inbox and see the item leave", async ({ page }) => {
   await page.clock.setFixedTime(NOW);

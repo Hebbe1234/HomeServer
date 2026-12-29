@@ -1,0 +1,17 @@
+/** Every section the app has, in default order. Only names and loaders: the views are lazy chunks. */
+import { devCatalog } from "./dev/catalog";
+import { frontCatalog } from "./front/catalog";
+import { homeCatalog } from "./home/catalog";
+import { meCatalog } from "./me/catalog";
+import { outdoorsCatalog } from "./outdoors/catalog";
+import type { SectionMeta } from "./types";
+import { upkeepCatalog } from "./upkeep/catalog";
+
+export const catalog: SectionMeta[] = [
+  ...frontCatalog,
+  ...homeCatalog,
+  ...outdoorsCatalog,
+  ...meCatalog,
+  ...upkeepCatalog,
+  ...devCatalog,
+];

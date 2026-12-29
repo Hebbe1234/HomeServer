@@ -5,10 +5,12 @@ import { muteRhythm, rhythmLine, type OverdueRhythm } from "../api/rhythms";
 interface Props {
   rhythms: OverdueRhythm[] | null;
   now: Date;
+  /** Called once the hub has muted a rhythm. */
+  onMuted?: (key: string) => void;
 }
 
 /** One quiet line for the most overdue rhythm (ratio above 1.3), with a mute action. */
-export function RhythmNote({ rhythms, now }: Props) {
+export function RhythmNote({ rhythms, now, onMuted }: Props) {
   const [muted, setMuted] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState(false);
   const top = rhythms?.find((r) => !muted.has(r.key));
@@ -16,7 +18,10 @@ export function RhythmNote({ rhythms, now }: Props) {
   const mute = () => {
     setFailed(false);
     muteRhythm(top.key).then(
-      () => setMuted((old) => new Set(old).add(top.key)),
+      () => {
+        setMuted((old) => new Set(old).add(top.key));
+        onMuted?.(top.key);
+      },
       () => setFailed(true),
     );
   };

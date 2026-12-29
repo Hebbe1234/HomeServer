@@ -5,6 +5,8 @@ import { buryTask, type Graveyard } from "../api/graveyard";
 
 interface Props {
   graveyard: Graveyard | null;
+  /** Told when a task has been buried or completed. */
+  onHandled?: ((id: string) => void) | undefined;
 }
 
 const HINT =
@@ -15,7 +17,7 @@ const HINT =
  * task offers Complete (closes it in Todoist) and Bury (hides it with the hub's hidden label); a
  * handled task leaves the list at once.
  */
-export function GraveyardCard({ graveyard }: Props) {
+export function GraveyardCard({ graveyard, onHandled }: Props) {
   const [open, setOpen] = useState(false);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,6 +35,7 @@ export function GraveyardCard({ graveyard }: Props) {
       () => {
         setGone((old) => new Set(old).add(id));
         setBusy(null);
+        onHandled?.(id);
       },
       () => {
         setBusy(null);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Types mirror the hub's GET /claude-usage (src/homeserver/api/claude_usage.py).
 // Every cost is an ESTIMATE from a price table, never what was billed.
@@ -145,26 +145,40 @@ interface Settled {
   notEnabled: boolean;
 }
 
-/** Fetch on every change of the query; keeps the previous data while loading (no layout shift). */
-export function useClaudeUsage(q: UsageQuery): UsageState {
+/**
+ * Fetch on every change of the query; keeps the previous data while loading (no layout shift).
+ * With `seed` (data the caller already holds) the default view takes it and asks nothing. The seed also
+ * counts as the settled data for the default period, so leaving it keeps the chart up while the new period loads.
+ */
+export function useClaudeUsage(q: UsageQuery, seed?: ClaudeUsage | null): UsageState {
   const [settled, setSettled] = useState<Settled | null>(null);
   const { granularity, from, to } = q;
   const key = `${granularity}|${from ?? ""}|${to ?? ""}`;
+  const seeded = seed !== undefined && granularity === "auto" && !from && !to;
+  // A ref: the caller polls the seed, and a new one must not ask for the period again.
+  const latestSeed = useRef(seed);
   useEffect(() => {
+    latestSeed.current = seed;
+  }, [seed]);
+  useEffect(() => {
+    if (seeded) return;
     const ctl = new AbortController();
     fetchClaudeUsage({ granularity, from, to }, ctl.signal)
       .then((data) => setSettled({ key, data, failed: false, notEnabled: false }))
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return;
         const off = e instanceof UsageNotEnabled;
-        setSettled((s) => ({ key, data: s?.data ?? null, failed: !off, notEnabled: off }));
+        setSettled((s) => ({ key, data: s?.data ?? latestSeed.current ?? null, failed: !off, notEnabled: off }));
       });
     return () => ctl.abort();
-  }, [key, granularity, from, to]);
+  }, [key, granularity, from, to, seeded]);
+  if (seeded) return { data: seed ?? null, loading: seed === null, failed: false, notEnabled: false };
+  const held: Settled | null =
+    settled ?? (seed !== undefined ? { key: "auto||", data: seed, failed: false, notEnabled: false } : null);
   return {
-    data: settled?.data ?? null,
-    loading: settled?.key !== key,
-    failed: settled?.failed ?? false,
-    notEnabled: settled?.notEnabled ?? false,
+    data: held?.data ?? null,
+    loading: held?.key !== key,
+    failed: held?.failed ?? false,
+    notEnabled: held?.notEnabled ?? false,
   };
 }

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { DayItem, Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 // Three screen shapes: the Lenovo tablet (16:10 landscape), the iPad (squarer landscape) and a
 // phone in portrait.
@@ -51,6 +52,8 @@ async function noSidewaysScroll(page: Page): Promise<void> {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 // The narrowest phones: the long "now" line must fit without sideways scrolling.
 test.describe("very narrow phone", () => {

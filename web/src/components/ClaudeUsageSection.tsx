@@ -132,10 +132,10 @@ function SelectedBreakdown({ bucket, granularity }: { bucket: UsageBucket; granu
 }
 
 /** Claude token usage: headline numbers, one bar chart with a granularity switch and a breakdown. */
-export function ClaudeUsageSection() {
+export function ClaudeUsageSection({ preloaded }: { preloaded?: ClaudeUsage | null } = {}) {
   const [granularity, setGranularity] = useState<Granularity>("auto");
   const [selected, setSelected] = useState<string | null>(null);
-  const { data, loading, failed, notEnabled } = useClaudeUsage({ granularity });
+  const { data, loading, failed, notEnabled } = useClaudeUsage({ granularity }, preloaded);
 
   if (notEnabled) return <p className="empty">Claude usage is not enabled</p>;
   const bucket = data?.buckets.find((b) => b.start === selected) ?? null;

@@ -675,6 +675,8 @@ The tablet page lives in `web/` (React + TypeScript, built with Vite; design:
 [docs/superpowers/specs/2026-11-23-web-frontend-design.md](docs/superpowers/specs/2026-11-23-web-frontend-design.md)).
 The Docker image builds it and the hub serves it at `/`; no Node is needed on the server.
 Unknown API paths (`/weather/...`, `/today/...`, ...) stay JSON 404s and never fall back to the app.
+Its cards are sections that can be moved between pages; before adding one, read
+[docs/sections.md](docs/sections.md).
 
 ```sh
 cd web

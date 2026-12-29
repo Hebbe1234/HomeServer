@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     SmallInteger,
@@ -1208,3 +1209,14 @@ class TripPackItemRow(Base):
     text: Mapped[str] = mapped_column(String(200))
     packed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     position: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class UiLayoutRow(Base):
+    """One saved page arrangement of the web app; the highest version is the current one."""
+
+    __tablename__ = "ui_layout"
+
+    version: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    base_version: Mapped[int | None] = mapped_column(Integer)  # what undo goes back to
+    doc: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

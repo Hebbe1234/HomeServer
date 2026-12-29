@@ -3,7 +3,8 @@ import type { DayItem } from "./api/today";
 /**
  * Which Day-screen cards are private: hidden (not rendered at all) while guest mode is on.
  * The one central list; the wiki page "Guest mode" mirrors it. A card id missing here is public.
- * Ids are the TrackedCard ids used in App.tsx.
+ * Ids are section ids (also the TrackedCard ids). Every catalog section is listed, saying what its
+ * catalog entry says (catalog.test.ts holds that).
  */
 export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   // private: gift ideas, budget and runway, the cooling-off drawer, sleep and health, tasks
@@ -32,6 +33,10 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   "fresh-start": "private", // names of lapsed goals and rhythms
   "tomorrow-preview": "private", // may list tasks
   parcels: "private", // what you ordered
+  "admin-links": "private",
+  "dark-launches": "private",
+  "wish-add": "private",
+  "storygraph-shelf": "private", // titles of borrowed books (an attention line)
   // public: everything else on the screen
   weather: "public",
   price: "public",
@@ -55,6 +60,20 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   health: "public",
   almanac: "public", // tax and admin deadlines
   "source-notes": "public",
+  clock: "public",
+  "standing-orders": "public",
+  attention: "public",
+  "guest-chip": "public",
+  timeline: "public",
+  "page-buttons": "public",
+  stockpile: "public",
+  shipped: "public",
+  "home-more": "public",
+  meter: "public",
+  "dev-counts": "public",
+  "dev-history": "public",
+  "claude-usage": "public",
+  "agent-yield": "public",
 };
 
 /** Items (calendar events or tasks) whose title carries this word are private as well. */
