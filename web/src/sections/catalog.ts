@@ -6,7 +6,10 @@ import { goalsCatalog } from "./goals/catalog";
 import { homeCatalog } from "./home/catalog";
 import { meCatalog } from "./me/catalog";
 import { networkCatalog } from "./network/catalog";
+import { notesCatalog } from "./notes/catalog";
 import { outdoorsCatalog } from "./outdoors/catalog";
+import { gapsCatalog } from "./gaps/catalog";
+import { instapaperCatalog } from "./instapaper/catalog";
 import { libraryCatalog } from "./library/catalog";
 import { parcelsCatalog } from "./parcels/catalog";
 import type { SectionMeta } from "./types";
@@ -30,4 +33,7 @@ export const catalog: SectionMeta[] = [
   ...goalsCatalog,
   ...tripsCatalog,
   ...networkCatalog,
+  ...instapaperCatalog,
+  ...notesCatalog,
+  ...gapsCatalog,
 ];
