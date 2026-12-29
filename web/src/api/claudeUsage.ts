@@ -146,11 +146,17 @@ interface Settled {
 }
 
 /** Fetch on every change of the query; keeps the previous data while loading (no layout shift). */
-export function useClaudeUsage(q: UsageQuery): UsageState {
+/**
+ * Fetch on every change of the query; keeps the previous data while loading (no layout shift).
+ * With `seed` (data the caller already holds) the default view takes it and asks nothing; any other period still loads.
+ */
+export function useClaudeUsage(q: UsageQuery, seed?: ClaudeUsage | null): UsageState {
   const [settled, setSettled] = useState<Settled | null>(null);
   const { granularity, from, to } = q;
   const key = `${granularity}|${from ?? ""}|${to ?? ""}`;
+  const seeded = seed !== undefined && granularity === "auto" && !from && !to;
   useEffect(() => {
+    if (seeded) return;
     const ctl = new AbortController();
     fetchClaudeUsage({ granularity, from, to }, ctl.signal)
       .then((data) => setSettled({ key, data, failed: false, notEnabled: false }))
@@ -160,7 +166,8 @@ export function useClaudeUsage(q: UsageQuery): UsageState {
         setSettled((s) => ({ key, data: s?.data ?? null, failed: !off, notEnabled: off }));
       });
     return () => ctl.abort();
-  }, [key, granularity, from, to]);
+  }, [key, granularity, from, to, seeded]);
+  if (seeded) return { data: seed ?? null, loading: seed === null, failed: false, notEnabled: false };
   return {
     data: settled?.data ?? null,
     loading: settled?.key !== key,
