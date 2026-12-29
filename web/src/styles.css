@@ -4491,4 +4491,60 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
 .engine-night {
   opacity: 0.55;
   filter: brightness(0.8);
+.parcels {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.parcels-heading {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.parcels-out {
+  margin: 0.3em 0 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.parcels-eta {
+  margin: 0.3em 0 0;
+  color: var(--muted);
+}
+
+.parcel-list {
+  list-style: none;
+  padding: 0;
+}
+
+.parcel {
+  margin: 0 0 1em;
+}
+
+.parcel-out .parcel-status {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.parcel-number,
+.parcel-eta,
+.parcel-event {
+  color: var(--muted);
+}
+
+.parcel-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  margin: 1em 0;
+}
+
+.parcel-form label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9em;
 }

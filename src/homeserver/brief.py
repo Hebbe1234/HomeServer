@@ -179,6 +179,18 @@ def unblock_line(total: str, count: int, today: date) -> str | None:
     return f"Waiting on you: {total}."
 
 
+def parcel_line(labels: Sequence[str]) -> str | None:
+    """The line for parcels out for delivery (their labels, possibly empty); None when none."""
+    if not labels:
+        return None
+    if len(labels) == 1:
+        suffix = f": {labels[0]}" if labels[0] else ""
+        return f"Parcel out for delivery today{suffix}."
+    named = ", ".join(x for x in labels if x)
+    suffix = f": {named}" if named else ""
+    return f"{len(labels)} parcels out for delivery today{suffix}."
+
+
 def brief_lead(brief: BriefResult) -> str:
     """The one-sentence lead (also the first line of the text)."""
     return _lead(brief)
@@ -220,6 +232,8 @@ def _heads_up(brief: BriefResult) -> list[tuple[float, str]]:
         out.append((3.8, brief.library_event))
     if brief.unblock is not None:
         out.append((2.8, brief.unblock))
+    if brief.parcels is not None:
+        out.append((2.1, brief.parcels))
     if brief.sky is not None:
         out.append((5, brief.sky))
     if brief.unusual is not None:

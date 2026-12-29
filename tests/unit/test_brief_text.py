@@ -399,3 +399,18 @@ def test_detour_clause_included_when_present() -> None:
 
 def test_no_detour_clause_when_absent() -> None:
     assert render_brief_text(brief(detour=None)) == render_brief_text(brief())
+
+
+def test_parcel_line_names_the_parcels_out_for_delivery() -> None:
+    from homeserver.brief import parcel_line
+
+    assert parcel_line([]) is None
+    assert parcel_line(["Shoes"]) == "Parcel out for delivery today: Shoes."
+    assert parcel_line(["Shoes", ""]) == "2 parcels out for delivery today: Shoes."
+
+
+def test_brief_text_includes_the_parcel_line() -> None:
+    line = "Parcel out for delivery today: Shoes."
+    assert line in render_brief_text(brief(parcels=line)).splitlines()
+    assert line in brief_heads_up(brief(parcels=line))
+    assert "Parcel" not in render_brief_text(brief())

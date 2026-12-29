@@ -18,6 +18,20 @@ const FRESH_START = {
   },
 };
 
+const PARCEL = {
+  id: 1,
+  tracking_number: "RR1",
+  carrier: null,
+  label: "Shoes",
+  status: "out_for_delivery",
+  status_text: null,
+  eta: null,
+  last_event_at: null,
+  delivered_at: null,
+  archived: false,
+  created_at: "2026-12-10T10:00:00Z",
+};
+
 const BODIES: Record<string, unknown> = {
   "/prices": {
     hours: [{ start: "2026-12-11T12:00:00+01:00", dkk_per_kwh: 1.234 }],
@@ -50,6 +64,7 @@ const BODIES: Record<string, unknown> = {
 beforeEach(() => {
   guestActive = false;
   BODIES["/fresh-start"] = FRESH_START;
+  delete BODIES["/parcels"];
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
   vi.stubGlobal(
@@ -122,6 +137,26 @@ describe("the first page sidebar cards", () => {
     BODIES["/fresh-start"] = { offer: null };
     await open();
     expect(screen.queryByRole("region", { name: "Fresh start" })).toBeNull();
+  });
+
+  it("shows the parcels card only when a parcel is active, and hides it in guest mode", async () => {
+    BODIES["/parcels"] = [PARCEL];
+    await open();
+    expect(document.querySelector('aside.side [data-slot="parcels"]')).not.toBeNull();
+    expect(screen.getByText("Out for delivery today: Shoes")).toBeInTheDocument();
+  });
+
+  it("has no parcels card without an active parcel", async () => {
+    BODIES["/parcels"] = [{ ...PARCEL, status: "delivered" }];
+    await open();
+    expect(document.querySelector('[data-slot="parcels"]')).toBeNull();
+  });
+
+  it("hides the parcels card in guest mode", async () => {
+    BODIES["/parcels"] = [PARCEL];
+    guestActive = true;
+    await open();
+    expect(document.querySelector('[data-slot="parcels"]')).toBeNull();
   });
 
   it("hides the fresh-start card in guest mode", async () => {

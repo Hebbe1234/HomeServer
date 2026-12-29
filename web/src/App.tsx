@@ -17,6 +17,7 @@ import { BreakingBanner } from "./components/BreakingBanner";
 import { HubBanner } from "./components/HubBanner";
 import { SearchBox } from "./components/SearchBox";
 import { LibraryNote } from "./components/LibraryNote";
+import { ParcelCard } from "./components/ParcelCard";
 import { FreshStartCard } from "./components/FreshStartCard";
 import { PriceCard } from "./components/PriceCard";
 import { ItemDetails } from "./components/ItemDetails";
@@ -38,6 +39,7 @@ import AccessPage from "./pages/AccessPage";
 import NightShiftDetailsPage from "./pages/NightShiftDetailsPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import EnginePage from "./pages/EnginePage";
+import ParcelsPage from "./pages/ParcelsPage";
 import ShippedPage from "./pages/ShippedPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
@@ -64,6 +66,7 @@ import { useCheckins } from "./hooks/useCheckins";
 import { useFreshStart } from "./hooks/useFreshStart";
 import { useFuel } from "./hooks/useFuel";
 import { useLibrary } from "./hooks/useLibrary";
+import { useParcels } from "./hooks/useParcels";
 import { useBreakingNews } from "./hooks/useBreakingNews";
 import { usePrices } from "./hooks/usePrices";
 import { useBrief } from "./hooks/useBrief";
@@ -94,6 +97,7 @@ function DayScreen() {
   const brief = useBrief();
   const { edition } = useEdition();
   const library = useLibrary();
+  const parcels = useParcels();
   const checkins = useCheckins();
   const prices = usePrices();
   const freshStart = useFreshStart();
@@ -249,6 +253,13 @@ function DayScreen() {
               </TrackedCard>
             </div>
           )}
+          {shown("parcels") && parcels && parcels.some((p) => !p.archived && p.status !== "delivered") && (
+            <div className="slot" data-slot="parcels">
+              <TrackedCard id="parcels">
+                <ParcelCard parcels={parcels} now={now} />
+              </TrackedCard>
+            </div>
+          )}
           {shown("checkin") && checkins && isToday && offset === 0 && (
             <div className="slot" data-slot="checkin">
               <TrackedCard id="checkin">
@@ -371,6 +382,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "meals") return <MealsPage />;
   if (route.kind === "shipped") return <ShippedPage />;
   if (route.kind === "engine") return <EnginePage />;
+  if (route.kind === "parcels") return <ParcelsPage />;
   if (route.kind === "media") return <MediaPage view={route.view} />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;

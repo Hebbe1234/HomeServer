@@ -2607,6 +2607,7 @@ class BriefResult:
     library_event: str | None = None  # best free library event matched to pickups or reading
     library_renew: list[str] = field(default_factory=list)  # behind loans that can be renewed
     unblock: str | None = None  # Sunday only: the Unblock desk line, set by the caller
+    parcels: str | None = None  # a parcel is out for delivery (#1883), only when there is one
 
 
 BIRTHDAY_BRIEF_DAYS = 3
@@ -2743,6 +2744,22 @@ def _brief_errand_walk(repo: Repository, settings: Settings, clock: Clock) -> st
         return get_errand_walk_text(repo, settings, clock)
     except Exception:  # optional garnish: never reported as a missing section
         logger.warning("brief: errand walk failed", exc_info=True)
+        return None
+
+
+def _brief_parcels(repo: Repository) -> str | None:
+    from homeserver.brief import parcel_line  # brief imports this module
+
+    try:
+        return parcel_line(
+            [
+                p.label
+                for p in repo.list_parcels()
+                if p.status == "out_for_delivery" and not p.archived
+            ]
+        )
+    except Exception:  # optional garnish: never reported as a missing section
+        logger.warning("brief: parcels failed", exc_info=True)
         return None
 
 
@@ -2933,6 +2950,7 @@ def get_brief(repo: Repository, settings: Settings, clock: Clock) -> BriefResult
         sky=extras["sky"],
         errand_walk=_brief_errand_walk(repo, settings, clock),
         detour=_brief_detour(repo, settings, clock),
+        parcels=_brief_parcels(repo),
         dossier_lines=_safe_dossier_lines(repo, settings, clock),
         horizon=_safe_horizon(repo, settings, clock),
         tripwires=_safe_tripwire_texts(repo),
