@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import type { LineQuality, LineSeriesPoint } from "../api/line";
 
 const TARGET = "https";
@@ -29,11 +31,12 @@ function Chart({ points }: { points: LineSeriesPoint[] }) {
 
 /** Network page card: the week's verdict and a 24 h latency chart. Hidden without data. */
 export function LineCard({ line }: { line: LineQuality | null }) {
+  const id = useId();
   if (!line || line.status !== "ok") return null;
   const points = line.series.filter((p) => p.target === TARGET);
   return (
-    <section className="net-section line-card" aria-labelledby="net-line">
-      <h2 id="net-line">Internet line</h2>
+    <section className="net-section line-card" aria-labelledby={id}>
+      <h2 id={id}>Internet line</h2>
       <p className="line-verdict">{line.verdict ?? "The line looks fine this week."}</p>
       <Chart points={points} />
     </section>

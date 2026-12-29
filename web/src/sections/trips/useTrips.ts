@@ -1,0 +1,81 @@
+import { useCallback, useState } from "react";
+
+import {
+  fetchTrip,
+  fetchTrips,
+  fetchTripWeather,
+  type Trip,
+  type TripDetail,
+  type TripWeather,
+} from "../../api/trips";
+import { usePolledWithRefetch } from "../../hooks/usePolled";
+import { useCopies } from "../home/copies";
+
+export const TRIPS_POLL_MS = 5 * 60_000; // trips change when the owner edits them, the forecast twice a day
+
+/** The id every trip section shares: an action in one makes every copy load again. */
+export const TRIPS_ID = "trips-changed";
+
+function loadTrips(signal: AbortSignal): Promise<Trip[]> {
+  return fetchTrips(signal);
+}
+
+export function countdown(trip: Trip): string {
+  const n = trip.days_until;
+  if (trip.status === "under_way") return "under way";
+  if (trip.status === "done") return "done";
+  if (n === 0) return "today";
+  if (n === 1) return "tomorrow";
+  return `in ${n} days`;
+}
+
+export function dates(trip: Trip): string {
+  return `${trip.start_date} to ${trip.end_date}`;
+}
+
+export interface Chosen {
+  /** Trips that are not over, the next one first. */
+  active: Trip[];
+  /** The trip this copy shows: the picked one, else the next. */
+  trip: Trip | null;
+  pick: (id: number) => void;
+  /** Every trip, past ones too. */
+  all: Trip[];
+  /** Call after adding, changing or removing something. */
+  changed: () => void;
+  /** Refetch of the list, for the copies to share. */
+  refetch: () => void;
+}
+
+/** The trip list, and which trip this copy of a section is about. null until the hub has answered. */
+export function useChosenTrip(): Chosen | null {
+  const { value, refetch } = usePolledWithRefetch(loadTrips, TRIPS_POLL_MS);
+  const [picked, setPicked] = useState<number | null>(null);
+  const changed = useCopies(TRIPS_ID, refetch);
+  if (value === null) return null;
+  const active = value.filter((t) => t.status !== "done");
+  const trip = active.find((t) => t.id === picked) ?? active[0] ?? null;
+  return { active, trip, pick: setPicked, all: value, changed, refetch };
+}
+
+/** The detail of one trip, kept for the id it was asked for. */
+export function useTripDetail(id: number | null): { detail: TripDetail | null; changed: () => void } {
+  const load = useCallback(
+    (signal: AbortSignal): Promise<TripDetail | null> => (id === null ? Promise.resolve(null) : fetchTrip(id, signal)),
+    [id],
+  );
+  const { value, refetch } = usePolledWithRefetch(load, TRIPS_POLL_MS);
+  const changed = useCopies(TRIPS_ID, refetch);
+  return { detail: value !== null && value.id === id ? value : null, changed };
+}
+
+/** The forecast of one trip; null while there is none (also when the hub cannot say). */
+export function useTripWeather(id: number | null): TripWeather | null {
+  const load = useCallback(
+    (signal: AbortSignal): Promise<TripWeather | null> =>
+      id === null ? Promise.resolve(null) : fetchTripWeather(id, signal),
+    [id],
+  );
+  const { value } = usePolledWithRefetch(load, TRIPS_POLL_MS);
+  return value !== null && value.trip_id === id ? value : null;
+}

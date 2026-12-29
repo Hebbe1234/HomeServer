@@ -5,10 +5,12 @@ import { frontCatalog } from "./front/catalog";
 import { goalsCatalog } from "./goals/catalog";
 import { homeCatalog } from "./home/catalog";
 import { meCatalog } from "./me/catalog";
+import { networkCatalog } from "./network/catalog";
 import { outdoorsCatalog } from "./outdoors/catalog";
 import { libraryCatalog } from "./library/catalog";
 import { parcelsCatalog } from "./parcels/catalog";
 import type { SectionMeta } from "./types";
+import { tripsCatalog } from "./trips/catalog";
 import { upkeepCatalog } from "./upkeep/catalog";
 import { ynabCatalog } from "./ynab/catalog";
 import { whatsOnCatalog } from "./whatson/catalog";
@@ -26,4 +28,6 @@ export const catalog: SectionMeta[] = [
   ...whatsOnCatalog,
   ...forecastCatalog,
   ...goalsCatalog,
+  ...tripsCatalog,
+  ...networkCatalog,
 ];
