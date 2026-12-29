@@ -4,7 +4,7 @@
 
 **Goal:** Every card on Admin, Backlog, Inbox, Access, Night shift, Engine room, Meals, Shipped log and Media can be moved, with mini, medium and full views.
 
-**Architecture:** As in stage 1: catalog sections drawn by `LayoutPage`. New here: one shared admin token state, shared state for pages whose cards act on each other (ideas, tasks, media filters), and failure reporting per section.
+**Architecture:** As in stage 1: catalog sections drawn by `LayoutPage`. Stage 3 was built first, by the hourly autopilot (#1913 to #1917); its patterns are reused: `sections/shared.ts` for shared requests and a page notice when the hub cannot be reached. New here: one admin token state, and shared state for pages whose cards act on each other (ideas, tasks, media filters).
 
 **Tech Stack:** React 19, TypeScript, Vitest, Playwright. No backend change except a read-only fresh-start preview. No new dependencies.
 
@@ -42,24 +42,24 @@
 | `media` | media-finder, media-hero, media-local-movies, media-local-series, media-series-lists, media-streaming, media-watchlist, media-year, media-watched, media-contrarian |
 | `media-storage` | media-leaving, media-storage-view |
 
-Together 49 new sections. Parcels is already converted (#1907).
+Together 49 new sections. Parcels and the stage 3 pages are already converted.
 
 ---
 
 ### Task 1: Shared ground
 
-**Files:** Modify `sections/types.ts`, `SectionHost.tsx`, `LayoutPage.tsx`, `api/admin.ts`; create `sections/adminToken.ts`, tests. Backend: `api/fresh_start.py`.
+**Files:** Modify `sections/types.ts`, `SectionHost.tsx`, `LayoutPage.tsx`, `api/admin.ts`; create `sections/adminToken.ts`, `sections/PageNotice.tsx`, tests. Backend: `api/fresh_start.py`.
 
 **Produces:**
-- `SectionState.failed?: boolean`: the request failed and there is nothing to show. In full view on a page the host shows "Could not load <label>"; mini and medium stay quiet unless "Always show" is on. Use it in `parcels-list`, which lost its error text in #1907.
+- `PageNotice({ label, outcome, isEmpty?, emptyText? })` in `sections/PageNotice.tsx`: "Could not reach <label>" when `shared().useOutcome()` says every request failed, or the empty text. It replaces the near-identical notice components of stage 3 and Dev, with unchanged words, and is added to Parcels, Weather, What's on, Goals, Trips and Network, which are blank when the hub is down.
 - `useAdminToken(): { token: string | null; notice: string | null; save(t: string): void; reject(): void; forget(): void }`, one store for the whole app, also across browser tabs.
 - `SectionMeta.needsToken?: true`: without a token the host shows "Unlock in Admin" and does not run the section.
-- `SectionMeta` areas get `usePageArea(): AreaId | null`, so a section knows whether it is on its own page.
-- `LayoutPage` takes `extra?: ReactNode` for the header (Admin keeps its "Arrange pages" link there, not movable).
+- `usePageArea(): AreaId | null`: the area a section is drawn in, so it knows whether it is on its own page.
+- `LayoutPage` takes `extra?: ReactNode` for the header (Admin keeps its "Arrange pages" link there, not movable) and `locked?: ReactNode`, drawn in place of the sections while there is no token.
 - `GET /fresh-start?preview=true` returns the offer without storing it; used when `useInPreview()` is true.
 - An all-private page that waits for guest status shows its back link.
 
-- [ ] Failing tests: `a rejected token locks every section once`; `saving a token unlocks every section`; `a failed section says so only on a page`; `usePageArea is null on #/x`; `preview does not store the offer` (pytest). Implement. Run affected tests, typecheck, lint.
+- [ ] Failing tests: `a rejected token locks every section once`; `saving a token unlocks every section`; `each page says when it cannot reach the hub`; `usePageArea is null on #/x`; `preview does not store the offer` (pytest). Implement. Run affected tests, typecheck, lint.
 
 ### Task 2: Inbox, Backlog, Access
 
@@ -68,7 +68,7 @@ Together 49 new sections. Parcels is already converted (#1907).
 - Inbox: start from the uncommitted work in `worktrees/1904` (read it, do not change it there). Keys T, A and D work only in the full view on the Inbox page, never on home.
 - Backlog: both sections share one task list store; added, cancelled and undo messages show in `backlog-queue`.
 - Access: each section loads only its own data; "needs sign-in" is shown per section. Revoking asks first, as today.
-- [ ] Per section: mini, medium, full, not relevant, failed, and two copies. Port the page tests. Implement. Run.
+- [ ] Per section: mini, medium, full, not relevant, and two copies. Per page: the notice when the hub fails. Port the page tests. Implement. Run.
 
 ### Task 3: Engine room, Meals, Shipped log, Night shift
 
@@ -101,8 +101,13 @@ Together 49 new sections. Parcels is already converted (#1907).
 - Guests keep seeing only the library rows on the Media page. The film and series lists are private.
 - [ ] Tests as above, plus `filters stay on the Media page`. Implement. Run.
 
-### Task 6: Deliver
+### Task 6: Check stage 3, close the circle
+
+- [ ] Sonnet review of #1907 and #1913 to #1917, which went live unreviewed: compare each page with its old version (`git show 746382a:web/src/pages/...`), guest privacy, minis against real hub sentences, copies, screens open for weeks. Fix what it finds.
+- [ ] When every page is converted: drop the `movable` flag and the "Not movable yet" list, and add the guard test that no page component holds cards outside the catalog.
+
+### Task 7: Deliver
 
 - [ ] Compare old and new with live data at tablet and phone size, and in Chromium 83.
-- [ ] Whole-branch review by Sonnet, one fix round, merge, deploy (including #1907, which is merged but not deployed), check the live site.
-- [ ] Close #1904, remove `worktrees/1904` once its Inbox work is in, plan stage 3 (#1905).
+- [ ] Whole-branch review by Sonnet, one fix round, merge, deploy, check the live site.
+- [ ] Close #1904 and #1905, remove `worktrees/1904` once its Inbox work is in.
