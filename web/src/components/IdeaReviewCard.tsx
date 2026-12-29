@@ -146,6 +146,8 @@ export function IdeaReviewCard({ queue, onDecide, onUndo, loading = false, keys 
     );
   }
 
+  // Decided before the owner left and came back, or from the list: nothing more can be done until it lands.
+  const sending = busy?.(idea.number) ?? false;
   const total = queue.length;
   const place = queue.filter((i) => handled.has(i.number)).length + 1;
   return (
@@ -166,7 +168,7 @@ export function IdeaReviewCard({ queue, onDecide, onUndo, loading = false, keys 
       </h2>
       {idea.excerpt && <p className="review-excerpt">{idea.excerpt}</p>}
       <div className="review-actions">
-        <button type="button" className="triage-primary" onClick={() => decide("approve")}>
+        <button type="button" className="triage-primary" disabled={sending} onClick={() => decide("approve")}>
           Approve + breakdown
           {keys && (
             <span className="triage-primary-hint" aria-hidden="true">
@@ -175,15 +177,16 @@ export function IdeaReviewCard({ queue, onDecide, onUndo, loading = false, keys 
             </span>
           )}
         </button>
-        <button type="button" className="triage-btn" onClick={() => decide("park")}>
+        <button type="button" className="triage-btn" disabled={sending} onClick={() => decide("park")}>
           Park
           {keys && <span aria-hidden="true"> (P)</span>}
         </button>
-        <button type="button" className="triage-btn" onClick={() => decide("reject")}>
+        <button type="button" className="triage-btn" disabled={sending} onClick={() => decide("reject")}>
           Reject
           {keys && <span aria-hidden="true"> (R)</span>}
         </button>
       </div>
+      {sending && <p className="review-done">Sending…</p>}
       {notes}
     </section>
   );

@@ -47,6 +47,8 @@ export interface IdeasState {
   busy: ReadonlySet<number>;
   /** What "Undo last" names. */
   last: string | null;
+  /** The ideas behind that name, and the audit rows written for them, oldest first (none for an edit). */
+  lastRows: { ids: number[]; numbers: number[] };
   undoing: boolean;
   /** The review card's decision and the audit rows its Undo reverses: one value, so they cannot differ. */
   lastDecision: { number: number; action: Decision; auditIds: number[] } | null;
@@ -65,6 +67,7 @@ const EMPTY: IdeasState = {
   reasons: {},
   busy: new Set(),
   last: null,
+  lastRows: { ids: [], numbers: [] },
   undoing: false,
   lastDecision: null,
   handled: new Set(),
@@ -76,6 +79,7 @@ let state = EMPTY;
 let fetchFailed = false;
 let epoch = 0; // bumped by every action; older list loads are then stale
 let session = 0; // bumped when the token goes; answers to requests sent before it are ignored
+let visit = 0; // bumped when the last section leaves; a later answer must not offer an Undo there
 // Ideas the owner just decided: hidden from every server list until GitHub has caught up (or the TTL passes).
 let decided: Decided = new Map();
 let chain: Promise<unknown> = Promise.resolve(); // card decisions go to GitHub one after another
@@ -109,14 +113,21 @@ export const setError = (error: string | null) => set({ error });
 // The token's own actions, handed over by the sections that use this store.
 let auth: { reject: (used?: string) => void; forget: () => void } = { reject: () => {}, forget: () => {} };
 
-function fail(e: unknown): void {
+/** A failure that reaches a later visit has lost its context: say which ideas it is about. */
+function named(numbers: readonly number[], text: string): string {
+  if (numbers.every((n) => new RegExp(`#${n}\\b`).test(text))) return text;
+  return `${numbers.map((n) => `#${n}`).join(", ")}: ${text}`;
+}
+
+/** `about`: the ideas to name, when the screen the action was taken on is gone. */
+function fail(e: unknown, about: readonly number[] = []): void {
   if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
     if (e.kind === "rejected-token") auth.reject(e.token);
     else if (getAdminToken() === null) auth.forget();
     // A token saved since the request was sent stays, and the failure is shown like any other.
     if (getAdminToken() === null) return;
   }
-  setError(message(e));
+  setError(named(about, message(e)));
 }
 
 // Polling: only while a section that shows the list is on screen.
@@ -169,17 +180,19 @@ export function refresh(): void {
 
 /** The last section has left: what was only on the screen goes; guards and half-done approvals stay. */
 function leave(): void {
+  visit += 1;
   state = { ...EMPTY, busy: state.busy, undoing: state.undoing };
   fetchFailed = false;
 }
 
-/** Forgets everything. */
+export const visitNow = () => visit;
+
+/** Forgets everything but half-done approvals: a retry must never write a second approve row. */
 function clear(): void {
   session += 1;
   epoch += 1;
   stopPolling();
   decided = new Map();
-  partialApproves.clear();
   fetchFailed = false;
   state = EMPTY;
   notify();
@@ -197,6 +210,7 @@ window.addEventListener("storage", (event) => {
 /** For tests. */
 export function resetIdeas(): void {
   clear();
+  partialApproves.clear();
   chain = Promise.resolve();
   watchers = 0;
   users = 0;
@@ -257,6 +271,7 @@ export function act(asked: number[], action: IdeaAction, options: { enabled?: bo
   const numbers = asked.filter((n) => !state.busy.has(n));
   if (numbers.length === 0) return;
   const mine = session;
+  const at = visit;
   const snapshot = state.ideas;
   // Show the result now; GitHub needs a few seconds. A poll that started earlier is ignored.
   epoch += 1;
@@ -270,6 +285,7 @@ export function act(asked: number[], action: IdeaAction, options: { enabled?: bo
   });
   const restore = (back: ReadonlySet<number>) => {
     decided = unmarkDecided(decided, [...back]); // the server did not do it: show it again
+    if (at !== visit) return refresh(); // the list on screen is newer than the snapshot
     if (!snapshot) return;
     setIdeas((list) => {
       if (!list) return list;
@@ -281,16 +297,19 @@ export function act(asked: number[], action: IdeaAction, options: { enabled?: bo
     if (mine !== session) return;
     setBusy(numbers, false);
     restore(new Set(numbers)); // the server did not do it: put the old state back
-    fail(e);
+    fail(e, at === visit ? [] : numbers);
   };
-  const done = (text: string) => {
+  // The screen is already right; polling reconciles.
+  const done = (text: string, rows: IdeasState["lastRows"]) => {
     setBusy(numbers, false);
-    set({ last: text });
-  }; // the screen is already right; polling reconciles
+    if (at === visit) set({ last: text, lastRows: rows });
+    else refresh(); // this visit's list may have been loaded before the write
+  };
   if (numbers.length === 1 && numbers[0] !== undefined) {
     const n = numbers[0];
-    runAction(n, action, options).then(() => {
-      if (mine === session) done(`${action} #${n}`);
+    runAction(n, action, options).then((r) => {
+      if (mine !== session) return;
+      done(`${action} #${n}`, { ids: r.audit_id === undefined ? [] : [r.audit_id], numbers });
     }, failed);
   } else {
     runBulk(numbers, action, options).then((r) => {
@@ -300,7 +319,13 @@ export function act(asked: number[], action: IdeaAction, options: { enabled?: bo
         setError(bad.map((x) => `#${x.number}: ${x.error ?? "failed"}`).join("; "));
         restore(new Set(bad.map((x) => x.number)));
       }
-      done(`${action} on ${r.succeeded} ideas`);
+      // Nothing was done: there is nothing new to name, and naming it would undo something else.
+      if (r.succeeded === 0) return setBusy(numbers, false);
+      const good = r.results.filter((x) => x.ok);
+      done(`${action} on ${r.succeeded} ideas`, {
+        ids: good.flatMap((x) => (x.result?.audit_id === undefined ? [] : [x.result.audit_id])),
+        numbers: good.map((x) => x.number),
+      });
     }, failed);
   }
 }
@@ -320,6 +345,7 @@ const never = () => new Promise<never>(() => {});
 export function decide(number: number, action: Decision): Promise<void> {
   if (state.busy.has(number)) return never();
   const mine = session;
+  const at = visit;
   const before = state.ideas?.find((i) => i.number === number);
   epoch += 1;
   if (action === "reject") decided = markDecided(decided, [number], Date.now());
@@ -342,26 +368,28 @@ export function decide(number: number, action: Decision): Promise<void> {
   chain = write.catch(() => undefined);
   return write.then(
     (auditIds) => {
-      if (mine !== session) return never();
       partialApproves.delete(number);
-      set({ lastDecision: { number, action, auditIds }, busy: toggled(state.busy, [number], false) });
+      if (mine !== session) return never();
+      setBusy([number], false);
+      if (at === visit) set({ lastDecision: { number, action, auditIds } });
+      else refresh(); // this visit's list may have been loaded before the write
     },
     (e: unknown) => {
+      const partial = e instanceof AdminError && e.partial;
+      if (partial) partialApproves.set(number, e.auditIds); // the retry only needs the breakdown step
       if (mine !== session) return never();
       decided = unmarkDecided(decided, [number]);
       setBusy([number], false);
       // Only this idea goes back to how it was; decisions made since keep their result.
-      if (before) {
+      if (at !== visit) refresh();
+      else if (before) {
         setIdeas((list) => {
           if (!list) return list;
           return list.some((i) => i.number === number) ? list.map((i) => (i.number === number ? before : i)) : [...list, before];
         });
       }
-      if (e instanceof AdminError && e.partial) {
-        partialApproves.set(number, e.auditIds); // the retry only needs the breakdown step
-        throw new Error(`Approved #${number}, but auto-breakdown failed. Press Approve to retry.`);
-      }
-      throw e;
+      const why = partial ? new Error(`Approved #${number}, but auto-breakdown failed. Press Approve to retry.`) : e;
+      throw at === visit ? why : new Error(named([number], message(why)));
     },
   );
 }
@@ -370,6 +398,7 @@ export function undoCard(): void {
   const last = state.lastDecision;
   if (!last) return;
   const mine = session;
+  const at = visit;
   set({ lastDecision: null });
   undoDecision(last.auditIds).then(
     () => {
@@ -382,7 +411,7 @@ export function undoCard(): void {
       if (mine !== session) return;
       epoch += 1;
       refresh(); // something else may have been reversed: show the real state
-      fail(e);
+      fail(e, at === visit ? [] : [last.number]);
     },
   );
 }
@@ -401,35 +430,60 @@ export function reviewMemory({ handled, lastDecision, failure }: IdeasState): Re
 }
 
 export function undo(): void {
-  // "Undo last" names no row: a second send would reverse something else.
   if (state.undoing || state.last === null) return;
   const mine = session;
+  const at = visit;
+  const rows = state.lastRows;
   const list = state.ideas;
   set({ undoing: true, status: "Undoing…" });
-  undoLast().then(
-    (r) => {
+  // Newest first, by name, as the card does it. Without an id (an edit reports none) the hub
+  // reverses its latest action.
+  const queue = rows.ids.length > 0 ? [...rows.ids].reverse() : [undefined];
+  const undone: Awaited<ReturnType<typeof undoLast>>[] = [];
+  const said = () => {
+    const [first] = undone;
+    if (!first) return null;
+    return `Undid ${first.action} on ${undone.length === 1 ? `#${first.number}` : `${undone.length} ideas`}`;
+  };
+  const run = async () => {
+    for (const id of queue) {
+      const r = await undoLast(id);
       if (mine !== session) return;
-      set({ undoing: false, last: null, status: `Undid ${r.action} on #${r.number}` });
+      undone.push(r);
       epoch += 1;
       decided = unmarkDecided(decided, [r.number]);
-      const present = list?.some((i) => i.number === r.number);
-      if (present) {
+      if (at === visit && list?.some((i) => i.number === r.number)) {
         setIdeas((now) => (now ? now.map((i) => (i.number === r.number ? withLabels(i, r.labels) : i)) : now));
       } else {
         refresh(); // e.g. an undone reject: the idea has to come back from the server
       }
+    }
+  };
+  run().then(
+    () => {
+      if (mine !== session) return;
+      set({ undoing: false });
+      if (at !== visit) return;
+      // A newer action, taken while this one ran, keeps its name.
+      if (state.lastRows === rows) set({ last: null, lastRows: EMPTY.lastRows });
+      set({ status: said() });
     },
     (e: unknown) => {
       if (mine !== session) return;
-      set({ undoing: false, status: null });
-      fail(e);
+      set({ undoing: false });
+      if (at === visit) {
+        const left = rows.ids.slice(0, rows.ids.length - undone.length);
+        if (state.lastRows === rows && undone.length > 0) set({ lastRows: { ...rows, ids: left } });
+        set({ status: said() }); // what did go back before the refusal
+      }
+      fail(e, at === visit ? [] : rows.numbers);
     },
   );
 }
 
-/** An edit saved in one of the list's forms. */
-export function edited(number: number): void {
-  set({ last: `edit #${number}` });
+/** An edit saved in one of the list's forms; `at` is the visit the form was on. */
+export function edited(number: number, at: number): void {
+  if (at === visit) set({ last: `edit #${number}`, lastRows: { ids: [], numbers: [number] } });
   refresh();
 }
 

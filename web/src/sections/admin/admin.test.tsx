@@ -8,6 +8,7 @@ import { resetAdminToken } from "../adminToken";
 import { catalog } from "../catalog";
 import { LayoutPage } from "../LayoutPage";
 import { showSections } from "../showSections";
+import { settle } from "../testHub";
 import AdminRoute from "./AdminRoute";
 import { resetIdeas } from "./ideas";
 
@@ -841,14 +842,13 @@ describe("admin sections in several places", () => {
       setAdminToken("tok");
       ideas = [];
       install();
-      await mini(["idea-review", "idea-list", "idea-add", "admin-token", "admin-more", "admin-panels"]);
+      await mini(["idea-review", "idea-list", "idea-add", "admin-token", "admin-more"]);
       expect(screen.getByText("No ideas waiting")).toBeInTheDocument();
       expect(screen.getByText("0 ideas open")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Write a new idea" })).toHaveAttribute("href", "#/x/idea-add");
       expect(screen.getByText("Nothing to undo")).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Undo and token" })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Standing orders" })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "All admin panels" })).toBeInTheDocument();
       expect(screen.queryByRole("button")).toBeNull();
     });
 
@@ -868,5 +868,191 @@ describe("admin sections in several places", () => {
     expect(screen.getByRole("heading", { name: "Ideas to review" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Park" })).toBeInTheDocument();
     expect(screen.queryByText("(A)")).toBeNull();
+  });
+});
+
+describe("answers that outlive a visit, and Undo by name", () => {
+  const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.url);
+  const undos = () => calls.filter((c) => c.url === "/admin/undo").map((c) => c.body);
+  const cards = () => screen.getAllByRole("region", { name: "Ideas to review" });
+  const agentIdeas = (numbers: number[]) => numbers.map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+  const row = (n: number) => within(list().getByText(`Idea ${n}`).closest("li") as HTMLElement);
+  const card = () => within(screen.getByRole("region", { name: "Ideas to review" }));
+  const failure = (detail: string, status = 502) => new Response(JSON.stringify({ detail }), { status });
+
+  /** Holds every request to `url` until released, with the given answer or the stub's own. */
+  function hold(url: string) {
+    const base = globalThis.fetch;
+    const waiting: ((response?: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((u: string, init?: RequestInit) =>
+        u === url
+          ? new Promise<Response>((resolve) => waiting.push((r) => resolve(r ?? base(u, init))))
+          : base(u, init),
+      ),
+    );
+    return async (response?: Response) => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+      await act(async () => waiting.shift()?.(response));
+      await settle();
+    };
+  }
+  const visit = () => showSections(catalog, ["idea-review", "idea-list", "admin-token"]);
+
+  beforeEach(() => {
+    ideas = agentIdeas([1, 2, 3]);
+    setAdminToken("tok");
+    install();
+  });
+
+  it("an answer that arrives after leaving offers no Undo on the next visit", async () => {
+    const answerRow = hold("/admin/ideas/1/park");
+    const answerCard = hold("/admin/ideas/2/reject");
+    const first = await visit();
+    await userEvent.click(row(1).getByRole("button", { name: "Park" }));
+    await userEvent.click(row(1).getByRole("button", { name: "Edit" }));
+    await userEvent.click(card().getByRole("button", { name: "Park" })); // #1 is busy: nothing
+    first.unmount();
+    const second = await visit();
+    await answerRow();
+    expect(screen.getByText("nothing to undo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo last" })).toBeDisabled();
+    await userEvent.click(row(2).getByRole("button", { name: "Reject" }));
+    second.unmount();
+    await visit();
+    await answerCard();
+    expect(screen.getByText("nothing to undo")).toBeInTheDocument();
+    expect(card().queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("a card decision that lands after leaving leaves no card Undo", async () => {
+    const answer = hold("/admin/ideas/1/reject");
+    const first = await visit();
+    await userEvent.click(card().getByRole("button", { name: "Reject" }));
+    first.unmount();
+    await visit();
+    await answer();
+    expect(card().queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByText(/Rejected #1/)).toBeNull();
+  });
+
+  it("still sends a queued decision after leaving, and names the idea that failed", async () => {
+    const one = hold("/admin/ideas/1/reject");
+    const two = hold("/admin/ideas/2/reject");
+    const first = await visit();
+    await userEvent.click(card().getByRole("button", { name: "Reject" }));
+    await userEvent.click(card().getByRole("button", { name: "Reject" }));
+    first.unmount();
+    await one();
+    await visit();
+    await two(failure("the hub answered HTTP 502"));
+    expect(posts()).toEqual(["/admin/ideas/1/reject"]); // #2 was answered by the hold, not the stub
+    expect(card().getByRole("alert")).toHaveTextContent("#2: the hub answered HTTP 502");
+  });
+
+  it("shows a decision still on its way as Sending, with the buttons off", async () => {
+    const answer = hold("/admin/ideas/1/approve");
+    const first = await visit();
+    await userEvent.click(card().getByRole("button", { name: "Approve + breakdown" }));
+    first.unmount();
+    await visit();
+    expect(card().getByRole("link", { name: "Idea 1" })).toBeInTheDocument();
+    expect(card().getByText("Sending…")).toBeInTheDocument();
+    for (const name of ["Approve + breakdown", "Park", "Reject"]) expect(card().getByRole("button", { name })).toBeDisabled();
+    await answer();
+    expect(screen.queryByText("Sending…")).toBeNull();
+  });
+
+  it("a row action that fails after leaving reloads instead of bringing the old list back", async () => {
+    const answer = hold("/admin/ideas/1/reject");
+    const first = await visit();
+    await userEvent.click(row(1).getByRole("button", { name: "Reject" }));
+    first.unmount();
+    ideas = agentIdeas([1, 4]); // the hub's list has moved on
+    await visit();
+    const before = calls.filter((c) => c.url === "/admin/ideas").length;
+    await answer(failure("GitHub request failed"));
+    expect(calls.filter((c) => c.url === "/admin/ideas").length).toBe(before + 1);
+    expect(list().queryByText("Idea 2")).toBeNull();
+    expect(list().getByText("Idea 1")).toBeInTheDocument();
+    expect(list().getByText("Idea 4")).toBeInTheDocument();
+    expect(screen.getByText("#1: GitHub request failed")).toBeInTheDocument();
+  });
+
+  it("retries a half-failed approve from the second card with one approve row", async () => {
+    const breakdown = hold("/admin/ideas/1/auto-breakdown");
+    await showSections(catalog, ["idea-review", "idea-review"]);
+    const [a, b] = cards() as [HTMLElement, HTMLElement];
+    await userEvent.click(within(a).getByRole("button", { name: "Approve + breakdown" }));
+    await breakdown(failure("GitHub request failed"));
+    await userEvent.click(within(b).getByRole("button", { name: "Approve + breakdown" }));
+    await breakdown();
+    expect(posts()).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown"]);
+  });
+
+  it("keeps the half-done approve when the token is rejected in the middle of the chain", async () => {
+    const approve = hold("/admin/ideas/1/approve");
+    const park = hold("/admin/ideas/3/park");
+    await visit();
+    await userEvent.click(card().getByRole("button", { name: "Approve + breakdown" }));
+    await userEvent.click(card().getByRole("button", { name: "Reject" })); // #2 queues behind #1
+    await userEvent.click(row(3).getByRole("button", { name: "Park" }));
+    await park(failure("no", 401));
+    expect(screen.getAllByRole("link", { name: "Unlock in Admin" })).toHaveLength(3);
+    await approve();
+    expect(posts()).toEqual(["/admin/ideas/1/approve"]); // neither the breakdown nor #2 went out
+    act(() => setAdminToken("new"));
+    await settle();
+    expect(card().queryByRole("alert")).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Approve + breakdown" }));
+    await waitFor(() => expect(posts()).toContain("/admin/ideas/1/auto-breakdown"));
+    expect(posts()).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown"]);
+  });
+
+  it("Undo last names the row it reverses", async () => {
+    auditSeq = 90;
+    await visit();
+    await userEvent.click(row(1).getByRole("button", { name: "Park" }));
+    await screen.findByText("Last: park #1");
+    await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
+    await screen.findByText(/^Undid /);
+    expect(undos()).toEqual([{ audit_id: 91 }]);
+  });
+
+  it("Undo last after a bulk action reverses each of its rows, newest first, and shows a refusal", async () => {
+    const base = globalThis.fetch;
+    const item = (number: number, audit_id: number) => ({ number, ok: true, error: null, result: { audit_id } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/admin/ideas/bulk")
+          return new Response(JSON.stringify({ results: [item(1, 11), item(2, 12)], succeeded: 2, failed: 0 }));
+        const response = await base(url, init);
+        const body = init?.body ? (JSON.parse(init.body as string) as { audit_id?: number }) : {};
+        if (url === "/admin/undo" && body.audit_id === 11) return failure("#1 changed since; nothing was undone", 409);
+        return response;
+      }),
+    );
+    await visit();
+    await userEvent.click(screen.getByLabelText("Select #1"));
+    await userEvent.click(screen.getByLabelText("Select #2"));
+    await userEvent.click(screen.getByRole("button", { name: "Park selected" }));
+    await screen.findByText("Last: park on 2 ideas");
+    await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
+    expect(await screen.findByText("#1 changed since; nothing was undone")).toBeInTheDocument();
+    expect(undos()).toEqual([{ audit_id: 12 }, { audit_id: 11 }]);
+    await userEvent.click(screen.getByRole("button", { name: "Undo last" })); // only what is left
+    await waitFor(() => expect(undos()).toHaveLength(3));
+    expect(undos()[2]).toEqual({ audit_id: 11 });
+  });
+
+  it("Undo last after an edit, which reports no row, asks for the latest", async () => {
+    await visit();
+    await userEvent.click(row(1).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save edit" }));
+    await screen.findByText("Last: edit #1");
+    await userEvent.click(screen.getByRole("button", { name: "Undo last" }));
+    await waitFor(() => expect(undos()).toEqual([undefined]));
   });
 });

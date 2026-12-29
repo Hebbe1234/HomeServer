@@ -8,7 +8,7 @@ import { REASON_CHIPS } from "../../reasonChips";
 import { sectionHref } from "../../route";
 import { usePageArea } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { act, decideWithReason, edited, message, setError, toggleReason, useIdeas, type IdeasState } from "./ideas";
+import { act, decideWithReason, edited, message, setError, toggleReason, useIdeas, visitNow, type IdeasState } from "./ideas";
 import { Messages } from "./Messages";
 
 interface Data {
@@ -127,6 +127,7 @@ function List({ data }: ViewProps<Data>) {
   const [editing, setEditing] = useState<number | null>(null);
   const shown = ideas ? applyFilters(ideas, filters) : [];
   const picked = [...selected];
+  const visit = visitNow(); // a form cannot outlive the visit it was drawn on
   return (
     <>
       <Messages rank={1} />
@@ -212,9 +213,9 @@ function List({ data }: ViewProps<Data>) {
                   idea={i}
                   onDone={() => {
                     setEditing(null);
-                    edited(i.number);
+                    edited(i.number, visit);
                   }}
-                  onError={setError}
+                  onError={(m) => setError(visit === visitNow() ? m : `#${i.number}: ${m}`)}
                 />
               )}
               {expanded.has(i.number) && <ChildList epic={i.number} />}
