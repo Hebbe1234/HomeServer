@@ -3,7 +3,9 @@
 Four verdicts: `armed`, `waiting_on_stale_source` (its source is stale under the usual freshness
 rule), `overdue` (its time is past and it has not fired) and `orphaned` (the owning row or its
 source no longer exists). The check reports only; it never repairs. The latest verdict per
-promise key is stored with `since`, the moment the verdict last changed.
+promise key is stored with `since`, the moment the verdict last changed. The API and MCP do not
+serve the stored rows: they evaluate the promises on each read, so an answer given today shows at
+once.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
 
@@ -86,40 +88,74 @@ class StandingOrder:
     checked_at: datetime
 
 
-def run_check(repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]) -> int:
-    """Check every promise, store the verdicts and return how many are stored. Caller commits."""
+def current_standing_orders(
+    repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]
+) -> list[StandingOrder]:
+    """Every promise as it stands right now, sorted; reads only.
+
+    `since` comes from the stored verdict while the verdict is unchanged, else it is now.
+    """
     now = clock.now()
     stale = {s.source: s.stale for s in get_source_statuses(repo, clock, sources)}
     promises = list_promises(repo, now, settings)
     failed_kinds = {p.kind for p in promises if p.error}
-    stored = {r.key: r for r in repo.session.scalars(select(StandingOrderVerdictRow))}
+    stored = {o.key: o for o in list_standing_orders(repo)}
 
-    def put(p: Promise, v: str) -> None:
-        row = stored.get(p.key)
-        if row is None:
-            row = StandingOrderVerdictRow(key=p.key, since=now)
-            repo.session.add(row)
-        elif row.verdict != v:
-            row.since = now
-        row.kind, row.text, row.link = p.kind, p.text, p.link
-        row.next_fire_at, row.depends_on_source = p.next_fire_at, p.depends_on_source
-        row.verdict, row.checked_at = v, now
+    def since(key: str, v: str) -> datetime:
+        old = stored.get(key)
+        return old.since if old is not None and old.verdict == v else now
 
-    seen: set[str] = set()
+    out: list[StandingOrder] = []
     for p in promises:
-        seen.add(p.key)
-        put(p, verdict(p, stale, now))
-    for key, row in stored.items():
-        if key in seen or row.kind in failed_kinds:
-            continue  # a provider that failed tonight says nothing about its keys
-        if _owner_exists(repo, key) is False:
-            if row.verdict != "orphaned":
-                row.since = now
-            row.verdict, row.checked_at = "orphaned", now
-        else:  # fulfilled, cancelled or derived and gone: no longer a promise
-            repo.session.delete(row)
+        v = verdict(p, stale, now)
+        out.append(
+            StandingOrder(
+                key=p.key,
+                kind=p.kind,
+                text=p.text,
+                link=p.link,
+                next_fire_at=p.next_fire_at,
+                depends_on_source=p.depends_on_source,
+                verdict=v,
+                since=since(p.key, v),
+                checked_at=now,
+            )
+        )
+    seen = {p.key for p in promises}
+    for key, old in stored.items():
+        if key in seen:
+            continue
+        if old.kind in failed_kinds:
+            out.append(old)  # a provider that fails now says nothing about its keys
+        elif _owner_exists(repo, key) is False:
+            out.append(
+                replace(old, verdict="orphaned", since=since(key, "orphaned"), checked_at=now)
+            )
+        # else fulfilled, cancelled or derived and gone: no longer a promise
+    out.sort(key=_order)
+    return out
+
+
+def run_check(repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]) -> int:
+    """Check every promise, store the verdicts and return how many are stored. Caller commits."""
+    orders = current_standing_orders(repo, settings, clock, sources)
+    rows = {r.key: r for r in repo.session.scalars(select(StandingOrderVerdictRow))}
+    for o in orders:
+        row = rows.pop(o.key, None)
+        if row is None:
+            row = StandingOrderVerdictRow(key=o.key)
+            repo.session.add(row)
+        row.kind, row.text, row.link = o.kind, o.text, o.link
+        row.next_fire_at, row.depends_on_source = o.next_fire_at, o.depends_on_source
+        row.verdict, row.since, row.checked_at = o.verdict, o.since, o.checked_at
+    for gone in rows.values():
+        repo.session.delete(gone)
     repo.session.flush()
-    return len(repo.session.scalars(select(StandingOrderVerdictRow.key)).all())
+    return len(orders)
+
+
+def _order(o: StandingOrder) -> tuple[str, bool, datetime, str]:
+    return (o.kind, o.next_fire_at is None, o.next_fire_at or o.since, o.key)
 
 
 def list_standing_orders(repo: Repository) -> list[StandingOrder]:
@@ -139,7 +175,7 @@ def list_standing_orders(repo: Repository) -> list[StandingOrder]:
         )
         for r in rows
     ]
-    out.sort(key=lambda o: (o.kind, o.next_fire_at is None, o.next_fire_at or o.since, o.key))
+    out.sort(key=_order)
     return out
 
 

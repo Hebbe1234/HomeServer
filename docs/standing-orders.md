@@ -45,8 +45,9 @@ per promise key in `standing_order_verdict` (`since` = when the verdict last cha
 | `orphaned` | its source is not registered, its provider failed, or its owning row was deleted |
 
 A key that vanished because its row was closed, fired or cancelled is dropped; one whose row no longer
-exists stays as `orphaned`. `GET /standing-orders` and MCP `get_standing_orders` return the stored
-verdicts grouped by kind (`groups`, `not_armed`); an empty hub gives `groups: []`.
+exists stays as `orphaned`. `GET /standing-orders` and MCP `get_standing_orders` evaluate the
+promises on each read (the stored rows only supply `since`), so an answered or postponed item shows at
+once. They are grouped by kind (`groups`, `not_armed`); an empty hub gives `groups: []`.
 
 ## Completeness
 

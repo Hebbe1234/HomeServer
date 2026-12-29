@@ -51,7 +51,7 @@ function isStandingOrders(value: unknown): value is StandingOrders {
   );
 }
 
-/** Load the stored nightly verdicts of every standing order. Rejects on any failure. */
+/** Load the current verdict of every standing order. Rejects on any failure. */
 export async function fetchStandingOrders(signal?: AbortSignal): Promise<StandingOrders> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;

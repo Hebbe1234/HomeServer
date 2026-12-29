@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from homeserver.api.films import get_repo as get_films_repo
 from homeserver.api.weather import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
@@ -88,6 +89,7 @@ def app(database_url: str, session: Session) -> Iterator[FastAPI]:
         clock=FixedClock(NOW),
     )
     app.dependency_overrides[get_repo] = lambda: Repository(session)
+    app.dependency_overrides[get_films_repo] = lambda: Repository(session)
     yield app
     app.state.engine.dispose()
 
@@ -104,3 +106,26 @@ async def test_endpoint_empty_hub_and_grouped(app: FastAPI, session: Session) ->
     assert [g["kind"] for g in body["groups"]] == ["cooling_off"]
     assert body["groups"][0]["promises"][0]["verdict"] == "overdue"
     assert body["not_armed"] == 1
+
+
+async def test_endpoint_reflects_an_answer_given_after_the_nightly_check(
+    app: FastAPI, session: Session
+) -> None:
+    repo = Repository(session)
+    late = repo.add_cooling_item("Late", 100, None, NOW - timedelta(days=30), 14)
+    other = repo.add_cooling_item("Other", 100, None, NOW - timedelta(days=30), 14)
+    session.flush()
+    run_check(repo, app.state.settings, FixedClock(NOW - timedelta(hours=7)), [])
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        assert (await http.get("/standing-orders")).json()["not_armed"] == 2
+        late_answer = await http.post(f"/cooling-off/{late.id}/answer", json={"answer": "wait"})
+        assert late_answer.status_code == 200
+        other_answer = await http.post(f"/cooling-off/{other.id}/answer", json={"answer": "drop"})
+        assert other_answer.status_code == 200
+        body = (await http.get("/standing-orders")).json()
+    assert body["not_armed"] == 0
+    (promise,) = body["groups"][0]["promises"]
+    assert promise["key"] == f"cooling-off:{late.id}"
+    assert promise["verdict"] == "armed"
+    assert datetime.fromisoformat(promise["next_fire_at"]) > NOW
