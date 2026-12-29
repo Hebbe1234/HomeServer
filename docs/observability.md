@@ -110,3 +110,15 @@ cleanup of the log files, so old logs vanish from both at the same time.
 Grafana is fully provisioned from `grafana/provisioning/` and `grafana/dashboards/` (mounted read-only), so it
 needs no backup: recreating the container restores everything. The logs themselves are a 14 day window of files
 that exist on disk anyway; Loki's volume is not backed up either.
+
+## Engine room page
+
+`#/engine` (linked from the Admin page and the Sources row) shows what the hub is doing: a quiet
+live feed from `/engine/events` (source runs, MCP calls, agent runs and merges; the last 100 rows,
+new ones slide in), a lamp per source and the box vitals (free disk, memory, load) from
+`/engine/lamps`, and the next scheduled run. It polls every 5 s, pauses while the tab is hidden,
+and after 00:00 local time (until 06:00) it dims and polls every 15 s. `prefers-reduced-motion`
+turns the slide-in off.
+
+Privacy rule: rows carry only names, counts, durations and exit state, the name of the token used (never its value), never record contents or
+tool arguments.

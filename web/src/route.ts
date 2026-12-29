@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "meals" } | { kind: "shipped" } | { kind: "media"; view?: "storage" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string } | { kind: "person"; name: string };
+export type Route = { kind: "day" } | { kind: "admin" } | { kind: "backlog" } | { kind: "access" } | { kind: "away" } | { kind: "awayDetails" } | { kind: "edition" } | { kind: "meals" } | { kind: "shipped" } | { kind: "engine" } | { kind: "media"; view?: "storage" } | { kind: "triage" } | { kind: "inbox" } | { kind: "source"; id: string } | { kind: "topic"; id: string } | { kind: "person"; name: string };
 
 /** Parse a location hash: `#/` (or empty) is the Day screen, `#/s/<id>` a source page, `#/admin` the admin page. */
 export function parseRoute(hash: string): Route {
@@ -12,6 +12,7 @@ export function parseRoute(hash: string): Route {
   if (/^#\/edition\/?$/.test(hash)) return { kind: "edition" };
   if (/^#\/meals\/?$/.test(hash)) return { kind: "meals" };
   if (/^#\/shipped\/?$/.test(hash)) return { kind: "shipped" };
+  if (/^#\/engine\/?$/.test(hash)) return { kind: "engine" };
   // `#/s/letterboxd` was the Films page, which is part of Media now.
   if (/^#\/(media|s\/letterboxd)\/?$/.test(hash)) return { kind: "media" };
   if (/^#\/media\/storage\/?$/.test(hash)) return { kind: "media", view: "storage" };
@@ -55,6 +56,7 @@ export const AWAY_DETAILS_HREF = "#/away/details";
 export const EDITION_HREF = "#/edition";
 export const MEALS_HREF = "#/meals";
 export const SHIPPED_HREF = "#/shipped";
+export const ENGINE_HREF = "#/engine";
 export const MEDIA_HREF = "#/media";
 export const MEDIA_STORAGE_HREF = "#/media/storage";
 
