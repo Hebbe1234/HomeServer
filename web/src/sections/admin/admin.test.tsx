@@ -8,7 +8,7 @@ import { resetAdminToken } from "../adminToken";
 import { catalog } from "../catalog";
 import { LayoutPage } from "../LayoutPage";
 import { showSections } from "../showSections";
-import { settle } from "../testHub";
+import { calls as asked, fake, fakeHub, json, settle } from "../testHub";
 import AdminRoute from "./AdminRoute";
 import { resetIdeas } from "./ideas";
 
@@ -1179,5 +1179,96 @@ describe("answers that outlive a visit, and Undo by name", () => {
     expect(screen.getByText("nothing to undo")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo last" })).toBeDisabled();
     expect(undos()).toEqual([]);
+  });
+});
+
+describe("a double tap on a form that writes", () => {
+  /** Answers every `method` request only when released. */
+  function holdWrites(method: string) {
+    const base = globalThis.fetch;
+    const waiting: ((response: Response) => void)[] = [];
+    const sent: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (init?.method !== method || !url.startsWith("/admin/ideas")) return base(url, init);
+        sent.push(url);
+        return new Promise<Response>((resolve) => waiting.push(resolve));
+      }),
+    );
+    const answer = async (status: number) => {
+      await act(async () => waiting.shift()?.(new Response(JSON.stringify({ detail: "GitHub request failed", number: 9 }), { status })));
+      await settle();
+    };
+    return { sent, answer };
+  }
+  const doubleTap = (button: HTMLElement) =>
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+  beforeEach(() => {
+    setAdminToken("tok");
+    install();
+  });
+
+  it("adds one idea, keeps the text when that fails, and can then send again", async () => {
+    const { sent, answer } = holdWrites("POST");
+    await showSections(catalog, ["idea-add"]);
+    const title = screen.getByLabelText("New idea title");
+    await userEvent.type(title, "Fresh");
+    const add = screen.getByRole("button", { name: "Add idea" });
+    await doubleTap(add);
+    expect(sent).toHaveLength(1);
+    expect(add).toBeDisabled();
+    await answer(502);
+    expect(title).toHaveValue("Fresh");
+    expect(add).toBeEnabled();
+    await userEvent.click(add);
+    await answer(201);
+    expect(sent).toHaveLength(2);
+    expect(title).toHaveValue("");
+    expect(add).toBeEnabled();
+  });
+
+  it("saves an edit once, and can send again after a failure", async () => {
+    const { sent, answer } = holdWrites("PATCH");
+    await showSections(catalog, ["idea-list"]);
+    await userEvent.click(within(list().getByText("Idea 1").closest("li") as HTMLElement).getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByLabelText("Title for #1"), "!");
+    const save = screen.getByRole("button", { name: "Save edit" });
+    await doubleTap(save);
+    expect(sent).toHaveLength(1);
+    expect(save).toBeDisabled();
+    await answer(502);
+    expect(screen.getByLabelText("Title for #1")).toHaveValue("Idea 1!");
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await answer(200);
+    expect(sent).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Save edit" })).toBeNull();
+  });
+});
+
+describe("the Admin header and guests", () => {
+  // A public section put on the page: the header is then drawn also for a guest.
+  const shown = [...catalog, fake("pub", { area: "admin" })];
+
+  it.each([
+    ["a guest is looking", () => json({ active: true, reason: null, until: null })],
+    ["guest mode is not known yet", () => new Promise<Response>(() => {})],
+  ])("neither shows nor fetches the inbox count while %s", async (_when, guest) => {
+    setAdminToken("tok");
+    const hub = fakeHub({ "/guest-mode": guest, "/admin/ideas": () => json({ ideas: [idea(1)] }) });
+    render(
+      <LayoutProvider catalog={shown}>
+        <AdminRoute />
+      </LayoutProvider>,
+    );
+    for (let i = 0; i < 4; i++) await settle();
+    expect(screen.getByRole("heading", { level: 1, name: "Admin" })).toBeInTheDocument();
+    expect(screen.queryByText(/Inbox:/)).toBeNull();
+    expect(asked(hub, "/admin/ideas")).toBe(0);
   });
 });

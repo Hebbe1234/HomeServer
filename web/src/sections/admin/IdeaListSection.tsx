@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { editIdea, fetchChildren, type ActionResult, type Children, type Idea } from "../../api/admin";
 import { applyFilters, NO_FILTERS, toggleSelected, type Filters } from "../../adminState";
@@ -92,11 +92,16 @@ function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: (undo: UndoRo
   const [title, setTitle] = useState(idea.title);
   const [epic, setEpic] = useState(idea.epic);
   const [needsHuman, setNeedsHuman] = useState(idea.needs_human);
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false); // set at once: a second PATCH would become what Undo last names
   return (
     <form
       className="net-edit"
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy.current) return;
+        busy.current = true;
+        setSending(true);
         // Undo restores labels, not the title: only a changed flag can be taken back.
         const relabels = epic !== idea.epic || needsHuman !== idea.needs_human;
         const keepsTitle = title.trim() !== idea.title;
@@ -105,8 +110,12 @@ function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: (undo: UndoRo
             ? { verb: "edit", ids: [audit_id], numbers: [idea.number], keepsTitle }
             : null;
         editIdea(idea.number, { title: title.trim(), epic, needs_human: needsHuman }).then(
-          (result) => onDone(undoable(result)),
-          (err: unknown) => onError(message(err)),
+          (result) => onDone(undoable(result)), // the form closes
+          (err: unknown) => {
+            busy.current = false;
+            setSending(false);
+            onError(message(err));
+          },
         );
       }}
     >
@@ -117,7 +126,7 @@ function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: (undo: UndoRo
       <label className="adm-check">
         <input type="checkbox" checked={needsHuman} onChange={(e) => setNeedsHuman(e.target.checked)} /> Needs human
       </label>
-      <button className="adm-btn" type="submit">
+      <button className="adm-btn" type="submit" disabled={sending}>
         Save edit
       </button>
     </form>

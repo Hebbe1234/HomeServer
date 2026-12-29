@@ -121,6 +121,8 @@ function store<T>(request: (signal: AbortSignal) => Promise<T>) {
       controller = null;
       return request.finally(() => {
         writes -= 1;
+        // Someone who came back meanwhile was told nothing: ask for them now.
+        if (writes === 0 && listeners.size > 0 && !state.loaded) load();
       });
     },
   };

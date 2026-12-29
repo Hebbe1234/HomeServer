@@ -21,7 +21,7 @@ function Full() {
 export default defineSection<true>({
   use: () => ({ data: true, relevant: true }),
   Mini: () => (
-    <section className="mini-section" aria-label="Admin links">
+    <section className="mini-section" aria-label="More admin pages">
       {LINKS.map((l) => (
         <p key={l.href} className="mini-line">
           <a href={l.href}>{l.label}</a>

@@ -7,7 +7,7 @@ import { resetAdminToken } from "../adminToken";
 import { resetAnswered } from "../answered";
 import { LayoutPage } from "../LayoutPage";
 import { showSections } from "../showSections";
-import { docOf, renderWith, settle, type Handler } from "../testHub";
+import { calls as asked, docOf, fake, fakeHub, json, renderWith, settle, type Handler } from "../testHub";
 import { backlogCatalog } from "./catalog";
 import { BacklogLocked, BacklogMessages, QueueCount } from "./page";
 import { resetBacklog } from "./store";
@@ -462,5 +462,23 @@ describe("late and old answers", () => {
     await answered();
     const queue = document.querySelector<HTMLElement>('[data-slot="backlog-queue"]')!;
     expect(within(queue).getByRole("link", { name: "View issue #80" })).toBeInTheDocument();
+  });
+});
+
+describe("the Backlog header and guests", () => {
+  // A public section put on the page: the header is then drawn also for a guest.
+  const shown = [...backlogCatalog, fake("pub", { area: "backlog" })];
+
+  it.each([
+    ["a guest is looking", () => json({ active: true, reason: null, until: null })],
+    ["guest mode is not known yet", () => new Promise<Response>(() => {})],
+  ])("neither shows nor fetches the queue count while %s", async (_when, guest) => {
+    setAdminToken("tok");
+    const hub = fakeHub({ "/guest-mode": guest, "/admin/tasks": () => json({ tasks: [task(1)] }) });
+    await renderWith(shown, <LayoutPage id="backlog" extra={<QueueCount />} />);
+    for (let i = 0; i < 4; i++) await settle();
+    expect(screen.getByRole("heading", { level: 1, name: "Backlog" })).toBeInTheDocument();
+    expect(screen.queryByText(/Queue:/)).toBeNull();
+    expect(asked(hub, "/admin/tasks")).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { addIdea } from "../../api/admin";
 import { Fold } from "../../components/Fold";
@@ -11,18 +11,30 @@ function AddForm({ onDone, onError }: { onDone: () => void; onError: (m: string)
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [auto, setAuto] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false); // set at once: a double tap must not file two issues
   return (
     <form
       className="adm-add"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!title.trim()) return;
+        if (!title.trim() || busy.current) return;
+        busy.current = true;
+        setSending(true);
+        const settled = () => {
+          busy.current = false;
+          setSending(false);
+        };
         addIdea({ title: title.trim(), body, auto_breakdown: auto }).then(() => {
+          settled();
           setTitle("");
           setBody("");
           setAuto(false);
           onDone();
-        }, (err: unknown) => onError(message(err)));
+        }, (err: unknown) => {
+          settled();
+          onError(message(err));
+        });
       }}
     >
       <input className="net-input" aria-label="New idea title" placeholder="New idea" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -30,7 +42,7 @@ function AddForm({ onDone, onError }: { onDone: () => void; onError: (m: string)
       <label className="adm-check">
         <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-breakdown
       </label>
-      <button className="adm-btn" type="submit">
+      <button className="adm-btn" type="submit" disabled={sending}>
         Add idea
       </button>
     </form>

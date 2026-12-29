@@ -12,7 +12,7 @@ export const ynabCatalog: SectionMeta[] = [
   },
   {
     id: "ynab-wishes",
-    label: "Cooling-off drawer",
+    label: "Wishes and prices",
     description: "Wishes waiting out their cooling-off days, and a form for a new one.",
     ...ynab,
     load: () => import("./YnabWishesSection"),

@@ -2,6 +2,7 @@
 import { useState } from "react";
 
 import { useAdminToken } from "../adminToken";
+import { useSectionGuest } from "../PageData";
 import { Messages } from "./messages";
 import { useBacklog } from "./store";
 
@@ -37,8 +38,10 @@ function PageMessages() {
   return <Messages backlog={useBacklog()} />;
 }
 
+/** Nothing while a guest may be looking. */
 export function QueueCount() {
-  return useAdminToken().token === null ? null : <Count />;
+  const { guestOn } = useSectionGuest();
+  return useAdminToken().token === null || guestOn ? null : <Count />;
 }
 
 export function BacklogMessages() {

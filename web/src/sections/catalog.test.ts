@@ -75,6 +75,18 @@ describe("the section catalog", () => {
     for (const m of catalog) if (m.area !== null) expect(areas, m.id).toContain(m.area);
   });
 
+  it("gives every section its own label", () => {
+    const seen = new Map<string, string>();
+    for (const m of catalog) {
+      const label = m.label.toLowerCase();
+      expect(
+        seen.get(label),
+        `${m.id} and ${seen.get(label)} are both "${m.label}": on the Arrange page and its Move menu they could not be told apart`,
+      ).toBeUndefined();
+      seen.set(label, m.id);
+    }
+  });
+
   it("has every section on the guest mode list, saying the same about what is private", () => {
     for (const m of catalog) expect(SENSITIVITY[m.id], m.id).toBe(m.private ? "private" : "public");
   });

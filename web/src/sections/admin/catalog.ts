@@ -41,7 +41,7 @@ export const adminCatalog: SectionMeta[] = [
   entry("taste-ledger", "Taste ledger", "What has been learned about your taste.", () => import("./TasteLedgerSection")),
   {
     id: "admin-more",
-    label: "Admin links",
+    label: "More admin pages",
     description: "Data completeness, standing orders and the engine room.",
     private: true,
     area: "admin",

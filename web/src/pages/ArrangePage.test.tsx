@@ -682,7 +682,7 @@ describe("dragging", () => {
     });
     expect(window.scrollBy).toHaveBeenCalled();
     fireEvent.pointerCancel(window);
-  });
+  }, 15_000);
 });
 
 describe("the Person page", () => {

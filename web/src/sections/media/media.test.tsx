@@ -372,6 +372,23 @@ describe("a mark on its way", () => {
     await act(() => vi.advanceTimersByTimeAsync(MEDIA_POLL_MS));
     expect(calls(h, "/media/storage")).toBe(2);
   });
+
+  it("does not leave the page blank for one who left and came back", async () => {
+    let done: (() => void) | undefined;
+    const h = hub({
+      [`PUT /media/marks/${"a".repeat(32)}`]: () =>
+        new Promise<Response>((resolve) => (done = () => resolve(new Response(null, { status: 204 })))),
+    });
+    const first = await show_(["media-storage-view"]);
+    await click(screen.getByRole("checkbox", { name: "Mark Big Film for deletion" }));
+    first.unmount();
+    await show_(["media-storage-view"]);
+    expect(calls(h, "/media/storage")).toBe(1);
+    await act(async () => done?.());
+    await settle();
+    expect(calls(h, "/media/storage")).toBe(2);
+    expect(screen.getByRole("checkbox", { name: "Mark Big Film for deletion" })).toBeInTheDocument();
+  });
 });
 
 describe("dialogs", () => {
