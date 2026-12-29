@@ -145,10 +145,10 @@ interface Settled {
   notEnabled: boolean;
 }
 
-/** Fetch on every change of the query; keeps the previous data while loading (no layout shift). */
 /**
  * Fetch on every change of the query; keeps the previous data while loading (no layout shift).
- * With `seed` (data the caller already holds) the default view takes it and asks nothing; any other period still loads.
+ * With `seed` (data the caller already holds) the default view takes it and asks nothing. The seed also
+ * counts as the settled data for the default period, so leaving it keeps the chart up while the new period loads.
  */
 export function useClaudeUsage(q: UsageQuery, seed?: ClaudeUsage | null): UsageState {
   const [settled, setSettled] = useState<Settled | null>(null);
@@ -168,10 +168,12 @@ export function useClaudeUsage(q: UsageQuery, seed?: ClaudeUsage | null): UsageS
     return () => ctl.abort();
   }, [key, granularity, from, to, seeded]);
   if (seeded) return { data: seed ?? null, loading: seed === null, failed: false, notEnabled: false };
+  const held: Settled | null =
+    settled ?? (seed !== undefined ? { key: "auto||", data: seed, failed: false, notEnabled: false } : null);
   return {
-    data: settled?.data ?? null,
-    loading: settled?.key !== key,
-    failed: settled?.failed ?? false,
-    notEnabled: settled?.notEnabled ?? false,
+    data: held?.data ?? null,
+    loading: held?.key !== key,
+    failed: held?.failed ?? false,
+    notEnabled: held?.notEnabled ?? false,
   };
 }

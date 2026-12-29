@@ -2,7 +2,9 @@ import { fetchAgentYield, type AgentYield } from "../../api/agentYield";
 import { AgentYieldSection as AgentYieldCard } from "../../components/AgentYieldSection";
 import { Fold } from "../../components/Fold";
 import { usePolled } from "../../hooks/usePolled";
+import { sectionHref } from "../../route";
 import { defineSection, type ViewProps } from "../types";
+import { plural } from "./words";
 import { DEV_POLL_MS } from "./useDevActivity";
 
 /** Same window as the card, so both ask for the same answer. */
@@ -32,21 +34,27 @@ export default defineSection<AgentYield>({
     return (
       <section className="mini-section" aria-label="Agent yield">
         <h2 className="mini-title">Agent yield</h2>
-        <p className="mini-line">{runs} runs in 4 weeks</p>
-        <p className="mini-line">{merged} PRs merged in 4 weeks</p>
+        <p className="mini-line">{plural(runs, "run", "runs")} in 4 weeks</p>
+        <p className="mini-line">{plural(merged, "PR", "PRs")} merged in 4 weeks</p>
       </section>
     );
   },
   Medium: ({ data }) => (
-    <ul className="cu-rows" aria-label="Agents">
-      {data.agents.map((a) => (
-        <li key={a.agent} className="cu-row">
-          <span className="cu-key">{a.agent}</span>
-          <span className="cu-num">{a.runs} runs</span>
-          <span className="cu-num">{a.merged_prs} merged</span>
-        </li>
-      ))}
-    </ul>
+    <section aria-label="Agent yield">
+      <h2 className="cu-title">Agent yield, last 4 weeks</h2>
+      <ul className="cu-rows" aria-label="Agents">
+        {data.agents.map((a) => (
+          <li key={a.agent} className="cu-row">
+            <span className="cu-key">{a.agent}</span>
+            <span className="cu-num">{plural(a.runs, "run", "runs")}</span>
+            <span className="cu-num">{plural(a.merged_prs, "PR", "PRs")} merged</span>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <a href={sectionHref("agent-yield")}>All details</a>
+      </p>
+    </section>
   ),
   Full,
 });

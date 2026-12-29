@@ -41,6 +41,7 @@ function Periods({ usage }: { usage: ClaudeUsage }) {
   ];
   return (
     <section aria-label="Claude usage">
+      <h2 className="cu-title">Claude usage</h2>
       <ul className="cu-rows">
         {rows.map(([label, h]) => (
           <li key={label} className="cu-row">
@@ -78,7 +79,9 @@ export default defineSection<Usage>({
     return (
       <section className="mini-section" aria-label="Claude usage">
         <h2 className="mini-title">Claude usage</h2>
-        <p className="mini-line">{formatTokens(week.tokens)} tokens this week</p>
+        <p className="mini-line">
+          {formatTokens(week.tokens)} {week.tokens === 1 ? "token" : "tokens"} this week
+        </p>
         <p className="mini-line">
           ≈ {money(week.estimated_cost_usd)} estimate, {versus(week.change_tokens_pct, "last week")}
         </p>

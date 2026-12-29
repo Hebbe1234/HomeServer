@@ -345,7 +345,7 @@ describe("agent-yield", () => {
     await show(["agent-yield"], "medium");
     expect(await screen.findByText("autopilot")).toBeInTheDocument();
     expect(screen.getByText("30 runs")).toBeInTheDocument();
-    expect(screen.getByText("6 merged")).toBeInTheDocument();
+    expect(screen.getByText("6 PRs merged")).toBeInTheDocument();
     expect(screen.getByText("ideas")).toBeInTheDocument();
   });
 
@@ -371,5 +371,102 @@ describe("dev catalog", () => {
       expect(m.area).toBe("github");
       expect(m.private).toBe(false);
     }
+  });
+});
+
+describe("stale data", () => {
+  it("dev counts mini and medium say when the data is out of date", async () => {
+    fakeHub({ "/dev-activity": () => json(activity({ stale: true })) });
+    await show(["dev-counts"], "mini");
+    expect(await screen.findByText("Out of date")).toHaveClass("quiet-line");
+  });
+
+  it("dev counts medium says out of date", async () => {
+    fakeHub({ "/dev-activity": () => json(activity({ stale: true })) });
+    await show(["dev-counts"], "medium");
+    expect(await screen.findByText("Out of date")).toBeInTheDocument();
+  });
+
+  it("dev history mini, medium and full say out of date", async () => {
+    fakeHub({ "/dev-activity": () => json(activity({ stale: true })) });
+    const { unmount } = await show(["dev-history"], "mini");
+    expect(await screen.findByText("Out of date")).toBeInTheDocument();
+    unmount();
+    cleanup();
+    await show(["dev-history"], "medium");
+    expect(await screen.findByText("Out of date")).toBeInTheDocument();
+    cleanup();
+    await show(["dev-history"], "full");
+    expect(await screen.findByText("Out of date")).toBeInTheDocument();
+  });
+
+  it("says nothing about staleness when the data is fresh", async () => {
+    fakeHub({ "/dev-activity": () => json(activity()) });
+    await show(["dev-counts"], "mini");
+    expect(await screen.findByText("Backlog 41")).toBeInTheDocument();
+    expect(screen.queryByText("Out of date")).toBeNull();
+  });
+});
+
+describe("medium views have titles and links", () => {
+  it("claude usage medium has a heading", async () => {
+    fakeHub({ "/claude-usage": () => json(usage) });
+    await show(["claude-usage"], "medium");
+    expect(await screen.findByRole("heading", { name: "Claude usage" })).toBeInTheDocument();
+  });
+
+  it("agent yield medium has a heading with the period and a link to the full view", async () => {
+    fakeHub({ "/agents/yield": () => json(yieldBody) });
+    await show(["agent-yield"], "medium");
+    expect(await screen.findByRole("heading", { name: "Agent yield, last 4 weeks" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All details" })).toHaveAttribute("href", "#/x/agent-yield");
+  });
+
+  it("dev history medium has a heading and a link to the full view", async () => {
+    fakeHub({ "/dev-activity": () => json(activity()) });
+    await show(["dev-history"], "medium");
+    expect(await screen.findByRole("heading", { name: "Dev history" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "All details" })).toHaveAttribute("href", "#/x/dev-history");
+  });
+});
+
+describe("singular and plural", () => {
+  const one = { ...yieldBody, agents: [agent("autopilot", 1, 1)] };
+
+  it("mini reads one run and one PR", async () => {
+    fakeHub({ "/agents/yield": () => json(one) });
+    await show(["agent-yield"], "mini");
+    expect(await screen.findByText("1 run in 4 weeks")).toBeInTheDocument();
+    expect(screen.getByText("1 PR merged in 4 weeks")).toBeInTheDocument();
+  });
+
+  it("medium reads one run and one PR", async () => {
+    fakeHub({ "/agents/yield": () => json(one) });
+    await show(["agent-yield"], "medium");
+    expect(await screen.findByText("1 run")).toBeInTheDocument();
+    expect(screen.getByText("1 PR merged")).toBeInTheDocument();
+  });
+});
+
+describe("seeded claude usage keeps the chart while another period loads", () => {
+  it("does not blank the bars when the period changes away from the seed", async () => {
+    let answer: (r: Response) => void = () => {};
+    const hub = fakeHub({
+      "/claude-usage": (url) =>
+        url.includes("granularity=week")
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : json(usage),
+    });
+    render(<ClaudeUsageCard preloaded={usage} />);
+    expect(screen.getByRole("group", { name: "Tokens per period" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Week" }));
+    await settle();
+    expect(calls(hub, "/claude-usage")).toBe(1);
+    // Still loading: the seeded bars and headline stay on screen.
+    expect(screen.getByRole("group", { name: "Tokens per period" })).toBeInTheDocument();
+    expect(screen.getByTestId("cu-head-This week").textContent).toContain("1.2M");
+    await act(async () => answer(json({ ...usage, granularity: "week" })));
+    await settle();
+    expect(calls(hub, "/claude-usage")).toBe(1);
   });
 });

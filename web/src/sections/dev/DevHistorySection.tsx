@@ -2,7 +2,8 @@ import type { DevActivity, DevActivityDay } from "../../api/devActivity";
 import { DevChart } from "../../components/DevChart";
 import { Fold } from "../../components/Fold";
 import { MergedTotalChart } from "../../components/MergedTotalChart";
-import { defineSection } from "../types";
+import { sectionHref } from "../../route";
+import { defineSection, type ViewProps } from "../types";
 import { useDevActivity } from "./useDevActivity";
 
 const DAY_MS = 86_400_000;
@@ -55,6 +56,7 @@ export default defineSection<DevActivity>({
   },
   Mini: ({ data }) => {
     const week = weekChange(data.history);
+    const stale = data.stale && <p className="mini-line quiet-line">Out of date</p>;
     return (
       <section className="mini-section" aria-label="Dev history">
         <h2 className="mini-title">Dev history</h2>
@@ -68,14 +70,27 @@ export default defineSection<DevActivity>({
         ) : (
           <p className="mini-line quiet-line">Collecting data</p>
         )}
+        {stale}
       </section>
     );
   },
-  Medium: ({ data }) => <DevChart history={data.history} />,
-  Full: ({ data }) => (
-    <Fold title="Daily history" status={`${data.history.length} days`}>
+  Medium: ({ data }) => (
+    <section aria-label="Dev history">
+      <h2 className="cu-title">Dev history</h2>
       <DevChart history={data.history} />
-      <MergedTotalChart history={data.history} />
-    </Fold>
+      {data.stale && <p className="quiet-line">Out of date</p>}
+      <p>
+        <a href={sectionHref("dev-history")}>All details</a>
+      </p>
+    </section>
+  ),
+  Full: ({ data }: ViewProps<DevActivity>) => (
+    <>
+      {data.stale && <p className="quiet-line">Out of date</p>}
+      <Fold title="Daily history" status={`${data.history.length} days`}>
+        <DevChart history={data.history} />
+        <MergedTotalChart history={data.history} />
+      </Fold>
+    </>
   ),
 });

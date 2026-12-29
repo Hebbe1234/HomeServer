@@ -51,8 +51,14 @@ export default defineSection<DevActivity>({
       <h2 className="mini-title">Dev counts</h2>
       <p className="mini-line">Backlog {shown(data.backlog)}</p>
       <p className="mini-line">Merged, 24 h {shown(data.merged_24h)}</p>
+      {data.stale && <p className="mini-line quiet-line">Out of date</p>}
     </section>
   ),
-  Medium: ({ data }) => <Counts data={data} />,
+  Medium: ({ data }) => (
+    <>
+      <Counts data={data} />
+      {data.stale && <p className="quiet-line">Out of date</p>}
+    </>
+  ),
   Full,
 });
