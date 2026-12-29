@@ -1,11 +1,15 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { EventKind, WhatsOn, WhatsOnEvent } from "../api/whatsOn";
-import { SourcesRow } from "../components/SourcesRow";
-import WhatsOnPage, { WhatsOnView } from "./WhatsOnPage";
-import { registerSourcePages } from "./index";
-import { clearSourcePages } from "./registry";
+import type { EventKind, WhatsOn, WhatsOnEvent } from "../../api/whatsOn";
+import { SourcesRow } from "../../components/SourcesRow";
+import { registerSourcePages } from "../../pages/index";
+import { clearSourcePages } from "../../pages/registry";
+import { PageData } from "../PageData";
+import { SectionHost } from "../SectionHost";
+import { fakeHub, json, renderWith, settle } from "../testHub";
+import type { View } from "../types";
+import { whatsOnCatalog } from "./catalog";
 
 const NOW = new Date(2026, 10, 26, 12, 0); // Thursday 26 Nov, local time
 
@@ -36,14 +40,39 @@ const EVENTS = [
   ev("library", "Lecture", "2026-11-28T16:00", { venue: "Nibe" }),
 ];
 
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   clearSourcePages();
 });
 
+async function showRaw(view: View, always = false) {
+  return renderWith(
+    whatsOnCatalog,
+    <PageData needsToday={false}>
+      <SectionHost meta={whatsOnCatalog[0]!} view={view} always={always} />
+    </PageData>,
+  );
+}
+
+/** Serves the events (404-free) and draws the section; `guest` makes it a guest's screen. */
+async function show(body: Partial<WhatsOn>, view: View = "full", guest = false, fixedNow = true) {
+  const full: WhatsOn = { events: [], as_of: null, stale: false, ...body };
+  fakeHub({
+    "/whats-on": () => json(full),
+    "/guest-mode": () => json({ active: guest, reason: guest ? "manual" : null, until: null }),
+  });
+  if (fixedNow) vi.setSystemTime(NOW);
+  const result = await showRaw(view);
+  if (full.events.length > 0) await waitFor(() => expect(document.body.textContent).not.toBe(""));
+  await settle();
+  return result;
+}
+
 describe("WhatsOnView", () => {
-  it("leads with the weekend, skips empty days and groups films", () => {
-    render(<WhatsOnView events={EVENTS} now={NOW} />);
+  it("leads with the weekend, skips empty days and groups films", async () => {
+    await show({ events: EVENTS });
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(headings).toEqual(["Friday 27 November", "Saturday 28 November", "Thursday 26 November"]);
     expect(screen.getByRole("heading", { name: "This weekend" })).toBeInTheDocument();
@@ -53,21 +82,21 @@ describe("WhatsOnView", () => {
     expect(friday.getByText(/21:00/)).toBeInTheDocument();
   });
 
-  it("shows a quiet seen tag only on seen films", () => {
-    render(<WhatsOnView events={EVENTS} now={NOW} />);
+  it("shows a quiet seen tag only on seen films", async () => {
+    await show({ events: EVENTS });
     expect(screen.getAllByText("Seen")).toHaveLength(1);
   });
 
-  it("opens the venue page in a new tab", () => {
-    render(<WhatsOnView events={EVENTS} now={NOW} />);
+  it("opens the venue page in a new tab", async () => {
+    await show({ events: EVENTS });
     const link = screen.getByRole("link", { name: /Band/ });
     expect(link).toHaveAttribute("href", "https://v.example/Band");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
   });
 
-  it("filters library events and marks the free ones", () => {
-    render(<WhatsOnView events={EVENTS} now={NOW} />);
+  it("filters library events and marks the free ones", async () => {
+    await show({ events: EVENTS });
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
     expect(screen.getByText("Knitting")).toBeInTheDocument();
     expect(screen.getByText("Lecture")).toBeInTheDocument();
@@ -75,8 +104,8 @@ describe("WhatsOnView", () => {
     expect(screen.getAllByText("Gratis")).toHaveLength(1);
   });
 
-  it("filters with chips without a reload", () => {
-    render(<WhatsOnView events={EVENTS} now={NOW} />);
+  it("filters with chips without a reload", async () => {
+    await show({ events: EVENTS });
     fireEvent.click(screen.getByRole("button", { name: "Concert" }));
     expect(screen.getByRole("button", { name: "Concert" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Band")).toBeInTheDocument();
@@ -99,8 +128,8 @@ describe("Coming up", () => {
     ev("concert", "March gig", "2027-03-05T20:00"),
   ];
 
-  it("lists later shows under month headings", () => {
-    render(<WhatsOnView events={later} now={NOW} />);
+  it("lists later shows under month headings", async () => {
+    await show({ events: later });
     expect(screen.getByRole("heading", { name: "Coming up" })).toBeInTheDocument();
     const december = within(screen.getByRole("region", { name: "December 2026" }));
     expect(december.getByRole("link", { name: /December gig/ })).toHaveTextContent("Sat 12 · 20:00");
@@ -108,50 +137,61 @@ describe("Coming up", () => {
     expect(january.getByText("+1 more date")).toBeInTheDocument();
   });
 
-  it("holds back months after the second until asked", () => {
-    render(<WhatsOnView events={later} now={NOW} />);
+  it("holds back months after the second until asked", async () => {
+    await show({ events: later });
     expect(screen.queryByText("March gig")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show later months" }));
     expect(screen.getByText("March gig")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show later months" })).toBeNull();
   });
 
-  it("is left out when there is nothing later", () => {
-    render(<WhatsOnView events={EVENTS} now={NOW} />);
+  it("is left out when there is nothing later", async () => {
+    await show({ events: EVENTS });
     expect(screen.queryByRole("heading", { name: "Coming up" })).toBeNull();
   });
 });
 
-function serve(body: unknown, status = 200) {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
-}
-
-describe("WhatsOnPage", () => {
-  it("loads and shows the events", async () => {
-    const body: WhatsOn = { events: [ev("concert", "Band", isoSoon())], as_of: new Date().toISOString(), stale: false };
-    serve(body);
-    render(<WhatsOnPage />);
-    expect(await screen.findByText("Band")).toBeInTheDocument();
-  });
-
-  it("treats 404 as nothing stored yet", async () => {
-    serve({ detail: "no events yet" }, 404);
-    render(<WhatsOnPage />);
-    expect(await screen.findByText("No events stored yet")).toBeInTheDocument();
-  });
-
-  it("shows an error when the hub cannot be reached", async () => {
-    serve({}, 500);
-    render(<WhatsOnPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach What's on");
-  });
-});
 
 function isoSoon(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T23:59`;
 }
+
+describe("the What's on section", () => {
+  it("loads and shows the events with their age", async () => {
+    await show({ events: [ev("concert", "Band", isoSoon())], as_of: new Date().toISOString() }, "full", false, false);
+    expect(await screen.findByText("Band")).toBeInTheDocument();
+    expect(screen.getByText(/Updated .* ago/)).toBeInTheDocument();
+  });
+
+  it("warns when the data is out of date", async () => {
+    await show({ events: [ev("concert", "Band", isoSoon())], stale: true }, "full", false, false);
+    expect(await screen.findByRole("status")).toHaveTextContent(/out of date/);
+  });
+
+  it("says in the mini view how much is on and what is next", async () => {
+    await show({ events: EVENTS }, "mini");
+    expect(await screen.findByText("6 things on in the next 7 days")).toBeInTheDocument();
+    expect(screen.getByText("Next: Band at Skraaen")).toBeInTheDocument();
+  });
+
+  it("draws nothing when no events are stored, and nothing when the hub fails", async () => {
+    fakeHub({ "/whats-on": () => json({ detail: "no events yet" }, 404) });
+    await showRaw("full");
+    expect(screen.queryByText("Nothing on in the next 7 days")).toBeNull();
+    expect(document.body.textContent).toBe("");
+    vi.unstubAllGlobals();
+    fakeHub({ "/whats-on": () => json({}, 500) });
+    await showRaw("medium");
+    expect(document.body.textContent).toBe("");
+  });
+
+  it("is public: a guest still sees it", async () => {
+    await show({ events: EVENTS }, "full", true);
+    expect(await screen.findByText("Band")).toBeInTheDocument();
+  });
+});
 
 describe("What's on badge", () => {
   const badge = (enabled: boolean) => [

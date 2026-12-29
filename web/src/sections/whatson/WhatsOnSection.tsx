@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { fetchWhatsOn, type WhatsOn, type WhatsOnEvent } from "../api/whatsOn";
-import { FilmNightCard } from "../components/FilmNightCard";
-import { SourcePage } from "../components/SourcePage";
-import { formatDate, isoDate } from "../format";
-import { useFilmNight } from "../hooks/useFilmNight";
-import { useNow } from "../hooks/useNow";
+import { formatAge } from "../../age";
+import { fetchWhatsOn, type WhatsOn, type WhatsOnEvent } from "../../api/whatsOn";
+import { formatDate, isoDate } from "../../format";
+import { usePolled } from "../../hooks/usePolled";
+import { useSectionNow } from "../PageData";
+import { defineSection, type ViewProps } from "../types";
 import {
   buildComingUp,
   buildLayout,
@@ -15,7 +15,7 @@ import {
   type DaySection,
   type Entry,
   type MonthSection,
-} from "../whatsOn";
+} from "../../whatsOn";
 
 function Link({ url, children }: { url: string | null; children: React.ReactNode }) {
   return url ? (
@@ -145,8 +145,8 @@ function ComingUp({ months }: { months: MonthSection[] }) {
   );
 }
 
-/** The days, chips and entries without any loading, so a browser test can render it with fixtures. */
-export function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date }) {
+/** The days, chips and entries without any loading. */
+function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date }) {
   const [chip, setChip] = useState<Chip>("all");
   const layout = buildLayout(events, chip, isoDate(now));
   const nothing = layout.weekend.length === 0 && layout.rest.length === 0;
@@ -181,42 +181,56 @@ export function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date
   );
 }
 
-/** The What's on source page: the next seven days, grouped by day, with kind chips, then later shows. */
-export default function WhatsOnPage() {
-  const now = useNow();
-  const filmNight = useFilmNight();
-  const [data, setData] = useState<WhatsOn | null>(null);
-  const [failed, setFailed] = useState(false);
+const POLL_MS = 30 * 60_000; // programmes change slowly
 
-  useEffect(() => {
-    const ctl = new AbortController();
-    fetchWhatsOn(ctl.signal)
-      .then((d) => {
-        setData(d);
-        setFailed(false);
-      })
-      .catch(() => {
-        if (!ctl.signal.aborted) setFailed(true);
-      });
-    return () => ctl.abort();
-  }, []);
+// Module-level so that usePolled's load stays the same function between renders.
+function loadWhatsOn(signal: AbortSignal): Promise<WhatsOn> {
+  return fetchWhatsOn(signal);
+}
 
+/** The next seven days, grouped by day, with kind chips, then later shows. */
+function Full({ data }: ViewProps<WhatsOn>) {
+  const now = useSectionNow();
   return (
-    <SourcePage
-      label="What's on"
-      updatedAt={data?.as_of}
-      now={now}
-      stale={data?.stale}
-      error={failed && data === null}
-      empty={data !== null && data.events.length === 0}
-      emptyText="No events stored yet"
-    >
-      {data && (
-        <>
-          <FilmNightCard filmNight={filmNight} now={now} />
-          <WhatsOnView events={data.events} now={now} />
-        </>
+    <>
+      {data.as_of && <p className="source-updated">Updated {formatAge(data.as_of, now)} ago</p>}
+      {data.stale && (
+        <p className="source-stale" role="status">
+          This data is out of date.
+        </p>
       )}
-    </SourcePage>
+      <WhatsOnView events={data.events} now={now} />
+    </>
   );
 }
+
+function Mini({ data }: ViewProps<WhatsOn>) {
+  const now = useSectionNow();
+  const layout = buildLayout(data.events, "all", isoDate(now));
+  const days = [...layout.weekend, ...layout.rest].sort((a, b) => a.date.localeCompare(b.date));
+  const count = days.reduce((n, d) => n + d.entries.length, 0);
+  const first = days[0]?.entries[0];
+  return (
+    <section className="mini-section" aria-label="What's on">
+      <h2 className="mini-title">What's on</h2>
+      <p className="mini-line">{count === 0 ? "Nothing on in the next 7 days" : `${count} things on in the next 7 days`}</p>
+      {first && (
+        <p className="mini-line">
+          Next: {first.title}
+          {first.type === "film" ? "" : ` at ${first.venue}`}
+        </p>
+      )}
+      {data.stale && <p className="mini-line quiet-line">Out of date</p>}
+    </section>
+  );
+}
+
+export default defineSection<WhatsOn>({
+  use: () => {
+    const data = usePolled(loadWhatsOn, POLL_MS);
+    return { data, relevant: data !== null && data.events.length > 0 };
+  },
+  Mini,
+  Medium: Full,
+  Full,
+});
