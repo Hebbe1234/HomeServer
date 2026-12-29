@@ -1,8 +1,16 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ReadingItem, ReadingList } from "../api/readingList";
-import { copiesSummary, InstapaperView, instapaperBadgeCount } from "./InstapaperPage";
+import type { ReadingItem, ReadingList } from "../../api/readingList";
+import { PageData } from "../PageData";
+import { SectionHost } from "../SectionHost";
+import { calls, fakeHub, json, renderWith, settle } from "../testHub";
+import type { View } from "../types";
+import { instapaperCatalog } from "./catalog";
+import { InstapaperList } from "./InstapaperListSection";
+import { InstapaperNotice } from "./InstapaperNotice";
+import { instapaperBadgeCount } from "./useReadingList";
+import { copiesSummary } from "./words";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 
@@ -46,13 +54,40 @@ function list(extra: Partial<ReadingList> = {}): ReadingList {
   };
 }
 
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const ALL = instapaperCatalog.map((m) => m.id);
+
+async function show(ids: string[] = ALL, view: View = "full", always = false) {
+  const result = await renderWith(
+    instapaperCatalog,
+    <PageData needsToday={false}>
+      <InstapaperNotice />
+      {ids.map((id, i) => (
+        <SectionHost key={`${id}-${i}`} meta={instapaperCatalog.find((m) => m.id === id)!} view={view} always={always} />
+      ))}
+    </PageData>,
+  );
+  await settle();
+  await settle();
+  return result;
+}
+
+function serve(body: unknown, status = 200) {
+  return fakeHub({ "/reading-list": () => json(body, status) });
+}
+
 function titles(region: HTMLElement): (string | null | undefined)[] {
   return within(region).getAllByRole("listitem").map((i) => i.querySelector("h3")?.textContent);
 }
 
-describe("InstapaperView", () => {
+describe("InstapaperList", () => {
   it("shows counts and groups items by folder, newest first", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     expect(screen.getByText("4 unread, Unread 3, Later 1, Archive 1")).toBeInTheDocument();
     const unread = screen.getByRole("region", { name: "Unread" });
     expect(titles(unread)).toEqual(["★Ta", "Tc", "Tb"]);
@@ -61,7 +96,7 @@ describe("InstapaperView", () => {
   });
 
   it("shows domain, age, star and progress", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     const rows = within(screen.getByRole("region", { name: "Unread" })).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("example.com, saved 1 day ago");
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "Liked" })).toBeInTheDocument();
@@ -70,7 +105,7 @@ describe("InstapaperView", () => {
   });
 
   it("opens articles in a new tab", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     const link = screen.getByRole("link", { name: "Tc" });
     expect(link).toHaveAttribute("href", "https://www.example.com/c");
     expect(link).toHaveAttribute("target", "_blank");
@@ -78,7 +113,7 @@ describe("InstapaperView", () => {
   });
 
   it("filters by folder with chips", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     fireEvent.click(screen.getByRole("button", { name: "Later (1)" }));
     expect(screen.queryByRole("region", { name: "Unread" })).toBeNull();
     expect(screen.getByRole("region", { name: "Later" })).toBeInTheDocument();
@@ -88,21 +123,21 @@ describe("InstapaperView", () => {
   });
 
   it("toggles the sort order", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     fireEvent.click(screen.getByRole("button", { name: /Sort: Newest first/ }));
     expect(titles(screen.getByRole("region", { name: "Unread" }))).toEqual(["Tb", "Tc", "★Ta"]);
     expect(screen.getByRole("button", { name: /Sort: Oldest first/ })).toBeInTheDocument();
   });
 
   it("highlights the oldest unread item, ignoring archived ones", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     const marked = screen.getAllByText("Oldest unread");
     expect(marked).toHaveLength(1);
     expect(marked[0]?.closest("li")).toHaveTextContent("Td");
   });
 
   it("picks a random unread item only", () => {
-    const view = (r: number) => <InstapaperView list={list()} now={NOW} random={() => r} />;
+    const view = (r: number) => <InstapaperList data={{ list: list(), now: NOW }} random={() => r} />;
     const { unmount } = render(view(0.99));
     fireEvent.click(screen.getByRole("button", { name: "Pick one for me" }));
     // unread items in display order: a, c, b, d (archive excluded)
@@ -115,17 +150,12 @@ describe("InstapaperView", () => {
 
   it("disables picking when nothing is unread", () => {
     const l = list({ items: [item({ id: "e", folder: "archive", archived: true })], unread_total: 0 });
-    render(<InstapaperView list={l} now={NOW} />);
+    render(<InstapaperList data={{ list: l, now: NOW }} />);
     expect(screen.getByRole("button", { name: "Pick one for me" })).toBeDisabled();
   });
 
-  it("shows the empty state", () => {
-    render(<InstapaperView list={list({ folders: [], items: [], unread_total: 0, as_of: null })} now={NOW} />);
-    expect(screen.getByText("Nothing saved in Instapaper.")).toBeInTheDocument();
-  });
-
   it("shows the stale banner", () => {
-    render(<InstapaperView list={list({ stale: true })} now={NOW} />);
+    render(<InstapaperList data={{ list: list({ stale: true }), now: NOW }} />);
     expect(screen.getByRole("status")).toHaveTextContent("out of date");
   });
 
@@ -146,7 +176,7 @@ describe("offline copies", () => {
       copies: { saved: 1, total: 5, rescued: 0 },
       items: [item({ id: "a", offline: true }), item({ id: "b" })],
     });
-    render(<InstapaperView list={l} now={NOW} />);
+    render(<InstapaperList data={{ list: l, now: NOW }} />);
     expect(screen.getByText("1 of 5 saved")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: "offline copy" });
     expect(links).toHaveLength(1);
@@ -154,12 +184,13 @@ describe("offline copies", () => {
     expect(screen.getByRole("link", { name: "Text of Ta" })).toHaveAttribute("href", "/instapaper/a/offline");
   });
 
-  it("lists rescued articles with their offline link", () => {
+  it("lists rescued articles with their offline link", async () => {
     const l = list({
       copies: { saved: 2, total: 6, rescued: 1 },
       rescued: [item({ id: "z", title: "Dead one", offline: true })],
     });
-    render(<InstapaperView list={l} now={NOW} />);
+    serve(l);
+    await show();
     expect(screen.getByText("2 of 6 saved, 1 gone since you saved them")).toBeInTheDocument();
     const rescued = screen.getByRole("region", { name: "Rescued" });
     expect(rescued).toHaveTextContent("Dead one");
@@ -170,7 +201,80 @@ describe("offline copies", () => {
   });
 
   it("hides the rescued section when nothing was rescued", () => {
-    render(<InstapaperView list={list()} now={NOW} />);
+    render(<InstapaperList data={{ list: list(), now: NOW }} />);
     expect(screen.queryByRole("region", { name: "Rescued" })).toBeNull();
+  });
+});
+
+describe("the Instapaper sections", () => {
+  it("draws the list and the rescued section in all three views", async () => {
+    const l = list({ rescued: [item({ id: "z", title: "Dead one", offline: true })], copies: { saved: 1, total: 2, rescued: 1 } });
+    for (const view of ["mini", "medium", "full"] as const) {
+      serve(l);
+      await show(ALL, view);
+      if (view === "mini") {
+        expect(screen.getByRole("region", { name: "Instapaper" })).toHaveTextContent("4 unread");
+        expect(screen.getByRole("region", { name: "Instapaper" })).toHaveTextContent("Oldest: Td");
+        expect(screen.getByRole("region", { name: "Rescued articles" })).toHaveTextContent("1 gone from Instapaper");
+        for (const region of screen.getAllByRole("region")) {
+          expect(region.querySelectorAll(".mini-line").length).toBeLessThanOrEqual(3);
+        }
+      } else {
+        expect(screen.getByRole("region", { name: "Unread" })).toBeInTheDocument();
+        expect(screen.getByRole("region", { name: "Rescued" })).toHaveTextContent("Dead one");
+      }
+      cleanup();
+    }
+  });
+
+  it("asks the hub once for the list, however many sections read it", async () => {
+    const hub = serve(list());
+    await show();
+    expect(calls(hub, "/reading-list")).toBe(1);
+  });
+
+  it("draws nothing without articles, and the page says so", async () => {
+    serve(list({ folders: [], items: [], unread_total: 0, as_of: null }));
+    for (const view of ["mini", "medium", "full"] as const) {
+      const { container } = await show(ALL, view);
+      expect(container.querySelector(".slot")).toBeNull();
+      expect(screen.getByText("Nothing saved in Instapaper.")).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("draws nothing and the page says so when the hub fails", async () => {
+    serve({}, 500);
+    for (const view of ["mini", "medium", "full"] as const) {
+      const { container } = await show(ALL, view);
+      expect(container.querySelector(".slot")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Instapaper");
+      cleanup();
+    }
+  });
+
+  it("leaves the rescued section out when nothing was rescued", async () => {
+    serve(list());
+    await show();
+    expect(screen.queryByRole("region", { name: "Rescued" })).toBeNull();
+  });
+
+  it("is private, and on the Instapaper page", () => {
+    expect(instapaperCatalog.every((m) => m.private && m.area === "instapaper")).toBe(true);
+  });
+
+  it("counts the unread items for the badge once loaded", async () => {
+    serve(list());
+    await show();
+    expect(instapaperBadgeCount()).toBe(4);
+  });
+
+  it("has no fixed element ids", async () => {
+    serve(list({ rescued: [item({ id: "z", title: "Dead one" })] }));
+    const { container } = await show([...ALL, "instapaper-list", "instapaper-rescued"]);
+    const ids = [...container.querySelectorAll("[id]")].map((e) => e.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.some((id) => id.startsWith("ip-"))).toBe(false);
   });
 });

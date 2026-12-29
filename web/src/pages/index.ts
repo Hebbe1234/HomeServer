@@ -2,12 +2,13 @@ import { createElement } from "react";
 
 import { DevUnreachable } from "../sections/dev/DevUnreachable";
 import { goalsBadgeCount } from "../sections/goals/badge";
+import { GapsNotice } from "../sections/gaps/GapsNotice";
+import { InstapaperNotice } from "../sections/instapaper/InstapaperNotice";
+import { instapaperBadgeCount } from "../sections/instapaper/useReadingList";
+import { NotesNotice } from "../sections/notes/NotesNotice";
 import { LibraryNotice } from "../sections/library/LibraryNotice";
 import { YnabNotice } from "../sections/ynab/YnabNotice";
 import { LayoutPage } from "../sections/LayoutPage";
-import GapsPage from "./GapsPage";
-import InstapaperPage, { instapaperBadgeCount } from "./InstapaperPage";
-import NotesPage from "./NotesPage";
 import { registerSourcePage } from "./registry";
 import StandingOrdersPage from "./StandingOrdersPage";
 
@@ -15,6 +16,9 @@ import StandingOrdersPage from "./StandingOrdersPage";
 const DevPage = () => createElement(LayoutPage, { id: "github", notice: createElement(DevUnreachable) });
 
 const LibraryPage = () => createElement(LayoutPage, { id: "library", notice: createElement(LibraryNotice) });
+const InstapaperPage = () => createElement(LayoutPage, { id: "instapaper", notice: createElement(InstapaperNotice) });
+const NotesPage = () => createElement(LayoutPage, { id: "notes", notice: createElement(NotesNotice) });
+const GapsPage = () => createElement(LayoutPage, { id: "gaps", notice: createElement(GapsNotice) });
 const YnabPage = () => createElement(LayoutPage, { id: "ynab", notice: createElement(YnabNotice) });
 /** Pages that are nothing but sections. */
 const WeatherPage = () => createElement(LayoutPage, { id: "weather" });
