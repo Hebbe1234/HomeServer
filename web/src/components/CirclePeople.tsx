@@ -1,22 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { PersonLink } from "./PersonLink";
 import { Fold } from "./Fold";
 import {
   addCirclePerson,
   deleteCirclePerson,
-  fetchCircleAdmin,
   patchCirclePerson,
-  type CircleAdmin,
   type CircleEntry,
   type CirclePerson,
 } from "../api/circlePeople";
+import { circleDetail, circleStatus, circleStore } from "../sections/admin/panelData";
+import { useCopies } from "../sections/home/copies";
 
 const splitList = (text: string) =>
   text
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+
+const nothing = () => {};
+
+/** A field that follows the hub until the owner types in it. */
+function useSynced(server: string): [string, (text: string) => void] {
+  const [state, setState] = useState({ seen: server, text: server });
+  if (state.seen !== server) setState({ seen: server, text: state.text === state.seen ? server : state.text });
+  return [state.text, (text) => setState((old) => ({ ...old, text }))];
+}
 
 function Row({
   name,
@@ -31,8 +40,8 @@ function Row({
   entry: CircleEntry | undefined;
   run: (action: () => Promise<void>) => void;
 }) {
-  const [aliases, setAliases] = useState(person?.aliases.join(", ") ?? "");
-  const [gap, setGap] = useState(person?.target_gap_days?.toString() ?? "");
+  const [aliases, setAliases] = useSynced(person?.aliases.join(", ") ?? "");
+  const [gap, setGap] = useSynced(person?.target_gap_days?.toString() ?? "");
   const muted = person?.muted ?? false;
 
   // Birthday people get a settings row on first change; people who already have one are patched.
@@ -116,27 +125,13 @@ function Row({
   );
 }
 
-function detailOf(e: CircleEntry): string {
-  const gap = e.target_gap_days
-    ? `target ${e.target_gap_days} days`
-    : `usually every ${Math.round(e.typical_gap_days)} days`;
-  return `last seen ${e.last_seen}, ${gap}, ${e.count} meetings`;
-}
-
 /** Admin section "Circle": who is tracked, with mute, aliases, target gap and extra people. */
 export default function CirclePeople() {
-  const [data, setData] = useState<CircleAdmin | null>(null);
+  const data = circleStore.useData();
+  const changed = useCopies("circle", nothing); // the Circle line on Me asks again
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [newAliases, setNewAliases] = useState("");
-
-  const load = useCallback(
-    () => fetchCircleAdmin().then(setData, () => {}),
-    [],
-  );
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   if (!data) return null; // not available (old hub): the section stays hidden
 
@@ -144,7 +139,8 @@ export default function CirclePeople() {
     action().then(
       () => {
         setError(null);
-        return load();
+        changed();
+        return circleStore.refresh().catch(() => {});
       },
       (e: unknown) =>
         setError(e instanceof Error ? e.message : "Could not save"),
@@ -169,7 +165,7 @@ export default function CirclePeople() {
       <Row
         key={`e:${e.name}`}
         name={e.name}
-        detail={detailOf(e)}
+        detail={circleDetail(e)}
         person={person}
         entry={e}
         run={run}
@@ -197,7 +193,7 @@ export default function CirclePeople() {
   return (
     <Fold
       title={"Circle"}
-      status={`${data.people.length} people`}
+      status={circleStatus(data)}
       attention={false}
     >
       <section className="adm-dead" aria-label="Circle">

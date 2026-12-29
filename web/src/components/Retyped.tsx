@@ -1,45 +1,24 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
-import {
-  acceptRetyped,
-  dismissRetyped,
-  editRetyped,
-  fetchRetyped,
-  fetchRetypedScan,
-  type RetypedPattern,
-} from "../api/retyped";
+import { acceptRetyped, dismissRetyped, editRetyped, type RetypedPattern } from "../api/retyped";
+import { localDay, retypedStatus, retypedStore } from "../sections/admin/panelData";
 
 const day = (iso: string) => iso.slice(0, 10);
-/** The viewer's local date: a scan just after midnight is stored as the previous day in UTC. */
-const localDay = (iso: string) => new Date(iso).toLocaleDateString("sv-SE");
 
 /** Admin section "Retyped": instructions you keep repeating, with Accept, Edit and Dismiss. */
 export default function Retyped() {
-  const [items, setItems] = useState<RetypedPattern[] | null>(null);
+  const data = retypedStore.useData(); // feature off (404), old hub, or no admin rights: stays hidden
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(
     null,
   );
   const [copied, setCopied] = useState<number | null>(null);
-  // undefined: not known (still loading, or the fetch failed), so no line is shown.
-  const [scannedAt, setScannedAt] = useState<string | null | undefined>();
-
-  useEffect(() => {
-    const c = new AbortController();
-    fetchRetyped(c.signal).then(setItems, () => {
-      // Feature off (404), old hub, or no admin rights: the section stays hidden.
-    });
-    fetchRetypedScan(c.signal).then(setScannedAt, () => {});
-    return () => c.abort();
-  }, []);
-
-  if (!items) return null;
+  if (!data) return null;
+  const { items, scannedAt } = data;
 
   const patch = (id: number, change: Partial<RetypedPattern>) =>
-    setItems(
-      (cur) => cur && cur.map((p) => (p.id === id ? { ...p, ...change } : p)),
-    );
+    retypedStore.change((d) => ({ ...d, items: d.items.map((p) => (p.id === id ? { ...p, ...change } : p)) }));
 
   async function run(action: () => Promise<void>) {
     try {
@@ -59,7 +38,7 @@ export default function Retyped() {
   const dismiss = (p: RetypedPattern) =>
     run(async () => {
       await dismissRetyped(p.id);
-      setItems((cur) => cur && cur.filter((x) => x.id !== p.id));
+      retypedStore.change((d) => ({ ...d, items: d.items.filter((x) => x.id !== p.id) }));
     });
 
   const saveEdit = () =>
@@ -79,7 +58,7 @@ export default function Retyped() {
   return (
     <Fold
       title={"Retyped"}
-      status={`${items.length} pattern${items.length === 1 ? "" : "s"}`}
+      status={retypedStatus(items)}
       attention={false}
     >
       <section className="adm-dead" aria-label="Retyped">

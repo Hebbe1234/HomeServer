@@ -1,7 +1,8 @@
 import { fetchCircleLine } from "../../api/circle";
 import { CircleNote } from "../../components/CircleNote";
 import { CIRCLE_POLL_MS } from "../../hooks/useCircle";
-import { usePolled } from "../../hooks/usePolled";
+import { usePolledWithRefetch } from "../../hooks/usePolled";
+import { useCopies } from "../home/copies";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 
@@ -46,7 +47,8 @@ export default defineSection<Data>({
   use: () => {
     const now = useSectionNow();
     const sunday = now.getDay() === 0;
-    const answer = usePolled(sunday ? sundayLoad : otherDays, CIRCLE_POLL_MS);
+    const { value: answer, refetch } = usePolledWithRefetch(sunday ? sundayLoad : otherDays, CIRCLE_POLL_MS);
+    useCopies("circle", refetch); // told by the circle settings on Admin
     const line = answer?.line ?? null;
     return { data: answer ? { line, now } : null, relevant: sunday && line !== null };
   },

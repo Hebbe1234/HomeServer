@@ -1,24 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
-import {
-  createTapTag,
-  fetchTapTags,
-  rotateTapTag,
-  setTapTagEnabled,
-  type TapTag,
-} from "../api/admin";
-
-function describe(tag: TapTag): string {
-  if (tag.action === "timer") return `timer, ${tag.timer_minutes} min`;
-  if (tag.action === "ack") return `acknowledges ${tag.ack_key}`;
-  return "log";
-}
+import { createTapTag, rotateTapTag, setTapTagEnabled, type TapTag } from "../api/admin";
+import { tapTagAction, tapTagsStatus, tapTagsStore } from "../sections/admin/panelData";
+import { useRefused } from "../sections/admin/panelStore";
 
 /** Admin section "Tap tags": list, enable or disable, create and rotate NFC tags. A token is shown once. */
 export default function TapTags() {
-  const [tags, setTags] = useState<TapTag[] | null>(null);
+  const tags = tapTagsStore.useData(); // not available (old hub): the section stays hidden
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<unknown>(null);
+  useRefused(refused);
   const [shown, setShown] = useState<{ label: string; url: string } | null>(
     null,
   );
@@ -26,23 +18,17 @@ export default function TapTags() {
   const [action, setAction] = useState<TapTag["action"]>("log");
   const [extra, setExtra] = useState("");
 
-  useEffect(() => {
-    const c = new AbortController();
-    fetchTapTags(c.signal).then(setTags, () => {
-      // Not available (old hub or no admin rights): the section stays hidden.
-    });
-    return () => c.abort();
-  }, []);
-
   if (!tags) return null;
 
-  const fail = (e: unknown) =>
+  const fail = (e: unknown) => {
     setError(e instanceof Error ? e.message : "Something went wrong");
+    setRefused(e);
+  };
 
   async function toggle(tag: TapTag) {
     try {
       const updated = await setTapTagEnabled(tag.id, !tag.enabled);
-      setTags((cur) => (cur ?? []).map((t) => (t.id === tag.id ? updated : t)));
+      tapTagsStore.change((cur) => cur.map((t) => (t.id === tag.id ? updated : t)));
       setError(null);
     } catch (e) {
       fail(e);
@@ -67,7 +53,7 @@ export default function TapTags() {
         ...(action === "ack" ? { ack_key: extra } : {}),
         ...(action === "timer" ? { timer_minutes: Number(extra) } : {}),
       });
-      setTags((cur) => [...(cur ?? []), made.tag]);
+      tapTagsStore.change((cur) => [...cur, made.tag]);
       setShown({
         label: made.tag.label,
         url: `${window.location.origin}${made.path}`,
@@ -83,7 +69,7 @@ export default function TapTags() {
   return (
     <Fold
       title="Tap tags"
-      status={`${tags.filter((t) => t.enabled).length} on`}
+      status={tapTagsStatus(tags)}
       attention={false}
     >
       <section className="adm-dead" aria-label="Tap tags">
@@ -103,7 +89,7 @@ export default function TapTags() {
             <li key={t.id} className="net-item">
               <strong>{t.label}</strong>{" "}
               <span className="adm-sub">
-                {describe(t)}, {t.enabled ? "on" : "off"}
+                {tapTagAction(t)}, {t.enabled ? "on" : "off"}
               </span>{" "}
               <button
                 className="adm-btn"
