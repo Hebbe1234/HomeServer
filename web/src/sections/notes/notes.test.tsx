@@ -158,3 +158,47 @@ describe("a note title with markup", () => {
     expect(screen.getByText("<i>x</i>")).toBeInTheDocument();
   });
 });
+
+describe("more notes than the hub sends", () => {
+  it("says 50 or more in the mini view", async () => {
+    serve(Array.from({ length: 50 }, (_, i) => ({ ...LIST[0]!, path: `n${i}.md` })));
+    await show("mini");
+    expect(screen.getByText("50 or more notes")).toBeInTheDocument();
+  });
+});
+
+describe("a tag the hub cannot list", () => {
+  it("says so instead of keeping the old notes under it, and can be left again", async () => {
+    fakeHub({
+      "/notes": (url) => (url.includes("tag=") ? json({}, 500) : json(LIST)),
+      "/notes/tags": () => json([{ tag: "dagbog", count: 1 }]),
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /#dagbog/ }));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Notes");
+    expect(screen.queryByRole("button", { name: "Server" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /#dagbog/ }));
+    await settle();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Server" })).toBeInTheDocument();
+  });
+});
+
+describe("an open note", () => {
+  it("is read again when the screen is looked at", async () => {
+    let text = "old words";
+    fakeHub({
+      "/notes": () => json(LIST),
+      "/notes/tags": () => json([]),
+      "/notes/Dagbog/a.md": () => json(note({ text, links: [], backlinks: [] })),
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Tur" }));
+    await screen.findByText("old words");
+    text = "new words";
+    fireEvent(document, new Event("visibilitychange"));
+    await settle();
+    expect(screen.getByText("new words")).toBeInTheDocument();
+  });
+});

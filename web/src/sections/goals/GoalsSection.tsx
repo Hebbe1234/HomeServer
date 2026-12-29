@@ -1,5 +1,7 @@
+import { formatAge } from "../../age";
 import type { GoalProgress, GoalStatus } from "../../api/goals";
 import { usePolled } from "../../hooks/usePolled";
+import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { goalsRequest } from "./request";
 
@@ -48,9 +50,19 @@ function progressText(goal: GoalProgress): string {
   return `${num(goal.progress)} of ${num(goal.target)}${unit}`;
 }
 
-function Full({ data }: ViewProps<GoalProgress[]>) {
+interface Data {
+  goals: GoalProgress[];
+  /** When they were fetched (ISO). */
+  at: string;
+}
+
+const load = () => goalsRequest.load().then((goals): Data => ({ goals, at: new Date().toISOString() }));
+
+function Full({ data: { goals: data, at } }: ViewProps<Data>) {
+  const now = useSectionNow();
   return (
     <>
+      <p className="source-updated">Updated {formatAge(at, now)} ago</p>
       {data.some((g) => g.stale) && (
         <p className="source-stale" role="status">
           This data is out of date.
@@ -65,7 +77,7 @@ function Full({ data }: ViewProps<GoalProgress[]>) {
   );
 }
 
-function Mini({ data }: ViewProps<GoalProgress[]>) {
+function Mini({ data: { goals: data } }: ViewProps<Data>) {
   const behind = data.filter((g) => g.status === "behind");
   return (
     <section className="mini-section" aria-label="Goals">
@@ -78,10 +90,10 @@ function Mini({ data }: ViewProps<GoalProgress[]>) {
   );
 }
 
-export default defineSection<GoalProgress[]>({
+export default defineSection<Data>({
   use: () => {
-    const goals = usePolled(goalsRequest.load, GOALS_POLL_MS);
-    return { data: goals, relevant: goals !== null && goals.length > 0 };
+    const data = usePolled(load, GOALS_POLL_MS);
+    return { data, relevant: data !== null && data.goals.length > 0 };
   },
   Mini,
   Medium: Full,

@@ -2,8 +2,10 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { StandingOrders } from "../../api/standingOrders";
+import { isPrivateCard } from "../../sensitivity";
+import { LayoutPage } from "../LayoutPage";
 import { showSections } from "../showSections";
-import { calls, fakeHub, json } from "../testHub";
+import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import { ordersCatalog } from "./catalog";
 import { OrdersNotice } from "../notices";
 
@@ -82,10 +84,31 @@ describe("the promises section", () => {
     expect(calls(hub, "/standing-orders")).toBe(1);
   });
 
-  it("is public: a guest sees it", async () => {
-    fakeHub({ "/guest-mode": () => json({ active: true, reason: null, until: null }), "/standing-orders": () => json(DATA) });
-    await show();
-    expect(screen.getByText("Laundry timer")).toBeInTheDocument();
+  it("is private, in the catalog and in the sensitivity list: a guest gets nothing and nothing is asked", async () => {
+    expect(ordersCatalog.every((m) => m.private)).toBe(true);
+    expect(isPrivateCard("promises")).toBe(true);
+    for (const view of ["mini", "medium", "full"] as const) {
+      const hub = fakeHub({
+        "/guest-mode": () => json({ active: true, reason: null, until: null }),
+        "/standing-orders": () => json(DATA),
+      });
+      const { container } = await show(view, true);
+      expect(container.textContent).toBe("");
+      expect(calls(hub, "/standing-orders")).toBe(0);
+      cleanup();
+    }
+  });
+
+  it("gives a guest nothing on the Standing orders page", async () => {
+    const hub = fakeHub({
+      "/guest-mode": () => json({ active: true, reason: null, until: null }),
+      "/standing-orders": () => json(DATA),
+    });
+    await renderWith(ordersCatalog, <LayoutPage id="standing-orders" notice={<OrdersNotice />} />);
+    await settle();
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.queryByText("Laundry timer")).toBeNull();
+    expect(calls(hub, "/standing-orders")).toBe(0);
   });
 
   it("can be drawn twice without a repeated id", async () => {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { GapDay, Gaps, GapState } from "../../api/gaps";
+import { some } from "../home/text";
 import { defineSection, type ViewProps } from "../types";
 import { useGaps } from "./useGaps";
 
@@ -101,9 +102,15 @@ function Mini({ data }: ViewProps<Gaps>) {
   return (
     <section className="mini-section" aria-label="Data completeness">
       <h2 className="mini-title">Data completeness</h2>
-      <p className="mini-line">{data.sources.length} sources over {data.days} days</p>
       <p className="mini-line">
-        {missing.length === 0 ? "No missing days" : `Missing days in ${missing.length}: ${missing.map((s) => s.source).join(", ")}`}
+        {data.sources.length} {data.sources.length === 1 ? "source" : "sources"} over {data.days}{" "}
+        {data.days === 1 ? "day" : "days"}
+      </p>
+      <p className="mini-line">
+        {missing.length === 0 ? "No missing days" :  `Missing days in ${missing.length}: ${some(
+              missing.map((s) => s.source),
+              2,
+            )}`}
       </p>
     </section>
   );

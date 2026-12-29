@@ -148,3 +148,13 @@ describe("the data completeness section", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe("a mini with many sources behind", () => {
+  it("names two and counts the rest, and says one day", async () => {
+    const source = (name: string) => ({ ...GAPS.sources[0]!, source: name });
+    serve({ days: 1, sources: [source("a"), source("b"), source("c"), source("d")] });
+    await show("mini");
+    expect(screen.getByText("4 sources over 1 day")).toBeInTheDocument();
+    expect(screen.getByText("Missing days in 4: a, b +2 more")).toBeInTheDocument();
+  });
+});

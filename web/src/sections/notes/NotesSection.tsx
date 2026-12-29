@@ -1,10 +1,10 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { formatAge } from "../../age";
 import { fetchNote, type Note, type NoteItem, type TagCount } from "../../api/notes";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { useNotes } from "./useNotes";
+import { NOTES_POLL_MS, useNotes } from "./useNotes";
 
 const WIKILINK_SOURCE = "\\[\\[([^[\\]\\n]+)\\]\\]";
 
@@ -65,12 +65,37 @@ interface Data {
   tag: string | null;
   onTag: (tag: string | null) => void;
   now: Date;
+  failed: boolean;
 }
 
-function Notes({ data: { notes, tags, tag, onTag, now } }: ViewProps<Data>) {
+function Notes({ data: { notes, tags, tag, onTag, now, failed } }: ViewProps<Data>) {
   const [open, setOpen] = useState<Note | null>(null);
   const [openError, setOpenError] = useState(false);
   const backlinks = useId();
+
+  // An open note is read again like the list, so it does not stay old on a screen left open.
+  const openPath = open?.path;
+  useEffect(() => {
+    if (openPath === undefined) return;
+    let live = true;
+    const again = () => {
+      fetchNote(openPath).then(
+        // Not after "All notes" or another note was picked meanwhile.
+        (note) => live && setOpen((old) => (old?.path === openPath ? note : old)),
+        () => {},
+      );
+    };
+    const timer = setInterval(again, NOTES_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") again();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [openPath]);
 
   const onOpen = (path: string) => {
     fetchNote(path).then(
@@ -115,16 +140,22 @@ function Notes({ data: { notes, tags, tag, onTag, now } }: ViewProps<Data>) {
     <>
       {openError && <p role="alert">That note could not be opened.</p>}
       <TagChips tags={tags} active={tag} onPick={onTag} />
-      <ul className="note-list">
-        {notes.map((n) => (
-          <li key={n.path}>
-            <button type="button" className="note-link" onClick={() => onOpen(n.path)}>
-              {n.title}
-            </button>
-            <span className="note-meta"> {formatAge(n.mtime, now)} ago</span>
-          </li>
-        ))}
-      </ul>
+      {failed ? (
+        <p className="source-error" role="alert">
+          Could not reach Notes
+        </p>
+      ) : (
+        <ul className="note-list">
+          {notes.map((n) => (
+            <li key={n.path}>
+              <button type="button" className="note-link" onClick={() => onOpen(n.path)}>
+                {n.title}
+              </button>
+              <span className="note-meta"> {formatAge(n.mtime, now)} ago</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -134,7 +165,10 @@ function Mini({ data: { notes, now } }: ViewProps<Data>) {
   return (
     <section className="mini-section" aria-label="Notes">
       <h2 className="mini-title">Notes</h2>
-      <p className="mini-line">{notes.length} {notes.length === 1 ? "note" : "notes"}</p>
+      {/* /notes sends at most 50 (api/notes.py), so 50 may mean more. */}
+      <p className="mini-line">
+        {notes.length >= 50 ? "50 or more notes" : `${notes.length} ${notes.length === 1 ? "note" : "notes"}`}
+      </p>
       {latest && (
         <p className="mini-line">
           Latest: {latest.title}, {formatAge(latest.mtime, now)} ago
@@ -148,9 +182,9 @@ export default defineSection<Data>({
   use: () => {
     const now = useSectionNow();
     const [tag, onTag] = useState<string | null>(null);
-    const { notes, tags } = useNotes(tag);
+    const { notes, tags, failed } = useNotes(tag);
     return {
-      data: notes ? { notes, tags: tags ?? [], tag, onTag, now } : null,
+      data: notes ? { notes, tags: tags ?? [], tag, onTag, now, failed } : null,
       relevant: notes !== null && (notes.length > 0 || tag !== null),
     };
   },
