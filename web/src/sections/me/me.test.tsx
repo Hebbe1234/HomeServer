@@ -6,7 +6,7 @@ import { PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, settle, today, type Handler } from "../testHub";
 import type { View } from "../types";
-import { resetAnswered } from "./answered";
+import { resetAnswered } from "../answered";
 import { meCatalog } from "./catalog";
 import { shownTripwires } from "./TripwiresSection";
 

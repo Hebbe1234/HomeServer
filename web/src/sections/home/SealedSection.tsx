@@ -1,9 +1,10 @@
-import type { Sealed } from "../../api/sealed";
+import type { Sealed, SealedAction } from "../../api/sealed";
 import { SealedCard, countdownText } from "../../components/SealedCard";
 import { clockTime, formatDayMonth } from "../../format";
 import { useSealed } from "../../hooks/useSealed";
 import { useSectionGuest, useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
+import { useCopies } from "./copies";
 
 interface Data {
   sealed: Sealed;
@@ -39,10 +40,18 @@ function Mini({ data: { sealed, now, guest } }: ViewProps<Data>) {
 
 export default defineSection<Data>({
   use: () => {
-    const { sealed, act, rate } = useSealed();
+    const { sealed, act, rate, refetch } = useSealed();
+    const tellCopies = useCopies("sealed", refetch);
     const now = useSectionNow();
     const { guestOn } = useSectionGuest();
-    return { data: sealed && { sealed, now, guest: guestOn, act, rate }, relevant: sealed !== null };
+    const data = sealed && {
+      sealed,
+      now,
+      guest: guestOn,
+      act: (id: number, action: SealedAction) => act(id, action).then(tellCopies),
+      rate: (id: number, rating: number) => rate(id, rating).then(tellCopies),
+    };
+    return { data, relevant: sealed !== null };
   },
   Mini,
   Medium: Card,

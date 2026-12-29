@@ -8,6 +8,7 @@ export function useSealed(intervalMs: number = SEALED_POLL_MS): {
   sealed: Sealed | null;
   act: (id: number, action: SealedAction) => Promise<void>;
   rate: (id: number, rating: number) => Promise<void>;
+  refetch: () => void;
 } {
   const { value, refetch } = usePolledWithRefetch(fetchSealed, intervalMs);
   const act = async (id: number, action: SealedAction) => {
@@ -18,5 +19,5 @@ export function useSealed(intervalMs: number = SEALED_POLL_MS): {
     await rateSealed(id, rating);
     refetch();
   };
-  return { sealed: value, act, rate };
+  return { sealed: value, act, rate, refetch };
 }

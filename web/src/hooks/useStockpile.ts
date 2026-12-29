@@ -8,6 +8,7 @@ export function useStockpile(intervalMs: number = STOCKPILE_POLL_MS): {
   stockpile: Stockpile | null;
   add: () => Promise<void>;
   undo: () => Promise<void>;
+  refetch: () => void;
 } {
   const { value, refetch } = usePolledWithRefetch(fetchStockpile, intervalMs);
   const add = async () => {
@@ -18,5 +19,5 @@ export function useStockpile(intervalMs: number = STOCKPILE_POLL_MS): {
     await undoStockpile();
     refetch();
   };
-  return { stockpile: value, add, undo };
+  return { stockpile: value, add, undo, refetch };
 }

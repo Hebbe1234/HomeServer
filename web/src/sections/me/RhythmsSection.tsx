@@ -3,7 +3,7 @@ import { RhythmNote } from "../../components/RhythmNote";
 import { useRhythms } from "../../hooks/useRhythms";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { useAnswered } from "./answered";
+import { useAnswered } from "../answered";
 
 interface Data {
   rhythms: OverdueRhythm[];

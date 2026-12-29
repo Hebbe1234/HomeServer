@@ -1,17 +1,19 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetAnswered } from "../answered";
 import { json, fakeHub, renderWith, settle } from "../testHub";
 import { PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { homeCatalog } from "./catalog";
-import { lines, openLink, show } from "./testUtil";
+import { lines, openLink, show, showPair } from "./testUtil";
 
 const meta = homeCatalog.find((m) => m.id === "shipped")!;
 const NOW = new Date(2026, 11, 27, 12, 0, 0);
 
 beforeAll(() => meta.load());
 beforeEach(() => {
+  resetAnswered();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
@@ -102,6 +104,35 @@ describe("shipped section", () => {
     await settle();
     expect(screen.getByText("Third thing")).toBeInTheDocument();
     expect(gotIt()).toBeNull();
+  });
+
+  it("Got it in one copy clears the other at once", async () => {
+    await showPair(meta, hub());
+    expect(document.querySelectorAll('[data-slot="shipped"]')).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]!);
+    await settle();
+    expect(slot()).toBeNull();
+  });
+
+  it("with Always show both copies keep the week and lose Got it", async () => {
+    await showPair(meta, hub(), true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]!);
+    await settle();
+    expect(screen.getAllByText("Third thing")).toHaveLength(2);
+    expect(gotIt()).toBeNull();
+  });
+
+  it("shows the next week's log after Got it, without a reload", async () => {
+    let body = log();
+    await showPair(meta, { ...hub(), "/shipped": () => json(body) });
+    fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]!);
+    await settle();
+    expect(slot()).toBeNull();
+    body = log({ week: "2026-W53", items: [item("Next week's thing")] });
+    fireEvent(document, new Event("visibilitychange"));
+    await settle();
+    expect(screen.getAllByText("Next week's thing")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Got it" })).toHaveLength(2);
   });
 
   it("still says nothing when there is no week to show", async () => {

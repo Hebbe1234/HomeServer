@@ -1,15 +1,17 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetAnswered } from "../answered";
 import { json, settle } from "../testHub";
 import { homeCatalog } from "./catalog";
-import { lines, openLink, show } from "./testUtil";
+import { lines, openLink, show, showPair } from "./testUtil";
 
 const meta = homeCatalog.find((m) => m.id === "sealed")!;
 const NOW = new Date(2026, 11, 29, 12, 0, 0);
 
 beforeAll(() => meta.load());
 beforeEach(() => {
+  resetAnswered();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
@@ -76,6 +78,19 @@ describe("sealed section", () => {
     fireEvent.click(screen.getByRole("button", { name: "Åbn nu" }));
     await settle();
     expect(fetched.mock.calls.some(([url]) => url === "/sealed/3/reveal")).toBe(true);
+  });
+
+  it("unsealing in one copy reaches the other at once", async () => {
+    let body: unknown = masked;
+    await showPair(meta, {
+      "/sealed": () => json({ sealed: body }),
+      "POST /sealed/3/reveal": () => ((body = revealed), json({})),
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Åbn nu" })[0]!);
+    await settle();
+    expect(screen.getAllByRole("heading", { name: "Jazz i kælderen" })).toHaveLength(2);
+    const ids = Array.from(document.querySelectorAll("[id]"), (e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("is not relevant without a sealed evening", async () => {

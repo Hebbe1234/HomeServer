@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { Sealed, SealedAction } from "../api/sealed";
 import { clockTime, formatDayMonth } from "../format";
@@ -36,6 +36,7 @@ function started(startsAt: string | null, now: Date): boolean {
 export function SealedCard({ sealed, now, guest, onAct, onRate }: Props) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const titleId = useId();
   if (sealed === null) return null;
 
   const act = (action: SealedAction) => {
@@ -68,8 +69,8 @@ export function SealedCard({ sealed, now, guest, onAct, onRate }: Props) {
     const start = clockTime(event.starts_at);
     const travel = sealed.travel_seconds != null ? Math.round(sealed.travel_seconds / 60) : null;
     return (
-      <section className="sealed-card" aria-labelledby="sealed-title">
-        <h2 id="sealed-title" className="sealed-title">
+      <section className="sealed-card" aria-labelledby={titleId}>
+        <h2 id={titleId} className="sealed-title">
           {event.title}
         </h2>
         <p className="sealed-meta">
@@ -107,8 +108,8 @@ export function SealedCard({ sealed, now, guest, onAct, onRate }: Props) {
 
   const countdown = countdownText(sealed.reveal_at, now);
   return (
-    <section className="sealed-card sealed-masked" aria-labelledby="sealed-title">
-      <h2 id="sealed-title" className="sealed-title">
+    <section className="sealed-card sealed-masked" aria-labelledby={titleId}>
+      <h2 id={titleId} className="sealed-title">
         {sealed.label}
       </h2>
       <p className="sealed-meta">

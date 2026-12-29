@@ -4,7 +4,7 @@ import { WishNote } from "../../components/WishNote";
 import { useWishes } from "../../hooks/useWishes";
 import { sectionHref } from "../../route";
 import { defineSection, type ViewProps } from "../types";
-import { useAnswered } from "./answered";
+import { useAnswered } from "../answered";
 
 interface Data {
   /** The drawer with only the due, unanswered items open. */

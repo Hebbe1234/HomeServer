@@ -1,15 +1,17 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetAnswered } from "../answered";
 import { json, settle } from "../testHub";
 import { homeCatalog } from "./catalog";
-import { lines, openLink, show } from "./testUtil";
+import { lines, openLink, show, showPair } from "./testUtil";
 
 const meta = homeCatalog.find((m) => m.id === "stockpile")!;
 const NOW = new Date(2026, 11, 29, 12, 0, 0);
 
 beforeAll(() => meta.load());
 beforeEach(() => {
+  resetAnswered();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
@@ -49,6 +51,22 @@ describe("stockpile section", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await settle();
     expect(fetched.mock.calls.some(([url]) => url === "/stockpile/add")).toBe(true);
+  });
+
+  it("an add and an undo in one copy reach the other at once", async () => {
+    let body: unknown = offer;
+    await showPair(meta, {
+      "/stockpile": () => json(body),
+      "POST /stockpile/add": () => ((body = added), json({})),
+      "POST /stockpile/undo": () => ((body = offer), json({})),
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]!);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[1]!);
+    await settle();
+    expect(screen.getAllByRole("button", { name: "Add" })).toHaveLength(2);
   });
 
   it("is not relevant without an offer or an add", async () => {

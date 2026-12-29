@@ -2,6 +2,7 @@ import type { Stockpile } from "../../api/stockpile";
 import { StockpileLine } from "../../components/StockpileLine";
 import { useStockpile } from "../../hooks/useStockpile";
 import { defineSection, type ViewProps } from "../types";
+import { useCopies } from "./copies";
 import { some } from "./text";
 
 interface Data {
@@ -37,9 +38,14 @@ function Mini({ data: { stockpile } }: ViewProps<Data>) {
 
 export default defineSection<Data>({
   use: () => {
-    const { stockpile, add, undo } = useStockpile();
+    const { stockpile, add, undo, refetch } = useStockpile();
+    const tellCopies = useCopies("stockpile", refetch);
     return {
-      data: stockpile && { stockpile, add, undo },
+      data: stockpile && {
+        stockpile,
+        add: () => add().then(tellCopies),
+        undo: () => undo().then(tellCopies),
+      },
       relevant: !!stockpile && (stockpile.offer !== null || stockpile.added.length > 0),
     };
   },

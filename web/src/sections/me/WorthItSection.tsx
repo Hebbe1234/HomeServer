@@ -4,7 +4,7 @@ import { usePolled } from "../../hooks/usePolled";
 import { WORTH_IT_POLL_MS } from "../../hooks/useWorthIt";
 import { sectionHref } from "../../route";
 import { defineSection, type ViewProps } from "../types";
-import { useAnswered } from "./answered";
+import { useAnswered } from "../answered";
 
 interface Answer {
   card: WorthItCardData | null;

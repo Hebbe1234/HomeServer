@@ -2,6 +2,7 @@ import type { Shipped } from "../../api/shipped";
 import { ShippedCard, hasShipped, shippedDue } from "../../components/ShippedCard";
 import { useShipped } from "../../hooks/useShipped";
 import { SHIPPED_HREF, sectionHref } from "../../route";
+import { useAnswered } from "../answered";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { cut } from "./text";
@@ -70,7 +71,17 @@ function Mini({ data }: ViewProps<Data>) {
 
 export default defineSection<Data>({
   use: () => {
-    const { shipped, dismiss } = useShipped();
+    const polled = useShipped();
+    // "Got it" in any copy counts in all of them, for that week only.
+    const [gone, markGone] = useAnswered("shipped");
+    const week = polled.shipped?.week;
+    const shipped =
+      polled.shipped && week != null && gone.has(week) ? { ...polled.shipped, dismissed: true } : polled.shipped;
+    const dismiss = () => {
+      if (week == null) return;
+      polled.dismiss();
+      markGone(week);
+    };
     const now = useSectionNow();
     const relevant = shippedDue(now) && hasShipped(shipped);
     return {

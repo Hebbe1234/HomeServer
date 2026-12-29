@@ -4,7 +4,7 @@ import { sayImFine, type WelfareStatus } from "../../api/welfare";
 import { WelfareNote } from "../../components/WelfareNote";
 import { useWelfare } from "../../hooks/useWelfare";
 import { defineSection, type ViewProps } from "../types";
-import { useAnswered } from "./answered";
+import { useAnswered } from "../answered";
 
 interface Data {
   welfare: WelfareStatus;
