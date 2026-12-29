@@ -259,6 +259,21 @@ class ArchiveItemRow(Base):
     error: Mapped[str | None] = mapped_column(Text)
 
 
+class NoteRow(Base):
+    """One Obsidian note's metadata (never its text; see sources/obsidian/source.py)."""
+
+    __tablename__ = "note"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    path: Mapped[str] = mapped_column(Text, unique=True)
+    title: Mapped[str] = mapped_column(Text)
+    tags: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    links: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    mtime: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sha: Mapped[str] = mapped_column(String(64))
+    indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class RhythmMuteRow(Base):
     """A rhythm (normalised cluster key) the owner muted; muted rhythms never show as overdue."""
 

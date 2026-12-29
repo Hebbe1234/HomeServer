@@ -8,6 +8,7 @@ titles and short text leave a projection, never raw payloads.
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -15,6 +16,7 @@ from zoneinfo import ZoneInfo
 from homeserver.core.config import Settings
 from homeserver.history import completions_from_snapshots
 from homeserver.queries import DEDUP_WINDOW
+from homeserver.sources.obsidian.parser import Note
 from homeserver.store.db import OpenRepo
 from homeserver.store.repo import Repository, SearchDoc
 
@@ -228,6 +230,60 @@ def capture_projection(repo: Repository, tz: ZoneInfo) -> Iterable[SearchDoc]:
             body=_short(" ".join(x for x in (label, c.text if c.url else None, c.url) if x), 400),
             day=local.date(),
         )
+
+
+NOTES_SOURCE = "notes"
+MAX_NOTE_BODY = 200_000  # characters per note; tsvector rows stay far below the 1 MB limit
+
+
+@dataclass(frozen=True)
+class NoteSyncCounts:
+    added: int
+    changed: int
+    removed: int
+    unchanged: int
+
+
+def note_doc(note: Note, tz: ZoneInfo) -> SearchDoc:
+    """The index row of one note: ref = vault path, title and text searchable."""
+    return SearchDoc(
+        ref=note.path,
+        title=note.title,
+        body=note.text[:MAX_NOTE_BODY],
+        day=_local_day(note.mtime, tz),
+    )
+
+
+def sync_notes(repo: Repository, notes: list[Note], now: datetime, tz: ZoneInfo) -> NoteSyncCounts:
+    """Make the `note` table and the `notes` index rows match `notes` (the scanner's result,
+    private notes already removed). Only new, changed and vanished notes are written."""
+    stored = repo.note_shas()
+    present = {n.path for n in notes}
+    fresh = [n for n in notes if n.path not in stored]
+    changed = [n for n in notes if n.path in stored and stored[n.path] != n.sha]
+    gone = sorted(set(stored) - present)
+    todo = fresh + changed
+    repo.upsert_notes(
+        [
+            {
+                "path": n.path,
+                "title": n.title,
+                "tags": list(n.tags),
+                "links": list(n.links),
+                "mtime": n.mtime,
+                "sha": n.sha,
+                "indexed_at": now,
+            }
+            for n in todo
+        ]
+    )
+    if todo:
+        repo.upsert_search_docs(NOTES_SOURCE, [note_doc(n, tz) for n in todo])
+    repo.delete_notes(gone)
+    # Also drop index rows of notes that left the vault or turned private, even if the note
+    # table lost them earlier (the index must never keep a note the scanner no longer returns).
+    repo.delete_search_docs(NOTES_SOURCE, gone)
+    return NoteSyncCounts(len(fresh), len(changed), len(gone), len(notes) - len(todo))
 
 
 PROJECTIONS: dict[str, Projection] = {

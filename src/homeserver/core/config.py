@@ -225,6 +225,14 @@ class Settings(BaseSettings):
     # Retyped (#1080): off unless true. Reads only the owner's own typed prompts from the
     # claude-usage transcript copy, locally, to spot instructions that keep coming back.
     retyped_enabled: bool = False
+    # Obsidian vault (read-only mount, #30): the notes source is registered when set and stays idle
+    # while the directory is missing. FOLDERS (comma separated, relative to the vault) is the
+    # allow-list; empty means the whole vault. EXCLUDE names extra folders or files to skip.
+    obsidian_dir: str | None = None
+    obsidian_folders: str = ""
+    obsidian_exclude: str = ""
+    obsidian_interval_minutes: int = Field(default=30, gt=0)
+    obsidian_max_age_minutes: int = Field(default=180, gt=0)
     # Mail capture: poll a dedicated IMAP mailbox and turn mail from the allow-listed senders
     # (comma separated) into captures. Off unless enabled and fully configured.
     mail_capture_enabled: bool = False
@@ -563,6 +571,14 @@ class Settings(BaseSettings):
         return [a.strip().lower() for a in self.mail_allowed_senders.split(",") if a.strip()]
 
     @property
+    def obsidian_folder_list(self) -> list[str]:
+        return [f.strip() for f in self.obsidian_folders.split(",") if f.strip()]
+
+    @property
+    def obsidian_exclude_list(self) -> list[str]:
+        return [f.strip() for f in self.obsidian_exclude.split(",") if f.strip()]
+
+    @property
     def trusted_network_list(self) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
         return parse_networks(self.trusted_networks)
 
@@ -574,6 +590,7 @@ class Settings(BaseSettings):
         "garmin_email",
         "garmin_password",
         "claude_usage_dir",
+        "obsidian_dir",
         "squeeze_dir",
         "mail_imap_host",
         "mail_imap_user",

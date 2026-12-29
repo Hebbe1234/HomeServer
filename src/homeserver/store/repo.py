@@ -43,6 +43,7 @@ from homeserver.store.models import (
     MediaMarkRow,
     NetworkDeviceLabelRow,
     NewsDismissalRow,
+    NoteRow,
     OAuthTokenRow,
     PapercutClusterRow,
     PapercutRow,
@@ -1900,8 +1901,8 @@ class Repository:
             stmt.on_conflict_do_update(index_elements=["bookmark_id"], set_=values)
         )
 
-    def sync_search_source(self, source: str, docs: list[SearchDoc]) -> tuple[int, int]:
-        """Make the index rows of `source` exactly `docs`; returns (upserted, deleted)."""
+    def upsert_search_docs(self, source: str, docs: list[SearchDoc]) -> int:
+        """Insert or update these index rows of `source`; returns how many docs were written."""
         unique = {d.ref: d for d in docs}
         rows = [
             {
@@ -1927,11 +1928,52 @@ class Repository:
                     },
                 )
             )
+        return len(unique)
+
+    def delete_search_docs(self, source: str, refs: list[str]) -> int:
+        """Remove these index rows of `source`; returns how many existed."""
+        if not refs:
+            return 0
+        result = self._session.execute(
+            delete(SearchIndexRow).where(
+                SearchIndexRow.source == source, SearchIndexRow.ref.in_(refs)
+            )
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    def sync_search_source(self, source: str, docs: list[SearchDoc]) -> tuple[int, int]:
+        """Make the index rows of `source` exactly `docs`; returns (upserted, deleted)."""
+        written = self.upsert_search_docs(source, docs)
+        unique = {d.ref for d in docs}
         gone = delete(SearchIndexRow).where(SearchIndexRow.source == source)
         if unique:
             gone = gone.where(SearchIndexRow.ref.not_in(list(unique)))
         deleted = int(self._session.execute(gone).rowcount)  # type: ignore[attr-defined]
-        return len(unique), deleted
+        return written, deleted
+
+    def note_shas(self) -> dict[str, str]:
+        """Stored Obsidian notes: path -> sha of the file as last indexed."""
+        return dict(self._session.execute(select(NoteRow.path, NoteRow.sha)).all())
+
+    def upsert_notes(self, rows: list[dict[str, Any]]) -> None:
+        """Rows with path, title, tags, links, mtime, sha, indexed_at."""
+        for i in range(0, len(rows), 500):
+            stmt = insert(NoteRow).values(rows[i : i + 500])
+            self._session.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=["path"],
+                    set_={
+                        k: getattr(stmt.excluded, k)
+                        for k in ("title", "tags", "links", "mtime", "sha", "indexed_at")
+                    },
+                )
+            )
+
+    def delete_notes(self, paths: list[str]) -> int:
+        if not paths:
+            return 0
+        result = self._session.execute(delete(NoteRow).where(NoteRow.path.in_(paths)))
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     def list_archive_statuses(self) -> dict[int, str]:
         rows = self._session.execute(select(ArchiveItemRow.bookmark_id, ArchiveItemRow.status))
