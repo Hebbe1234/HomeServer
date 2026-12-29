@@ -8,12 +8,12 @@ function Full({ data }: ViewProps<Devices>) {
 
 function Mini({ data }: ViewProps<Devices>) {
   const offline = data.devices.filter((d) => !d.online);
-  const first = offline[0];
+  const latest = [...offline].sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))[0];
   return (
     <section className="mini-section" aria-label="Devices offline">
       <h2 className="mini-title">Devices offline</h2>
       <p className="mini-line">{offline.length} offline</p>
-      {first && <p className="mini-line">{deviceName(first)} is gone from the network</p>}
+      {latest && <p className="mini-line">{deviceName(latest)} is gone from the network</p>}
     </section>
   );
 }

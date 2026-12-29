@@ -21,6 +21,7 @@ function Body({ card }: { card: PersonCard }) {
 }
 
 export default personSection({
+  none: "No recent events",
   title: "Recent events",
   has: (card) => (card.recent_events ?? []).length > 0,
   Body,

@@ -1,6 +1,6 @@
 import { isActive, type Parcel } from "../../api/parcels";
 import { ParcelCard } from "../../components/ParcelCard";
-import { useParcels } from "../../hooks/useParcels";
+import { useParcelList } from "../parcels/useParcelList";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 
@@ -27,7 +27,7 @@ function Full(props: ViewProps<Data>) {
 export default defineSection<Data>({
   use: () => {
     const now = useSectionNow();
-    const parcels = useParcels();
+    const { parcels } = useParcelList();
     return { data: parcels ? { parcels, now } : null, relevant: parcels?.some(isActive) ?? false };
   },
   Mini: Card,

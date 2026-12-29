@@ -44,6 +44,11 @@ export function usePersonName(): string | null {
   return fromPage ?? chosen;
 }
 
+/** True for the sections of the Person page, which are about its person and offer no other. */
+export function useOnPersonPage(): boolean {
+  return useContext(SubjectContext) !== null;
+}
+
 export const PERSON_POLL_MS = 5 * 60_000;
 
 const inFlight = new Map<string, Promise<PersonCard | null>>();
@@ -104,7 +109,7 @@ export function usePersonCard(name: string | null): PersonState {
 }
 
 /** Asks which person, for a copy of a section placed outside the Person page. */
-export function AskPerson() {
+export function AskPerson({ onDone }: { onDone?: () => void }) {
   const id = useId();
   const [text, setText] = useState("");
   return (
@@ -113,7 +118,9 @@ export function AskPerson() {
       onSubmit={(e) => {
         e.preventDefault();
         const name = text.trim();
-        if (name) rememberPerson(name);
+        if (!name) return;
+        rememberPerson(name);
+        onDone?.();
       }}
     >
       <label htmlFor={id}>Which person?</label>{" "}

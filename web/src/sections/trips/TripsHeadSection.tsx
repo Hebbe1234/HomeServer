@@ -1,13 +1,33 @@
+import { useMemo } from "react";
+
+import { formatAge } from "../../age";
+import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { TripPicker } from "./TripPicker";
 import { countdown, dates, useChosenTrip, type Chosen } from "./useTrips";
 
-function Full({ data }: ViewProps<Chosen>) {
-  const trip = data.trip;
-  if (!trip) return <p className="empty">No trips yet. Add your first trip.</p>;
+interface Data {
+  chosen: Chosen;
+  /** When the trip list was last fetched. */
+  at: string;
+}
+
+function Full({ data: { chosen, at } }: ViewProps<Data>) {
+  const now = useSectionNow();
+  const trip = chosen.trip;
+  const updated = <p className="source-updated">Updated {formatAge(at, now)} ago</p>;
+  if (!trip) {
+    return (
+      <>
+        {updated}
+        <p className="empty">No trips yet. Add your first trip.</p>
+      </>
+    );
+  }
   return (
     <>
-      <TripPicker chosen={data} />
+      {updated}
+      <TripPicker chosen={chosen} />
       <header className="trip-head">
         <h2>{trip.name}</h2>
         <p>
@@ -19,8 +39,8 @@ function Full({ data }: ViewProps<Chosen>) {
   );
 }
 
-function Mini({ data }: ViewProps<Chosen>) {
-  const trip = data.trip;
+function Mini({ data }: ViewProps<Data>) {
+  const { trip } = data.chosen;
   return (
     <section className="mini-section" aria-label="Next trip">
       <h2 className="mini-title">{trip ? trip.name : "Next trip"}</h2>
@@ -35,10 +55,13 @@ function Mini({ data }: ViewProps<Chosen>) {
   );
 }
 
-export default defineSection<Chosen>({
+export default defineSection<Data>({
   use: () => {
     const chosen = useChosenTrip();
-    return { data: chosen, relevant: chosen !== null };
+    // Each fetch gives a new list.
+    const all = chosen?.all;
+    const { at } = useMemo(() => ({ of: all, at: new Date().toISOString() }), [all]);
+    return { data: chosen ? { chosen, at } : null, relevant: chosen !== null };
   },
   Mini,
   Medium: Full,

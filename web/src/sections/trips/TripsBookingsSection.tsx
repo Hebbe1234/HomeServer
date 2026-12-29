@@ -1,14 +1,18 @@
 import { useState, type FormEvent } from "react";
 
 import { addBooking, deleteBooking, type TripDetail } from "../../api/trips";
+import { formatClock, isoDate } from "../../format";
+import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { TripPicker } from "./TripPicker";
+import { TripPicker, usePickable } from "./TripPicker";
 import { useChosenTrip, useTripDetail, type Chosen } from "./useTrips";
 
 interface Data {
   chosen: Chosen;
-  trip: TripDetail;
+  /** Null while a trip just picked is loading. */
+  trip: TripDetail | null;
   changed: () => void;
+  now: Date;
 }
 
 const sorted = (trip: TripDetail) =>
@@ -16,7 +20,21 @@ const sorted = (trip: TripDetail) =>
 const when = (at: string | null) => (at ? at.slice(0, 16).replace("T", " ") : "undated");
 
 function Full({ data }: ViewProps<Data>) {
-  const { trip, changed } = data;
+  return (
+    <section aria-label="Bookings">
+      <TripPicker chosen={data.chosen} />
+      <h2>Bookings</h2>
+      {data.trip ? (
+        // Keyed: what was typed for one trip is not carried to another.
+        <Body key={data.trip.id} trip={data.trip} changed={data.changed} />
+      ) : (
+        <p className="empty">Loading…</p>
+      )}
+    </section>
+  );
+}
+
+function Body({ trip, changed }: { trip: TripDetail; changed: () => void }) {
   const [kind, setKind] = useState("flight");
   const [title, setTitle] = useState("");
   const [at, setAt] = useState("");
@@ -29,9 +47,7 @@ function Full({ data }: ViewProps<Data>) {
     }, () => undefined);
   };
   return (
-    <section aria-label="Bookings">
-      <TripPicker chosen={data.chosen} />
-      <h2>Bookings</h2>
+    <>
       <ul className="trip-bookings">
         {sorted(trip).map((b) => (
           <li key={b.id} data-testid="booking">
@@ -49,20 +65,24 @@ function Full({ data }: ViewProps<Data>) {
         <input aria-label="Booking time" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
         <button type="submit">Add booking</button>
       </form>
-    </section>
+    </>
   );
 }
 
 function Mini({ data }: ViewProps<Data>) {
-  const list = sorted(data.trip);
-  const first = list[0];
+  const { trip, now } = data;
+  if (!trip) return null;
+  const list = sorted(trip);
+  // The next one from now; else one without a time.
+  const stamp = `${isoDate(now)}T${formatClock(now)}`;
+  const next = list.find((b) => b.starts_at && b.starts_at.slice(0, 16) >= stamp) ?? list.find((b) => !b.starts_at);
   return (
     <section className="mini-section" aria-label="Trip bookings">
       <h2 className="mini-title">Bookings</h2>
-      <p className="mini-line">{list.length === 0 ? "No bookings yet" : `${list.length} booked for ${data.trip.name}`}</p>
-      {first && (
+      <p className="mini-line">{list.length === 0 ? "No bookings yet" : `${list.length} booked for ${trip.name}`}</p>
+      {next && (
         <p className="mini-line">
-          {when(first.starts_at)} {first.title}
+          {when(next.starts_at)} {next.title}
         </p>
       )}
     </section>
@@ -73,7 +93,11 @@ export default defineSection<Data>({
   use: () => {
     const chosen = useChosenTrip();
     const { detail, changed } = useTripDetail(chosen?.trip?.id ?? null);
-    return { data: chosen && detail ? { chosen, trip: detail, changed } : null, relevant: detail !== null };
+    const now = useSectionNow();
+    // A trip picked here keeps its picker while the trip loads.
+    const pickable = usePickable(chosen);
+    const relevant = detail !== null || (pickable && chosen?.picked === true);
+    return { data: chosen && relevant ? { chosen, trip: detail, changed, now } : null, relevant };
   },
   Mini,
   Medium: Full,

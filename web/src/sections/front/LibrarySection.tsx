@@ -1,6 +1,6 @@
 import type { Library } from "../../api/library";
 import { LibraryNote } from "../../components/LibraryNote";
-import { useLibrary } from "../../hooks/useLibrary";
+import { useLibraryPage } from "../library/useLibraryPage";
 import { sourceHref } from "../../route";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
@@ -28,7 +28,7 @@ function Full(props: ViewProps<Data>) {
 export default defineSection<Data>({
   use: () => {
     const now = useSectionNow();
-    const library = useLibrary();
+    const { library } = useLibraryPage();
     return { data: library ? { library, now } : null, relevant: true };
   },
   Mini: Card,

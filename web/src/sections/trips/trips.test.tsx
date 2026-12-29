@@ -181,6 +181,52 @@ describe("the trips sections", () => {
     expect(screen.queryByRole("button", { name: /new trip/i })).toBeNull();
   });
 
+  it("says when the trips were fetched", async () => {
+    serve();
+    await show("full", ["trips-head"]);
+    expect(await screen.findByText("Updated under a minute ago")).toBeInTheDocument();
+  });
+
+  it("keeps the picker drawn while the picked trip is loading, and when it has no forecast", async () => {
+    const fn = serve();
+    const answer = fn.getMockImplementation()!;
+    fn.mockImplementation((url, init) => {
+      if (url === "/trips/2") return new Promise<Response>(() => {});
+      if (url === "/trips/2/weather") return Promise.resolve(json({ detail: "no coordinates" }, 409));
+      return answer(url, init);
+    });
+    await show("full", ["trips-bookings", "trips-weather", "trips-packing"], false, false, "#/");
+    await screen.findByText("1 of 2 packed");
+    for (let i = 0; i < 3; i++) await userEvent.selectOptions(screen.getAllByLabelText("Trip")[i]!, "Rome");
+    await settle();
+    expect(screen.getAllByLabelText("Trip")).toHaveLength(3);
+    expect(screen.getByText("No forecast for Rome")).toBeInTheDocument();
+    expect(screen.queryByText("1 of 2 packed")).toBeNull();
+    await userEvent.selectOptions(screen.getAllByLabelText("Trip")[1]!, "Lisbon");
+    expect(await screen.findByText(/forecast opens 15 days before/i)).toBeInTheDocument();
+  });
+
+  it("offers the other trips' weather when the next one has no forecast", async () => {
+    const fn = serve();
+    const answer = fn.getMockImplementation()!;
+    fn.mockImplementation((url, init) =>
+      url === "/trips/1/weather" ? Promise.resolve(json({ detail: "no coordinates" }, 409)) : answer(url, init),
+    );
+    await show("full", ["trips-weather"], false, false, "#/");
+    expect(await screen.findByLabelText("Trip")).toBeInTheDocument();
+    expect(screen.getByText("No forecast for Lisbon")).toBeInTheDocument();
+  });
+
+  it("shows the next booking in the mini view, not the first of the trip", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-20T18:00:00"));
+    serve();
+    await show("mini", ["trips-bookings"]);
+    expect(await screen.findByText("2027-01-21 08:00 CPH-LIS")).toBeInTheDocument();
+    expect(screen.queryByText(/Hotel Sol/)).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("tells the hub nothing just by being drawn in a preview", async () => {
     const fn = serve();
     await show("full", tripsCatalog.map((m) => m.id), false, true);

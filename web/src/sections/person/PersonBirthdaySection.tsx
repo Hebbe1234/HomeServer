@@ -22,6 +22,7 @@ function Body({ card }: { card: PersonCard }) {
 }
 
 export default personSection({
+  none: "No birthday stored",
   title: "Birthday",
   has: (card) => !!card.birthday,
   Body,

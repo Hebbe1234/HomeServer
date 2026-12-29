@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Parcel } from "../../api/parcels";
 import { resetAnswered } from "../answered";
+import { frontCatalog } from "../front/catalog";
 import { PageData } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
@@ -134,6 +135,50 @@ describe("the parcels sections", () => {
     hub();
     await show("medium");
     expect(await screen.findByText("Shoes")).toBeInTheDocument();
+  });
+});
+
+describe("the add form", () => {
+  it("has its labels around the inputs, as the style expects", async () => {
+    list = [];
+    hub();
+    const { container } = await show();
+    await screen.findByText("No parcels on their way");
+    expect(container.querySelectorAll(".parcel-form label > input")).toHaveLength(2);
+  });
+
+  it("is one line and a button in the mini view, until opened", async () => {
+    list = [];
+    hub();
+    await show("mini");
+    const region = await screen.findByRole("region", { name: "Follow a parcel" });
+    expect(screen.queryByLabelText("Tracking number")).toBeNull();
+    fireEvent.click(within(region).getByRole("button", { name: "Add a parcel" }));
+    expect(screen.getByLabelText("Tracking number")).toBeInTheDocument();
+  });
+});
+
+describe("the home parcels card", () => {
+  it("learns at once of a parcel added or deleted", async () => {
+    list = [parcel()];
+    hub();
+    const card = frontCatalog.find((m) => m.id === "parcels")!;
+    await renderWith(
+      [...parcelsCatalog, card],
+      <PageData needsToday={false}>
+        {[card, ...parcelsCatalog].map((m) => (
+          <SectionHost key={m.id} meta={m} view="full" always={false} />
+        ))}
+      </PageData>,
+    );
+    for (let i = 0; i < 4; i++) await settle();
+    const heading = () => screen.queryByRole("link", { name: /On its way/ });
+    expect(heading()).toHaveTextContent("On its way 1");
+    await userEvent.type(screen.getByLabelText("Tracking number"), "NEW1");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(heading()).toHaveTextContent("On its way 2"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Shoes" }));
+    await waitFor(() => expect(heading()).toHaveTextContent("On its way 1"));
   });
 });
 

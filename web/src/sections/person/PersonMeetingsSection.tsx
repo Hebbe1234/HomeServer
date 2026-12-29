@@ -22,6 +22,7 @@ function Body({ card }: { card: PersonCard }) {
 }
 
 export default personSection({
+  none: "No meetings yet",
   title: "Meetings",
   has: (card) => !!card.circle,
   Body,

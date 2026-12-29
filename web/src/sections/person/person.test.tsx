@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BirthdayNote } from "../../components/BirthdayNote";
@@ -178,6 +178,75 @@ describe("placed outside the Person page", () => {
     await showSections(personCatalog, ["person-gifts"]);
     expect(screen.getByText("Tea pot")).toBeInTheDocument();
     expect(screen.queryByLabelText("Which person?")).toBeNull();
+  });
+});
+
+describe("changing the chosen person", () => {
+  const choose = async (name: string) => {
+    fireEvent.change(screen.getAllByLabelText("Which person?")[0]!, { target: { value: name } });
+    fireEvent.submit(screen.getAllByLabelText("Which person?")[0]!.closest("form")!);
+    for (let i = 0; i < 4; i++) await settle();
+  };
+  const byName = () =>
+    fakeHub({
+      "/people": (url) => {
+        const name = decodeURIComponent(url.split("name=")[1] ?? "");
+        if (name === "Mettte") return json({ detail: "no such person" }, 404);
+        if (name === "Per") return json({ name: "Per", aliases: [], person_id: 1, birthday_id: null, gift_ideas: [] });
+        return json(FULL);
+      },
+    });
+
+  it("shows whose card each section is, with a control that asks again", async () => {
+    localStorage.setItem("person-section-name", "Mette Hansen");
+    byName();
+    await showSections(personCatalog, ["person-gifts", "person-birthday"]);
+    expect(screen.getAllByText("Mette Hansen")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Change" })[0]!);
+    expect(screen.getByLabelText("Which person?")).toBeInTheDocument();
+    await choose("Per");
+    expect(localStorage.getItem("person-section-name")).toBe("Per");
+    expect(screen.queryByText("Tea pot")).toBeNull();
+    expect(screen.queryByLabelText("Which person?")).toBeNull();
+    // A person without ideas still has the control.
+    expect(screen.getByText("No gift ideas stored")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Change" })).toHaveLength(2);
+  });
+
+  it("asks again when the hub does not know the name, in every view", async () => {
+    for (const view of ["mini", "medium", "full"] as const) {
+      localStorage.setItem("person-section-name", "Mettte");
+      byName();
+      await showSections(personCatalog, ["person-gifts"], { view });
+      expect(screen.getByText("I do not know Mettte")).toBeInTheDocument();
+      if (view === "mini") fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      await choose("Mette Hansen");
+      expect(screen.queryByText("I do not know Mettte")).toBeNull();
+      expect(screen.getByText(view === "mini" ? "1 idea" : "Tea pot", { exact: false })).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("offers no change on the Person page, and wraps the card as the page did", async () => {
+    hubWith(200, FULL);
+    const { container } = await page("Mette Hansen", ["person-gifts"]);
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    expect(container.querySelector(".person-card .person-section")).not.toBeNull();
+  });
+
+  it("takes the aliases away when guests arrive", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let guest = false;
+    fakeHub({
+      "/guest-mode": () => json({ active: guest, reason: null, until: null }),
+      "/people": () => json(FULL),
+    });
+    await page("Mette Hansen", ["person-gifts"]);
+    expect(screen.getByText("Also: Mette")).toBeInTheDocument();
+    guest = true;
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(screen.queryByText("Also: Mette")).toBeNull();
+    vi.useRealTimers();
   });
 });
 

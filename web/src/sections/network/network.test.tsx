@@ -183,6 +183,18 @@ describe("the network device sections", () => {
     expect(screen.getByText("Old laptop is gone from the network")).toBeInTheDocument();
   });
 
+  it("names the device that left last in the mini view", async () => {
+    const gone = (mac: string, hostname: string, at: string) => dev({ mac, hostname, online: false, last_seen: at });
+    serve(() =>
+      json({
+        ...LIST,
+        devices: [gone("a", "long-gone", "2026-12-01T10:00:00Z"), gone("b", "just-left", "2026-12-29T09:00:00Z")],
+      }),
+    );
+    await show("mini", ["network-offline"]);
+    expect(await screen.findByText("just-left is gone from the network")).toBeInTheDocument();
+  });
+
   it("draws the medium view as the full one", async () => {
     serve(() => json(LIST));
     await show("medium");

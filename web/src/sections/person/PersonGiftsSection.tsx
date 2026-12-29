@@ -19,6 +19,7 @@ function Body({ card }: { card: PersonCard }) {
 }
 
 export default personSection({
+  none: "No gift ideas stored",
   title: "Gift ideas",
   has: (card) => (card.gift_ideas ?? []).length > 0,
   Body,

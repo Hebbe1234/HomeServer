@@ -7,6 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { libraryCatalog } from "./catalog";
+import { frontCatalog } from "../front/catalog";
 import { LibraryNotice } from "../notices";
 
 function lib(extra: Partial<Library> = {}): Library {
@@ -326,3 +327,31 @@ describe("renewing", () => {
   });
 });
 
+
+describe("the home library card", () => {
+  it("learns at once of a renewal", async () => {
+    let library = lib({ loans: [{ id: "2", title: "Later", due: "2026-12-07", overdue: false, renewable: true }] });
+    fakeHub({
+      "/library": () => json(library),
+      "POST /library/loans/2/renew": () => {
+        library = lib({ loans: [{ id: "2", title: "Later", due: "2027-01-04", overdue: false, renewable: true }] });
+        return json({ renewed: true, due: "2027-01-04", reason: null });
+      },
+    });
+    const card = frontCatalog.find((m) => m.id === "library")!;
+    const loans = metaOf("library-loans");
+    const { container } = await renderWith(
+      [card, loans],
+      <PageData needsToday={false}>
+        <SectionHost meta={card} view="full" always={false} />
+        <SectionHost meta={loans} view="full" always={false} />
+      </PageData>,
+    );
+    for (let i = 0; i < 4; i++) await settle();
+    const due = () => container.querySelector(".library-due");
+    expect(due()).toHaveTextContent("7 Dec");
+    fireEvent.click(screen.getByRole("button", { name: "Renew Later" }));
+    for (let i = 0; i < 4; i++) await settle();
+    expect(due()).toHaveTextContent("4 Jan");
+  });
+});
