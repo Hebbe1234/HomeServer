@@ -143,3 +143,49 @@ def test_auth_is_required(database_url: str) -> None:
     )
     client = TestClient(create_app(settings))
     assert client.get("/engine/events").status_code == 401
+
+
+async def _lamps(app: FastAPI) -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        return await client.get("/engine/lamps")
+
+
+async def test_lamps_one_per_source_and_no_vitals(app: FastAPI, session: Session) -> None:
+    names = [s.name for s in app.state.registry.all()]
+    repo = Repository(session)
+    repo.mark_error(names[0], NOW - timedelta(minutes=1), "boom")
+    repo.mark_success(names[1], NOW - timedelta(days=30))
+    session.flush()
+    body = (await _lamps(app)).json()
+    assert [x["name"] for x in body["sources"]] == names
+    states = {x["name"]: x["state"] for x in body["sources"]}
+    assert states[names[0]] == "failing"
+    assert states[names[1]] == "stale"
+    assert "idle" in states.values()
+    assert body["vitals"] is None
+    assert body["next_run"] is not None
+    assert "boom" not in str(body)
+
+
+async def test_lamps_vitals_from_server_metrics(app: FastAPI, session: Session) -> None:
+    payload = {
+        "disks": [{"path": "/", "total_bytes": 100, "used_bytes": 50, "free_bytes": 5_000_000_000}],
+        "memory": {"total_bytes": 100, "available_bytes": 40},
+        "load": {"load1": 0.5, "load5": 0.1, "load15": 0.1},
+    }
+    Repository(session).upsert_record(Record("server", "metrics", "x", payload, NOW))
+    session.flush()
+    body = (await _lamps(app)).json()
+    assert body["vitals"] == {"disk_free_gb": 5.0, "mem_used_pct": 60.0, "load1": 0.5}
+
+
+def test_lamps_need_auth(database_url: str) -> None:
+    settings = Settings(
+        database_url=database_url,
+        home_lat=55.68,
+        home_lon=12.57,
+        allowed_hosts="testserver",
+        auth_enforce=True,
+    )
+    assert TestClient(create_app(settings)).get("/engine/lamps").status_code == 401

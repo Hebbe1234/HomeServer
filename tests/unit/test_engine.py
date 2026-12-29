@@ -4,10 +4,14 @@ from datetime import UTC, datetime, timedelta
 from homeserver.engine import (
     AgentRunIn,
     AgentSkipIn,
+    LampIn,
     McpCallIn,
     ShipIn,
     SourceRunIn,
     engine_events,
+    lamp_state,
+    next_run,
+    vitals,
 )
 
 T0 = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
@@ -85,3 +89,62 @@ def test_output_has_only_the_documented_keys() -> None:
     events = engine_events(*_all())
     assert {tuple(sorted(e)) for e in events} == {("at", "detail", "id", "kind", "label", "ok")}
     json.dumps(events, default=str)
+
+
+def _lamp(**kw: object) -> LampIn:
+    base: dict[str, object] = {
+        "name": "s",
+        "interval_minutes": 30,
+        "manual": False,
+        "last_success": None,
+        "last_attempt": None,
+        "last_error": None,
+        "stale": True,
+    }
+    return LampIn(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def test_lamp_states() -> None:
+    assert lamp_state(_lamp()) == "idle"
+    assert lamp_state(_lamp(last_success=T0, last_attempt=T0, stale=False)) == "up"
+    assert lamp_state(_lamp(last_success=T0, last_attempt=T0, stale=True)) == "stale"
+    assert lamp_state(_lamp(last_attempt=T0, last_error="boom", stale=True)) == "failing"
+    assert (
+        lamp_state(_lamp(last_success=T0, last_attempt=T0, last_error="x", stale=False))
+        == "failing"
+    )
+    assert lamp_state(_lamp(manual=True, stale=False)) == "idle"
+
+
+def test_next_run_picks_earliest_due_with_a_fake_clock() -> None:
+    now = T0
+    a = _lamp(name="a", interval_minutes=60, last_attempt=now - timedelta(minutes=10))
+    b = _lamp(name="b", interval_minutes=15, last_attempt=now - timedelta(minutes=10))
+    assert next_run([a, b], now) == {"source": "b", "at": now + timedelta(minutes=5)}
+
+
+def test_next_run_overdue_never_run_and_manual() -> None:
+    now = T0
+    overdue = _lamp(name="o", interval_minutes=5, last_attempt=now - timedelta(hours=1))
+    fresh = _lamp(name="f", interval_minutes=5, last_attempt=now)
+    assert next_run([fresh, overdue], now) == {"source": "o", "at": now}
+    assert next_run([_lamp(name="n")], now) == {"source": "n", "at": now}
+    assert next_run([_lamp(manual=True)], now) is None
+    assert next_run([], now) is None
+
+
+def test_vitals() -> None:
+    metrics = {
+        "disks": [
+            {"path": "/", "total_bytes": 100, "used_bytes": 60, "free_bytes": 12_500_000_000}
+        ],
+        "memory": {"total_bytes": 200, "available_bytes": 50},
+        "load": {"load1": 0.42},
+    }
+    assert vitals(metrics) == {"disk_free_gb": 12.5, "mem_used_pct": 75.0, "load1": 0.42}
+    assert vitals(None) is None
+    assert vitals({"disks": [], "memory": {"total_bytes": None}, "load": None}) == {
+        "disk_free_gb": None,
+        "mem_used_pct": None,
+        "load1": None,
+    }

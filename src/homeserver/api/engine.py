@@ -1,21 +1,28 @@
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from homeserver.api.weather import get_repo
+from homeserver.core.clock import Clock
 from homeserver.engine import (
     MAX_LIMIT,
     AgentRunIn,
     AgentSkipIn,
+    LampIn,
     McpCallIn,
     ShipIn,
     SourceRunIn,
     clamp_limit,
     engine_events,
+    lamp_state,
+    next_run,
+    vitals,
 )
+from homeserver.queries import get_source_statuses
+from homeserver.sources.base import SourceRegistry
 from homeserver.store.models import AgentShipEventRow, McpCallRow, RecordRow, SourceRunRow
 from homeserver.store.repo import Repository
 
@@ -116,3 +123,56 @@ def engine_events_route(
         limit=n,
     )
     return {"events": events}
+
+
+class LampOut(BaseModel):
+    name: str
+    state: Literal["up", "idle", "stale", "failing"]
+    last_ok_at: datetime | None
+
+
+class VitalsOut(BaseModel):
+    disk_free_gb: float | None
+    mem_used_pct: float | None
+    load1: float | None
+
+
+class NextRunOut(BaseModel):
+    source: str
+    at: datetime
+
+
+class EngineLampsOut(BaseModel):
+    sources: list[LampOut]
+    vitals: VitalsOut | None
+    next_run: NextRunOut | None
+
+
+@router.get("/engine/lamps", response_model=EngineLampsOut)
+def engine_lamps(
+    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> dict[str, Any]:
+    """One lamp per source, the box vitals and the next scheduled fetch."""
+    clock: Clock = request.app.state.clock
+    registry: SourceRegistry = request.app.state.registry
+    sources = registry.all()
+    lamps = [
+        LampIn(
+            s.source,
+            src.interval_minutes,
+            bool(getattr(src, "manual", False)),
+            s.last_success,
+            s.last_attempt,
+            s.last_error,
+            s.stale,
+        )
+        for src, s in zip(sources, get_source_statuses(repo, clock, sources), strict=True)
+    ]
+    latest = repo.latest_record("server", "metrics")
+    return {
+        "sources": [
+            {"name": x.name, "state": lamp_state(x), "last_ok_at": x.last_success} for x in lamps
+        ],
+        "vitals": vitals(latest.payload if latest else None),
+        "next_run": next_run(lamps, clock.now()),
+    }
