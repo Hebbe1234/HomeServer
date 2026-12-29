@@ -613,7 +613,7 @@ async def edit_idea(
 ) -> ActionOut:
     try:
         before = await client.get_issue(number)
-        repo.add_audit(
+        entry = repo.add_audit(
             at=_clock(request).now(),
             actor=ACTOR,
             action="edit",
@@ -638,7 +638,9 @@ async def edit_idea(
     except BaseException:
         repo.session.rollback()
         raise
-    return ActionOut(number=number, action="edit", labels=labels, state=before.state)
+    return ActionOut(
+        number=number, action="edit", labels=labels, state=before.state, audit_id=entry.id
+    )
 
 
 @router.post("/undo", response_model=UndoOut)

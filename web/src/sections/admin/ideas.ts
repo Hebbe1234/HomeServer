@@ -38,6 +38,15 @@ export function message(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong";
 }
 
+export interface UndoRows {
+  verb: string;
+  /** The audit rows written, oldest first, and the idea each belongs to. */
+  ids: number[];
+  numbers: number[];
+  /** An edit that also renamed: undo restores labels only. */
+  keepsTitle?: boolean;
+}
+
 export interface IdeasState {
   ideas: Idea[] | null;
   error: string | null;
@@ -47,8 +56,8 @@ export interface IdeasState {
   busy: ReadonlySet<number>;
   /** What "Undo last" names. */
   last: string | null;
-  /** The ideas behind that name, and the audit rows written for them, oldest first (none for an edit). */
-  lastRows: { ids: number[]; numbers: number[] };
+  /** What Undo would reverse under that name; null exactly when `last` is. */
+  lastRows: UndoRows | null;
   undoing: boolean;
   /** The review card's decision and the audit rows its Undo reverses: one value, so they cannot differ. */
   lastDecision: { number: number; action: Decision; auditIds: number[] } | null;
@@ -67,7 +76,7 @@ const EMPTY: IdeasState = {
   reasons: {},
   busy: new Set(),
   last: null,
-  lastRows: { ids: [], numbers: [] },
+  lastRows: null,
   undoing: false,
   lastDecision: null,
   handled: new Set(),
@@ -140,6 +149,14 @@ function stopPolling(): void {
   poll = null;
 }
 
+// Called once the next load has answered.
+let waiting: (() => void)[] = [];
+function reloaded(): void {
+  const due = waiting;
+  waiting = [];
+  due.forEach((then) => then());
+}
+
 function startPolling(): void {
   stopPolling();
   const c = new AbortController();
@@ -147,7 +164,8 @@ function startPolling(): void {
     const started = epoch;
     return fetchIdeas(c.signal).then(
       (list) => {
-        if (c.signal.aborted || started !== epoch) return;
+        if (c.signal.aborted) return;
+        if (started !== epoch) return reloaded();
         const now = Date.now();
         decided = pruneDecided(decided, list, now);
         setIdeas(() => dropDecided(list, decided, now));
@@ -155,10 +173,12 @@ function startPolling(): void {
           fetchFailed = false; // only clear an error a failed fetch put there
           setError(null);
         }
+        reloaded();
       },
       (e: unknown) => {
         if (c.signal.aborted) return;
         fetchFailed = true;
+        reloaded(); // what is on screen already shows what was done
         fail(e);
       },
     );
@@ -178,6 +198,19 @@ export function refresh(): void {
   if (watchers > 0 && getAdminToken() !== null) startPolling();
 }
 
+/**
+ * A write sent on an earlier visit has worked. This visit's list may be from before it: show the result
+ * here too, and keep the ideas busy until a fresh list has answered, so none can be decided twice.
+ */
+function landed(numbers: readonly number[], change: (list: Idea[]) => Idea[]): void {
+  epoch += 1;
+  setIdeas((list) => (list ? change(list) : list));
+  const release = () => setBusy(numbers, false);
+  if (watchers === 0 || getAdminToken() === null) return release(); // the next visit loads afresh
+  waiting.push(release);
+  startPolling();
+}
+
 /** The last section has left: what was only on the screen goes; guards and half-done approvals stay. */
 function leave(): void {
   visit += 1;
@@ -194,6 +227,7 @@ function clear(): void {
   stopPolling();
   decided = new Map();
   fetchFailed = false;
+  waiting = [];
   state = EMPTY;
   notify();
 }
@@ -235,7 +269,10 @@ export function useIdeas({ watch = true }: { watch?: boolean } = {}): IdeasState
       users -= 1;
       if (watch) {
         watchers -= 1;
-        if (watchers === 0) stopPolling();
+        if (watchers === 0) {
+          stopPolling();
+          reloaded(); // nobody is left to load for
+        }
       }
       if (users === 0) leave();
     };
@@ -299,17 +336,22 @@ export function act(asked: number[], action: IdeaAction, options: { enabled?: bo
     restore(new Set(numbers)); // the server did not do it: put the old state back
     fail(e, at === visit ? [] : numbers);
   };
-  // The screen is already right; polling reconciles.
-  const done = (text: string, rows: IdeasState["lastRows"]) => {
+  // The screen is already right; polling reconciles. Without audit rows there is nothing to undo.
+  const done = (text: string, good: number[], ids: (number | undefined)[]) => {
+    if (at !== visit) {
+      setBusy(numbers.filter((n) => !good.includes(n)), false);
+      return landed(good, (list) => applyOptimistic(list, good, action, options.enabled));
+    }
     setBusy(numbers, false);
-    if (at === visit) set({ last: text, lastRows: rows });
-    else refresh(); // this visit's list may have been loaded before the write
+    const known = ids.filter((id): id is number => id !== undefined);
+    const whole = known.length === good.length; // an older hub sends none
+    set({ last: whole ? text : null, lastRows: whole ? { verb: action, ids: known, numbers: good } : null });
   };
   if (numbers.length === 1 && numbers[0] !== undefined) {
     const n = numbers[0];
     runAction(n, action, options).then((r) => {
       if (mine !== session) return;
-      done(`${action} #${n}`, { ids: r.audit_id === undefined ? [] : [r.audit_id], numbers });
+      done(`${action} #${n}`, numbers, [r.audit_id]);
     }, failed);
   } else {
     runBulk(numbers, action, options).then((r) => {
@@ -322,10 +364,11 @@ export function act(asked: number[], action: IdeaAction, options: { enabled?: bo
       // Nothing was done: there is nothing new to name, and naming it would undo something else.
       if (r.succeeded === 0) return setBusy(numbers, false);
       const good = r.results.filter((x) => x.ok);
-      done(`${action} on ${r.succeeded} ideas`, {
-        ids: good.flatMap((x) => (x.result?.audit_id === undefined ? [] : [x.result.audit_id])),
-        numbers: good.map((x) => x.number),
-      });
+      done(
+        `${action} on ${r.succeeded} ideas`,
+        good.map((x) => x.number),
+        good.map((x) => x.result?.audit_id),
+      );
     }, failed);
   }
 }
@@ -341,6 +384,14 @@ export function decideWithReason(n: number, action: "approve" | "reject"): void 
 /** For an answer nobody may act on any more: it neither succeeds nor fails. */
 const never = () => new Promise<never>(() => {});
 
+/** What the list shows once a card decision has been carried out. */
+function decidedList(list: Idea[], number: number, action: Decision): Idea[] {
+  if (action === "approve") {
+    return applyOptimistic(applyOptimistic(list, [number], "approve"), [number], "auto-breakdown", true);
+  }
+  return applyOptimistic(list, [number], action, action === "park" ? true : undefined);
+}
+
 /** A decision from the review card: the screen is already right (the card hides it), the server follows in order. */
 export function decide(number: number, action: Decision): Promise<void> {
   if (state.busy.has(number)) return never();
@@ -350,13 +401,7 @@ export function decide(number: number, action: Decision): Promise<void> {
   epoch += 1;
   if (action === "reject") decided = markDecided(decided, [number], Date.now());
   set({ error: null, status: null, busy: toggled(state.busy, [number], true) });
-  setIdeas((list) => {
-    if (!list) return list;
-    if (action === "approve") {
-      return applyOptimistic(applyOptimistic(list, [number], "approve"), [number], "auto-breakdown", true);
-    }
-    return applyOptimistic(list, [number], action, action === "park" ? true : undefined);
-  });
+  setIdeas((list) => (list ? decidedList(list, number, action) : list));
   // One at a time: an approve is two audited steps and must stay next to each other, or Undo pops the wrong rows.
   const write: Promise<number[]> = chain.then(() =>
     action === "approve"
@@ -370,9 +415,9 @@ export function decide(number: number, action: Decision): Promise<void> {
     (auditIds) => {
       partialApproves.delete(number);
       if (mine !== session) return never();
+      if (at !== visit) return landed([number], (list) => decidedList(list, number, action));
       setBusy([number], false);
-      if (at === visit) set({ lastDecision: { number, action, auditIds } });
-      else refresh(); // this visit's list may have been loaded before the write
+      set({ lastDecision: { number, action, auditIds } });
     },
     (e: unknown) => {
       const partial = e instanceof AdminError && e.partial;
@@ -429,61 +474,87 @@ export function reviewMemory({ handled, lastDecision, failure }: IdeasState): Re
   };
 }
 
+function nameOf({ verb, numbers }: UndoRows): string {
+  return numbers.length === 1 ? `${verb} #${numbers[0]}` : `${verb} on ${numbers.length} ideas`;
+}
+
 export function undo(): void {
-  if (state.undoing || state.last === null) return;
+  const rows = state.lastRows;
+  if (state.undoing || !rows) return;
   const mine = session;
   const at = visit;
-  const rows = state.lastRows;
   const list = state.ideas;
-  set({ undoing: true, status: "Undoing…" });
-  // Newest first, by name, as the card does it. Without an id (an edit reports none) the hub
-  // reverses its latest action.
-  const queue = rows.ids.length > 0 ? [...rows.ids].reverse() : [undefined];
+  set({ undoing: true, status: "Undoing…", error: null });
+  // Newest first, by name, as the card does it.
+  const todo = rows.ids.map((id, i) => ({ id, number: rows.numbers[i] as number })).reverse();
   const undone: Awaited<ReturnType<typeof undoLast>>[] = [];
-  const said = () => {
-    const [first] = undone;
-    if (!first) return null;
-    return `Undid ${first.action} on ${undone.length === 1 ? `#${first.number}` : `${undone.length} ideas`}`;
-  };
+  const refused: { id: number; number: number; why: string }[] = []; // for good: they are passed over
   const run = async () => {
-    for (const id of queue) {
-      const r = await undoLast(id);
+    for (const row of todo) {
+      let r;
+      try {
+        r = await undoLast(row.id);
+      } catch (e) {
+        if (!(e instanceof AdminError && e.status === 409)) throw e;
+        refused.push({ ...row, why: message(e) });
+        continue;
+      }
       if (mine !== session) return;
       undone.push(r);
       epoch += 1;
       decided = unmarkDecided(decided, [r.number]);
       if (at === visit && list?.some((i) => i.number === r.number)) {
-        setIdeas((now) => (now ? now.map((i) => (i.number === r.number ? withLabels(i, r.labels) : i)) : now));
+        const back = (i: Idea): Idea => {
+          const next = withLabels(i, r.labels);
+          if (r.action !== "edit") return next;
+          return { ...next, epic: r.labels.includes("epic"), needs_human: r.labels.includes("needs-human") };
+        };
+        setIdeas((now) => (now ? now.map((i) => (i.number === r.number ? back(i) : i)) : now));
       } else {
         refresh(); // e.g. an undone reject: the idea has to come back from the server
       }
     }
   };
-  run().then(
-    () => {
-      if (mine !== session) return;
-      set({ undoing: false });
-      if (at !== visit) return;
+  const said = () => {
+    if (refused.length > 0 && todo.length > 1) {
+      const not = refused.map((x) => `#${x.number}`).join(", ");
+      return `Undid ${rows.verb} on ${undone.length} of ${todo.length} ideas; not ${not}`;
+    }
+    const [first] = undone;
+    if (!first) return null;
+    const what = undone.length === 1 ? `#${first.number}` : `${undone.length} ideas`;
+    return `Undid ${first.action} on ${what}${rows.keepsTitle ? " (the new title stays)" : ""}`;
+  };
+  const finish = (stopped?: unknown) => {
+    if (mine !== session) return;
+    set({ undoing: false });
+    const settled = new Set([...undone.map((r) => r.number), ...refused.map((x) => x.number)]);
+    const open = todo.filter((row) => !settled.has(row.number)).reverse();
+    const left = { ...rows, ids: open.map((row) => row.id), numbers: open.map((row) => row.number) };
+    if (at === visit) {
       // A newer action, taken while this one ran, keeps its name.
-      if (state.lastRows === rows) set({ last: null, lastRows: EMPTY.lastRows });
-      set({ status: said() });
-    },
-    (e: unknown) => {
-      if (mine !== session) return;
-      set({ undoing: false });
-      if (at === visit) {
-        const left = rows.ids.slice(0, rows.ids.length - undone.length);
-        if (state.lastRows === rows && undone.length > 0) set({ lastRows: { ...rows, ids: left } });
-        set({ status: said() }); // what did go back before the refusal
+      if (state.lastRows === rows && settled.size > 0) {
+        set(open.length > 0 ? { last: nameOf(left), lastRows: left } : { last: null, lastRows: null });
       }
-      fail(e, at === visit ? [] : rows.numbers);
-    },
-  );
+      set({ status: said() });
+    }
+    const about = at === visit ? [] : left.numbers;
+    if (stopped instanceof AdminError && (stopped.kind === "rejected-token" || stopped.kind === "missing-token")) {
+      return fail(stopped, about);
+    }
+    const texts = refused.map((x) => (todo.length > 1 || at !== visit ? named([x.number], x.why) : x.why));
+    if (stopped !== undefined) texts.push(named(about, message(stopped)));
+    if (texts.length > 0) setError(texts.join("; "));
+  };
+  run().then(() => finish(), finish);
 }
 
-/** An edit saved in one of the list's forms; `at` is the visit the form was on. */
-export function edited(number: number, at: number): void {
-  if (at === visit) set({ last: `edit #${number}`, lastRows: { ids: [], numbers: [number] } });
+/**
+ * An edit saved in one of the list's forms; `at` is the visit the form was on. `rows` is null when there
+ * is nothing Undo could take back: it restores labels only, and an older hub names no row.
+ */
+export function edited(at: number, rows: UndoRows | null): void {
+  if (at === visit) set({ last: rows ? nameOf(rows) : null, lastRows: rows });
   refresh();
 }
 

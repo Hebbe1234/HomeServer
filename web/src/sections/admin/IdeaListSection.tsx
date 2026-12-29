@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { editIdea, fetchChildren, type Children, type Idea } from "../../api/admin";
+import { editIdea, fetchChildren, type ActionResult, type Children, type Idea } from "../../api/admin";
 import { applyFilters, NO_FILTERS, toggleSelected, type Filters } from "../../adminState";
 import { Fold } from "../../components/Fold";
 import ShipWhatIfMarker from "../../components/ShipWhatIfMarker";
@@ -8,7 +8,7 @@ import { REASON_CHIPS } from "../../reasonChips";
 import { sectionHref } from "../../route";
 import { usePageArea } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { act, decideWithReason, edited, message, setError, toggleReason, useIdeas, visitNow, type IdeasState } from "./ideas";
+import { act, decideWithReason, edited, message, setError, toggleReason, useIdeas, visitNow, type IdeasState, type UndoRows } from "./ideas";
 import { Messages } from "./Messages";
 
 interface Data {
@@ -88,7 +88,7 @@ function ChildList({ epic }: { epic: number }) {
   );
 }
 
-function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: () => void; onError: (m: string) => void }) {
+function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: (undo: UndoRows | null) => void; onError: (m: string) => void }) {
   const [title, setTitle] = useState(idea.title);
   const [epic, setEpic] = useState(idea.epic);
   const [needsHuman, setNeedsHuman] = useState(idea.needs_human);
@@ -97,8 +97,16 @@ function EditForm({ idea, onDone, onError }: { idea: Idea; onDone: () => void; o
       className="net-edit"
       onSubmit={(e) => {
         e.preventDefault();
-        editIdea(idea.number, { title: title.trim(), epic, needs_human: needsHuman }).then(onDone, (err: unknown) =>
-          onError(message(err)),
+        // Undo restores labels, not the title: only a changed flag can be taken back.
+        const relabels = epic !== idea.epic || needsHuman !== idea.needs_human;
+        const keepsTitle = title.trim() !== idea.title;
+        const undoable = ({ audit_id }: ActionResult): UndoRows | null =>
+          relabels && audit_id !== undefined
+            ? { verb: "edit", ids: [audit_id], numbers: [idea.number], keepsTitle }
+            : null;
+        editIdea(idea.number, { title: title.trim(), epic, needs_human: needsHuman }).then(
+          (result) => onDone(undoable(result)),
+          (err: unknown) => onError(message(err)),
         );
       }}
     >
@@ -211,9 +219,9 @@ function List({ data }: ViewProps<Data>) {
               {editing === i.number && (
                 <EditForm
                   idea={i}
-                  onDone={() => {
+                  onDone={(undo) => {
                     setEditing(null);
-                    edited(i.number, visit);
+                    edited(visit, undo);
                   }}
                   onError={(m) => setError(visit === visitNow() ? m : `#${i.number}: ${m}`)}
                 />

@@ -56,6 +56,8 @@ export class AdminError extends Error {
   /** An approve whose first step worked and second failed: `auditIds` are the rows that did happen. */
   partial = false;
   auditIds: number[] = [];
+  /** The hub's HTTP status, when it answered with a refusal. */
+  status?: number;
   /** The token a refused request used: a newer one is not to blame. */
   token?: string;
 
@@ -128,7 +130,9 @@ async function call<T>(
     } catch {
       // keep the generic message
     }
-    throw new AdminError("error", detail);
+    const error = new AdminError("error", detail);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
