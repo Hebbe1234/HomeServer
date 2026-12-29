@@ -4,9 +4,11 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
+import respx
 from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
+from homeserver import trips_weather
 from homeserver.api.films import get_repo
 from homeserver.core.config import Settings
 from homeserver.main import create_app
@@ -15,6 +17,8 @@ from homeserver.trips import DEFAULT_PACKING
 from tests.helpers import FixedClock
 
 NOW = datetime(2027, 3, 1, 12, 0, tzinfo=UTC)
+GEO = "https://geocoding-api.open-meteo.com/v1/search"
+FORECAST = "https://api.open-meteo.com/v1/forecast"
 TRIP = {
     "name": "Berlin",
     "destination": "Berlin",
@@ -36,6 +40,15 @@ def app(database_url: str, session: Session) -> Iterator[FastAPI]:
     app.state.open_repo = open_repo
     yield app
     app.state.engine.dispose()
+
+
+pytestmark = pytest.mark.respx(assert_all_called=False)
+
+
+@pytest.fixture(autouse=True)
+def _geocoder_down(respx_mock: respx.MockRouter) -> None:
+    """Tests that do not care about coordinates see a failing geocoder and stay offline."""
+    respx_mock.get(GEO).mock(return_value=httpx.Response(503))
 
 
 async def call(app: FastAPI, method: str, url: str, **kw: object) -> httpx.Response:
@@ -151,3 +164,106 @@ async def test_pack_items_flow(app: FastAPI) -> None:
     assert (await call(app, "DELETE", f"{url}/{two['id']}")).status_code == 404
     pack = (await call(app, "GET", f"/trips/{trip['id']}")).json()["pack"]
     assert [i["text"] for i in pack] == ["Passport + ID"]
+
+
+async def test_create_fills_coordinates_from_the_geocoder(
+    app: FastAPI, respx_mock: respx.MockRouter
+) -> None:
+    route = respx_mock.get(GEO).mock(
+        return_value=httpx.Response(
+            200, json={"results": [{"latitude": 52.52, "longitude": 13.41}]}
+        )
+    )
+    trip = (await call(app, "POST", "/trips", json=TRIP)).json()
+    assert (trip["lat"], trip["lon"], trip["geo"]) == (52.52, 13.41, "found")
+    assert route.call_count == 1
+    assert "55.68" not in str(route.calls[0].request.url)
+
+
+async def test_failing_geocoder_still_saves_the_trip(
+    app: FastAPI, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(GEO).mock(return_value=httpx.Response(503))
+    resp = await call(app, "POST", "/trips", json=TRIP)
+    assert resp.status_code == 201
+    trip = resp.json()
+    assert (trip["lat"], trip["lon"], trip["geo"]) == (None, None, None)
+    assert len((await call(app, "GET", "/trips")).json()) == 1
+
+
+async def test_miss_is_stored_and_retried_by_editing_the_destination(
+    app: FastAPI, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(GEO).mock(return_value=httpx.Response(200, json={}))
+    trip = (await call(app, "POST", "/trips", json=TRIP)).json()
+    assert trip["geo"] == "not_found" and trip["lat"] is None
+    # an unrelated edit does not call the geocoder again
+    await call(app, "PATCH", f"/trips/{trip['id']}", json={"note": "x"})
+    assert respx_mock.calls.call_count == 1
+    respx_mock.get(GEO).mock(
+        return_value=httpx.Response(200, json={"results": [{"latitude": 48.85, "longitude": 2.35}]})
+    )
+    fixed = (await call(app, "PATCH", f"/trips/{trip['id']}", json={"destination": "Paris"})).json()
+    assert (fixed["lat"], fixed["geo"]) == (48.85, "found")
+
+
+async def test_weather_endpoint(app: FastAPI, respx_mock: respx.MockRouter) -> None:
+    trips_weather.CACHE.clear()
+    respx_mock.get(GEO).mock(
+        return_value=httpx.Response(
+            200, json={"results": [{"latitude": 52.52, "longitude": 13.41}]}
+        )
+    )
+    trip = (await call(app, "POST", "/trips", json={**TRIP, "end_date": "2027-03-20"})).json()
+    respx_mock.get(FORECAST).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "daily": {
+                    "time": ["2027-03-12", "2027-03-13", "2027-03-14", "2027-03-15"],
+                    "temperature_2m_min": [1, 2, 3, 4],
+                    "temperature_2m_max": [8, 9, 10, 11],
+                    "precipitation_sum": [0, 0, 1, 2],
+                    "weather_code": [1, 2, 3, 4],
+                }
+            },
+        )
+    )
+    resp = await call(app, "GET", f"/trips/{trip['id']}/weather")
+    assert resp.status_code == 200
+    days = resp.json()["days"]
+    assert [d["available"] for d in days] == [
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+        False,
+        False,
+        False,
+    ]
+    assert days[0]["day"] == "2027-03-12" and days[0]["temp_max"] == 8
+    assert days[-1]["temp_max"] is None
+
+
+async def test_weather_without_coordinates_is_409_and_unknown_trip_404(
+    app: FastAPI, respx_mock: respx.MockRouter
+) -> None:
+    respx_mock.get(GEO).mock(return_value=httpx.Response(503))
+    trip = (await call(app, "POST", "/trips", json=TRIP)).json()
+    assert (await call(app, "GET", f"/trips/{trip['id']}/weather")).status_code == 409
+    assert (await call(app, "GET", "/trips/999/weather")).status_code == 404
+
+
+async def test_weather_forecast_failure_is_502(app: FastAPI, respx_mock: respx.MockRouter) -> None:
+    trips_weather.CACHE.clear()
+    respx_mock.get(GEO).mock(
+        return_value=httpx.Response(
+            200, json={"results": [{"latitude": 52.52, "longitude": 13.41}]}
+        )
+    )
+    trip = (await call(app, "POST", "/trips", json=TRIP)).json()
+    respx_mock.get(FORECAST).mock(return_value=httpx.Response(500))
+    resp = await call(app, "GET", f"/trips/{trip['id']}/weather")
+    assert resp.status_code == 502

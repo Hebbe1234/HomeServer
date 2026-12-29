@@ -286,6 +286,7 @@ class Trip:
     destination: str
     lat: float | None
     lon: float | None
+    geo_state: str | None  # "found", "not_found" (geocoder had no match) or None (not tried)
     start_date: date
     end_date: date
     note: str | None
@@ -461,6 +462,7 @@ def _trip(row: TripRow) -> Trip:
         row.destination,
         row.lat,
         row.lon,
+        row.geo_state,
         row.start_date,
         row.end_date,
         row.note,
@@ -1375,7 +1377,7 @@ class Repository:
         return [_trip(r) for r in rows]
 
     def update_trip(self, trip_id: int, changes: dict[str, Any]) -> Trip | None:
-        """Apply the given fields (name, destination, lat, lon, start_date, end_date, note)."""
+        """Apply the given trip fields; the date range must stay valid."""
         row = self._session.get(TripRow, trip_id)
         if row is None:
             return None
@@ -1389,7 +1391,16 @@ class Repository:
         end = changes.get("end_date", row.end_date)
         if end < start:
             raise ValueError("end_date must not be before start_date")
-        for key in ("name", "destination", "lat", "lon", "start_date", "end_date", "note"):
+        for key in (
+            "name",
+            "destination",
+            "lat",
+            "lon",
+            "geo_state",
+            "start_date",
+            "end_date",
+            "note",
+        ):
             if key in changes:
                 setattr(row, key, changes[key])
         self._session.flush()
