@@ -47,7 +47,8 @@ request (401, 403 or another HTTP error).
 
 ## Impact map (`hub impacted`)
 
-`hub impacted` needs no hub or config. It reads `git diff --name-only <base>...HEAD`, looks the
+`hub impacted` needs no hub or config. It reads the files changed since `<base>` (`git diff --name-only <base>...HEAD`) plus staged,
+unstaged and untracked files (so it also works before you commit), looks the
 changed `src/homeserver` files up in an impact map (`--map FILE` or `$HUB_IMPACT_MAP`; JSON
 `{"files": {"src/homeserver/x.py": ["tests/test_x.py"]}}`, built as described in
 `docs/impact-map.md`) and prints the test files, `ruff:`/`mypy:` paths and, for `web/**`, the web

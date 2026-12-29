@@ -123,3 +123,32 @@ def test_hub_impacted_outside_a_git_repo_says_so_instead_of_crashing(
     err = capsys.readouterr().err
     assert "git repository" in err
     assert len(err.splitlines()) <= 3
+
+
+def test_git_changed_files_includes_uncommitted_and_untracked(tmp_path: Path) -> None:
+    import subprocess
+
+    from homeserver.hubctl import git_changed_files
+
+    def git(*a: str) -> None:
+        subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: S603, S607
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (tmp_path / "a.py").write_text("1\n")
+    (tmp_path / "b.py").write_text("1\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "init")
+    (tmp_path / "a.py").write_text("2\n")  # unstaged
+    (tmp_path / "b.py").write_text("2\n")
+    git("add", "b.py")  # staged
+    (tmp_path / "c.py").write_text("new\n")  # untracked
+    import os
+
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert sorted(git_changed_files("HEAD")) == ["a.py", "b.py", "c.py"]
+    finally:
+        os.chdir(old)
