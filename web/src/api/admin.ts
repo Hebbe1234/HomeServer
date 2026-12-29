@@ -56,6 +56,10 @@ export class AdminError extends Error {
   /** An approve whose first step worked and second failed: `auditIds` are the rows that did happen. */
   partial = false;
   auditIds: number[] = [];
+  /** The hub's HTTP status, when it answered with a refusal. */
+  status?: number;
+  /** The token a refused request used: a newer one is not to blame. */
+  token?: string;
 
   constructor(
     readonly kind: AdminErrorKind,
@@ -65,19 +69,35 @@ export class AdminError extends Error {
   }
 }
 
-const TOKEN_KEY = "homeserver.adminToken";
+export function rejected(token: string): AdminError {
+  const error = new AdminError("rejected-token", "The hub rejected the admin token");
+  error.token = token;
+  return error;
+}
+
+export const ADMIN_TOKEN_KEY = "homeserver.adminToken";
 const TIMEOUT_MS = 20_000;
 
 export function getAdminToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY) || null;
+  return localStorage.getItem(ADMIN_TOKEN_KEY) || null;
+}
+
+const tokenListeners = new Set<() => void>();
+
+/** Told after setAdminToken and clearAdminToken (not about other tabs: see sections/adminToken.ts). */
+export function onAdminTokenChange(listener: () => void): () => void {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
 }
 
 export function setAdminToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token.trim());
+  localStorage.setItem(ADMIN_TOKEN_KEY, token.trim());
+  tokenListeners.forEach((tell) => tell());
 }
 
 export function clearAdminToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
+  tokenListeners.forEach((tell) => tell());
 }
 
 async function call<T>(
@@ -98,7 +118,7 @@ async function call<T>(
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  if (response.status === 401) throw new AdminError("rejected-token", "The hub rejected the admin token");
+  if (response.status === 401) throw rejected(token);
   if (response.status === 404 && path !== "/undo") {
     throw new AdminError("disabled", "Admin is not enabled on the hub");
   }
@@ -110,7 +130,9 @@ async function call<T>(
     } catch {
       // keep the generic message
     }
-    throw new AdminError("error", detail);
+    const error = new AdminError("error", detail);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

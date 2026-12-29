@@ -1,10 +1,11 @@
 import { fetchWorthIt, formatKr, formatPurchaseDay, type WorthItCardData } from "../../api/worthIt";
 import { WorthItCard } from "../../components/WorthItCard";
 import { usePolled } from "../../hooks/usePolled";
-import { WORTH_IT_POLL_MS } from "../../hooks/useWorthIt";
 import { sectionHref } from "../../route";
 import { defineSection, type ViewProps } from "../types";
 import { useAnswered } from "../answered";
+
+const WORTH_IT_POLL_MS = 30 * 60_000;
 
 interface Answer {
   card: WorthItCardData | null;

@@ -1,41 +1,27 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
 import { AdminError, setTasteStruck } from "../api/admin";
-import { fetchTaste, type Taste } from "../api/taste";
-
-function percent(rate: number | null): string {
-  return rate === null ? "n/a" : `${Math.round(rate * 100)}%`;
-}
+import { percent, tasteStatus, tasteStore } from "../sections/admin/panelData";
+import { once, useRefused } from "../sections/admin/panelStore";
 
 /** Admin section "What I have learned about your taste"; hidden until the ledger has any data. */
 export default function TasteLedger() {
-  const [data, setData] = useState<Taste | null>(null);
+  const data = tasteStore.useData(); // not available (old hub or no data): stays hidden
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback((signal?: AbortSignal) => {
-    return fetchTaste(signal).then(
-      (t) => setData(t),
-      () => {
-        // Not available (old hub or no data): keep what we have; the section stays as it was.
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    const c = new AbortController();
-    void load(c.signal);
-    return () => c.abort();
-  }, [load]);
+  const [refused, setRefused] = useState<unknown>(null);
+  useRefused(refused);
 
   const toggle = async (issue: number, struck: boolean) => {
     setBusy(issue);
     setError(null);
     try {
       await setTasteStruck(issue, struck);
-      await load();
+      await tasteStore.refresh().catch(() => {});
     } catch (e) {
+      setRefused(e);
       setError(
         e instanceof AdminError ? e.message : "Could not update the ledger",
       );
@@ -48,7 +34,7 @@ export default function TasteLedger() {
   return (
     <Fold
       title={"What I have learned about your taste"}
-      status={`${data.themes.length} theme${data.themes.length === 1 ? "" : "s"}`}
+      status={tasteStatus(data)}
       attention={false}
     >
       <section
@@ -125,7 +111,7 @@ export default function TasteLedger() {
                 type="button"
                 aria-pressed={d.struck}
                 disabled={busy === d.issue_number}
-                onClick={() => void toggle(d.issue_number, !d.struck)}
+                onClick={() => void once(`taste:${d.issue_number}:${!d.struck}`, () => toggle(d.issue_number, !d.struck))}
               >
                 {d.struck ? "Restore" : "Strike out"}
               </button>

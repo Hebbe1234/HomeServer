@@ -1,25 +1,32 @@
 import type { Moot } from "../../api/moot";
 import { MootCard } from "../../components/MootCard";
 import { useMoot } from "../../hooks/useMoot";
+import { useCopies } from "../home/copies";
 import { defineSection, type ViewProps } from "../types";
 
-function Full() {
-  return <MootCard />;
+interface Data {
+  moot: Moot;
+  answered: () => void;
 }
 
-function Mini({ data }: ViewProps<Moot>) {
+function Full({ data }: ViewProps<Data>) {
+  return <MootCard moot={data.moot} onAnswered={data.answered} />;
+}
+
+function Mini({ data }: ViewProps<Data>) {
   return (
     <section className="mini-section" aria-label="Already done">
       <h2 className="mini-title">Already done?</h2>
-      <p className="mini-line">{data.title}</p>
+      <p className="mini-line">{data.moot.title}</p>
     </section>
   );
 }
 
-export default defineSection<Moot>({
+export default defineSection<Data>({
   use: () => {
-    const { moot } = useMoot();
-    return { data: moot, relevant: moot !== null };
+    const { moot, refetch } = useMoot();
+    const answered = useCopies("triage-moot", refetch);
+    return { data: moot ? { moot, answered } : null, relevant: moot !== null };
   },
   Mini,
   Medium: Full,

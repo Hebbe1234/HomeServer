@@ -37,8 +37,9 @@ export default defineSection<Data>({
   Mini: ({ data }) => (
     <section className="mini-section" aria-label="Money notes">
       <h2 className="mini-title">Money notes</h2>
-      {data.inflation && <p className="mini-line">{data.inflation}</p>}
-      {data.lumps && <p className="mini-line">{data.lumps}</p>}
+      {/* The first fact of each sentence: inflation.py adds more after ";", lumps.py after " (". */}
+      {data.inflation && <p className="mini-line">{data.inflation.split(/;\s|\.\s/)[0]}</p>}
+      {data.lumps && <p className="mini-line">{data.lumps.split(" (")[0]}</p>}
     </section>
   ),
   Medium: Notes,

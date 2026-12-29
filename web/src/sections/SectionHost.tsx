@@ -15,7 +15,8 @@ import {
 } from "react";
 
 import { TrackedCard } from "../components/TrackedCard";
-import { sectionHref } from "../route";
+import { ADMIN_HREF, sectionHref } from "../route";
+import { useAdminToken } from "./adminToken";
 import { useSectionGuest } from "./PageData";
 import type { AnySection, SectionMeta, View } from "./types";
 
@@ -217,6 +218,21 @@ function Deferred(props: BodyProps) {
   return <Loaded {...props} waiting={placeholder} />;
 }
 
+/** A section that needs the admin token: without one only the way to get it, and nothing is run. */
+function TokenGate({ meta, children }: { meta: SectionMeta; children: ReactNode }) {
+  if (useAdminToken().token !== null) return children;
+  return (
+    <div className="slot" data-slot={meta.id}>
+      <section className="mini-section" aria-label={meta.label}>
+        <h2 className="mini-title">{meta.label}</h2>
+        <p className="mini-line">
+          <a href={ADMIN_HREF}>Unlock in Admin</a>
+        </p>
+      </section>
+    </div>
+  );
+}
+
 /** One section in one place. A private one does not exist at all while a guest might be looking. */
 export function SectionHost({
   meta,
@@ -243,5 +259,6 @@ export function SectionHost({
   const props = { meta, view, always, folded, track, onState };
   let content: ReactNode = null;
   if (!(meta.private && guestOn)) content = wait ? <Deferred {...props} /> : <Loaded {...props} waiting={null} />;
+  if (content && meta.needsToken) content = <TokenGate meta={meta}>{content}</TokenGate>;
   return frame ? <div className={frame}>{content}</div> : content;
 }

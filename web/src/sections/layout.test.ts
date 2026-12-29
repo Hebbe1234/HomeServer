@@ -56,18 +56,18 @@ describe("viewFor", () => {
 });
 
 describe("pages", () => {
-  it("has the movable pages first, with buttons as on today's site", () => {
-    expect(BUILTIN_PAGES.slice(0, 6).map((p) => [p.id, p.label, p.button, p.movable])).toEqual([
-      ["home", "Today & home", true, true],
-      ["outdoors", "Outdoors", true, true],
-      ["me", "Me", true, true],
-      ["upkeep", "Housekeeping", true, true],
-      ["media", "Media", true, false],
-      ["github", "Dev", false, true],
+  it("has the topic pages, Media and Dev first, with buttons as on today's site", () => {
+    expect(BUILTIN_PAGES.slice(0, 6).map((p) => [p.id, p.label, p.button])).toEqual([
+      ["home", "Today & home", true],
+      ["outdoors", "Outdoors", true],
+      ["me", "Me", true],
+      ["upkeep", "Housekeeping", true],
+      ["media", "Media", true],
+      ["github", "Dev", false],
     ]);
     expect(BUILTIN_PAGES.slice(6).some((p) => p.button)).toBe(false);
-    // The pages converted since, in page order.
-    expect(BUILTIN_PAGES.slice(6).filter((p) => p.movable).map((p) => p.id)).toEqual(["triage", "edition", "parcels", "instapaper", "ynab", "network", "weather", "whats_on", "goals", "trips", "notes", "gaps", "standing-orders", "library", "storygraph", "person"]);
+    // The rest, in page order.
+    expect(BUILTIN_PAGES.slice(6).map((p) => p.id)).toEqual(["media-storage", "admin", "backlog", "access", "triage", "inbox", "away", "away-details", "edition", "meals", "shipped", "engine", "parcels", "instapaper", "ynab", "network", "weather", "whats_on", "goals", "trips", "notes", "gaps", "standing-orders", "library", "storygraph", "person"]);
   });
 
   it("has unique ids the hub accepts, and short labels", () => {

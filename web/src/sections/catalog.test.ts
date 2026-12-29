@@ -32,14 +32,25 @@ const DEFAULT: Record<string, string[]> = {
   edition: ["edition-stories"],
   triage: ["triage-moot", "triage-stack"],
   person: ["person-birthday", "person-gifts", "person-meetings", "person-events"],
+  admin: ["idea-review", "idea-list", "idea-add", "box-pet", "field-warnings", "facts-ledger", "dead-series", "dead-cards", "wish-gaps", "papercuts", "tap-tags", "pruning-review", "idea-autopsy", "retyped", "circle-people", "unblock-desk", "ship-clock", "taste-ledger", "admin-more", "admin-token"],
+  inbox: ["inbox-queue"],
+  backlog: ["backlog-add", "backlog-queue"],
+  access: ["access-sessions", "access-feed", "access-tokens", "access-exposure"],
+  media: ["media-finder", "media-hero", "media-local-movies", "media-local-series", "media-series-lists", "media-streaming", "media-watchlist", "media-year", "media-watched", "media-contrarian"],
+  "media-storage": ["media-leaving", "media-storage-view"],
+  engine: ["engine-feed", "engine-lamps", "engine-vitals"],
+  meals: ["meals-week", "meals-grocery"],
+  shipped: ["shipped-log"],
+  "away-details": ["away-shipped", "away-records", "away-hiccups"],
+  away: ["away-settings"],
 };
 const NOT_SHOWN = ["wish-add"];
 const ids = catalog.map((m) => m.id);
 
 describe("the section catalog", () => {
-  it("has 96 unique ids the hub accepts", () => {
-    expect(ids).toHaveLength(96);
-    expect(new Set(ids).size).toBe(96);
+  it("has 145 unique ids the hub accepts", () => {
+    expect(ids).toHaveLength(145);
+    expect(new Set(ids).size).toBe(145);
     // The narrower rule of src/homeserver/api/ui_events.py, which refuses a whole batch for one bad id.
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,40}$/);
   });
@@ -53,13 +64,27 @@ describe("the section catalog", () => {
       ...DEFAULT["front:side"]!, ...DEFAULT["front:main"]!, ...NOT_SHOWN,
       ...DEFAULT.home!, ...DEFAULT.outdoors!, ...DEFAULT.me!, ...DEFAULT.upkeep!, ...DEFAULT.github!, ...DEFAULT.parcels!, ...DEFAULT.ynab!, ...DEFAULT.library!,
       ...DEFAULT.whats_on!, ...DEFAULT.weather!, ...DEFAULT.goals!, ...DEFAULT.trips!, ...DEFAULT.network!, ...DEFAULT.instapaper!, ...DEFAULT.notes!, ...DEFAULT.gaps!,
-      ...DEFAULT["standing-orders"]!, ...DEFAULT.storygraph!, ...DEFAULT.edition!, ...DEFAULT.triage!, ...DEFAULT.person!,
+      ...DEFAULT["standing-orders"]!, ...DEFAULT.storygraph!, ...DEFAULT.edition!, ...DEFAULT.triage!, ...DEFAULT.person!, ...DEFAULT.admin!, ...DEFAULT.inbox!, ...DEFAULT.backlog!, ...DEFAULT.access!,
+      ...DEFAULT.media!, ...DEFAULT["media-storage"]!,
+      ...DEFAULT.engine!, ...DEFAULT.meals!, ...DEFAULT.shipped!, ...DEFAULT["away-details"]!, ...DEFAULT.away!,
     ]);
   });
 
-  it("has no default place outside the front page and the movable pages", () => {
-    const areas = new Set(["front:side", "front:main", ...BUILTIN_PAGES.filter((p) => p.movable).map((p) => p.id)]);
+  it("has no default place outside the front page and the built-in pages", () => {
+    const areas = new Set(["front:side", "front:main", ...BUILTIN_PAGES.map((p) => p.id)]);
     for (const m of catalog) if (m.area !== null) expect(areas, m.id).toContain(m.area);
+  });
+
+  it("gives every section its own label", () => {
+    const seen = new Map<string, string>();
+    for (const m of catalog) {
+      const label = m.label.toLowerCase();
+      expect(
+        seen.get(label),
+        `${m.id} and ${seen.get(label)} are both "${m.label}": on the Arrange page and its Move menu they could not be told apart`,
+      ).toBeUndefined();
+      seen.set(label, m.id);
+    }
   });
 
   it("has every section on the guest mode list, saying the same about what is private", () => {

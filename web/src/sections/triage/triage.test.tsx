@@ -1,11 +1,11 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { showSections } from "../showSections";
-import { calls, fakeHub, json } from "../testHub";
+import { calls, fakeHub, json, settle } from "../testHub";
 import type { View } from "../types";
 import { triageCatalog } from "./catalog";
-import { TriageNotice } from "./TriageNotice";
+import { TriageNotice } from "../notices";
 
 const TASKS = {
   tasks: [
@@ -107,6 +107,25 @@ describe("the moot card", () => {
       expect(again.container.querySelector(".slot")).toBeNull();
       cleanup();
     }
+  });
+
+  it("answered in one copy is gone from the others at once, and the card asks nothing itself", async () => {
+    let open = true;
+    const hub = fakeHub({
+      "/moot": () => json(open ? MOOT : { moot: null }),
+      "POST /moot/4/close": () => {
+        open = false;
+        return json({});
+      },
+    });
+    await show(["triage-moot", "triage-moot"]);
+    const buttons = screen.getAllByRole("button", { name: "Luk" });
+    expect(buttons).toHaveLength(2);
+    // The card asks nothing of its own.
+    expect(calls(hub, "/moot")).toBeLessThanOrEqual(2);
+    fireEvent.click(buttons[0]!);
+    for (let i = 0; i < 4; i++) await settle();
+    expect(screen.queryByText("Pay the parking fine")).toBeNull();
   });
 
   it("can sit beside the stack, each drawn twice without a repeated id", async () => {

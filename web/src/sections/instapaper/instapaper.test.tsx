@@ -8,7 +8,7 @@ import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { instapaperCatalog } from "./catalog";
 import { InstapaperList } from "./InstapaperListSection";
-import { InstapaperNotice } from "./InstapaperNotice";
+import { InstapaperNotice } from "../notices";
 import { instapaperBadgeCount } from "./useReadingList";
 import { copiesSummary } from "./words";
 

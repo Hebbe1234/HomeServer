@@ -1,9 +1,10 @@
 import { beginSession } from "../../api/awaySession";
 import type { NightShift } from "../../api/nightShift";
-import { applyPrefs, readHidden } from "../../api/nightShiftPrefs";
+import { applyPrefs } from "../../api/nightShiftPrefs";
 import { NightShiftCard, summary } from "../../components/NightShiftCard";
 import { useNightShift } from "../../hooks/useNightShift";
 import { AWAY_DETAILS_HREF } from "../../route";
+import { useHidden } from "../away/useHidden";
 import { defineSection, type ViewProps } from "../types";
 import { markHandled, useHandled } from "./handled";
 
@@ -38,7 +39,8 @@ export default defineSection<NightShift>({
     // Decided once per page load and remembered there, as for today's card.
     const { away } = beginSession();
     const handled = useHandled();
-    const data = all && applyPrefs(all, readHidden());
+    const hidden = useHidden();
+    const data = all && applyPrefs(all, hidden);
     return { data, relevant: away && !handled.has(keyOfAbsence()) && !!data && summary(data) !== "" };
   },
   Mini,

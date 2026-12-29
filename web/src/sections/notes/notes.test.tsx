@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Note, NoteItem } from "../../api/notes";
@@ -7,7 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { notesCatalog } from "./catalog";
-import { NotesNotice } from "./NotesNotice";
+import { NotesNotice } from "../notices";
 import { NoteText } from "./NotesSection";
 
 const LIST: NoteItem[] = [
@@ -156,5 +156,71 @@ describe("a note title with markup", () => {
     const { container } = await show();
     expect(container.querySelector("i")).toBeNull();
     expect(screen.getByText("<i>x</i>")).toBeInTheDocument();
+  });
+});
+
+describe("more notes than the hub sends", () => {
+  it("says 50 or more in the mini view", async () => {
+    serve(Array.from({ length: 50 }, (_, i) => ({ ...LIST[0]!, path: `n${i}.md` })));
+    await show("mini");
+    expect(screen.getByText("50 or more notes")).toBeInTheDocument();
+  });
+});
+
+describe("a tag the hub cannot list", () => {
+  it("says so instead of keeping the old notes under it, and can be left again", async () => {
+    fakeHub({
+      "/notes": (url) => (url.includes("tag=") ? json({}, 500) : json(LIST)),
+      "/notes/tags": () => json([{ tag: "dagbog", count: 1 }]),
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /#dagbog/ }));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Notes");
+    expect(screen.queryByRole("button", { name: "Server" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /#dagbog/ }));
+    await settle();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Server" })).toBeInTheDocument();
+  });
+});
+
+describe("an open note", () => {
+  it("is read again when the screen is looked at", async () => {
+    let text = "old words";
+    fakeHub({
+      "/notes": () => json(LIST),
+      "/notes/tags": () => json([]),
+      "/notes/Dagbog/a.md": () => json(note({ text, links: [], backlinks: [] })),
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Tur" }));
+    await screen.findByText("old words");
+    text = "new words";
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("new words")).toBeInTheDocument();
+  });
+});
+
+describe("a tag that keeps failing", () => {
+  it("keeps its message while the retry is out, and drops it on success", async () => {
+    let answer: (() => Promise<Response>) | null = () => Promise.resolve(json({}, 500));
+    fakeHub({
+      "/notes": (url) => (url.includes("tag=") ? answer!() : json(LIST)),
+      "/notes/tags": () => json([{ tag: "dagbog", count: 1 }]),
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /#dagbog/ }));
+    await settle();
+    let release!: (r: Response) => void;
+    answer = () => new Promise<Response>((resolve) => (release = resolve));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Notes");
+    release(json(LIST));
+    await settle();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

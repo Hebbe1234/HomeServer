@@ -5,6 +5,7 @@ import { useWishes } from "../../hooks/useWishes";
 import { sectionHref } from "../../route";
 import { defineSection, type ViewProps } from "../types";
 import { useAnswered } from "../answered";
+import { useWishCopies } from "../wishCopies";
 
 interface Data {
   /** The drawer with only the due, unanswered items open. */
@@ -54,6 +55,7 @@ export default defineSection<Data>({
   use: () => {
     const { wishes, refresh } = useWishes();
     const [answered, addAnswer] = useAnswered("wish");
+    const changed = useWishCopies(refresh);
     if (!wishes) return { data: null, relevant: false };
     const open = wishes.open.filter((w) => w.due && !answered.has(askingOf(w)));
     const answer = (id: number, choice: WishAnswer) => {
@@ -63,7 +65,7 @@ export default defineSection<Data>({
         return wish;
       });
     };
-    return { data: { wishes: { ...wishes, open }, answer, refresh }, relevant: open.length > 0 };
+    return { data: { wishes: { ...wishes, open }, answer, refresh: changed }, relevant: open.length > 0 };
   },
   Mini,
   Medium,

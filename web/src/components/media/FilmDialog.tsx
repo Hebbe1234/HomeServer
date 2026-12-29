@@ -1,8 +1,9 @@
 import { useState } from "react";
 
 import { addToRadarr } from "../../api/films";
+import { InfoNote } from "../InfoNote";
 import { FilmPoster } from "./FilmRow";
-import type { FilmEntry } from "./filmEntries";
+import { STREAMING_ATTRIBUTION, type FilmEntry } from "./filmEntries";
 import { MediaSheet } from "./MediaSheet";
 import { Credits, length, useDetails } from "./TitleDetails";
 
@@ -72,6 +73,7 @@ export function FilmDialog({
           })}
         </p>
       )}
+      {film.radar && <InfoNote text={STREAMING_ATTRIBUTION} />}
       <p className="media-dialog-actions">
         {film.canAdd && !added && (
           <button type="button" className="media-chip" onClick={add} disabled={adding}>

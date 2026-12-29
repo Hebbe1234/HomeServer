@@ -48,7 +48,7 @@ for (const shape of SHAPES) {
       await page.route("**/admin/ideas", (route) => route.fulfill({ json: { ideas } }));
       await page.route("**/admin/ideas/1/approve", (route) => {
         ideas = ideas.map((i) => (i.number === 1 ? { ...i, origin: "owner", status: "ready" } : i));
-        return route.fulfill({ json: { number: 1, action: "approve", labels: [], state: "open", board_synced: true } });
+        return route.fulfill({ json: { number: 1, action: "approve", labels: [], state: "open", board_synced: true, audit_id: 1 } });
       });
       await page.route("**/admin/undo", (route) => {
         ideas = ideas.map((i) => (i.number === 1 ? { ...i, origin: "agent", status: "inbox" } : i));

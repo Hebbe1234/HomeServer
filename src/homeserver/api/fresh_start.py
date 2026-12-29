@@ -43,13 +43,15 @@ def fresh_start_body(view: OfferView | None) -> dict[str, Any]:
 
 @router.get("")
 def read_fresh_start(
-    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+    request: Request, repo: Annotated[Repository, Depends(get_repo)], preview: bool = False
 ) -> dict[str, Any]:
-    """Today's fresh-start offer for a lapsed goal or rhythm, or `{"offer": null}`."""
+    """Today's fresh-start offer for a lapsed goal or rhythm, or `{"offer": null}`.
+    With `preview` nothing is stored, and a not yet stored offer has a null id."""
     settings: Settings = request.app.state.settings
     clock: Clock = request.app.state.clock
-    view = current_offer(repo, settings, clock)
-    repo.session.commit()
+    view = current_offer(repo, settings, clock, store=not preview)
+    if not preview:
+        repo.session.commit()
     return fresh_start_body(view)
 
 

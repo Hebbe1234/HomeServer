@@ -99,9 +99,10 @@ describe("TasteLedger", () => {
   it("is hidden with no data yet or when the hub fails", async () => {
     current = { themes: [], recent: [], refreshed_at: null };
     install();
-    const { container } = render(<TasteLedger />);
+    const { container, unmount } = render(<TasteLedger />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
+    unmount(); // copies on screen share one request: only a fresh one asks again
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
     const second = render(<TasteLedger />);
     await waitFor(() => expect(fetch).toHaveBeenCalled());

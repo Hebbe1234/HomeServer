@@ -1,6 +1,7 @@
 import { formatMoney, type Budget, type BudgetAccount } from "../../api/budget";
+import { usePageArea } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { useBudget } from "./useBudgetPage";
+import { isEmptyBudget, useBudget } from "./useBudgetPage";
 
 interface Data {
   accounts: BudgetAccount[];
@@ -41,14 +42,19 @@ const dataOf = (budget: Budget | null): Data | null => (budget ? { accounts: bud
 
 export default defineSection<Data>({
   use: () => {
-    const data = dataOf(useBudget());
-    return { data, relevant: data !== null && data.accounts.length > 0, showWhenAlways: true };
+    const budget = useBudget();
+    // Its own page also says that there are none.
+    const own = usePageArea() === "ynab" && budget !== null && !isEmptyBudget(budget);
+    const data = dataOf(budget);
+    return { data, relevant: data !== null && (own || data.accounts.length > 0), showWhenAlways: true };
   },
   Mini: ({ data }) => (
     <section className="mini-section" aria-label="Accounts">
       <h2 className="mini-title">Accounts</h2>
       <p className="mini-line">{formatMoney(totalOf(data.accounts), data.currency)} in total</p>
-      <p className="mini-line">{data.accounts.length} accounts</p>
+      <p className="mini-line">
+        {data.accounts.length} {data.accounts.length === 1 ? "account" : "accounts"}
+      </p>
     </section>
   ),
   Medium: Accounts,

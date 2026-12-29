@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { deletePage, movePage, type LayoutDoc, type PageEntry } from "../sections/layout";
-import { pageHref } from "../sections/pages";
+import { canHaveButton, pageHref } from "../sections/pages";
 import { columnsWith, itemsIn, type ColumnSpec } from "./model";
 import type { SectionMeta } from "../sections/types";
 
@@ -14,18 +14,13 @@ export interface PageActions {
 }
 
 /** The switch and order of a page's button on the home page. */
-export function ButtonTools({
+function ButtonTools({
   doc,
   page,
-  named = false,
-  order = true,
   actions,
 }: {
   doc: LayoutDoc;
   page: PageEntry;
-  /** Say which page in the switch's name, where several share a list. */
-  named?: boolean;
-  order?: boolean;
   actions: PageActions;
 }) {
   // Moving a page reorders the DOM, which can blur the arrow that was pressed.
@@ -40,34 +35,31 @@ export function ButtonTools({
         <input
           type="checkbox"
           checked={page.button}
-          aria-label={named ? `Button on the home page for ${page.label}` : undefined}
           onChange={(e) => actions.button(page, e.target.checked)}
         />{" "}
         Button on the home page
       </label>
-      {order && (
-        <div className="arr-actions">
-          {([-1, 1] as const).map((delta) => {
-            const end = movePage(doc, page.id, delta) === doc;
-            return (
-              // Not `disabled` at the ends: that would drop keyboard focus.
-              <button
-                key={delta}
-                type="button"
-                className="adm-btn arr-btn"
-                aria-disabled={end}
-                onClick={(e) => {
-                  if (end) return;
-                  pressed.current = e.currentTarget;
-                  actions.move(page, delta);
-                }}
-              >
-                {delta < 0 ? "Move button left" : "Move button right"}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div className="arr-actions">
+        {([-1, 1] as const).map((delta) => {
+          const end = movePage(doc, page.id, delta) === doc;
+          return (
+            // Not `disabled` at the ends: that would drop keyboard focus.
+            <button
+              key={delta}
+              type="button"
+              className="adm-btn arr-btn"
+              aria-disabled={end}
+              onClick={(e) => {
+                if (end) return;
+                pressed.current = e.currentTarget;
+                actions.move(page, delta);
+              }}
+            >
+              {delta < 0 ? "Move button left" : "Move button right"}
+            </button>
+          );
+        })}
+      </div>
     </>
   );
 }
@@ -144,7 +136,7 @@ export function PageTools({
           <a className="adm-btn arr-btn" href={page ? pageHref(page.id) : "#/"}>
             Open page
           </a>
-          {page && <ButtonTools doc={doc} page={page} actions={actions} />}
+          {page && canHaveButton(page.id) && <ButtonTools doc={doc} page={page} actions={actions} />}
           {page?.custom && <Rename key={page.label} page={page} actions={actions} />}
           {resettable && asking !== "reset" && (
             <button type="button" className="adm-btn arr-btn" onClick={() => setAsking("reset")}>

@@ -1,19 +1,17 @@
 import { useState } from "react";
 
-import { answerMoot, type MootAnswer } from "../api/moot";
-import { useMoot } from "../hooks/useMoot";
+import { answerMoot, type Moot, type MootAnswer } from "../api/moot";
 
 /**
  * One card in the evening triage: a task the hub thinks the world has already finished, with the
- * reason. Close completes it, Keep leaves it for good. Renders nothing when there is no suggestion.
+ * reason. Close completes it, Keep leaves it for good. `onAnswered` asks the hub for the next one.
  */
-export function MootCard() {
-  const { moot, refetch } = useMoot();
+export function MootCard({ moot, onAnswered }: { moot: Moot; onAnswered: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [answered, setAnswered] = useState<number | null>(null);
 
-  if (!moot || moot.id === answered) return null;
+  if (moot.id === answered) return null;
 
   const answer = (choice: MootAnswer) => {
     setBusy(true);
@@ -22,7 +20,7 @@ export function MootCard() {
       () => {
         setBusy(false);
         setAnswered(moot.id);
-        refetch();
+        onAnswered();
       },
       (e: unknown) => {
         setBusy(false);

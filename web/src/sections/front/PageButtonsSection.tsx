@@ -2,7 +2,7 @@ import { Fragment } from "react";
 
 import { emptyForGuest, useLayoutContext } from "../../hooks/useLayout";
 import { useSectionGuest } from "../PageData";
-import { pageHref } from "../pages";
+import { canHaveButton, pageHref } from "../pages";
 import { defineSection, type ViewProps } from "../types";
 
 interface PageLink {
@@ -52,7 +52,9 @@ export default defineSection<PageLink[]>({
   use: () => {
     const { doc, catalog } = useLayoutContext();
     const { guestOn } = useSectionGuest();
-    const links = doc.pages.filter((p) => p.button && !(guestOn && emptyForGuest(doc, catalog, p)));
+    const links = doc.pages.filter(
+      (p) => p.button && canHaveButton(p.id) && !(guestOn && emptyForGuest(doc, catalog, p)),
+    );
     return { data: links, relevant: links.length > 0 };
   },
   Mini,

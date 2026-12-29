@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { ContrarianPick, ContrarianVerdict } from "../api/contrarian";
 
@@ -35,6 +35,7 @@ export function ContrarianCard({ pick, onVerdict }: Props) {
   const [answered, setAnswered] = useState<ContrarianVerdict | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const heading = useId();
   if (pick === null) return null;
   const verdict = answered ?? pick.verdict;
 
@@ -54,8 +55,8 @@ export function ContrarianCard({ pick, onVerdict }: Props) {
   };
 
   return (
-    <section className="lib-section contrarian" aria-labelledby="contrarian-title">
-      <h2 id="contrarian-title">Contrarian pick</h2>
+    <section className="lib-section contrarian" aria-labelledby={heading}>
+      <h2 id={heading}>Contrarian pick</h2>
       <div className="contrarian-body">
         {pick.poster_path ? (
           <img

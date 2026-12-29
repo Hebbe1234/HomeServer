@@ -96,6 +96,11 @@ describe("the goals section", () => {
     expect(screen.getByText("Behind: Read the whole shelf of unread classics this year")).toBeInTheDocument();
   });
 
+  it("says when the goals were last fetched", async () => {
+    await show("full", () => json([goal()]));
+    expect(await screen.findByText("Updated under a minute ago")).toBeInTheDocument();
+  });
+
   it("draws nothing without goals", async () => {
     await show("full", () => json([]));
     expect(document.body.textContent).toBe("");

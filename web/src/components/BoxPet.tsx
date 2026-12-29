@@ -1,5 +1,4 @@
 import type { Accessory, BoxPetData, PetMood } from "../api/boxPet";
-import { useBoxPet } from "../hooks/useBoxPet";
 
 const BODY: Record<PetMood, string> = {
   happy: "#e9b872",
@@ -193,14 +192,4 @@ export function BoxPetCard({ pet }: { pet: BoxPetData | null }) {
       </div>
     </section>
   );
-}
-
-/** Fetches the pet and shows the compact version (Day screen). */
-export function BoxPetSlot() {
-  return <BoxPetCompact pet={useBoxPet()} />;
-}
-
-/** Fetches the pet and shows the large card (Hub page). */
-export function BoxPetHubCard() {
-  return <BoxPetCard pet={useBoxPet()} />;
 }

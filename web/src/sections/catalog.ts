@@ -1,4 +1,12 @@
 /** Every section the app has, in default order. Only names and loaders: the views are lazy chunks. */
+import { accessCatalog } from "./access/catalog";
+import { adminCatalog } from "./admin/catalog";
+import { backlogCatalog } from "./backlog/catalog";
+import { inboxCatalog } from "./inbox/catalog";
+import { awayCatalog } from "./away/catalog";
+import { engineCatalog } from "./engine/catalog";
+import { mealsCatalog } from "./meals/catalog";
+import { shippedCatalog } from "./shipped/catalog";
 import { devCatalog } from "./dev/catalog";
 import { forecastCatalog } from "./forecast/catalog";
 import { frontCatalog } from "./front/catalog";
@@ -23,6 +31,8 @@ import { upkeepCatalog } from "./upkeep/catalog";
 import { ynabCatalog } from "./ynab/catalog";
 import { whatsOnCatalog } from "./whatson/catalog";
 
+import { mediaCatalog } from "./media/catalog";
+
 export const catalog: SectionMeta[] = [
   ...frontCatalog,
   ...homeCatalog,
@@ -46,4 +56,13 @@ export const catalog: SectionMeta[] = [
   ...editionCatalog,
   ...triageCatalog,
   ...personCatalog,
+  ...adminCatalog,
+  ...inboxCatalog,
+  ...backlogCatalog,
+  ...accessCatalog,
+  ...mediaCatalog,
+  ...engineCatalog,
+  ...mealsCatalog,
+  ...shippedCatalog,
+  ...awayCatalog,
 ];

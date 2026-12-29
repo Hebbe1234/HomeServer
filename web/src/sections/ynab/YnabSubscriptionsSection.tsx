@@ -1,15 +1,30 @@
 import { formatMoney } from "../../api/budget";
-import { fetchSubscriptions, type Subscriptions } from "../../api/subscriptions";
+import { fetchSubscriptions, type SubscriptionItem, type Subscriptions } from "../../api/subscriptions";
 import { formatDayMonth } from "../../format";
 import { usePolled } from "../../hooks/usePolled";
+import { usePageArea } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { useBudget } from "./useBudgetPage";
+import { isEmptyBudget, useBudget } from "./useBudgetPage";
 
 const SUBSCRIPTIONS_POLL_MS = 60 * 60_000;
 
 interface Data {
   subs: Subscriptions;
   currency: string | null;
+}
+
+/** The hub's price_changed means any change, so the direction is read from the amounts. */
+function direction(i: SubscriptionItem): "up" | "down" | null {
+  if (!i.price_changed || i.previous_amount === null || i.amount === i.previous_amount) return null;
+  return Math.abs(i.amount) > Math.abs(i.previous_amount) ? "up" : "down";
+}
+
+function priceLine(items: SubscriptionItem[]): string | null {
+  const changed = items.filter((i) => i.price_changed);
+  if (changed.length === 0) return null;
+  const way = (d: "up" | "down") => changed.every((i) => direction(i) === d);
+  const word = way("up") ? "went up" : way("down") ? "went down" : "changed";
+  return changed.length === 1 ? `A price ${word}` : `${changed.length} prices ${word}`;
 }
 
 function SubscriptionList({ data: { subs, currency } }: ViewProps<Data>) {
@@ -30,8 +45,11 @@ function SubscriptionList({ data: { subs, currency } }: ViewProps<Data>) {
                 <span className="ynab-row">
                   <span>
                     {i.payee}
-                    {i.price_changed && i.previous_amount !== null && (
-                      <span className="ynab-badge"> price up from {money(i.previous_amount)}</span>
+                    {direction(i) !== null && i.previous_amount !== null && (
+                      <span className="ynab-badge">
+                        {" "}
+                        price {direction(i)} from {money(i.previous_amount)}
+                      </span>
                     )}
                   </span>
                   <span className="ynab-amount">{money(i.amount)}</span>
@@ -57,8 +75,11 @@ export default defineSection<Data>({
   use: () => {
     const subs = usePolled(fetchSubscriptions, SUBSCRIPTIONS_POLL_MS);
     // The amounts are in the budget's currency; the shared request costs nothing extra.
-    const currency = useBudget()?.currency ?? null;
-    return { data: subs ? { subs, currency } : null, relevant: subs !== null && subs.items.length > 0, showWhenAlways: true };
+    const budget = useBudget();
+    // Its own page also says that none were found.
+    const own = usePageArea() === "ynab" && budget !== null && !isEmptyBudget(budget);
+    const currency = budget?.currency ?? null;
+    return { data: subs ? { subs, currency } : null, relevant: subs !== null && (own || subs.items.length > 0), showWhenAlways: true };
   },
   Mini: ({ data: { subs, currency } }) => (
     <section className="mini-section" aria-label="Subscriptions">
@@ -66,7 +87,7 @@ export default defineSection<Data>({
       <p className="mini-line">
         {subs.items.length} found, {formatMoney(subs.monthly_total, currency)} / month
       </p>
-      {subs.items.some((i) => i.price_changed) && <p className="mini-line">A price went up</p>}
+      {priceLine(subs.items) && <p className="mini-line">{priceLine(subs.items)}</p>}
     </section>
   ),
   Medium: SubscriptionList,

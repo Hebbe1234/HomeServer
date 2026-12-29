@@ -1,23 +1,23 @@
 import { addWish } from "../../api/coolingOff";
 import { WishAdd } from "../../components/WishAdd";
 import { defineSection } from "../types";
-
-/** Only adds wishes; the lists that show them load on their own pages. */
-const nothingToReload = () => {};
+import { useWishCopies } from "../wishCopies";
 
 function Mini() {
+  const added = useWishCopies();
   return (
     <section className="mini-section" aria-label="Add a wish">
       <h2 className="mini-title">Add a wish</h2>
-      <WishAdd add={addWish} onAdded={nothingToReload} />
+      <WishAdd add={addWish} onAdded={added} />
     </section>
   );
 }
 
 function Card() {
+  const added = useWishCopies();
   return (
     <section className="wish" aria-label="Add a wish">
-      <WishAdd add={addWish} onAdded={nothingToReload} />
+      <WishAdd add={addWish} onAdded={added} />
     </section>
   );
 }

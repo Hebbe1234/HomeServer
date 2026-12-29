@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PageData, useDay } from "../PageData";
+import { PageData, PreviewContext, useDay } from "../PageData";
 import { SectionHost } from "../SectionHost";
 import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, settle, today } from "../testHub";
 import type { View } from "../types";
@@ -49,6 +49,16 @@ describe.each(VIEWS)("standing orders %s", (view) => {
     fakeHub({ "/standing-orders": body({ groups: [], not_armed: 2 }) });
     await show("standing-orders", view);
     expect(screen.getByRole("link", { name: "2 promises are not armed" })).toHaveAttribute("href", "#/s/standing-orders");
+  });
+
+  it.each([
+    ["a guest", GUEST_ON],
+    ["a screen not yet known to be the owner's", () => new Promise<Response>(() => {})],
+  ])("gives %s the line without a link", async (_who, guest) => {
+    fakeHub({ "/guest-mode": guest, "/standing-orders": body({ groups: [], not_armed: 1 }) });
+    await show("standing-orders", view);
+    expect(screen.getByText("1 promise is not armed")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("is not relevant when all are armed", async () => {
@@ -443,5 +453,44 @@ describe.each(VIEWS)("source notes %s", (view) => {
     fakeHub({ "/today": body({ ...today(), sources: { gcal: src(true), todoist: src(true), weather: src(true) } }) });
     await show("source-notes", view, true);
     expect(screen.getByText("Nothing right now")).toBeInTheDocument();
+  });
+});
+
+describe("fresh start in a preview", () => {
+  const preview = { offer: { id: null, kind: "goal", name: "Run", message: "Restart 'Run' at half the old target?" } };
+
+  it("asks without storing the offer, and still shows it", async () => {
+    const hub = fakeHub({ "/fresh-start": body(preview) });
+    await renderWith(
+      frontCatalog,
+      <PreviewContext.Provider value>
+        <PageData needsToday={false}>
+          <SectionHost meta={meta("fresh-start")} view="medium" always={false} />
+        </PageData>
+      </PreviewContext.Provider>,
+    );
+    expect(screen.getByText("Restart 'Run' at half the old target?")).toBeInTheDocument();
+    const asked = hub.mock.calls.map(([url]) => url).filter((url) => url.startsWith("/fresh-start"));
+    expect(asked).toEqual(["/fresh-start?preview=true"]);
+  });
+
+  it("stores it as before outside a preview", async () => {
+    const hub = fakeHub({ "/fresh-start": body(OFFER) });
+    await show("fresh-start", "medium");
+    expect(hub.mock.calls.map(([url]) => url).filter((url) => url.startsWith("/fresh-start"))).toEqual(["/fresh-start"]);
+  });
+});
+
+describe("page buttons and the Person page", () => {
+  it("does not draw a saved button that could only lead home", async () => {
+    const doc = docOf({});
+    doc.pages = [
+      { id: "home", label: "Today & home", button: true, custom: false },
+      { id: "person", label: "Person", button: true, custom: false },
+    ];
+    fakeHub({ "/ui/layout": hubDoc(doc) });
+    await show("page-buttons", "medium");
+    expect(screen.getByRole("link", { name: "Today & home" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Person" })).toBeNull();
   });
 });

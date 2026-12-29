@@ -99,7 +99,7 @@ export function useRoute(): Route {
   const route = parseRoute(hash);
   const [prev, setPrev] = useState(route);
   // Keep a stable object while the route is unchanged.
-  if (prev.kind !== route.kind || ((prev.kind === "source" || prev.kind === "topic" || prev.kind === "section") && route.kind === prev.kind && prev.id !== route.id) || (prev.kind === "person" && route.kind === "person" && prev.name !== route.name)) {
+  if (prev.kind !== route.kind || ((prev.kind === "source" || prev.kind === "topic" || prev.kind === "section") && route.kind === prev.kind && prev.id !== route.id) || (prev.kind === "media" && route.kind === "media" && prev.view !== route.view) || (prev.kind === "person" && route.kind === "person" && prev.name !== route.name)) {
     setPrev(route);
     return route;
   }

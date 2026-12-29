@@ -206,3 +206,33 @@ describe("What's on badge", () => {
     expect(screen.queryByRole("link", { name: "What's on" })).toBeNull();
   });
 });
+
+describe("film night on What's on", () => {
+  const night = {
+    cinema_on_watchlist: [
+      { title: "Dune", year: 2026, source: "cinema", seen: false, venue: "Kino", start: "2026-11-27T19:00:00+01:00", url: null },
+    ],
+    shelf_on_watchlist: [],
+    shelf_other: [],
+    as_of: "2026-11-26T06:00:00Z",
+    stale: false,
+  };
+
+  it("is drawn in the full view above the chips", async () => {
+    fakeHub({ "/whats-on": () => json({ events: EVENTS, as_of: null, stale: false }), "/film-night": () => json(night) });
+    vi.setSystemTime(NOW);
+    await showRaw("full");
+    await settle();
+    const card = screen.getByRole("region", { name: "Film night" });
+    expect(card).toHaveTextContent("Dune is at Kino Friday");
+    const chips = screen.getByRole("group", { name: "Filter by kind" });
+    expect(card.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("one thing on", () => {
+  it("is not called 1 things", async () => {
+    await show({ events: [EVENTS[0]!] }, "mini");
+    expect(screen.getByText("1 thing on in the next 7 days")).toBeInTheDocument();
+  });
+});

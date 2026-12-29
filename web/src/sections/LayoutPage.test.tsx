@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Fold } from "../components/Fold";
 import { resetCardEvents } from "../hooks/useCardEvents";
+import { resetGuestMemory } from "../hooks/useGuest";
 import { LayoutPage, SingleSection } from "./LayoutPage";
 import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, settle, today } from "./testHub";
 import { useTodayData } from "./PageData";
@@ -70,10 +72,14 @@ describe("a page a guest would find empty", () => {
   };
   const secret = [fake("a", { private: true, area: null })];
 
-  it("is not found while guest mode is on, title and all", async () => {
+  const WORDS = "Nothing to show while guest mode is on. You can turn it off on the home page.";
+
+  it("says why it is empty while guest mode is on, without its title", async () => {
     fakeHub({ "/ui/layout": mine(), "/guest-mode": () => json({ active: true, reason: null, until: null }) });
     await renderWith(secret, <LayoutPage id="c-mine" />);
-    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByText(WORDS)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Today$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.queryByText("Gift ideas")).toBeNull();
   });
 
@@ -121,7 +127,34 @@ describe("SingleSection", () => {
     fakeHub({ "/guest-mode": () => json({ active: true, reason: "manual", until: null }) });
     const catalog = [fake("a", { private: true })];
     const { container } = await renderWith(catalog, <SingleSection id="a" />);
+    expect(screen.getByText("Nothing to show while guest mode is on. You can turn it off on the home page.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Today$/ })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/Label a|a full/);
     expect(catalog[0]?.load).not.toHaveBeenCalled();
+    cleanup();
+    resetGuestMemory(); // else the answer above is still known
+    fakeHub({ "/guest-mode": () => new Promise<Response>(() => {}) });
+    await renderWith(catalog, <SingleSection id="a" />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    cleanup();
+    fakeHub({ "/guest-mode": () => json({ active: true, reason: "manual", until: null }) });
+    await renderWith([fake("b")], <SingleSection id="b" />);
+    expect(screen.getByText("b full")).toBeInTheDocument();
+  });
+});
+
+describe("folds", () => {
+  const folded = () => fake("a", {}, { Full: () => <Fold title="Panel">inside</Fold> });
+
+  it("start open on #/x/<id>, where the section is the page", async () => {
+    fakeHub();
+    await renderWith([folded()], <SingleSection id="a" />);
+    expect(screen.getByRole("group")).toHaveAttribute("open");
+  });
+
+  it("stay closed on a normal page", async () => {
+    fakeHub();
+    await renderWith([folded()], <LayoutPage id="home" />);
+    expect(screen.getByRole("group")).not.toHaveAttribute("open");
   });
 });

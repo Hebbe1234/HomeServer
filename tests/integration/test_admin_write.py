@@ -336,6 +336,31 @@ def test_edit_title_body_and_flags(database_url: str, engine: Engine) -> None:
 
 
 @respx.mock
+def test_edit_reply_carries_the_audit_id_and_undo_restores_labels_only(
+    database_url: str, engine: Engine
+) -> None:
+    client = _client(database_url)
+    get = _mock_get(5, ["idea", "needs-human"])
+    put = _mock_put(5)
+    patch = respx.patch(f"{ISSUES}/5").mock(return_value=httpx.Response(200, json=_issue(5, [])))
+    edit = client.patch(
+        "/admin/ideas/5",
+        headers=HEADERS,
+        json={"title": "T", "epic": True, "needs_human": False},
+    )
+    audit_id = edit.json()["audit_id"]
+    assert isinstance(audit_id, int)
+    get.mock(return_value=httpx.Response(200, json=_issue(5, ["idea", "epic"])))
+    r = client.post("/admin/undo", headers=HEADERS, json={"audit_id": audit_id})
+    assert r.status_code == 200
+    assert (r.json()["action"], r.json()["undone_audit_id"]) == ("edit", audit_id)
+    assert json.loads(put.calls.last.request.content)["labels"] == ["idea", "needs-human"]
+    # the audit row keeps no title, so the new one stays
+    assert patch.call_count == 1
+    assert [a[0] for a in _audit_rows(engine)] == ["edit", "undo"]
+
+
+@respx.mock
 def test_edit_requires_a_change(database_url: str) -> None:
     assert (
         _client(database_url).patch("/admin/ideas/5", headers=HEADERS, json={}).status_code == 422

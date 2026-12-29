@@ -1,13 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
-import {
-  answerPruning,
-  fetchPruning,
-  type PruningReview as Review,
-  type PruningRow,
-  type Verdict,
-} from "../api/pruning";
+import { answerPruning, type PruningRow, type Verdict } from "../api/pruning";
+import { once } from "../sections/admin/panelStore";
+import { pruningStatus, pruningStore, pruningTitle } from "../sections/admin/panelData";
 
 const VERDICTS: Verdict[] = ["keep", "mute", "retire"];
 
@@ -19,33 +15,18 @@ function usage(r: PruningRow): string {
 
 /** Admin section "Pruning review": one row per source and screen with one-tap keep / mute / retire. */
 export default function PruningReview() {
-  const [data, setData] = useState<Review | null>(null);
+  const data = pruningStore.useData(); // not available (old hub, or no admin rights): stays hidden
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const c = new AbortController();
-    fetchPruning(c.signal).then(setData, () => {
-      // Not available (old hub, or no admin rights): the section just stays hidden.
-    });
-    return () => c.abort();
-  }, []);
 
   if (!data || data.rows.length === 0) return null;
 
   async function answer(row: PruningRow, verdict: Verdict) {
     try {
       await answerPruning(row, verdict);
-      setData(
-        (d) =>
-          d && {
-            ...d,
-            rows: d.rows.map((r) =>
-              r.kind === row.kind && r.name === row.name
-                ? { ...r, answer: verdict }
-                : r,
-            ),
-          },
-      );
+      pruningStore.change((d) => ({
+        ...d,
+        rows: d.rows.map((r) => (r.kind === row.kind && r.name === row.name ? { ...r, answer: verdict } : r)),
+      }));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save the answer");
@@ -54,8 +35,8 @@ export default function PruningReview() {
 
   return (
     <Fold
-      title={`Pruning review${data.snapshot.due ? " (due)" : ""}`}
-      status={`${data.rows.length} to review`}
+      title={pruningTitle(data)}
+      status={pruningStatus(data)}
       attention={data.snapshot.due}
     >
       <section className="adm-dead" aria-label="Pruning review">
@@ -83,7 +64,7 @@ export default function PruningReview() {
                     type="button"
                     aria-pressed={r.answer === v}
                     aria-label={`${v} ${r.name}`}
-                    onClick={() => void answer(r, v)}
+                    onClick={() => void once(`pruning:${r.kind}:${r.name}:${v}`, () => answer(r, v))}
                   >
                     {v}
                   </button>

@@ -7,7 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { gapsCatalog } from "./catalog";
-import { GapsNotice } from "./GapsNotice";
+import { GapsNotice } from "../notices";
 
 function hours(state: "complete" | "missing"): ("complete" | "missing")[] {
   return Array.from({ length: 24 }, () => state);
@@ -146,5 +146,15 @@ describe("the data completeness section", () => {
     const { container } = await show();
     const ids = [...container.querySelectorAll("[id]")].map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("a mini with many sources behind", () => {
+  it("names two and counts the rest, and says one day", async () => {
+    const source = (name: string) => ({ ...GAPS.sources[0]!, source: name });
+    serve({ days: 1, sources: [source("a"), source("b"), source("c"), source("d")] });
+    await show("mini");
+    expect(screen.getByText("4 sources over 1 day")).toBeInTheDocument();
+    expect(screen.getByText("Missing days in 4: a, b +2 more")).toBeInTheDocument();
   });
 });

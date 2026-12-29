@@ -5,6 +5,7 @@ import { isoDate } from "../../format";
 import { useWishes } from "../../hooks/useWishes";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
+import { useWishCopies } from "../wishCopies";
 
 interface Data {
   wishes: Wishes;
@@ -20,7 +21,8 @@ export default defineSection<Data>({
   use: () => {
     const now = useSectionNow();
     const { wishes, refresh } = useWishes();
-    return { data: wishes ? { wishes, now, refresh } : null, relevant: wishes !== null };
+    const changed = useWishCopies(refresh);
+    return { data: wishes ? { wishes, now, refresh: changed } : null, relevant: wishes !== null };
   },
   Mini: ({ data: { wishes } }) => (
     <section className="mini-section" aria-label="Cooling-off drawer">

@@ -69,3 +69,6 @@ export function stars(rating: number): string {
   const whole = Math.floor(rating);
   return "★".repeat(whole) + (rating - whole >= 0.5 ? "½" : "");
 }
+
+/** The hub holds data from today to this many days ahead. */
+export const MAX_DAY_OFFSET = 13;

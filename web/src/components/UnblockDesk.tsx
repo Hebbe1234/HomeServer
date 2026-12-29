@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
 import { markUnblockDone } from "../api/admin";
-import { fetchUnblock, type TinkerBlock, type Unblock } from "../api/unblock";
+import type { TinkerBlock } from "../api/unblock";
+import { unblockStatus, unblockStore } from "../sections/admin/panelData";
+import { once, useRefused } from "../sections/admin/panelStore";
 
 const ISSUES_URL = "https://github.com/Hebbe1234/HomeServer/issues";
 
@@ -16,42 +18,36 @@ function tinkerLine(block: TinkerBlock): string {
 
 /** Admin section "Unblock desk": the few things only the owner can do, best first. Hidden when empty. */
 export default function UnblockDesk() {
-  const [desk, setDesk] = useState<Unblock | null>(null);
+  const desk = unblockStore.useData(); // not available (old hub): the section stays hidden
   const [confirming, setConfirming] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback((signal?: AbortSignal) => {
-    fetchUnblock(signal).then(setDesk, () => {
-      // Not available (old hub): the section stays hidden.
-    });
-  }, []);
-
-  useEffect(() => {
-    const c = new AbortController();
-    load(c.signal);
-    return () => c.abort();
-  }, [load]);
+  const [refused, setRefused] = useState<unknown>(null);
+  useRefused(refused);
 
   const done = (number: number) => {
-    setBusy(true);
-    setError(null);
-    markUnblockDone(number).then(
-      () => {
-        setBusy(false);
-        setConfirming(null);
-        load();
-      },
-      (e: unknown) => {
-        setBusy(false);
-        setError(e instanceof Error ? e.message : "Could not mark it done");
-      },
-    );
+    void once(`unblock:${number}`, () => {
+      setBusy(true);
+      setError(null);
+      return markUnblockDone(number).then(
+        () => {
+          setBusy(false);
+          setConfirming(null);
+          void unblockStore.refresh().catch(() => {});
+        },
+        (e: unknown) => {
+          setBusy(false);
+          setError(e instanceof Error ? e.message : "Could not mark it done");
+          setRefused(e);
+        },
+      );
+    });
   };
 
   if (!desk || desk.items.length === 0) return null;
   return (
-    <Fold title="Unblock desk" status={`${desk.items.length} waiting on you`} attention>
+    <Fold title="Unblock desk" status={unblockStatus(desk)} attention>
       <section className="adm-dead unblock-desk" aria-label="Unblock desk">
         <p>{desk.total}</p>
         {desk.tinker_block && <p className="adm-sub">{tinkerLine(desk.tinker_block)}</p>}

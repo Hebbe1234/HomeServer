@@ -45,7 +45,7 @@ interface Pick extends MarkRef {
   kind: StoredItem["kind"];
 }
 
-function picks(items: StoredItem[]): Pick[] {
+export function picks(items: StoredItem[]): Pick[] {
   return items.flatMap((i) => {
     const whole = { id: i.id, season: null, name: i.title, size_bytes: i.size_bytes, kind: i.kind };
     if (i.marked) return [whole];
@@ -69,7 +69,7 @@ function Bar({ bytes, max, kind }: { bytes: number; max: number; kind: StoredIte
   );
 }
 
-function Disk({ storage }: { storage: MediaStorage }) {
+export function Disk({ storage }: { storage: MediaStorage }) {
   const { disk, movies_bytes: movies, series_bytes: series } = storage;
   const parts = [
     { id: "movie", label: "Movies", bytes: movies },
@@ -258,7 +258,7 @@ function Outcome({ result }: { result: DeleteResult }) {
 
 /** How much each film and series takes on the server, biggest first; mark titles to delete them. */
 export function StorageView() {
-  const { loaded, failed, storage, reload, markLocally } = useMediaStorage();
+  const { loaded, failed, storage, reload, markLocally, saving } = useMediaStorage();
   const [result, setResult] = useState<DeleteResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -285,7 +285,7 @@ export function StorageView() {
     setProblem(null);
     setResult(null);
     markLocally(ref, on);
-    setMarked(ref, on).catch(() => {
+    saving(setMarked(ref, on)).catch(() => {
       setProblem("Could not save that mark.");
       reload();
     });
@@ -293,7 +293,7 @@ export function StorageView() {
   const remove = (refs: MarkRef[]) => {
     setProblem(null);
     setResult(null);
-    return deleteMarked(refs).then(
+    return saving(deleteMarked(refs)).then(
       (r) => {
         setResult(r);
         reload();

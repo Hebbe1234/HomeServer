@@ -1,6 +1,5 @@
 /** What the Arrange page shows, worked out from the arrangement. Everything here is pure. */
 import type { AreaId, LayoutDoc, PageEntry, Placement } from "../sections/layout";
-import { BUILTIN_PAGES } from "../sections/pages";
 import type { SectionMeta } from "../sections/types";
 
 export interface ColumnSpec {
@@ -20,19 +19,11 @@ export interface Item {
 /** How a column is named in the DOM. */
 export const columnKey = (area: AreaId | null): string => area ?? "none";
 
-function movable(page: PageEntry): boolean {
-  return page.custom || BUILTIN_PAGES.some((p) => p.id === page.id && p.movable);
-}
-
-export function pageColumns(doc: LayoutDoc): PageEntry[] {
-  return doc.pages.filter(movable);
-}
-
 export function columnsOf(doc: LayoutDoc): ColumnSpec[] {
   return [
     { area: "front:side", label: "Home: sidebar" },
     { area: "front:main", label: "Home: main" },
-    ...pageColumns(doc).map((page) => ({ area: page.id, label: page.label, page })),
+    ...doc.pages.map((page) => ({ area: page.id, label: page.label, page })),
     { area: null, label: "Not shown" },
   ];
 }

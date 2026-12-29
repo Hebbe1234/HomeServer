@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { stubGuestOff } from "./guestOff";
+
 const SHAPES = [
   { name: "phone-portrait", width: 390, height: 844 },
   { name: "ipad-air", width: 1180, height: 820 },
@@ -14,6 +16,7 @@ for (const shape of SHAPES) {
 
     test("the Exposure section lists reads per client and flags a jump", async ({ page, browserName }) => {
       await page.clock.setFixedTime(NOW);
+      await stubGuestOff(page);
       await page.route("**/auth/tokens", (route) => route.fulfill({ json: { tokens: [] } }));
       await page.route("**/auth/sessions", (route) => route.fulfill({ json: { sessions: [] } }));
       await page.route("**/auth/feed", (route) =>

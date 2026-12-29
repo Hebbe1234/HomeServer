@@ -3,7 +3,7 @@ import { FreshStartCard } from "../../components/FreshStartCard";
 import { FRESH_START_POLL_MS } from "../../hooks/useFreshStart";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useAnswered } from "../answered";
-import { useDay } from "../PageData";
+import { useDay, useInPreview } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
 import { cut } from "../text";
 
@@ -16,6 +16,7 @@ interface Data {
 
 /** Wrapped, so that "no offer" differs from "no answer yet". */
 const load = (signal: AbortSignal) => fetchFreshStart(signal).then((offer) => ({ offer }));
+const loadPreview = (signal: AbortSignal) => fetchFreshStart(signal, true).then((offer) => ({ offer }));
 
 function Mini({ data }: ViewProps<Data>) {
   if (!data.offer) return null;
@@ -36,7 +37,8 @@ function Card({ data }: ViewProps<Data>) {
 export default defineSection<Data>({
   use: () => {
     const { offset } = useDay();
-    const { value, refetch } = usePolledWithRefetch(load, FRESH_START_POLL_MS);
+    const preview = useInPreview(); // looking at a preview must not record the offer
+    const { value, refetch } = usePolledWithRefetch(preview ? loadPreview : load, FRESH_START_POLL_MS);
     const [answered, answer] = useAnswered("fresh-start"); // every copy goes at once
     const act = async (id: number, action: FreshStartAction) => {
       await postFreshStart(id, action);

@@ -2,7 +2,7 @@
 // (src/homeserver/api/layout.py).
 
 import type { LayoutDoc } from "../sections/layout";
-import { AdminError, getAdminToken } from "./admin";
+import { AdminError, getAdminToken, rejected } from "./admin";
 
 export interface HubLayout {
   /** null: nothing is saved. */
@@ -89,7 +89,7 @@ async function write(path: string, method: string, body: unknown): Promise<HubLa
     signal: limit(),
   });
   if (response.ok) return read(response);
-  if (response.status === 401) throw new AdminError("rejected-token", "The hub rejected the admin token");
+  if (response.status === 401) throw rejected(token);
   if (response.status === 404) throw new AdminError("disabled", "Admin is not enabled on the hub");
   let detail = `the hub answered HTTP ${response.status}`;
   try {

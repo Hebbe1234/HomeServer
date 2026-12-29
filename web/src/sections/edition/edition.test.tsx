@@ -6,7 +6,7 @@ import { showSections } from "../showSections";
 import { calls, fakeHub, json } from "../testHub";
 import type { View } from "../types";
 import { editionCatalog } from "./catalog";
-import { EditionNotice } from "./EditionNotice";
+import { EditionNotice } from "../notices";
 
 const EDITION: Edition = {
   date: "2026-12-05",

@@ -1,3 +1,4 @@
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -220,4 +221,23 @@ async def test_mcp_tool_reads_without_storing(app: FastAPI, session: Session) ->
     assert empty.structured_content == {"offer": None}
     assert full.structured_content is not None
     assert full.structured_content["offer"]["name"] == "Run twice a week"
+    assert Repository(session).list_fresh_start_offers() == []
+
+
+async def test_preview_does_not_store_the_offer(
+    app: FastAPI, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lapsed_goal(session)
+    commits: list[str] = []  # who committed; the auth log shares this session in tests
+
+    def commit() -> None:
+        commits.append(sys._getframe(1).f_code.co_filename)
+
+    monkeypatch.setattr(session, "commit", commit)
+    res = await call(app, "GET", "/fresh-start?preview=true")
+    assert res.status_code == 200
+    assert res.json()["offer"]["name"] == "Run twice a week"
+    assert res.json()["offer"]["id"] is None
+    assert [name for name in commits if name.endswith("fresh_start.py")] == []
+    assert not session.new and not session.dirty
     assert Repository(session).list_fresh_start_offers() == []

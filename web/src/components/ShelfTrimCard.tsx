@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { ShelfTrim, TrimCandidate, TrimDecision } from "../api/shelfTrim";
 
 interface Props {
   trim: ShelfTrim | null;
   onDecide: (key: string, decision: TrimDecision, confirm: boolean) => Promise<void>;
+  /** List only the first few; the total still counts them all. */
+  limit?: number | undefined;
 }
 
 /** "Leaving soon": the titles worth removing, each with Keep, Remove (asks first) and Remind. */
-export function ShelfTrimCard({ trim, onDecide }: Props) {
+export function ShelfTrimCard({ trim, onDecide, limit }: Props) {
+  const heading = useId();
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,8 +37,8 @@ export function ShelfTrimCard({ trim, onDecide }: Props) {
   };
 
   return (
-    <section className="lib-section shelf-trim" aria-labelledby="shelf-trim-title">
-      <h2 id="shelf-trim-title">Leaving soon</h2>
+    <section className="lib-section shelf-trim" aria-labelledby={heading}>
+      <h2 id={heading}>Leaving soon</h2>
       <p className="shelf-trim-total">{total.toFixed(1)} GB could be freed</p>
       {failed && (
         <p className="failure" role="alert">
@@ -43,7 +46,7 @@ export function ShelfTrimCard({ trim, onDecide }: Props) {
         </p>
       )}
       <ul className="lib-list">
-        {open.map((c) => (
+        {open.slice(0, limit).map((c) => (
           <li key={c.key} className="lib-item">
             <h3 className="lib-item-title">{c.title}</h3>
             <p>{c.reason}</p>

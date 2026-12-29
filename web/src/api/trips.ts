@@ -62,7 +62,12 @@ function send(method: string, body?: unknown): RequestInit {
   };
 }
 
-export const fetchTrips = (signal?: AbortSignal) => call<Trip[]>("/trips", { signal });
+const TIMEOUT_MS = 15_000;
+
+export const fetchTrips = (signal?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  return call<Trip[]>("/trips", { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+};
 export const fetchTrip = (id: number, signal?: AbortSignal) => call<TripDetail>(`/trips/${id}`, { signal });
 export const fetchTripWeather = (id: number, signal?: AbortSignal) =>
   call<TripWeather>(`/trips/${id}/weather`, { signal });

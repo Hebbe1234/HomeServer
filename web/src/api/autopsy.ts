@@ -1,5 +1,5 @@
 // Mirrors the hub's GET /autopsy (src/homeserver/api/autopsy.py); needs the admin token.
-import { getAdminToken } from "./admin";
+import { getAdminToken, rejected } from "./admin";
 
 export type AutopsyLabel = "keep" | "unused" | "too_early";
 
@@ -29,6 +29,7 @@ export async function fetchAutopsy(signal?: AbortSignal): Promise<AutopsyEpic[]>
     headers: { "X-Admin-Token": token },
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
+  if (response.status === 401) throw rejected(token);
   if (!response.ok) throw new Error(`the hub answered HTTP ${response.status}`);
   const body = (await response.json()) as { verdicts?: AutopsyEpic[] };
   if (!Array.isArray(body.verdicts)) throw new Error("unexpected autopsy answer");

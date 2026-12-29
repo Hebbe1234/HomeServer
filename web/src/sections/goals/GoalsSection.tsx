@@ -1,9 +1,9 @@
-import { fetchGoals, type GoalProgress, type GoalStatus } from "../../api/goals";
+import { formatAge } from "../../age";
+import type { GoalProgress, GoalStatus } from "../../api/goals";
 import { usePolled } from "../../hooks/usePolled";
+import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { setBehindCount } from "./badge";
-
-const GOALS_POLL_MS = 10 * 60_000;
+import { goalsRequest, GOALS_POLL_MS } from "./request";
 
 const STATUS_WORD: Record<GoalStatus, string> = {
   ahead: "ahead",
@@ -48,16 +48,19 @@ function progressText(goal: GoalProgress): string {
   return `${num(goal.progress)} of ${num(goal.target)}${unit}`;
 }
 
-// Module-level so that usePolled's load stays the same function between renders.
-async function loadGoals(signal: AbortSignal): Promise<GoalProgress[]> {
-  const goals = await fetchGoals(signal);
-  if (!signal.aborted) setBehindCount(goals.filter((g) => g.status === "behind").length);
-  return goals;
+interface Data {
+  goals: GoalProgress[];
+  /** When they were fetched (ISO). */
+  at: string;
 }
 
-function Full({ data }: ViewProps<GoalProgress[]>) {
+const load = () => goalsRequest.load().then((goals): Data => ({ goals, at: new Date().toISOString() }));
+
+function Full({ data: { goals: data, at } }: ViewProps<Data>) {
+  const now = useSectionNow();
   return (
     <>
+      <p className="source-updated">Updated {formatAge(at, now)} ago</p>
       {data.some((g) => g.stale) && (
         <p className="source-stale" role="status">
           This data is out of date.
@@ -72,7 +75,7 @@ function Full({ data }: ViewProps<GoalProgress[]>) {
   );
 }
 
-function Mini({ data }: ViewProps<GoalProgress[]>) {
+function Mini({ data: { goals: data } }: ViewProps<Data>) {
   const behind = data.filter((g) => g.status === "behind");
   return (
     <section className="mini-section" aria-label="Goals">
@@ -85,10 +88,10 @@ function Mini({ data }: ViewProps<GoalProgress[]>) {
   );
 }
 
-export default defineSection<GoalProgress[]>({
+export default defineSection<Data>({
   use: () => {
-    const goals = usePolled(loadGoals, GOALS_POLL_MS);
-    return { data: goals, relevant: goals !== null && goals.length > 0 };
+    const data = usePolled(load, GOALS_POLL_MS);
+    return { data, relevant: data !== null && data.goals.length > 0 };
   },
   Mini,
   Medium: Full,

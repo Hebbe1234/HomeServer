@@ -4,9 +4,7 @@ import { WishAdd } from "../../components/WishAdd";
 import { useAdminInbox } from "../../hooks/useAdminInbox";
 import { ACCESS_HREF, ADMIN_HREF, BACKLOG_HREF, INBOX_HREF } from "../../route";
 import { defineSection } from "../types";
-
-/** Only adds wishes; the lists that show them load on their own pages. */
-const nothingToReload = () => {};
+import { useWishCopies } from "../wishCopies";
 
 function Mini() {
   // Here and not in use(): the card of the other views asks for the count itself.
@@ -23,9 +21,10 @@ function Mini() {
 }
 
 function Card() {
+  const added = useWishCopies();
   return (
     <AdminLink>
-      <WishAdd add={addWish} onAdded={nothingToReload} />
+      <WishAdd add={addWish} onAdded={added} />
     </AdminLink>
   );
 }

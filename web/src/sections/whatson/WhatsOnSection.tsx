@@ -1,11 +1,14 @@
 import { useState } from "react";
 
 import { formatAge } from "../../age";
-import { fetchWhatsOn, type WhatsOn, type WhatsOnEvent } from "../../api/whatsOn";
+import type { WhatsOn, WhatsOnEvent } from "../../api/whatsOn";
+import { FilmNightCard } from "../../components/FilmNightCard";
 import { formatDate, isoDate } from "../../format";
+import { useFilmNight } from "../../hooks/useFilmNight";
 import { usePolled } from "../../hooks/usePolled";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
+import { whatsOnRequest, WHATS_ON_POLL_MS } from "./request";
 import {
   buildComingUp,
   buildLayout,
@@ -181,15 +184,13 @@ function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date }) {
   );
 }
 
-const POLL_MS = 30 * 60_000; // programmes change slowly
-
-// Module-level so that usePolled's load stays the same function between renders.
-function loadWhatsOn(signal: AbortSignal): Promise<WhatsOn> {
-  return fetchWhatsOn(signal);
+/** Polls for itself, so only the full view asks for film night ideas. */
+function FilmNightNote({ now }: { now: Date }) {
+  return <FilmNightCard filmNight={useFilmNight()} now={now} />;
 }
 
 /** The next seven days, grouped by day, with kind chips, then later shows. */
-function Full({ data }: ViewProps<WhatsOn>) {
+function Events({ data, filmNight }: { data: WhatsOn; filmNight?: boolean }) {
   const now = useSectionNow();
   return (
     <>
@@ -199,9 +200,18 @@ function Full({ data }: ViewProps<WhatsOn>) {
           This data is out of date.
         </p>
       )}
+      {filmNight && <FilmNightNote now={now} />}
       <WhatsOnView events={data.events} now={now} />
     </>
   );
+}
+
+function Medium({ data }: ViewProps<WhatsOn>) {
+  return <Events data={data} />;
+}
+
+function Full({ data }: ViewProps<WhatsOn>) {
+  return <Events data={data} filmNight />;
 }
 
 function Mini({ data }: ViewProps<WhatsOn>) {
@@ -213,7 +223,7 @@ function Mini({ data }: ViewProps<WhatsOn>) {
   return (
     <section className="mini-section" aria-label="What's on">
       <h2 className="mini-title">What's on</h2>
-      <p className="mini-line">{count === 0 ? "Nothing on in the next 7 days" : `${count} things on in the next 7 days`}</p>
+      <p className="mini-line">{count === 0 ? "Nothing on in the next 7 days" : `${count} ${count === 1 ? "thing" : "things"} on in the next 7 days`}</p>
       {first && (
         <p className="mini-line">
           Next: {first.title}
@@ -227,10 +237,10 @@ function Mini({ data }: ViewProps<WhatsOn>) {
 
 export default defineSection<WhatsOn>({
   use: () => {
-    const data = usePolled(loadWhatsOn, POLL_MS);
+    const data = usePolled(whatsOnRequest.load, WHATS_ON_POLL_MS);
     return { data, relevant: data !== null && data.events.length > 0 };
   },
   Mini,
-  Medium: Full,
+  Medium,
   Full,
 });

@@ -28,6 +28,18 @@ export function readHidden(storage: Store | null = defaultStore()): Set<string> 
   }
 }
 
+const listeners = new Set<() => void>();
+
+/** Told after every change of the choice, here or in another tab. */
+export function subscribeHidden(listener: () => void): () => void {
+  listeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
 export function setHidden(key: string, hidden: boolean, storage: Store | null = defaultStore()): void {
   const next = readHidden(storage);
   if (hidden) next.add(key);
@@ -37,6 +49,7 @@ export function setHidden(key: string, hidden: boolean, storage: Store | null = 
   } catch {
     // Private mode or full storage: the choice just does not stick.
   }
+  listeners.forEach((tell) => tell());
 }
 
 /** The briefing without the groups the user switched off. */

@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
-import { confirmFact, fetchFacts, type Fact, type Facts } from "../api/facts";
+import { confirmFact, type Fact } from "../api/facts";
 import { ADMIN_HREF } from "../route";
+import { factsStatus, factsStore } from "../sections/admin/panelData";
+import { once } from "../sections/admin/panelStore";
+import { markHandled } from "../sections/upkeep/handled";
 
 /** Where the fact lives: its settings for env facts, the table or module otherwise. */
 export function factWhere(f: Fact): string {
@@ -13,37 +16,30 @@ export function factWhere(f: Fact): string {
 
 /** Admin section "What the hub believes": every assumption, where it lives, when it was last confirmed. */
 export default function FactsLedger() {
-  const [data, setData] = useState<Facts | null>(null);
+  const data = factsStore.useData(); // not available (old hub): the section just stays hidden
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    const c = new AbortController();
-    fetchFacts(c.signal).then(setData, () => {
-      // Not available (old hub): the section just stays hidden.
-    });
-    return () => c.abort();
-  }, []);
   const confirm = (key: string) => {
-    setBusy(key);
-    setFailed(null);
-    confirmFact(key)
-      .then(() => fetchFacts())
-      .then(setData, () => setFailed(key))
-      .finally(() => setBusy(null));
+    void once(`facts:${key}`, () => {
+      setBusy(key);
+      setFailed(null);
+      return confirmFact(key)
+        .then(() => {
+          markHandled(`facts:${key}`); // "Still true?" drops it at once
+          return factsStore.refresh();
+        })
+        .catch(() => setFailed(key))
+        .finally(() => setBusy(null));
+    });
   };
   if (!data) return null;
   return (
     <Fold
       title={"What the hub believes"}
-      status={
-        data.due_count > 0
-          ? `${data.due_count} due for a check`
-          : "all confirmed"
-      }
+      status={factsStatus(data)}
       attention={data.due_count > 0}
     >
       <section
-        id="facts"
         className="adm-facts"
         aria-label="What the hub believes"
       >

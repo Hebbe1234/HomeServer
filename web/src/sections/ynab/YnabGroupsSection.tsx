@@ -1,4 +1,5 @@
 import { formatMoney, type Budget, type BudgetCategory, type BudgetGroup } from "../../api/budget";
+import { some } from "../home/text";
 import { defineSection, type ViewProps } from "../types";
 import { useBudget } from "./useBudgetPage";
 
@@ -56,8 +57,13 @@ export default defineSection<Data>({
     return (
       <section className="mini-section" aria-label="Budget groups">
         <h2 className="mini-title">Budget groups</h2>
-        <p className="mini-line">{data.groups.length} groups</p>
-        <p className="mini-line">{over.length === 0 ? "Nothing overspent" : `${over.length} overspent: ${over.map((c) => c.name).join(", ")}`}</p>
+        <p className="mini-line">
+          {data.groups.length} {data.groups.length === 1 ? "group" : "groups"}
+        </p>
+        <p className="mini-line">{over.length === 0 ? "Nothing overspent" :  `${over.length} overspent: ${some(
+                over.map((c) => c.name),
+                2,
+              )}`}</p>
       </section>
     );
   },

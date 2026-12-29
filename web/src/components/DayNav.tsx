@@ -1,4 +1,4 @@
-export const MAX_DAY_OFFSET = 13; // the hub holds data from today to +13 days
+import { MAX_DAY_OFFSET } from "../format";
 
 interface Props {
   offset: number;
