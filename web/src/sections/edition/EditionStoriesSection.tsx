@@ -1,7 +1,7 @@
-import { type EditionItem, type EditionStory, saveToReadLaterHref } from "../api/edition";
-import { SourcePage } from "../components/SourcePage";
-import { useEdition } from "../hooks/useEdition";
-import { useNow } from "../hooks/useNow";
+import { type Edition, type EditionItem, type EditionStory, saveToReadLaterHref } from "../../api/edition";
+import { usePolled } from "../../hooks/usePolled";
+import { defineSection, type ViewProps } from "../types";
+import { EDITION_POLL_MS, editionRequest } from "./useEditionPage";
 
 function SaveLink({ item }: { item: EditionItem }) {
   return (
@@ -23,7 +23,7 @@ function Story({ story }: { story: EditionStory }) {
   const others = story.items.filter((item) => item !== lead && item.title !== story.headline);
   return (
     <li className="edition-story">
-      <h2 className="edition-headline">
+      <h3 className="edition-headline">
         {lead ? (
           <a href={lead.link} target="_blank" rel="noopener noreferrer">
             {story.headline}
@@ -31,7 +31,7 @@ function Story({ story }: { story: EditionStory }) {
         ) : (
           story.headline
         )}
-      </h2>
+      </h3>
       <p className="edition-outlets">
         {story.outlets.join(", ")} {lead && <SaveLink item={lead} />}
       </p>
@@ -52,27 +52,37 @@ function Story({ story }: { story: EditionStory }) {
 }
 
 /** Today's Edition: a short, finite list of stories that ends with the closing line. */
-export default function EditionPage() {
-  const now = useNow();
-  const { loaded, failed, edition } = useEdition();
+function Full({ data }: ViewProps<Edition>) {
   return (
-    <SourcePage
-      label={edition?.title ?? "The Edition"}
-      now={now}
-      error={failed}
-      empty={loaded && !failed && edition === null}
-      emptyText="No edition today. It is off, or not built yet (06:30)."
-    >
-      {edition && (
-        <>
-          <ol className="edition-list">
-            {edition.stories.map((story) => (
-              <Story key={story.headline} story={story} />
-            ))}
-          </ol>
-          <p className="edition-closing">{edition.closing}</p>
-        </>
-      )}
-    </SourcePage>
+    <>
+      <h2 className="edition-title">{data.title}</h2>
+      <ol className="edition-list">
+        {data.stories.map((story) => (
+          <Story key={story.headline} story={story} />
+        ))}
+      </ol>
+      <p className="edition-closing">{data.closing}</p>
+    </>
   );
 }
+
+function Mini({ data }: ViewProps<Edition>) {
+  const first = data.stories[0];
+  return (
+    <section className="mini-section" aria-label="The Edition">
+      <h2 className="mini-title">{data.title}</h2>
+      <p className="mini-line">{data.stories.length === 1 ? "1 story" : `${data.stories.length} stories`}</p>
+      {first && <p className="mini-line">{first.headline}</p>}
+    </section>
+  );
+}
+
+export default defineSection<Edition>({
+  use: () => {
+    const edition = usePolled(editionRequest, EDITION_POLL_MS)?.edition ?? null;
+    return { data: edition, relevant: edition !== null && edition.stories.length > 0 };
+  },
+  Mini,
+  Medium: Full,
+  Full,
+});

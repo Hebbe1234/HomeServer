@@ -42,11 +42,11 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
   fixed("admin", "Admin", ADMIN_HREF),
   fixed("backlog", "Backlog", BACKLOG_HREF),
   fixed("access", "Access", ACCESS_HREF),
-  fixed("triage", "Triage", TRIAGE_HREF),
+  { ...fixed("triage", "Triage", TRIAGE_HREF), movable: true },
   fixed("inbox", "Inbox", INBOX_HREF),
   fixed("away", "Night shift", AWAY_HREF),
   fixed("away-details", "While you were away", AWAY_DETAILS_HREF),
-  fixed("edition", "Edition", EDITION_HREF),
+  { ...fixed("edition", "Edition", EDITION_HREF), movable: true },
   fixed("meals", "Meals", MEALS_HREF),
   fixed("shipped", "Shipped", SHIPPED_HREF),
   fixed("engine", "Engine room", ENGINE_HREF),
@@ -60,9 +60,11 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
   { ...source("trips", "Trips"), movable: true },
   { ...source("notes", "Notes"), movable: true },
   { ...source("gaps", "Data completeness"), movable: true },
-  source("standing-orders", "Standing orders"),
+  { ...source("standing-orders", "Standing orders"), movable: true },
   { ...source("library", "Library"), movable: true },
-  source("storygraph", "Books"),
+  { ...source("storygraph", "Books"), movable: true },
+  // The Person page has no address of its own: #/p/<name>.
+  { ...fixed("person", "Person", "#/"), movable: true },
 ];
 
 export function pageHref(id: string): string {

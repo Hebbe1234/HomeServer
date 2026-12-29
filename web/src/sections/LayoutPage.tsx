@@ -22,7 +22,7 @@ function Unreached() {
 }
 
 /** A page that is nothing but its arrangement: title, back link and sections. */
-export function LayoutPage({ id, notice }: { id: string; notice?: ReactNode }) {
+export function LayoutPage({ id, notice, title }: { id: string; notice?: ReactNode; title?: string }) {
   const { doc, settled, source } = useLayoutContext();
   const needsToday = useNeedsToday([id]);
   const page = doc.pages.find((p) => p.id === id);
@@ -33,13 +33,13 @@ export function LayoutPage({ id, notice }: { id: string; notice?: ReactNode }) {
   }
   return (
     <PageData key={id} needsToday={needsToday}>
-      <Arranged page={page} notice={notice} />
+      <Arranged page={page} notice={notice} title={title} />
     </PageData>
   );
 }
 
 /** Its title says what is on it, so a guest is not shown that of a page with nothing for them. */
-function Arranged({ page, notice }: { page: PageEntry; notice: ReactNode }) {
+function Arranged({ page, notice, title }: { page: PageEntry; notice: ReactNode; title?: string }) {
   const { doc, catalog } = useLayoutContext();
   const { known, guestOn } = useSectionGuest();
   if (guestOn && emptyForGuest(doc, catalog, page)) {
@@ -49,7 +49,7 @@ function Arranged({ page, notice }: { page: PageEntry; notice: ReactNode }) {
     <div className="source-page">
       <header className="source-head">
         <BackLink />
-        <h1 className="source-title">{page.label}</h1>
+        <h1 className="source-title">{title ?? page.label}</h1>
       </header>
       {notice}
       <Area area={page.id} foldable />
