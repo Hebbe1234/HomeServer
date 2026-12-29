@@ -8,7 +8,7 @@ import { viewFor, type AreaId, type Placement } from "./layout";
 import { SectionHost } from "./SectionHost";
 import type { SectionMeta } from "./types";
 
-/** How many sections of an area load without waiting to be scrolled near. */
+/** How many sections of an area load without waiting to be scrolled near. A foldable area never waits. */
 const EAGER = 6;
 
 interface Entry {
@@ -64,7 +64,8 @@ export function Area({ area, foldable = false }: { area: AreaId; foldable?: bool
           view={view}
           always={entry.placement.always}
           folded={candidates.includes(entry) && !budget.show(entry.meta.id)}
-          defer={index >= EAGER}
+          // The note budget must see every section, or "More" would change while scrolling.
+          defer={!foldable && index >= EAGER}
           onState={report}
         />
       ))}

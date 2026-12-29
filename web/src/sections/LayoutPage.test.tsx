@@ -1,9 +1,9 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetCardEvents } from "../hooks/useCardEvents";
 import { LayoutPage, SingleSection } from "./LayoutPage";
-import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, today } from "./testHub";
+import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, settle, today } from "./testHub";
 import { useTodayData } from "./PageData";
 
 afterEach(() => {
@@ -27,6 +27,19 @@ describe("LayoutPage", () => {
     await renderWith([fake("b", { today: true }, { use: useDated })], <LayoutPage id="home" />);
     expect(screen.getByText(`${today().date} full`)).toBeInTheDocument();
     expect(calls(hub, "/today")).toBe(1);
+  });
+
+  it("folds rarely used sections behind More", async () => {
+    fakeHub({
+      "/ui-engagement": () =>
+        json({ window_days: 30, min_views: 5, grace_days: 14, cards: [], dead: [], retired: [], collapse_enabled: true, note_budget: 1 }),
+    });
+    await renderWith([fake("a", { folds: true }), fake("b", { folds: true })], <LayoutPage id="home" />);
+    expect(screen.getByText("a full")).toBeInTheDocument();
+    expect(screen.queryByText("b full")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More (1)" }));
+    await settle();
+    expect(screen.getByText("b full")).toBeInTheDocument();
   });
 
   it("shows a page the owner made", async () => {

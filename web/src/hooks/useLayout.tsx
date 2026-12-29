@@ -28,6 +28,9 @@ interface LayoutValue extends UseLayout {
   settled: boolean;
 }
 
+/** An undo that changed nothing; unlike a failed write it leaves what is queued behind it alone. */
+const NOTHING_TO_UNDO = "Nothing to undo";
+
 const LayoutContext = createContext<LayoutValue | null>(null);
 const ActionsContext = createContext<LayoutActions | null>(null);
 
@@ -111,7 +114,8 @@ export function LayoutProvider({ catalog, children }: { catalog: SectionMeta[]; 
           }
           apply(await send());
         } catch (error) {
-          if (failures.current === failedBefore) {
+          const nothingToUndo = error instanceof Error && error.message === NOTHING_TO_UNDO;
+          if (failures.current === failedBefore && !nothingToUndo) {
             if (error instanceof LayoutConflictError) await fetchLayout().then(apply, () => {});
             failures.current += 1;
             setDraft(null); // back to the last saved document
@@ -146,7 +150,7 @@ export function LayoutProvider({ catalog, children }: { catalog: SectionMeta[]; 
       },
       undo: () =>
         enqueue(() => {
-          if (version.current === null) return Promise.reject(new Error("Nothing to undo"));
+          if (version.current === null) return Promise.reject(new Error(NOTHING_TO_UNDO));
           return undoLayout(version.current);
         }),
     }),

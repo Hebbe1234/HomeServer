@@ -19,6 +19,8 @@ import type { AnySection, SectionMeta, View } from "./types";
 
 /** How far below the screen a waiting section starts to load. */
 const NEAR = "800px";
+/** How long a failed section waits before it tries again by itself. */
+const RETRY_MS = 5 * 60_000;
 
 export type ReportState = (id: string, present: boolean, urgent: boolean) => void;
 
@@ -79,7 +81,9 @@ function bodyFor(module: AnySection): ComponentType<BodyProps> {
 
     if (folded || (!present && !always)) return null;
     const Drawn = view === "mini" ? module.Mini : view === "medium" ? module.Medium : module.Full;
-    const content = present ? (
+    // Drawn, but still not "present": the note budget sees only what is due.
+    const drawn = present || (always && state.showWhenAlways === true && state.data !== null);
+    const content = drawn ? (
       <Drawn data={state.data} always={always} />
     ) : (
       <section className="mini-section">
@@ -112,12 +116,31 @@ function lazyBody(meta: SectionMeta): LazyExoticComponent<ComponentType<BodyProp
 
 class SectionBoundary extends Component<{ meta: SectionMeta; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
+  private timer: ReturnType<typeof setTimeout> | undefined;
   static getDerivedStateFromError() {
     return { failed: true };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(`Section ${this.props.meta.id} failed`, error, info.componentStack);
+    // Screens stay open for days: try again later, or when someone comes back to the page.
+    this.stopWaiting();
+    this.timer = setTimeout(this.retry, RETRY_MS);
+    document.addEventListener("visibilitychange", this.onVisible);
   }
+  componentWillUnmount() {
+    this.stopWaiting();
+  }
+  private stopWaiting() {
+    clearTimeout(this.timer);
+    document.removeEventListener("visibilitychange", this.onVisible);
+  }
+  private retry = () => {
+    this.stopWaiting();
+    this.setState({ failed: false }); // mounts the children afresh
+  };
+  private onVisible = () => {
+    if (document.visibilityState === "visible") this.retry();
+  };
   render() {
     if (!this.state.failed) return this.props.children;
     const { id, label } = this.props.meta;
@@ -131,14 +154,20 @@ class SectionBoundary extends Component<{ meta: SectionMeta; children: ReactNode
   }
 }
 
-function Loaded({ waiting, ...props }: BodyProps & { waiting: ReactNode }) {
-  // Held for this mount: a failed load must not be retried on every redraw.
+function Attempt({ waiting, ...props }: BodyProps & { waiting: ReactNode }) {
+  // Held for this attempt: a failed load must not be retried on every redraw.
   const [Body] = useState(() => lazyBody(props.meta));
   return (
+    <Suspense fallback={waiting}>
+      <Body {...props} />
+    </Suspense>
+  );
+}
+
+function Loaded(props: BodyProps & { waiting: ReactNode }) {
+  return (
     <SectionBoundary meta={props.meta}>
-      <Suspense fallback={waiting}>
-        <Body {...props} />
-      </Suspense>
+      <Attempt {...props} />
     </SectionBoundary>
   );
 }

@@ -1,8 +1,9 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetCardEvents } from "../hooks/useCardEvents";
+import { LayoutProvider } from "../hooks/useLayout";
 import { Area } from "./Area";
 import { PageData, useSectionGuest, useTodayData } from "./PageData";
 import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, settle, today } from "./testHub";
@@ -253,6 +254,66 @@ describe("Area", () => {
     await settle();
     expect(screen.getByText("g full")).toBeInTheDocument();
     expect(container.querySelector(".section-placeholder")).toBeNull();
+  });
+
+  it("loads every section of a foldable area at once", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const catalog = ["a", "b", "c", "d", "e", "f", "g"].map((id) => fake(id, { folds: true }));
+    fakeHub();
+    const { container } = await renderWith(catalog, page("home", true));
+    expect(screen.getByText("g full")).toBeInTheDocument();
+    expect(container.querySelector(".section-placeholder")).toBeNull();
+  });
+
+  /** Fake timers: renders, and lets `ms` pass with the loads and retries in it. */
+  const pass = (ms = 1000) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("lets a failed section try again after five minutes, and not before", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let broken = true;
+    const Full = vi.fn(() => {
+      if (broken) throw new Error("boom");
+      return <p>a is back</p>;
+    });
+    const catalog = [fake("a", {}, { Full })];
+    fakeHub();
+    render(<LayoutProvider catalog={catalog}>{page("home")}</LayoutProvider>);
+    await pass();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not show Label a.");
+    const tries = Full.mock.calls.length;
+    await pass(4 * 60_000);
+    expect(Full.mock.calls.length).toBe(tries);
+    await pass(60_000);
+    expect(Full.mock.calls.length).toBeGreaterThan(tries);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    broken = false;
+    await pass(5 * 60_000);
+    expect(screen.getByText("a is back")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tries a failed load again when the page becomes visible", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const meta = fake("a");
+    const load = meta.load;
+    meta.load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockImplementation(load);
+    fakeHub();
+    render(<LayoutProvider catalog={[meta]}>{page("home")}</LayoutProvider>);
+    await pass();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(meta.load).toHaveBeenCalledTimes(1);
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await pass();
+    expect(screen.getByText("a full")).toBeInTheDocument();
+    expect(meta.load).toHaveBeenCalledTimes(2);
   });
 
   it("skips sections this build does not know, and survives an odd area name", async () => {

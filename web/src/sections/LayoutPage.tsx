@@ -20,7 +20,7 @@ export function LayoutPage({ id }: { id: string }) {
           <BackLink />
           <h1 className="source-title">{page.label}</h1>
         </header>
-        <Area area={id} />
+        <Area area={id} foldable />
       </div>
     </PageData>
   );

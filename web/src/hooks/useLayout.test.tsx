@@ -188,6 +188,72 @@ describe("useLayout", () => {
     });
   });
 
+  it("an undo with nothing to undo does not drop the save behind it", async () => {
+    const hub = fakeHub({
+      "/ui/layout": hubDoc(ab, 1),
+      "POST /admin/layout/undo": () => json({ detail: "Nothing to undo" }, 409),
+      "PUT /admin/layout": () => answer(ba, 2),
+    });
+    const { result } = hook();
+    await settle();
+    await act(async () => {
+      const undone = expect(result.current.undo()).rejects.toThrow("Nothing to undo");
+      await Promise.all([undone, result.current.save(ba)]);
+    });
+    expect(order(result.current.doc)).toBe("ba");
+    expect(hub.mock.calls.filter(([url]) => url === "/ui/layout")).toHaveLength(1);
+  });
+
+  it("the same when nothing was ever saved", async () => {
+    fakeHub({ "PUT /admin/layout": () => answer(ba, 1) });
+    const { result } = hook();
+    await settle();
+    await act(async () => {
+      const undone = expect(result.current.undo()).rejects.toThrow("Nothing to undo");
+      await Promise.all([undone, result.current.save(ba)]);
+    });
+    expect(order(result.current.doc)).toBe("ba");
+  });
+
+  it("saves again after a failed save", async () => {
+    let n = 0;
+    fakeHub({
+      "/ui/layout": hubDoc(ab, 1),
+      "PUT /admin/layout": () => (++n === 1 ? json({}, 500) : answer(onlyB, 2)),
+    });
+    const { result } = hook();
+    await settle();
+    await act(async () => {
+      await expect(result.current.save(ba)).rejects.toThrow();
+    });
+    await act(async () => result.current.save(onlyB));
+    expect(order(result.current.doc)).toBe("b");
+    expect(result.current.version).toBe(2);
+  });
+
+  it("drops a save made while a conflict reload is running, and takes the next one", async () => {
+    const get = held();
+    const put = held();
+    fakeHub({ "/ui/layout": get.handler, "PUT /admin/layout": put.handler });
+    const { result } = hook();
+    await get.give(answer(ab, 1));
+    const failed: string[] = [];
+    const note = (e: unknown) => void failed.push((e as Error).message);
+    act(() => void result.current.save(ba).catch(note));
+    await settle();
+    await put.give(json({ detail: "The layout has changed; reload it" }, 409));
+    act(() => void result.current.save(ba).catch(note));
+    await get.give(answer(onlyB, 7));
+    expect(failed).toEqual([expect.stringMatching(/changed/), expect.stringMatching(/earlier change/)]);
+    expect(put.bodies).toHaveLength(1);
+    expect(order(result.current.doc)).toBe("b");
+    act(() => void result.current.save(ab));
+    await settle();
+    await put.give(answer(ab, 8));
+    expect(put.bodies[1]?.base_version).toBe(7);
+    expect(result.current.version).toBe(8);
+  });
+
   it("rejects a save without an admin token and shows the saved document again", async () => {
     localStorage.removeItem("homeserver.adminToken");
     fakeHub({ "/ui/layout": hubDoc(ab, 1) });

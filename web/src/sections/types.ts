@@ -9,6 +9,8 @@ export interface SectionState<T> {
   data: T | null;
   relevant: boolean;
   urgent?: boolean;
+  /** Not due now, but there is something to show when the owner chose Always show. */
+  showWhenAlways?: boolean;
 }
 
 export interface ViewProps<T> {

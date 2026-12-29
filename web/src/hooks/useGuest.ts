@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fetchGuestMode } from "../api/guestMode";
 import { isPrivateCard } from "../sensitivity";
@@ -6,25 +6,25 @@ import { isPrivateCard } from "../sensitivity";
 export const GUEST_POLL_MS = 60_000;
 
 /**
- * Guest mode for the topic pages. Fails closed: guest is treated as ON until the hub answers, and
- * goes (back) ON when a request fails, so private cards never show on a guess. It re-checks every
+ * Polls guest mode: null until the hub answers and again after a failed request. It re-checks every
  * minute and when the page becomes visible again, so a calendar guest window that starts while a
- * page stays open takes effect.
+ * page stays open takes effect. The setter is for an answer got elsewhere (a toggle); it drops the
+ * request under way, whose older answer must not undo it.
  */
-export function useGuest(): { guestOn: boolean; shown: (id: string) => boolean } {
-  const [guestOn, setGuestOn] = useState(true);
+export function useGuestActive(): [boolean | null, (active: boolean) => void] {
+  const [active, setActive] = useState<boolean | null>(null);
+  const request = useRef<AbortController | null>(null);
   useEffect(() => {
-    let controller: AbortController | null = null;
     const run = () => {
-      controller?.abort();
+      request.current?.abort();
       const mine = new AbortController();
-      controller = mine;
+      request.current = mine;
       fetchGuestMode(mine.signal).then(
         (guest) => {
-          if (!mine.signal.aborted) setGuestOn(guest.active);
+          if (!mine.signal.aborted) setActive(guest.active);
         },
         () => {
-          if (!mine.signal.aborted) setGuestOn(true);
+          if (!mine.signal.aborted) setActive(null);
         },
       );
     };
@@ -37,8 +37,22 @@ export function useGuest(): { guestOn: boolean; shown: (id: string) => boolean }
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
-      controller?.abort();
+      request.current?.abort();
     };
   }, []);
+  const set = useCallback((value: boolean) => {
+    request.current?.abort();
+    setActive(value);
+  }, []);
+  return [active, set];
+}
+
+/**
+ * Guest mode for the topic pages. Fails closed: guest is treated as ON until the hub answers, and
+ * goes (back) ON when a request fails, so private cards never show on a guess.
+ */
+export function useGuest(): { guestOn: boolean; shown: (id: string) => boolean } {
+  const [active] = useGuestActive();
+  const guestOn = active ?? true;
   return { guestOn, shown: (id) => !(guestOn && isPrivateCard(id)) };
 }

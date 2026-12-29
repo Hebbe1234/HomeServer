@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { fetchGuestMode, setGuestMode } from "../api/guestMode";
+import { setGuestMode } from "../api/guestMode";
 import { MAX_DAY_OFFSET } from "../components/DayNav";
 import { addDays, isoDate } from "../format";
-import { GUEST_POLL_MS } from "../hooks/useGuest";
+import { useGuestActive } from "../hooks/useGuest";
 import { useNow } from "../hooks/useNow";
 import { useToday, type UseToday } from "../hooks/useToday";
 
@@ -42,44 +42,15 @@ function TodayPoller({ date, onAnswer }: { date: string | undefined; onAnswer: (
   return null;
 }
 
-/** Like useGuest, but also says whether the answer is known and can change it. */
-function useGuestPoll(onToggled: () => void): SectionGuest {
-  const [active, setActive] = useState<boolean | null>(null);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const run = () => {
-      request.current?.abort();
-      const mine = new AbortController();
-      request.current = mine;
-      fetchGuestMode(mine.signal).then(
-        (guest) => {
-          if (!mine.signal.aborted) setActive(guest.active);
-        },
-        () => {
-          if (!mine.signal.aborted) setActive(null);
-        },
-      );
-    };
-    run();
-    const timer = setInterval(run, GUEST_POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") run();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-      request.current?.abort();
-    };
-  }, []);
+/** The shared guest poll, saying whether the answer is known and able to change it. */
+function useGuestSwitch(onToggled: () => void): SectionGuest {
+  const [active, setActive] = useGuestActive();
   const toggle = useCallback(
     async (on: boolean) => {
-      const guest = await setGuestMode(on);
-      request.current?.abort(); // an answer from before the toggle must not undo it
-      setActive(guest.active);
+      setActive((await setGuestMode(on)).active);
       onToggled();
     },
-    [onToggled],
+    [setActive, onToggled],
   );
   return useMemo(() => ({ known: active !== null, guestOn: active ?? true, toggle }), [active, toggle]);
 }
@@ -106,7 +77,7 @@ export function PageData({ needsToday, children }: { needsToday: boolean; childr
     latestRefetch.current = refetch;
   }, [refetch]);
   const refetchNow = useCallback(() => latestRefetch.current(), []);
-  const guest = useGuestPoll(refetchNow);
+  const guest = useGuestSwitch(refetchNow);
   const day = useMemo(() => ({ offset, setOffset }), [offset, setOffset]);
 
   return (
