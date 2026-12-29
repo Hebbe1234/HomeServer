@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const NOW = new Date("2026-12-05T09:00:00Z");
 const FRESH = { available: true, as_of: "2026-12-05T08:30:00Z", stale: false };
@@ -30,6 +31,8 @@ const EDITION = {
     },
   ],
 };
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 test("Day card opens the Slow Saturday edition, which ends with the closing line", async ({ page }) => {
   await page.clock.setFixedTime(NOW);

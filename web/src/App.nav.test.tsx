@@ -6,10 +6,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DayItem, Today } from "./api/today";
 import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 const FRESH = { available: true, as_of: "2026-11-23T11:00:00Z", stale: false };
 const SOURCES = { weather: FRESH, todoist: FRESH, gcal: FRESH };
@@ -43,6 +44,7 @@ let completeStatus: number;
 let todayItems: DayItem[];
 let holdDates = false;
 
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 23, 12, 0, 0));
@@ -61,6 +63,7 @@ beforeEach(() => {
         return new Response("{}", { status: completeStatus });
       }
       requested.push(url);
+      if (url === "/guest-mode") return new Response(JSON.stringify({ active: false, reason: null, until: null }));
       if (url.startsWith("/weather/current"))
         return new Response(
           JSON.stringify({ temperature_c: 7.2, wind_kmh: 14, weather_code: 3, as_of: "2026-11-23T11:55:00Z", stale: false }),
@@ -106,7 +109,7 @@ describe("day navigation", () => {
       .setup({ advanceTimers: vi.advanceTimersByTime })
       .click(screen.getByRole("button", { name: "Next day" }));
     expect(await screen.findByText("Item on 2026-11-24")).toBeInTheDocument();
-    expect(requested.at(-1)).toBe("/today?date=2026-11-24");
+    expect(requested.filter((u) => u.startsWith("/today")).at(-1)).toBe("/today?date=2026-11-24");
     expect(screen.getByRole("button", { name: "Previous day" })).toBeEnabled();
   });
 
@@ -133,15 +136,15 @@ describe("day navigation", () => {
 
   it("changes day on a horizontal swipe, not on a vertical scroll or a small drag", async () => {
     await loaded();
-    const main = screen.getByRole("main", { name: "Timeline" });
+    const plan = screen.getByRole("region", { name: "Day plan" });
     const drag = (dx: number, dy: number) => {
-      fireEvent.pointerDown(main, {
+      fireEvent.pointerDown(plan, {
         pointerId: 1,
         clientX: 300,
         clientY: 300,
         pointerType: "touch",
       });
-      fireEvent.pointerUp(main, {
+      fireEvent.pointerUp(plan, {
         pointerId: 1,
         clientX: 300 + dx,
         clientY: 300 + dy,

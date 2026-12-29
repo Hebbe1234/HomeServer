@@ -1,8 +1,9 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetSession } from "../../api/awaySession";
-import App from "../../App";
+import { resetSession } from "./api/awaySession";
+import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 // Friday 2026-12-11, 10:00 local.
 const NOW = new Date(2026, 11, 11, 10, 0, 0);
@@ -22,6 +23,18 @@ const TODAY = {
 
 let almanacDays: number;
 let engagement: Record<string, unknown>;
+
+/** Without ratings the page order decides, so the tests below rank the cards. */
+const rated = (card: string, action_rate: number) => ({
+  card,
+  views: 20,
+  actions: 1,
+  action_rate,
+  first_seen: "2026-11-01",
+  protected: false,
+  dead: false,
+  retired: false,
+});
 
 function bodies(): Record<string, unknown> {
   return {
@@ -88,8 +101,8 @@ function bodies(): Record<string, unknown> {
 let requested: string[];
 let guestActive: boolean;
 
-// Load the lazy page before the tests: on a busy host the first load can outlast a findBy wait.
-beforeAll(() => import("./UpkeepTopic"));
+// Load the lazy sections before the tests: on a busy host the first load can outlast a findBy wait.
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -156,7 +169,7 @@ describe("Housekeeping topic page", () => {
   });
 
   it("keeps an admin date due within a week out of the More fold", async () => {
-    engagement = { ...engagement, note_budget: 1 };
+    engagement = { ...engagement, note_budget: 1, cards: [rated("graveyard", 0.9), rated("almanac", 0.1)] };
     almanacDays = 3;
     await open("#/t/upkeep");
     expect(await screen.findByRole("region", { name: "Coming admin dates" })).toBeInTheDocument();
@@ -164,11 +177,12 @@ describe("Housekeeping topic page", () => {
   });
 
   it("folds a date that is not due soon when the budget is tight", async () => {
-    engagement = { ...engagement, note_budget: 1 };
+    engagement = { ...engagement, note_budget: 1, cards: [rated("graveyard", 0.9), rated("almanac", 0.1)] };
     await open("#/t/upkeep");
-    // The re-entry card is urgent and takes the single place; the admin date folds away.
+    // The re-entry card is urgent; the single place goes to the better rated graveyard, so the admin date folds.
     await screen.findByRole("region", { name: "Before you go" });
-    expect(screen.queryByRole("region", { name: "Coming admin dates" })).toBeNull();
+    // The budget is applied once the engagement numbers have arrived.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Coming admin dates" })).toBeNull());
     expect(screen.getByRole("button", { name: /^More \(/ })).toBeInTheDocument();
   });
 

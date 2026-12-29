@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "../../App";
+import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 // Monday 2026-12-07, 12:00 local.
 const NOW = new Date(2026, 11, 7, 12, 0, 0);
@@ -48,8 +49,8 @@ const BODIES: Record<string, unknown> = {
 let requested: string[];
 let guestActive: boolean;
 
-// Load the lazy page before the tests: on a busy host the first load can outlast a findBy wait.
-beforeAll(() => import("./OutdoorsTopic"));
+// Load the lazy sections before the tests: on a busy host the first load can outlast a findBy wait.
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);

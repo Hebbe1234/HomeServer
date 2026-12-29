@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { SourceBadge } from "../src/api/sourceBadges";
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 // Same three screen shapes as day.spec.ts: phone portrait, the iPad Air and the Lenovo Tab M10 Plus.
 const SHAPES = [
@@ -39,6 +40,8 @@ async function open(page: Page, hash = "") {
   await page.route("**/sources/badges", (route) => route.fulfill({ json: BADGES }));
   await page.goto(`/${hash}`);
 }
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {

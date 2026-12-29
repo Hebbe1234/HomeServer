@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const NOW = new Date("2026-11-25T18:42:00Z");
 const FRESH = { available: true, as_of: "2026-11-25T18:30:00Z", stale: false };
@@ -20,6 +21,8 @@ const ANSWER = {
     { source: "library", total: 1, results: [{ ref: "loan:2", title: "Milk book", snippet: "<mark>Milk</mark> book", day: null, page: "library" }] },
   ],
 };
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of [
   { name: "phone-portrait", width: 390, height: 844 },

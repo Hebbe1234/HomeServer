@@ -211,6 +211,27 @@ describe("dev-history", () => {
     expect(container.querySelectorAll("polyline")).toHaveLength(4);
   });
 
+  it("full skips the total chart until two days carry a total", async () => {
+    const history = [day(27, { merged_total: null }), day(28, { merged_total: null }), day(29)];
+    fakeHub({ "/dev-activity": () => json(activity({ history })) });
+    const { container } = await show(["dev-history"], "full");
+    expect(await screen.findByRole("heading", { name: "Daily history" })).toBeInTheDocument();
+    expect(container.querySelectorAll("polyline")).toHaveLength(3);
+  });
+
+  it("full says it is collecting data with no history", async () => {
+    fakeHub({ "/dev-activity": () => json(activity({ history: [] })) });
+    const { container } = await show(["dev-history"], "full");
+    expect(await screen.findByText("Collecting data")).toBeInTheDocument();
+    expect(container.querySelector("svg")).toBeNull();
+  });
+
+  it("full names the running total chart with its period", async () => {
+    fakeHub({ "/dev-activity": () => json(activity()) });
+    await show(["dev-history"], "full");
+    expect(await screen.findByRole("img", { name: /merged.*total.*2026-12-22 to 2026-12-29/i })).toBeInTheDocument();
+  });
+
   it("asks the hub once when both dev sections are on the page", async () => {
     const hub = fakeHub({ "/dev-activity": () => json(activity()) });
     await renderWith(

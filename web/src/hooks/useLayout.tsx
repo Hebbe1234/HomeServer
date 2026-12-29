@@ -42,6 +42,15 @@ function readCopy(): LayoutDoc | null {
   }
 }
 
+/** What this device would draw before the hub has answered. */
+export function deviceLayout(catalog: SectionMeta[]): LayoutDoc {
+  try {
+    return mergeLayout(readCopy(), catalog);
+  } catch {
+    return defaultLayout(catalog);
+  }
+}
+
 function writeCopy(doc: LayoutDoc | null): void {
   try {
     if (doc) localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));

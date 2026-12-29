@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "../../App";
+import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 // Sunday 2026-12-13, 19:00 local: the week margin is due and the circle line shows.
 const NOW = new Date(2026, 11, 13, 19, 0, 0);
@@ -36,7 +37,12 @@ function bodies(): Record<string, unknown> {
     "/garmin/sleep": { days: [{ day: "2026-12-13", sleep_hours: 7.5 }], as_of: "2026-12-13T09:00:00Z", stale: false },
     "/welfare/status": { enabled: true, state: "nudge", hours_since_last_sign: 30 },
     "/checkins": { entries: [], today: null },
-    "/cooling-off": { cooling_off_days: 14, saved_total: 0, open: [], decided: [] },
+    "/cooling-off": {
+      cooling_off_days: 14,
+      saved_total: 0,
+      open: [{ id: 3, name: "Headphones", price: 1200, link: null, decide_on: "2026-12-12", due: true, outcome: null }],
+      decided: [],
+    },
     "/birthdays": [
       { name: "Mette", date: "2026-12-20", days_until: birthdayDaysUntil, turning: 36, notes: null, gift_ideas: ["scarf"] },
     ],
@@ -81,8 +87,8 @@ function bodies(): Record<string, unknown> {
 let requested: string[];
 let guestActive: boolean;
 
-// Load the lazy page before the tests: on a busy host the first load can outlast a findBy wait.
-beforeAll(() => import("./MeTopic"));
+// Load the lazy sections before the tests: on a busy host the first load can outlast a findBy wait.
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -144,7 +150,7 @@ describe("Me topic page", () => {
     expect(screen.getByText("Petrol dropped under 12 kr")).toBeInTheDocument();
     expect(screen.getByText("Ida: it has been a while")).toBeInTheDocument();
     expect(document.querySelector(".rhythm-note")).not.toBeNull();
-    for (const slot of ["garmin", "welfare", "wish", "birthdays", "week-margin"]) {
+    for (const slot of ["garmin", "welfare", "wish", "birthday", "week-margin"]) {
       expect(document.querySelector(`[data-slot="${slot}"]`), slot).not.toBeNull();
     }
   });

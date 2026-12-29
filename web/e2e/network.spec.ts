@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { NetworkDevices } from "../src/api/network";
 import type { Today } from "../src/api/today";
+import { stubGuestOff } from "./guestOff";
 
 const SHAPES = [
   { name: "phone-portrait", width: 390, height: 844 },
@@ -43,6 +44,8 @@ const DEVICES: NetworkDevices = {
   unknown_online: 1,
   who_is_home: ["Alex phone"],
 };
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { SourceBadge } from "../src/api/sourceBadges";
 import type { Today } from "../src/api/today";
 import { WHATS_ON_FIXTURE } from "../src/e2eFixtures";
+import { stubGuestOff } from "./guestOff";
 
 const SHAPES = [
   { name: "phone-portrait", width: 390, height: 844 },
@@ -21,6 +22,8 @@ const DAY: Today = {
   sources: { weather: FRESH, todoist: FRESH, gcal: FRESH },
 };
 const BADGES: SourceBadge[] = [{ id: "whats_on", label: "What's on", count: null, stale: false, error: null, enabled: true }];
+
+test.beforeEach(({ page }) => stubGuestOff(page));
 
 for (const shape of SHAPES) {
   test.describe(shape.name, () => {

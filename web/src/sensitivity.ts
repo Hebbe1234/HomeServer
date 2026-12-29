@@ -3,7 +3,7 @@ import type { DayItem } from "./api/today";
 /**
  * Which Day-screen cards are private: hidden (not rendered at all) while guest mode is on.
  * The one central list; the wiki page "Guest mode" mirrors it. A card id missing here is public.
- * Ids are the TrackedCard ids used in App.tsx.
+ * Ids are section ids (also the TrackedCard ids); a catalog entry listed here must say the same.
  */
 export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   // private: gift ideas, budget and runway, the cooling-off drawer, sleep and health, tasks

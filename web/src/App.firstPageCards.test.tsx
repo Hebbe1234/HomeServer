@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { loadSections } from "./sections/loadSections";
 
 // The owner wants the Library, the mood/energy check-in and the electricity and petrol prices on the first page.
 let guestActive: boolean;
@@ -61,6 +62,7 @@ const BODIES: Record<string, unknown> = {
   },
 };
 
+beforeAll(loadSections, 60_000);
 beforeEach(() => {
   guestActive = false;
   BODIES["/fresh-start"] = FRESH_START;
@@ -71,6 +73,8 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url: string) => {
       const path = url.split("?")[0] ?? url;
+      if (path === "/guest-mode")
+        return new Response(JSON.stringify({ active: guestActive, reason: guestActive ? "manual" : null, until: null }));
       if (path === "/today")
         return new Response(
           JSON.stringify({
@@ -109,12 +113,12 @@ async function open() {
 describe("the first page sidebar cards", () => {
   it("shows the prices, the library and the check-in", async () => {
     await open();
-    expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="price"]')).not.toBeNull();
     expect(screen.getByText("123")).toBeInTheDocument(); // electricity price
     expect(screen.getByRole("region", { name: "Library" })).toBeInTheDocument();
     expect(screen.getByText("City of dragons")).toBeInTheDocument();
     expect(document.querySelector('[data-slot="checkin"]')).not.toBeNull();
-    for (const slot of ["prices", "library", "checkin"]) {
+    for (const slot of ["price", "library", "checkin"]) {
       expect(document.querySelector(`aside.side [data-slot="${slot}"]`), slot).not.toBeNull(); // in the sidebar
     }
   });
@@ -123,7 +127,7 @@ describe("the first page sidebar cards", () => {
     guestActive = true;
     await open();
     expect(screen.getByRole("region", { name: "Library" })).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="prices"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="price"]')).not.toBeNull();
     expect(document.querySelector('[data-slot="checkin"]')).toBeNull();
   });
 
