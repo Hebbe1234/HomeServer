@@ -3,7 +3,7 @@ merges). Only counts, durations and outcome words reach the output, never titles
 result bodies."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 DEFAULT_LIMIT = 40
@@ -126,3 +126,54 @@ def engine_events(
     if before is not None:
         out = [e for e in out if e["id"] < before]
     return out[: clamp_limit(limit)]
+
+
+@dataclass(frozen=True)
+class LampIn:
+    name: str
+    interval_minutes: int
+    manual: bool
+    last_success: datetime | None
+    last_attempt: datetime | None
+    last_error: str | None
+    stale: bool
+
+
+def lamp_state(s: LampIn) -> str:
+    """failing (the last attempt errored) beats stale; never tried is idle; otherwise up."""
+    if s.last_error is not None:
+        return "failing"
+    if s.last_attempt is None and s.last_success is None:
+        return "idle"
+    return "stale" if s.stale else "up"
+
+
+def next_run(sources: list[LampIn], now: datetime) -> dict[str, Any] | None:
+    """The earliest due fetch among the fetching sources; one never run, or overdue, is due now."""
+    best: tuple[datetime, str] | None = None
+    for s in sources:
+        if s.manual:
+            continue
+        due = now
+        if s.last_attempt is not None:
+            due = max(now, s.last_attempt + timedelta(minutes=s.interval_minutes))
+        if best is None or (due, s.name) < best:
+            best = (due, s.name)
+    return None if best is None else {"source": best[1], "at": best[0]}
+
+
+def vitals(metrics: dict[str, Any] | None) -> dict[str, float | None] | None:
+    """Disk free (GB), memory used (%) and 1-minute load from the server-health metrics."""
+    if not metrics:
+        return None
+    disks = metrics.get("disks") or []
+    free = next((d.get("free_bytes") for d in disks if d.get("free_bytes") is not None), None)
+    mem = metrics.get("memory") or {}
+    total, avail = mem.get("total_bytes"), mem.get("available_bytes")
+    used_pct = (total - avail) / total * 100 if total and avail is not None else None
+    load1 = (metrics.get("load") or {}).get("load1")
+    return {
+        "disk_free_gb": round(free / 1e9, 1) if free is not None else None,
+        "mem_used_pct": round(used_pct, 1) if used_pct is not None else None,
+        "load1": load1,
+    }
