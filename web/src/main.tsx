@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installAuthFetch } from "./auth";
 import { AuthGate } from "./components/AuthGate";
-import "./pages/BooksPage";
 import { registerE2eFixtures } from "./e2eFixtures";
 import { registerSourcePages } from "./pages";
 import { parseRoute } from "./route";

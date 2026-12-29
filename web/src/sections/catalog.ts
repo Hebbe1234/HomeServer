@@ -10,8 +10,13 @@ import { notesCatalog } from "./notes/catalog";
 import { outdoorsCatalog } from "./outdoors/catalog";
 import { gapsCatalog } from "./gaps/catalog";
 import { instapaperCatalog } from "./instapaper/catalog";
+import { booksCatalog } from "./books/catalog";
+import { editionCatalog } from "./edition/catalog";
 import { libraryCatalog } from "./library/catalog";
+import { ordersCatalog } from "./orders/catalog";
 import { parcelsCatalog } from "./parcels/catalog";
+import { personCatalog } from "./person/catalog";
+import { triageCatalog } from "./triage/catalog";
 import type { SectionMeta } from "./types";
 import { tripsCatalog } from "./trips/catalog";
 import { upkeepCatalog } from "./upkeep/catalog";
@@ -36,4 +41,9 @@ export const catalog: SectionMeta[] = [
   ...instapaperCatalog,
   ...notesCatalog,
   ...gapsCatalog,
+  ...ordersCatalog,
+  ...booksCatalog,
+  ...editionCatalog,
+  ...triageCatalog,
+  ...personCatalog,
 ];
