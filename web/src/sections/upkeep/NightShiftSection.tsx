@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { beginSession } from "../../api/awaySession";
 import type { NightShift } from "../../api/nightShift";
 import { applyPrefs, readHidden } from "../../api/nightShiftPrefs";
@@ -9,7 +7,11 @@ import { AWAY_DETAILS_HREF } from "../../route";
 import { defineSection, type ViewProps } from "../types";
 import { markHandled, useHandled } from "./handled";
 
-const KEY = "night-shift";
+/**
+ * One absence, named by when the screen was last used before it. It stays the same for every poll of
+ * that away session and differs for the next one. (The answer's `until` moves at each poll.)
+ */
+const keyOfAbsence = () => `night-shift:${beginSession().since}`;
 
 function Mini({ data }: ViewProps<NightShift>) {
   const troubled = Array.from(new Set(data.hiccups.map((h) => h.page)));
@@ -26,17 +28,18 @@ function Mini({ data }: ViewProps<NightShift>) {
 }
 
 function Card({ data }: ViewProps<NightShift>) {
-  return <NightShiftCard data={data} onDismiss={() => markHandled(KEY)} />;
+  return <NightShiftCard data={data} onDismiss={() => markHandled(keyOfAbsence(), null)} />;
 }
 
 export default defineSection<NightShift>({
   use: () => {
     // Asked for always, so that "not away" reads as nothing to show and not as no answer.
     const all = useNightShift({ always: true });
-    const [away] = useState(() => beginSession().away);
+    // Decided once per page load and remembered there, as for today's card.
+    const { away } = beginSession();
     const handled = useHandled();
     const data = all && applyPrefs(all, readHidden());
-    return { data, relevant: away && !handled.has(KEY) && !!data && summary(data) !== "" };
+    return { data, relevant: away && !handled.has(keyOfAbsence()) && !!data && summary(data) !== "" };
   },
   Mini,
   Medium: Card,

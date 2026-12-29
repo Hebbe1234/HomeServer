@@ -3,7 +3,7 @@ import { StillTrueCard } from "../../components/StillTrueCard";
 import { useFacts } from "../../hooks/useFacts";
 import { sectionHref } from "../../route";
 import { defineSection, type ViewProps } from "../types";
-import { markHandled, useHandled } from "./handled";
+import { markHandled, useExpiries, useHandled } from "./handled";
 
 const keyOf = (key: string) => `facts:${key}`;
 
@@ -22,7 +22,10 @@ function Mini({ data }: ViewProps<Facts>) {
 }
 
 function Card({ data }: ViewProps<Facts>) {
-  return <StillTrueCard facts={data} onConfirm={(key) => confirmFact(key).then(() => markHandled(keyOf(key)))} />;
+  const expiries = useExpiries("facts");
+  return (
+    <StillTrueCard key={expiries} facts={data} onConfirm={(key) => confirmFact(key).then(() => markHandled(keyOf(key)))} />
+  );
 }
 
 export default defineSection<Facts>({

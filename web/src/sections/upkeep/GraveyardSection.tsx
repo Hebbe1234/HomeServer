@@ -2,7 +2,7 @@ import type { Graveyard } from "../../api/graveyard";
 import { GraveyardCard } from "../../components/GraveyardCard";
 import { useGraveyard } from "../../hooks/useGraveyard";
 import { defineSection, type ViewProps } from "../types";
-import { markHandled, useHandled } from "./handled";
+import { markHandled, useExpiries, useHandled } from "./handled";
 
 const keyOf = (id: string) => `graveyard:${id}`;
 
@@ -23,7 +23,8 @@ function Mini({ data }: ViewProps<Graveyard>) {
 }
 
 function Card({ data }: ViewProps<Graveyard>) {
-  return <GraveyardCard graveyard={data} onHandled={(id) => markHandled(keyOf(id))} />;
+  const expiries = useExpiries("graveyard");
+  return <GraveyardCard key={expiries} graveyard={data} onHandled={(id) => markHandled(keyOf(id))} />;
 }
 
 export default defineSection<Graveyard>({

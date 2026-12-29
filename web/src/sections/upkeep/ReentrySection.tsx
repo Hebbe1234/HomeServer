@@ -49,7 +49,7 @@ function Mini({ data }: ViewProps<Reentry>) {
 }
 
 function Full({ data }: ViewProps<Reentry>) {
-  return <ReentryCard reentry={data} onDismiss={() => markHandled(keyOf(data))} />;
+  return <ReentryCard reentry={data} onDismiss={() => markHandled(keyOf(data), null)} />;
 }
 
 function Medium(props: ViewProps<Reentry>) {
@@ -75,7 +75,7 @@ function Medium(props: ViewProps<Reentry>) {
         className="reentry-dismiss"
         onClick={() => {
           dismissReentry(data);
-          markHandled(keyOf(data));
+          markHandled(keyOf(data), null);
         }}
       >
         Dismiss

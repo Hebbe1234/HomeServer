@@ -4,7 +4,7 @@ import { addDays, formatDayMonth, isoDate } from "../../format";
 import { useAlmanac } from "../../hooks/useAlmanac";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { markHandled, useHandled } from "./handled";
+import { markHandled, useExpiries, useHandled } from "./handled";
 
 const keyOf = (id: string) => `almanac:${id}`;
 
@@ -24,8 +24,10 @@ function Mini({ data }: ViewProps<AlmanacItem[]>) {
 
 function Card({ data }: ViewProps<AlmanacItem[]>) {
   const now = useSectionNow();
+  const expiries = useExpiries("almanac");
   return (
     <AlmanacCard
+      key={expiries}
       items={data}
       onDismiss={(id) => dismissAlmanac(id).then(() => markHandled(keyOf(id)))}
       onSnooze={(id, days) =>

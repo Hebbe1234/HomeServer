@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -134,6 +134,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -378,5 +379,110 @@ describe("dark-launches", () => {
       "/dark-launches": ok({ entries: [], parked: 2, total: "Nothing is waiting." }),
     });
     expect(slot(container)).toBeNull();
+  });
+});
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** Fake timers that still let the settle() ticks through. */
+const fakeClock = () => vi.useFakeTimers({ shouldAdvanceTime: true });
+const later = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+  await settle();
+};
+
+describe("on a screen that never reloads", () => {
+  const almanacHub: Record<string, Handler> = {
+    "/almanac": ok(ALMANAC),
+    "POST /almanac/tax/dismiss": ok({}),
+    "POST /almanac/car/snooze": ok({}),
+  };
+
+  it("a snoozed date returns when the hub sends it again later", async () => {
+    fakeClock();
+    await show("almanac", "full", almanacHub);
+    await userEvent.click(screen.getAllByRole("button", { name: "Snooze" })[1]!);
+    await settle();
+    expect(screen.queryByText("Car tax")).toBeNull();
+    await later(HOUR);
+    expect(screen.queryByText("Car tax")).toBeNull();
+    await later(HOUR + MINUTE);
+    expect(screen.getByText("Car tax")).toBeInTheDocument();
+  });
+
+  it("a section emptied by dismissing returns when the hub sends dates again", async () => {
+    fakeClock();
+    const { container } = await show("almanac", "medium", { ...almanacHub, "/almanac": ok({ items: [ALMANAC.items[0]] }) });
+    await click("Dismiss");
+    expect(slot(container)).toBeNull();
+    await later(2 * HOUR + MINUTE);
+    expect(screen.getByText("Tax return")).toBeInTheDocument();
+  });
+
+  it("a confirmed fact returns when it is due again", async () => {
+    fakeClock();
+    await show("facts", "full", {
+      "/facts": ok({ facts: [fact("home", "Home is in Aarhus"), fact("work", "Work is in town")] }),
+      "POST /facts/home/confirm": ok({}),
+    });
+    await click("Yes");
+    expect(screen.queryByText("Home is in Aarhus")).toBeNull();
+    await later(2 * HOUR + MINUTE);
+    expect(screen.getByText("Home is in Aarhus")).toBeInTheDocument();
+  });
+
+  it("a buried task returns when the hub still lists it", async () => {
+    fakeClock();
+    await show("graveyard", "full", { "/tasks/graveyard": ok(GRAVE), "POST /tasks/g1/bury": ok({}) });
+    await userEvent.click(screen.getByRole("button", { name: /keep postponing/i }));
+    await click("Bury Sort the attic");
+    expect(screen.queryByText("Sort the attic")).toBeNull();
+    await later(2 * HOUR + MINUTE);
+    expect(screen.getByText("Sort the attic")).toBeInTheDocument();
+  });
+
+  it("a dismissed absence stays gone, and a later one shows", async () => {
+    fakeClock();
+    const hub = { "/night-shift": ok(NIGHT) };
+    const first = await show("night-shift", "full", hub);
+    await click("Dismiss");
+    await later(31 * MINUTE);
+    expect(slot(first.container)).toBeNull();
+    await later(3 * HOUR);
+    expect(slot(first.container)).toBeNull();
+    first.unmount();
+    const same = await show("night-shift", "mini", hub);
+    expect(slot(same.container)).toBeNull();
+    same.unmount();
+
+    // A new away session: the screen was last used at another time.
+    resetSession();
+    localStorage.setItem("night-shift-last-active", new Date(Date.now() - 7 * HOUR).toISOString());
+    const next = await show("night-shift", "mini", hub);
+    expect(slot(next.container)).not.toBeNull();
+  });
+
+  it("built-but-not-running is asked again every hour and when the page is shown", async () => {
+    fakeClock();
+    let body: unknown = DARK;
+    let down = false;
+    const { hub } = await show("dark-launches", "mini", {
+      "/dark-launches": () => (down ? json({}, 500) : json(body)),
+    });
+    body = { ...DARK, entries: [launch("garmin", 42)] };
+    await later(HOUR);
+    expect(lines(document.body)).toEqual(["1 feature built, not running", "Longest: garmin, 42 days"]);
+    down = true;
+    await later(HOUR);
+    expect(lines(document.body)).toEqual(["1 feature built, not running", "Longest: garmin, 42 days"]);
+    const before = calls(hub, "/dark-launches");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    expect(calls(hub, "/dark-launches")).toBe(before + 1);
   });
 });
