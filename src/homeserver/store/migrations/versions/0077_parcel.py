@@ -1,7 +1,7 @@
 """Parcels being tracked through an aggregator (see docs/parcels.md).
 
-Revision ID: 0075
-Revises: 0073
+Revision ID: 0077
+Revises: 0076
 Create Date: 2026-12-29
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0075"
-down_revision: str | None = "0073"
+revision: str = "0077"
+down_revision: str | None = "0076"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
