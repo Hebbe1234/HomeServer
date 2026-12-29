@@ -162,7 +162,7 @@ View rules:
 - `page-buttons` lists pages with `button: true` in arrangement order. For guests it leaves out pages whose sections are all private.
 
 - [ ] Each group: write a test file with, per section, `mini`, `medium` and `full` rendered with data, and `not relevant` where a condition exists. Port the existing page tests' expectations. Run: fails. Implement. Run `npx vitest run src/sections/<group>`: passes.
-- [ ] Controller: write `catalog.ts`, plus `catalog.test.ts` checking unique ids, that `private` agrees with `SENSITIVITY`, that every `load()` resolves to all three views, and that all 60 ids above are present.
+- [ ] Controller: write `catalog.ts`, plus `catalog.test.ts` checking unique ids, that `private` agrees with `SENSITIVITY`, that every `load()` resolves to all three views, and that all 59 ids above are present.
 
 ### Task 5: Switch the pages over
 
