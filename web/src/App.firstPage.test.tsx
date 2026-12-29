@@ -26,8 +26,9 @@ const ALLOWED = new Set([
   "/tasks/triage", // the evening triage auto-open (Day screen behaviour, not the card)
   "/fresh-start", // the fresh-start card on a landmark day (one small request, no card when empty)
   "/standing-orders", // the one-line note when a promise is not armed (hidden when all are)
+  "/parcels", // the "On its way" card (one small request, no card when nothing is active)
 ]);
-const MAX_DISTINCT = 16;
+const MAX_DISTINCT = 17;
 
 let requested: string[];
 
