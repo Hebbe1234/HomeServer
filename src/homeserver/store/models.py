@@ -1148,6 +1148,7 @@ class TripRow(Base):
     destination: Mapped[str] = mapped_column(String(200))
     lat: Mapped[float | None] = mapped_column(Float)
     lon: Mapped[float | None] = mapped_column(Float)
+    geo_state: Mapped[str | None] = mapped_column(String(20))  # found | not_found | None
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
     note: Mapped[str | None] = mapped_column(Text)

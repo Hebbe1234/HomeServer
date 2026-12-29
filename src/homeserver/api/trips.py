@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from homeserver import trips_weather
 from homeserver.api.films import get_repo
 from homeserver.core.clock import Clock
 from homeserver.store.repo import Repository, Trip, TripBooking, TripPackItem
@@ -70,11 +71,27 @@ class TripOut(BaseModel):
     destination: str
     lat: float | None
     lon: float | None
+    geo: str | None
     start_date: date
     end_date: date
     note: str | None
     days_until: int
     status: TripStatus
+
+
+class TripDayOut(BaseModel):
+    day: date
+    available: bool
+    temp_min: float | None
+    temp_max: float | None
+    precipitation_mm: float | None
+    weather_code: int | None
+
+
+class TripWeatherOut(BaseModel):
+    trip_id: int
+    destination: str
+    days: list[TripDayOut]
 
 
 class TripDetailOut(TripOut):
@@ -94,6 +111,7 @@ def _trip_out(t: Trip, today: date) -> TripOut:
         destination=t.destination,
         lat=t.lat,
         lon=t.lon,
+        geo=t.geo_state,
         start_date=t.start_date,
         end_date=t.end_date,
         note=t.note,
@@ -125,6 +143,25 @@ def _detail(repo: Repository, t: Trip, today: date) -> TripDetailOut:
     )
 
 
+def _locate(repo: Repository, trip: Trip) -> Trip:
+    """Geocode the destination once and store the result; a failing geocoder changes nothing."""
+    try:
+        found = trips_weather.geocode(trip.destination)
+    except trips_weather.GeocodeError:
+        located = repo.update_trip(trip.id, {"lat": None, "lon": None, "geo_state": None})
+    else:
+        if found is None:
+            located = repo.update_trip(
+                trip.id, {"lat": None, "lon": None, "geo_state": "not_found"}
+            )
+        else:
+            located = repo.update_trip(
+                trip.id, {"lat": found[0], "lon": found[1], "geo_state": "found"}
+            )
+    repo.session.commit()
+    return located or trip
+
+
 def _require(repo: Repository, trip_id: int) -> Trip:
     trip = repo.get_trip(trip_id)
     if trip is None:
@@ -150,6 +187,7 @@ def add_trip(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     repo.session.commit()
+    trip = _locate(repo, trip)
     return _trip_out(trip, _today(request))
 
 
@@ -185,7 +223,41 @@ def patch_trip(
     if trip is None:
         raise HTTPException(status_code=404, detail="unknown trip")
     repo.session.commit()
+    if "destination" in changes and "lat" not in changes and "lon" not in changes:
+        trip = _locate(repo, trip)
     return _trip_out(trip, _today(request))
+
+
+@router.get("/{trip_id}/weather")
+def trip_weather(
+    trip_id: int, request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> TripWeatherOut:
+    """Forecast for the remaining trip days; days beyond 16 days are marked not available."""
+    trip = _require(repo, trip_id)
+    if trip.lat is None or trip.lon is None:
+        raise HTTPException(status_code=409, detail="destination has no coordinates")
+    clock: Clock = request.app.state.clock
+    try:
+        days = trips_weather.destination_forecast(
+            trip.lat, trip.lon, trip.start_date, trip.end_date, clock.now()
+        )
+    except trips_weather.ForecastError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return TripWeatherOut(
+        trip_id=trip.id,
+        destination=trip.destination,
+        days=[
+            TripDayOut(
+                day=d.day,
+                available=d.available,
+                temp_min=d.temp_min,
+                temp_max=d.temp_max,
+                precipitation_mm=d.precipitation_mm,
+                weather_code=d.weather_code,
+            )
+            for d in days
+        ],
+    )
 
 
 @router.delete("/{trip_id}", status_code=204)
