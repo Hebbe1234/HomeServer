@@ -65,7 +65,9 @@ describe("pages", () => {
       ["media", "Media", true, false],
       ["github", "Dev", false, true],
     ]);
-    expect(BUILTIN_PAGES.slice(6).some((p) => p.button || p.movable)).toBe(false);
+    expect(BUILTIN_PAGES.slice(6).some((p) => p.button)).toBe(false);
+    // The pages converted since, in page order.
+    expect(BUILTIN_PAGES.slice(6).filter((p) => p.movable).map((p) => p.id)).toEqual(["parcels"]);
   });
 
   it("has unique ids the hub accepts, and short labels", () => {

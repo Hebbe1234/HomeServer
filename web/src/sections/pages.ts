@@ -50,7 +50,7 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
   fixed("meals", "Meals", MEALS_HREF),
   fixed("shipped", "Shipped", SHIPPED_HREF),
   fixed("engine", "Engine room", ENGINE_HREF),
-  fixed("parcels", "Parcels", "#/parcels"),
+  { ...fixed("parcels", "Parcels", "#/parcels"), movable: true },
   source("instapaper", "Instapaper"),
   source("ynab", "YNAB"),
   source("network", "Network"),

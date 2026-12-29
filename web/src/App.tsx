@@ -18,7 +18,6 @@ import AccessPage from "./pages/AccessPage";
 import NightShiftDetailsPage from "./pages/NightShiftDetailsPage";
 import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
 import EnginePage from "./pages/EnginePage";
-import ParcelsPage from "./pages/ParcelsPage";
 import ShippedPage from "./pages/ShippedPage";
 import AdminPage from "./pages/AdminPage";
 import BacklogPage from "./pages/BacklogPage";
@@ -161,7 +160,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "meals") return <MealsPage />;
   if (route.kind === "shipped") return <ShippedPage />;
   if (route.kind === "engine") return <EnginePage />;
-  if (route.kind === "parcels") return <ParcelsPage />;
+  if (route.kind === "parcels") return <LayoutPage id="parcels" />;
   if (route.kind === "media") return <MediaPage view={route.view} />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;

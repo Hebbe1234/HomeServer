@@ -4,6 +4,7 @@ import { frontCatalog } from "./front/catalog";
 import { homeCatalog } from "./home/catalog";
 import { meCatalog } from "./me/catalog";
 import { outdoorsCatalog } from "./outdoors/catalog";
+import { parcelsCatalog } from "./parcels/catalog";
 import type { SectionMeta } from "./types";
 import { upkeepCatalog } from "./upkeep/catalog";
 
@@ -14,4 +15,5 @@ export const catalog: SectionMeta[] = [
   ...meCatalog,
   ...upkeepCatalog,
   ...devCatalog,
+  ...parcelsCatalog,
 ];

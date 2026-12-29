@@ -16,14 +16,15 @@ const DEFAULT: Record<string, string[]> = {
   me: ["tripwires", "week-margin", "garmin", "welfare", "wish", "birthday", "horizon", "worth-it", "rhythms", "circle"],
   upkeep: ["night-shift", "reentry", "triage", "almanac", "facts", "graveyard", "dark-launches"],
   github: ["dev-counts", "dev-history", "claude-usage", "agent-yield"],
+  parcels: ["parcels-list", "parcels-add"],
 };
 const NOT_SHOWN = ["wish-add"];
 const ids = catalog.map((m) => m.id);
 
 describe("the section catalog", () => {
-  it("has 59 unique ids the hub accepts", () => {
-    expect(ids).toHaveLength(59);
-    expect(new Set(ids).size).toBe(59);
+  it("has 61 unique ids the hub accepts", () => {
+    expect(ids).toHaveLength(61);
+    expect(new Set(ids).size).toBe(61);
     // The narrower rule of src/homeserver/api/ui_events.py, which refuses a whole batch for one bad id.
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,40}$/);
   });
@@ -35,7 +36,7 @@ describe("the section catalog", () => {
     expect(catalog.filter((m) => m.area === null).map((m) => m.id)).toEqual(NOT_SHOWN);
     expect(ids).toEqual([
       ...DEFAULT["front:side"]!, ...DEFAULT["front:main"]!, ...NOT_SHOWN,
-      ...DEFAULT.home!, ...DEFAULT.outdoors!, ...DEFAULT.me!, ...DEFAULT.upkeep!, ...DEFAULT.github!,
+      ...DEFAULT.home!, ...DEFAULT.outdoors!, ...DEFAULT.me!, ...DEFAULT.upkeep!, ...DEFAULT.github!, ...DEFAULT.parcels!,
     ]);
   });
 
