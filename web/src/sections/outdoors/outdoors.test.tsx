@@ -14,34 +14,34 @@ const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).
 const BODY: Record<string, unknown> = {
   "/presence/fresh-air": {
     streak_days: 3,
-    text: "Three days indoors: a walk at 13:00?",
+    text: "3 days indoors; Today 13:00-14:00 is dry and mild, and your calendar is free",
     starts_at: null,
     ends_at: null,
   },
   "/light": {
     status: "slot",
     daylight_hours: 7,
-    text: "Best light: 11:40-12:20",
+    text: "Best light: 11:40-12:20, 35% cloud, 20 free minutes",
     starts_at: at(7, 11, 40),
     ends_at: at(7, 12, 20),
     cloud_pct: 35,
     free_minutes: 20,
   },
-  "/calendar/bridge-days": { line: "Fri 18 Dec is a bridge day" },
-  "/nature": { status: "ok", as_of: null, notable: null, top_species: [], note: "A kingfisher was seen nearby" },
+  "/calendar/bridge-days": { line: "Fri 18 Dec is a bridge day: take it off and get 4 days" },
+  "/nature": { status: "ok", as_of: null, notable: null, top_species: [], note: "Rare nearby: Kingfisher, 2 logged 3 km away, you are free this evening" },
   "/novelty": {
     status: "ok",
     index: 1,
     line: null,
     low_weeks: 3,
-    note: "Three quiet weeks: try something new",
+    note: "Novelty has been low for 3 weeks. Novelty index 0.12 (1 is all new); stalest: 0 new films in the last 30 days",
     nudge: { title: "Winter film night", venue: "Cinemateket", start: at(12, 19, 0), url: null },
   },
   "/weather/unusual": [
     { day: "2026-12-07", direction: "cold", temp_c: -6, median_c: 2, phrase: "Coldest 7 December since 2010" },
   ],
-  "/fjord": { status: "ok", level_cm: 90, unusual: true, line: "The fjord is unusually high" },
-  "/meter": { status: "ok", weak_fit: false, forecast_month_dkk: 900, line: "Electricity runs high this month" },
+  "/fjord": { status: "ok", level_cm: 90, unusual: true, line: "High water in the fjord: +12 cm at Alborg Ost" },
+  "/meter": { status: "ok", weak_fit: false, forecast_month_dkk: 1230, line: "Electricity: month ends about 1,230 kr, 200 kr over last December" },
   "/sky-tonight": {
     kind: "stars",
     window_start: at(7, 22, 0),
@@ -114,16 +114,16 @@ describe("fresh-air", () => {
     await show("fresh-air", "mini");
     const region = await screen.findByRole("region", { name: "Fresh air" });
     expect(within(region).getByRole("heading", { name: "Fresh air" })).toBeInTheDocument();
-    expect(within(region).getByText("Three days indoors: a walk at 13:00?")).toBeInTheDocument();
+    expect(within(region).getByText("3 days indoors; Today 13:00-14:00 is dry and mild, and your calendar is free")).toBeInTheDocument();
   });
 
   it("medium and full show the card", async () => {
     hub();
     const { unmount } = await show("fresh-air", "medium");
-    expect(await screen.findByText("Three days indoors: a walk at 13:00?")).toBeInTheDocument();
+    expect(await screen.findByText("3 days indoors; Today 13:00-14:00 is dry and mild, and your calendar is free")).toBeInTheDocument();
     unmount();
     await show("fresh-air", "full");
-    expect(await screen.findByText("Three days indoors: a walk at 13:00?")).toBeInTheDocument();
+    expect(await screen.findByText("3 days indoors; Today 13:00-14:00 is dry and mild, and your calendar is free")).toBeInTheDocument();
   });
 
   it("is not relevant without a sentence", async () => {
@@ -145,10 +145,10 @@ describe("light", () => {
   it("medium and full show the card", async () => {
     hub();
     const { unmount } = await show("light", "medium");
-    expect(await screen.findByText("Best light: 11:40-12:20")).toBeInTheDocument();
+    expect(await screen.findByText("Best light: 11:40-12:20, 35% cloud, 20 free minutes")).toBeInTheDocument();
     unmount();
     await show("light", "full");
-    expect(await screen.findByText("Best light: 11:40-12:20")).toBeInTheDocument();
+    expect(await screen.findByText("Best light: 11:40-12:20, 35% cloud, 20 free minutes")).toBeInTheDocument();
   });
 
   it("is not relevant without a free slot", async () => {
@@ -162,23 +162,23 @@ describe("bridge-day", () => {
   it("mini shows the line under a short title", async () => {
     hub();
     await show("bridge-day", "mini");
-    const region = await screen.findByRole("region", { name: "Bridge day" });
-    expect(within(region).getByText("Fri 18 Dec is a bridge day")).toBeInTheDocument();
+    const region = await screen.findByRole("region", { name: "Time off" });
+    expect(within(region).getByText("Fri 18 Dec is a bridge day: take it off and get 4 days")).toBeInTheDocument();
   });
 
   it("medium and full show the card", async () => {
     hub();
     const { unmount } = await show("bridge-day", "medium");
-    expect(await screen.findByText("Fri 18 Dec is a bridge day")).toBeInTheDocument();
+    expect(await screen.findByText("Fri 18 Dec is a bridge day: take it off and get 4 days")).toBeInTheDocument();
     unmount();
     await show("bridge-day", "full");
-    expect(await screen.findByText("Fri 18 Dec is a bridge day")).toBeInTheDocument();
+    expect(await screen.findByText("Fri 18 Dec is a bridge day: take it off and get 4 days")).toBeInTheDocument();
   });
 
   it("is not relevant without a line", async () => {
     hub({ "/calendar/bridge-days": { line: null } });
     await show("bridge-day", "mini");
-    expect(screen.queryByRole("region", { name: "Bridge day" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Time off" })).toBeNull();
   });
 });
 
@@ -188,20 +188,20 @@ describe("nature", () => {
     await show("nature", "mini");
     const region = await screen.findByRole("region", { name: "Nature" });
     expect(within(region).getByRole("heading", { name: "Nature" })).toBeInTheDocument();
-    expect(within(region).getByText("A kingfisher was seen nearby")).toBeInTheDocument();
+    expect(within(region).getByText("Rare nearby: Kingfisher, 2 logged 3 km away, you are free this evening")).toBeInTheDocument();
   });
 
   it("medium and full show the card", async () => {
     hub();
     const { unmount } = await show("nature", "medium");
-    expect(await screen.findByText("A kingfisher was seen nearby")).toBeInTheDocument();
+    expect(await screen.findByText("Rare nearby: Kingfisher, 2 logged 3 km away, you are free this evening")).toBeInTheDocument();
     unmount();
     await show("nature", "full");
-    expect(await screen.findByText("A kingfisher was seen nearby")).toBeInTheDocument();
+    expect(await screen.findByText("Rare nearby: Kingfisher, 2 logged 3 km away, you are free this evening")).toBeInTheDocument();
   });
 
   it("is not relevant when stale", async () => {
-    hub({ "/nature": { status: "stale", as_of: null, notable: null, top_species: [], note: "A kingfisher was seen nearby" } });
+    hub({ "/nature": { status: "stale", as_of: null, notable: null, top_species: [], note: "Rare nearby: Kingfisher, 2 logged 3 km away, you are free this evening" } });
     await show("nature", "mini");
     expect(screen.queryByRole("region", { name: "Nature" })).toBeNull();
   });
@@ -219,11 +219,11 @@ describe("novelty", () => {
   it("medium and full show the card with its nudge", async () => {
     hub();
     const { unmount } = await show("novelty", "medium");
-    expect(await screen.findByText("Three quiet weeks: try something new")).toBeInTheDocument();
+    expect(await screen.findByText("Novelty has been low for 3 weeks. Novelty index 0.12 (1 is all new); stalest: 0 new films in the last 30 days")).toBeInTheDocument();
     expect(screen.getByText(/Winter film night/)).toBeInTheDocument();
     unmount();
     await show("novelty", "full");
-    expect(await screen.findByText("Three quiet weeks: try something new")).toBeInTheDocument();
+    expect(await screen.findByText("Novelty has been low for 3 weeks. Novelty index 0.12 (1 is all new); stalest: 0 new films in the last 30 days")).toBeInTheDocument();
   });
 
   it("is not relevant without a note", async () => {
@@ -263,24 +263,24 @@ describe("fjord", () => {
   it("mini shows the line and the level", async () => {
     hub();
     await show("fjord", "mini");
-    const region = await screen.findByRole("region", { name: "Fjord" });
-    expect(within(region).getByText("The fjord is unusually high")).toBeInTheDocument();
-    expect(within(region).getByText("Level 90 cm")).toBeInTheDocument();
+    const region = await screen.findByRole("region", { name: "Water level" });
+    expect(within(region).getByText("High water in the fjord: +12 cm at Alborg Ost")).toBeInTheDocument();
+    expect(screen.queryByText(/Level 90 cm/)).toBeNull();
   });
 
   it("medium and full show the card", async () => {
     hub();
     const { unmount } = await show("fjord", "medium");
-    expect(await screen.findByText("The fjord is unusually high")).toBeInTheDocument();
+    expect(await screen.findByText("High water in the fjord: +12 cm at Alborg Ost")).toBeInTheDocument();
     unmount();
     await show("fjord", "full");
-    expect(await screen.findByText("The fjord is unusually high")).toBeInTheDocument();
+    expect(await screen.findByText("High water in the fjord: +12 cm at Alborg Ost")).toBeInTheDocument();
   });
 
   it("is not relevant when the level is usual", async () => {
     hub({ "/fjord": { status: "ok", level_cm: 40, unusual: false, line: null } });
     await show("fjord", "mini");
-    expect(screen.queryByRole("region", { name: "Fjord" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Water level" })).toBeNull();
   });
 });
 
@@ -289,17 +289,18 @@ describe("meter", () => {
     hub();
     await show("meter", "mini");
     const region = await screen.findByRole("region", { name: "Electricity" });
-    expect(within(region).getByText("Electricity runs high this month")).toBeInTheDocument();
-    expect(within(region).getByText("Forecast 900 DKK this month")).toBeInTheDocument();
+    expect(within(region).getByRole("heading", { name: "Electricity" })).toBeInTheDocument();
+    expect(within(region).getByText("Month ends about 1,230 kr, 200 kr over last December")).toBeInTheDocument();
+    expect(screen.queryByText(/Forecast/)).toBeNull();
   });
 
   it("medium and full show the card", async () => {
     hub();
     const { unmount } = await show("meter", "medium");
-    expect(await screen.findByText("Electricity runs high this month")).toBeInTheDocument();
+    expect(await screen.findByText("Electricity: month ends about 1,230 kr, 200 kr over last December")).toBeInTheDocument();
     unmount();
     await show("meter", "full");
-    expect(await screen.findByText("Electricity runs high this month")).toBeInTheDocument();
+    expect(await screen.findByText("Electricity: month ends about 1,230 kr, 200 kr over last December")).toBeInTheDocument();
   });
 
   it("is not relevant when the forecast is as usual", async () => {

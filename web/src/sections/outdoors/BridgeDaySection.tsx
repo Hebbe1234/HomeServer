@@ -8,7 +8,8 @@ export default defineSection({
     const data = useBridgeDays();
     return { data, relevant: !!data?.line };
   },
-  Mini: ({ data }) => <MiniView title="Bridge day" lines={[data.line]} />,
+  // The hub's line says "is a bridge day", so the title is about the time off instead.
+  Mini: ({ data }) => <MiniView title="Time off" lines={[data.line]} />,
   Medium: ({ data }) => <BridgeDayNote bridgeDays={data} />,
   Full: ({ data }) => <BridgeDayNote bridgeDays={data} />,
 });
