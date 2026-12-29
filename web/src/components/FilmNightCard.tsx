@@ -21,15 +21,27 @@ export function isFilmNightDay(now: Date): boolean {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** The unseen cinema match with a showtime and the shelf suggestion, when there are any. */
+export function filmNightPicks(filmNight: FilmNight) {
+  return {
+    cinema: filmNight.cinema_on_watchlist.find((f) => !f.seen && f.start !== null),
+    shelf:
+      filmNight.shelf_on_watchlist.find((f) => !f.seen) ?? filmNight.shelf_other.find((f) => !f.seen),
+  };
+}
+
+/** "Friday 19:00", local time. */
+export function showtime(start: string): string {
+  const at = new Date(start);
+  return `${WEEKDAYS[at.getDay()]} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
 /** The best cinema match plus one shelf suggestion; null when there is nothing to say. */
 export function filmNightText(filmNight: FilmNight): string | null {
-  const cinema = filmNight.cinema_on_watchlist.find((f) => !f.seen && f.start !== null);
-  const shelf =
-    filmNight.shelf_on_watchlist.find((f) => !f.seen) ?? filmNight.shelf_other.find((f) => !f.seen);
+  const { cinema, shelf } = filmNightPicks(filmNight);
   let first: string | null = null;
   if (cinema && cinema.start) {
-    const start = new Date(cinema.start);
-    first = `${cinema.title} is at ${cinema.venue ?? "the cinema"} ${WEEKDAYS[start.getDay()]} ${pad(start.getHours())}:${pad(start.getMinutes())}`;
+    first = `${cinema.title} is at ${cinema.venue ?? "the cinema"} ${showtime(cinema.start)}`;
   }
   if (first && shelf) return `${first}, and ${shelf.title} is on your shelf`;
   if (first) return first;

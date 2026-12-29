@@ -9,12 +9,17 @@ function label(item: ArrItem): string {
   return /^S\d+E\d+$/.test(code) ? `${item.title} ${code}` : item.title;
 }
 
+/** The first `max` arrivals by name, and how many are left out. */
+export function arrivedTitles(shelf: ArrShelf, max: number): { titles: string[]; more: number } {
+  const titles = shelf.arrived.slice(0, max).map(label);
+  return { titles, more: shelf.arrived.length - titles.length };
+}
+
 /** "New on your shelf: ..." for what landed in the last 24 h; null when nothing did. */
 export function arrShelfText(shelf: ArrShelf | null): string | null {
   if (shelf === null || shelf.stale || shelf.arrived.length === 0) return null;
-  const shown = shelf.arrived.slice(0, MAX_TITLES).map(label);
-  const more = shelf.arrived.length - shown.length;
-  return `New on your shelf: ${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const { titles, more } = arrivedTitles(shelf, MAX_TITLES);
+  return `New on your shelf: ${titles.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 /** "Media disk 88% full ..." once the media volume is at or over its threshold; else null. */

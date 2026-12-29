@@ -64,25 +64,46 @@ function nextTypicalText(d: CommuteDirection, now: Date): string | null {
   return `${dayWord(start, now)} ${part} usually ${minutesOf(next.median_travel_seconds)} min, worst around ${next.worst_slot_start}`;
 }
 
-/** The drive between home and work: live in the rush hours, otherwise the last value and the usual one. */
-export function CommuteNote({ commute, now }: Props) {
-  if (commute === null || commute.directions.length === 0) return null;
+/** The direction that matters now: to work before noon, home after. */
+export function commuteSummary(commute: Commute, now: Date) {
   const wanted = now.getHours() < 12 ? "home_to_work" : "work_to_home";
   const d = commute.directions.find((x) => x.direction === wanted) ?? commute.directions[0];
   if (d === undefined) return null;
   const rush = isRushHours(now);
-  const minutes = minutesOf(d.latest.travel_seconds);
+  return {
+    d,
+    rush,
+    label: directionLabel(d.direction),
+    minutes: minutesOf(d.latest.travel_seconds),
+    /** The verdict in the rush hours, otherwise how old the value is. */
+    state:
+      d.live && rush
+        ? d.verdict
+          ? verdictText(d)
+          : null
+        : d.live
+          ? "just now"
+          : `${formatAge(d.latest.observed_at, now)} ago`,
+  };
+}
+
+/** The drive between home and work: live in the rush hours, otherwise the last value and the usual one. */
+export function CommuteNote({ commute, now }: Props) {
+  if (commute === null || commute.directions.length === 0) return null;
+  const summary = commuteSummary(commute, now);
+  if (summary === null) return null;
+  const { d, rush, label, minutes, state } = summary;
   const next = !rush || !d.live ? nextTypicalText(d, now) : null;
   return (
     <section className={`commute${d.live ? "" : " commute-old"}`} aria-label="Commute">
       <div className="commute-now">
-        <span className="commute-label">{directionLabel(d.direction)}</span>{" "}
+        <span className="commute-label">{label}</span>{" "}
         <span className="commute-value">{minutes}</span> <span className="commute-unit">min</span>
       </div>
       {d.live && rush ? (
         d.verdict && (
           <>
-            <div className="commute-verdict">{verdictText(d)}</div>
+            <div className="commute-verdict">{state}</div>
             {d.cause && (
               <div className={`commute-cause${d.cause === NO_CAUSE ? " commute-cause-none" : ""}`}>
                 {d.cause}
@@ -91,9 +112,7 @@ export function CommuteNote({ commute, now }: Props) {
           </>
         )
       ) : (
-        <div className="commute-age">
-          {d.live ? "just now" : `${formatAge(d.latest.observed_at, now)} ago`}
-        </div>
+        <div className="commute-age">{state}</div>
       )}
       {next && <div className="commute-next">{next}</div>}
     </section>
