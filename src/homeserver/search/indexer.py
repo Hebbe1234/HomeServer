@@ -251,6 +251,7 @@ def note_doc(note: Note, tz: ZoneInfo) -> SearchDoc:
         title=note.title,
         body=note.text[:MAX_NOTE_BODY],
         day=_local_day(note.mtime, tz),
+        url_hint="notes",
     )
 
 

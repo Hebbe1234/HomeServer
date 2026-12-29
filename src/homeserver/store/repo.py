@@ -107,6 +107,17 @@ class Tripwire:
 
 
 @dataclass(frozen=True)
+class NoteMeta:
+    """An indexed Obsidian note without its text (the text stays in the vault)."""
+
+    path: str
+    title: str
+    tags: list[str]
+    links: list[str]
+    mtime: datetime
+
+
+@dataclass(frozen=True)
 class Parcel:
     id: int
     tracking_number: str
@@ -2028,6 +2039,14 @@ class Repository:
     def note_shas(self) -> dict[str, str]:
         """Stored Obsidian notes: path -> sha of the file as last indexed."""
         return dict(self._session.execute(select(NoteRow.path, NoteRow.sha)).all())
+
+    def list_note_meta(self) -> list[NoteMeta]:
+        """Every indexed note, newest first (ties by path)."""
+        stmt = select(NoteRow).order_by(NoteRow.mtime.desc(), NoteRow.path)
+        return [
+            NoteMeta(r.path, r.title, list(r.tags), list(r.links), r.mtime)
+            for r in self._session.scalars(stmt)
+        ]
 
     def upsert_notes(self, rows: list[dict[str, Any]]) -> None:
         """Rows with path, title, tags, links, mtime, sha, indexed_at."""
