@@ -106,6 +106,12 @@ services:
       HOMESERVER_CLAUDE_USAGE_DIR: ${HOMESERVER_CLAUDE_USAGE_DIR:+/claude-projects}
       HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES: ${HOMESERVER_CLAUDE_USAGE_INTERVAL_MINUTES:-10}
       HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES: ${HOMESERVER_CLAUDE_USAGE_MAX_AGE_MINUTES:-120}
+      # Obsidian vault (#30): set HOMESERVER_OBSIDIAN_DIR to the host vault and uncomment the
+      # read-only mount below to enable the notes source. FOLDERS is a comma separated allow-list
+      # (empty = whole vault), EXCLUDE extra folders or files to skip.
+      HOMESERVER_OBSIDIAN_DIR: ${HOMESERVER_OBSIDIAN_DIR:+/obsidian}
+      HOMESERVER_OBSIDIAN_FOLDERS: ${HOMESERVER_OBSIDIAN_FOLDERS:-}
+      HOMESERVER_OBSIDIAN_EXCLUDE: ${HOMESERVER_OBSIDIAN_EXCLUDE:-}
       # Squeeze gauge: daily Docker ledger written by deploy/squeeze-sample.sh; unset means idle.
       HOMESERVER_SQUEEZE_DIR: ${HOMESERVER_SQUEEZE_DIR:+/squeeze}
       HOMESERVER_BUILD_CACHE_CAP_GB: ${BUILD_CACHE_CAP_GB:-10}
@@ -187,6 +193,8 @@ services:
       - ${HOMESERVER_VAULT_HOST_DIR:-/opt/homeserver-vault}:/data/vault
       # Claude Code transcripts, read-only, for token usage counts. Off unless the variable is set.
       - ${HOMESERVER_CLAUDE_USAGE_DIR:-/dev/null}:/claude-projects:ro
+      # Obsidian vault, read-only (uncomment, with HOMESERVER_OBSIDIAN_DIR set in .env):
+      # - ${HOMESERVER_OBSIDIAN_DIR}:/obsidian:ro
       # Squeeze gauge Docker ledger (squeeze-docker.json), read-only. Off unless the variable is set.
       - ${HOMESERVER_SQUEEZE_DIR:-/dev/null}:/squeeze:ro
       # Run logs of the scheduled Claude agents, read-only, for the agent_runs source.

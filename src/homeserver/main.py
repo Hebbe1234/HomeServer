@@ -224,6 +224,7 @@ from homeserver.sources.network.client import RouterClient
 from homeserver.sources.network.source import NetworkSource
 from homeserver.sources.news.client import NewsFeed, parse_news_feeds_config
 from homeserver.sources.news.source import NewsSource
+from homeserver.sources.obsidian.source import ObsidianSource
 from homeserver.sources.run_log import make_run_prune_job
 from homeserver.sources.runway.source import RunwaySource
 from homeserver.sources.server.source import ServerHealthSource
@@ -514,6 +515,17 @@ def default_registry(settings: Settings, open_repo: OpenRepo | None = None) -> S
                 _claude_usage_state_reader(open_repo),
                 settings.claude_usage_interval_minutes,
                 settings.claude_usage_max_age_minutes,
+            )
+        )
+    if settings.obsidian_dir is not None:
+        registry.register(
+            ObsidianSource(
+                Path(settings.obsidian_dir),
+                settings.obsidian_folder_list,
+                settings.obsidian_exclude_list,
+                settings.obsidian_interval_minutes,
+                settings.obsidian_max_age_minutes,
+                ZoneInfo(settings.timezone),
             )
         )
     if settings.instapaper_access_token is not None:
