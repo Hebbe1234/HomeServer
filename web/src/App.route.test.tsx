@@ -83,7 +83,9 @@ describe("evening triage auto-open", () => {
       vi.fn((url: string) =>
         url === "/tasks/triage"
           ? Promise.resolve(new Response(JSON.stringify(triageBody)))
-          : new Promise(() => {}),
+          : url === "/guest-mode"
+            ? Promise.resolve(new Response(JSON.stringify({ active: false, reason: null, until: null })))
+            : new Promise(() => {}),
       ),
     );
   }

@@ -62,12 +62,12 @@ describe("pages", () => {
       ["outdoors", "Outdoors", true, true],
       ["me", "Me", true, true],
       ["upkeep", "Housekeeping", true, true],
-      ["media", "Media", true, false],
+      ["media", "Media", true, true],
       ["github", "Dev", false, true],
     ]);
     expect(BUILTIN_PAGES.slice(6).some((p) => p.button)).toBe(false);
     // The pages converted since, in page order.
-    expect(BUILTIN_PAGES.slice(6).filter((p) => p.movable).map((p) => p.id)).toEqual(["triage", "edition", "parcels", "instapaper", "ynab", "network", "weather", "whats_on", "goals", "trips", "notes", "gaps", "standing-orders", "library", "storygraph", "person"]);
+    expect(BUILTIN_PAGES.slice(6).filter((p) => p.movable).map((p) => p.id)).toEqual(["media-storage", "admin", "backlog", "access", "triage", "inbox", "away", "away-details", "edition", "meals", "shipped", "engine", "parcels", "instapaper", "ynab", "network", "weather", "whats_on", "goals", "trips", "notes", "gaps", "standing-orders", "library", "storygraph", "person"]);
   });
 
   it("has unique ids the hub accepts, and short labels", () => {

@@ -7,6 +7,7 @@ import { useEditionOutcome } from "./edition/useEditionPage";
 import { skillRequest } from "./forecast/request";
 import { useGapsOutcome } from "./gaps/useGaps";
 import { goalsRequest } from "./goals/request";
+import { inboxRequest } from "./inbox/request";
 import { useReadingOutcome } from "./instapaper/useReadingList";
 import { useLibraryOutcome } from "./library/useLibraryPage";
 import { devicesRequest } from "./network/useNetwork";
@@ -41,6 +42,7 @@ export const EditionNotice = notice(
 );
 export const GapsNotice = notice("Data completeness", useGapsOutcome, (v) => v.sources.length === 0, "No scheduled sources");
 export const GoalsNotice = notice("Goals", goalsRequest.useOutcome, (v) => v.length === 0, "No goals yet. Ask Claude to add one.");
+export const InboxNotice = notice("Inbox", inboxRequest.useOutcome, (v) => v.length === 0, "The inbox is empty");
 export const InstapaperNotice = notice(
   "Instapaper",
   useReadingOutcome,

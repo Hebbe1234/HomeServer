@@ -1583,6 +1583,14 @@ body {
   font-family: var(--sans);
 }
 
+/* Accounts and Next 14 days side by side when they are neighbours (sections/Area.tsx). A section that
+   draws nothing leaves no track behind, so the other one takes the whole row. */
+.ynab-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  column-gap: 1.2em;
+}
+
 /* Network page */
 .net-section h2 {
   margin: 1.4em 0 0.4em;
@@ -3423,6 +3431,7 @@ button.gap-cell {
   text-underline-offset: 0.2em;
 }
 .source-page .slot a:hover { color: var(--accent); text-decoration-color: currentColor; }
+.source-page .slot .review-title a { text-decoration: none; }
 .dinner-line-next { opacity: 0.7; }
 .topic-more { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; font-size: 0.9rem; }
 .topic-more-link {
@@ -3948,6 +3957,10 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   flex: 1 1 5rem;
 }
 
+.review-actions button:disabled {
+  opacity: 0.4;
+}
+
 .review-undo {
   margin: 0;
   display: flex;
@@ -4331,6 +4344,7 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   gap: 1rem;
   max-width: 100%;
   overflow-wrap: anywhere;
+  margin-bottom: 1rem;
 }
 
 .person-section h2 {
@@ -4347,6 +4361,10 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
 .person-notes {
   color: var(--muted, #666);
   margin: 0;
+}
+
+.person-aliases {
+  margin-bottom: 1rem;
 }
 
 .standing-note {
@@ -4404,15 +4422,26 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   font-size: 0.85em;
 }
 
+/* The engine page's two columns. Floats, so that any number of side sections stack beside the feed. */
 .engine-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1em;
+  overflow: hidden;
+}
+
+.engine-grid > [data-slot="engine-feed"] {
+  margin-bottom: 1em;
 }
 
 @media (min-width: 700px) {
-  .engine-grid {
-    grid-template-columns: 2fr 1fr;
+  .engine-grid > .slot {
+    float: right;
+    clear: right;
+    width: calc(33.333% - 0.667em);
+  }
+
+  .engine-grid > [data-slot="engine-feed"] {
+    float: left;
+    clear: left;
+    width: calc(66.667% - 0.333em);
   }
 }
 
@@ -4993,4 +5022,24 @@ a.arr-btn {
 
 .front-main .standing-note a {
   color: var(--accent);
+}
+
+/* Media sections: the dark look travels with a section placed on another page. */
+.media-page.media-box {
+  min-height: 0;
+  margin: 0 0 1em;
+  padding: 12px;
+  border-radius: 8px;
+}
+.media-box > :last-child {
+  margin-bottom: 0;
+}
+.media-page.media-portal {
+  display: contents;
+}
+.media-page .source-page .slot a.media-chip {
+  text-decoration: none;
+}
+.media-more {
+  margin: 0 0 1em;
 }

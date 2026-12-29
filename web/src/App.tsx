@@ -14,23 +14,21 @@ import { useBreakingNews } from "./hooks/useBreakingNews";
 import { LayoutProvider, placementsIn, useLayoutContext } from "./hooks/useLayout";
 import { useServerHealth } from "./hooks/useServerHealth";
 import { useTriage } from "./hooks/useTriage";
-import AccessPage from "./pages/AccessPage";
-import NightShiftDetailsPage from "./pages/NightShiftDetailsPage";
-import NightShiftSettingsPage from "./pages/NightShiftSettingsPage";
-import EnginePage from "./pages/EnginePage";
-import ShippedPage from "./pages/ShippedPage";
-import AdminPage from "./pages/AdminPage";
-import BacklogPage from "./pages/BacklogPage";
-import InboxPage from "./pages/InboxPage";
+import AdminRoute from "./sections/admin/AdminRoute";
 import PersonPage from "./pages/PersonPage";
-import MealsPage from "./pages/MealsPage";
-import MediaPage from "./pages/MediaPage";
 import { getSourcePage } from "./pages/registry";
-import { ADMIN_HREF, TRIAGE_HREF, useEscapeToDay, useRoute, type Route } from "./route";
+import { ADMIN_HREF, TRIAGE_HREF, useEscapeToDay, topicHref, useRoute, type Route } from "./route";
 import { Area } from "./sections/Area";
-import { EditionNotice, ParcelsNotice, TriageNotice } from "./sections/notices";
+import { AwayDetailsRoom, AwaySettingsRoom } from "./sections/away/AwayRooms";
+import { EngineRoom } from "./sections/engine/EngineRoom";
+import { MealsRoom } from "./sections/meals/MealsRoom";
+import { ShippedRoom } from "./sections/shipped/ShippedRoom";
+import { AccessNotice } from "./sections/access/page";
+import { BacklogLocked, BacklogMessages, QueueCount } from "./sections/backlog/page";
+import { EditionNotice, InboxNotice, ParcelsNotice, TriageNotice } from "./sections/notices";
 import { catalog } from "./sections/catalog";
 import { LayoutPage, SingleSection } from "./sections/LayoutPage";
+import MediaScreen from "./sections/media/MediaScreen";
 import { PageData, useDay, useSectionGuest, useSectionNow, useTodayData } from "./sections/PageData";
 import { frontCatalog } from "./sections/front/catalog";
 import { BUILTIN_PAGES } from "./sections/pages";
@@ -89,7 +87,9 @@ function EveningTriage() {
   const now = useSectionNow();
   const { offset } = useDay();
   const triage = useTriage();
+  const { guestOn } = useSectionGuest(); // true also while the hub has not said
   const due =
+    !guestOn &&
     offset === 0 && triage !== null && shouldAutoOpenTriage(now, triage.triggerTime, triage.tasks.length, readOpenedDay());
   useEffect(() => {
     if (!due) return;
@@ -150,19 +150,21 @@ export default function App() {
 
 function Screen({ route }: { route: Route }) {
   if (route.kind === "day") return <DayScreen />;
-  if (route.kind === "admin") return <AdminPage />;
-  if (route.kind === "backlog") return <BacklogPage />;
-  if (route.kind === "access") return <AccessPage />;
+  if (route.kind === "admin") return <AdminRoute />;
+  if (route.kind === "backlog") {
+    return <LayoutPage id="backlog" notice={<BacklogMessages />} extra={<QueueCount />} locked={<BacklogLocked />} />;
+  }
+  if (route.kind === "access") return <LayoutPage id="access" notice={<AccessNotice />} />;
   if (route.kind === "triage") return <LayoutPage id="triage" notice={<TriageNotice />} />;
-  if (route.kind === "inbox") return <InboxPage />;
+  if (route.kind === "inbox") return <LayoutPage id="inbox" notice={<InboxNotice />} />;
   if (route.kind === "edition") return <LayoutPage id="edition" notice={<EditionNotice />} />;
-  if (route.kind === "meals") return <MealsPage />;
-  if (route.kind === "shipped") return <ShippedPage />;
-  if (route.kind === "engine") return <EnginePage />;
+  if (route.kind === "meals") return <MealsRoom />;
+  if (route.kind === "shipped") return <ShippedRoom />;
+  if (route.kind === "engine") return <EngineRoom />;
   if (route.kind === "parcels") return <LayoutPage id="parcels" notice={<ParcelsNotice />} />;
-  if (route.kind === "media") return <MediaPage view={route.view} />;
-  if (route.kind === "away") return <NightShiftSettingsPage />;
-  if (route.kind === "awayDetails") return <NightShiftDetailsPage />;
+  if (route.kind === "media") return <MediaScreen view={route.view} />;
+  if (route.kind === "away") return <AwaySettingsRoom />;
+  if (route.kind === "awayDetails") return <AwayDetailsRoom />;
   if (route.kind === "person") return <PersonPage name={route.name} />;
   if (route.kind === "topic") return <TopicRoute id={route.id} />;
   if (route.kind === "section") return <SingleSection id={route.id} />;
@@ -172,7 +174,8 @@ function Screen({ route }: { route: Route }) {
 
 /** A topic or custom page. Built-in pages that cannot be arranged have no such address. */
 function TopicRoute({ id }: { id: string }) {
-  if (BUILTIN_PAGES.some((p) => p.id === id && !p.movable)) return <NotFoundPage />;
+  // A page with its own address needs what that address puts around the sections.
+  if (BUILTIN_PAGES.some((p) => p.id === id && p.href !== topicHref(id))) return <NotFoundPage />;
   return <LayoutPage id={id} />;
 }
 

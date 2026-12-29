@@ -105,18 +105,20 @@ describe("columns", () => {
   it("has both home columns, every movable page and Not shown, in order", async () => {
     await render();
     const titles = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
-    expect(titles).toEqual(["Home: sidebar", "Home: main", "Today & home", "Dev", "Garden", "Outdoors", "Me", "Housekeeping", "Triage", "Edition", "Parcels", "Instapaper", "YNAB", "Network", "Weather", "What's on", "Goals", "Trips", "Notes", "Data completeness", "Standing orders", "Library", "Books", "Person", "Not shown", "Not movable yet"]);
+    expect(titles).toEqual(["Home: sidebar", "Home: main", "Today & home", "Media", "Dev", "Garden", "Outdoors", "Me", "Housekeeping", "Media storage", "Admin", "Backlog", "Access", "Triage", "Inbox", "Night shift", "While you were away", "Edition", "Meals", "Shipped", "Engine room", "Parcels", "Instapaper", "YNAB", "Network", "Weather", "What's on", "Goals", "Trips", "Notes", "Data completeness", "Standing orders", "Library", "Books", "Person", "Not shown"]);
     expect(names("Today & home")).toEqual(["shipped", "money"]);
     expect(names("Not shown")).toEqual(["pet"]);
   });
 
-  it("lists unconverted pages as not movable yet, with their button switch and order", async () => {
-    const h = await render();
+  it("lists a page it cannot arrange as not movable yet, with its button switch", async () => {
+    // Every page of this build is movable; one saved by a newer build is not.
+    const start = startDoc();
+    const h = await render({ ...start, pages: [...start.pages, page("newer", "Newer")] });
     const other = column("Not movable yet");
-    expect(within(other).getByRole("link", { name: "Media" })).toHaveAttribute("href", "#/media");
-    await userEvent.click(within(other).getByRole("checkbox", { name: "Button on the home page for Media" }));
+    expect(within(other).getByRole("link", { name: "Newer" })).toBeInTheDocument();
+    await userEvent.click(within(other).getByRole("checkbox", { name: "Button on the home page for Newer" }));
     await settle();
-    expect(h.last().pages.find((p) => p.id === "media")?.button).toBe(false);
+    expect(h.last().pages.find((p) => p.id === "newer")?.button).toBe(false);
   });
 
   it("marks private sections and other places", async () => {
@@ -691,5 +693,23 @@ describe("the Person page", () => {
     expect(within(person).getByRole("link", { name: "Open page" })).toBeInTheDocument();
     expect(within(person).queryByRole("checkbox", { name: "Button on the home page" })).toBeNull();
     expect(within(person).queryByRole("button", { name: /Move button/ })).toBeNull();
+  });
+});
+
+describe("a change refused after a new token was saved", () => {
+  it("says it was not saved and keeps the new token", async () => {
+    let refuse: (() => void) | undefined;
+    await render(undefined, {
+      "PUT /admin/layout": () =>
+        new Promise<Response>((resolve) => (refuse = () => resolve(json({ detail: "no" }, 401)))),
+    });
+    await userEvent.type(screen.getByRole("textbox", { name: "Name of a new page" }), "Shed");
+    await click("New page");
+    act(() => setAdminToken("new"));
+    await act(async () => refuse?.());
+    await settle();
+    expect(localStorage.getItem("homeserver.adminToken")).toBe("new");
+    expect(screen.queryByLabelText("Admin token")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not saved.");
   });
 });

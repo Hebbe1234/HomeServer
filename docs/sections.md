@@ -39,6 +39,8 @@ with nothing to say draws nothing unless the owner chose "Always show".
 * **`usePageArea()`** is the area the section is drawn in (null on `#/x/<id>` and in previews), for what
   differs on its own page. `LayoutPage` takes `extra` (fixed, in the header) and `locked` (shown instead of
   the sections while there is no token).
+  For a page with a look of its own it also takes `className`, `bodyClassName` (a box around the sections)
+  and `footer` (fixed, under them).
 
 ## Tests
 

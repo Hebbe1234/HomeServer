@@ -23,7 +23,7 @@ function Rejecting({ data }: { data: string }) {
   const { reject } = useAdminToken();
   return (
     <p>
-      {data} open <button onClick={reject}>reject {data}</button>
+      {data} open <button onClick={() => reject()}>reject {data}</button>
     </p>
   );
 }
