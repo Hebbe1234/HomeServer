@@ -65,3 +65,10 @@ describe("columns", () => {
     expect(matches(catalog[0]!, "zzz")).toBe(false);
   });
 });
+
+describe("docIndex past the last shown item", () => {
+  it("stays beside it, before entries that are out of sight", () => {
+    const list = [place("a"), place("b"), place("c")];
+    expect(docIndex(list, "x", ["b"], 1)).toBe(2);
+  });
+});

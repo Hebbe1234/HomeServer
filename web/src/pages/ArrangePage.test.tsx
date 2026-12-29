@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAdminToken } from "../api/admin";
 import type { LayoutDoc } from "../sections/layout";
 import { docOf, fake, fakeHub, json, place, renderWith, settle, type Handler } from "../sections/testHub";
+import { recentCardEvents, resetCardEvents } from "../hooks/useCardEvents";
 import ArrangePage from "./ArrangePage";
 
 const catalog = [
@@ -303,6 +304,106 @@ describe("saving", () => {
   });
 });
 
+describe("while something is under way", () => {
+  it("blocks changes and dragging until an undo has answered", async () => {
+    let release = () => {};
+    const h = await render(undefined, {
+      "POST /admin/layout/undo": async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return json({ version: 9, doc: startDoc(), can_undo: false });
+      },
+    });
+    await open("Shipped log");
+    await choose("Move to...", "Dev");
+    await click("Undo");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await choose("Move to...", "Garden");
+    fireEvent.pointerDown(column("Home: main").querySelector(".arr-handle")!, { button: 0 });
+    await userEvent.type(screen.getByLabelText("Name of a new page"), "Shed{Enter}");
+    await settle();
+    expect(h.saved).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Undoing...");
+    expect(screen.getByLabelText("Name of a new page")).toHaveValue("Shed"); // not lost
+    await act(async () => release());
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Undid the last change.");
+    expect(names("Today & home")).toEqual(["shipped", "money"]);
+    await click("New page");
+    expect(h.saved).toHaveLength(2);
+  });
+
+  it("drops the change queued behind a failing save and keeps the first reason", async () => {
+    let release = () => {};
+    let puts = 0;
+    await render(undefined, {
+      "PUT /admin/layout": async () => {
+        puts += 1;
+        await new Promise<void>((resolve) => (release = resolve));
+        return json({ detail: "the disk is full" }, 500);
+      },
+    });
+    await open("Shipped log");
+    await choose("Also show on...", "Dev");
+    await choose("Also show on...", "Garden");
+    await act(async () => release());
+    await settle();
+    expect(puts).toBe(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("the disk is full");
+    expect(names("Dev")).toEqual([]);
+    expect(names("Garden")).toEqual([]);
+  });
+});
+
+describe("keyboard focus", () => {
+  it("goes to the next item, then the column heading, after taking a section off", async () => {
+    await render();
+    await open("Shipped log");
+    await click("Take off this page", sheet());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Money" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await click("Take off this page", sheet());
+    expect(within(column("Today & home")).getByRole("button", { name: /^Today & home/ })).toHaveFocus();
+  });
+
+  it("stays on a page's button arrows, also at the ends", async () => {
+    const h = await render();
+    await click("Page settings", column("Garden"));
+    const left = () => within(column("Garden")).getByRole("button", { name: "Move button left" });
+    await click("Move button left", column("Garden"));
+    await click("Move button left", column("Garden"));
+    expect(left()).toHaveAttribute("aria-disabled", "true");
+    expect(left()).toHaveFocus();
+    const saves = h.saved.length;
+    await click("Move button left", column("Garden"));
+    expect(h.saved).toHaveLength(saves);
+  });
+});
+
+describe("previews", () => {
+  it("are not counted as seeing the section", async () => {
+    resetCardEvents();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private report: (entries: unknown[]) => void) {}
+        observe() {
+          this.report([{ isIntersecting: true, intersectionRatio: 1 }]);
+        }
+        disconnect() {}
+      },
+    );
+    await render();
+    await open("Shipped log");
+    await click("Show preview", sheet());
+    expect(sheet()).toHaveTextContent("shipped full");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+    });
+    expect(recentCardEvents()).toEqual([]);
+  });
+});
+
 describe("pages", () => {
   it("resets a page after asking once", async () => {
     const h = await render(startDoc({ home: [place("money")], github: [place("shipped")] }));
@@ -387,9 +488,11 @@ describe("search", () => {
 describe("dragging", () => {
   class FakePointerEvent extends MouseEvent {
     pointerId: number;
+    isPrimary: boolean;
     constructor(type: string, init: PointerEventInit = {}) {
       super(type, init);
       this.pointerId = init.pointerId ?? 1;
+      this.isPrimary = init.isPrimary ?? true;
     }
   }
   let under: Element | null = null;
@@ -463,6 +566,56 @@ describe("dragging", () => {
     expect(document.querySelector(".arr-ghost")).toBeNull();
     expect(document.querySelector(".arr-line")).toBeNull();
     expect(names("Today & home")).toEqual(["shipped", "money"]);
+  });
+
+  const lineAfter = (where: string) =>
+    column(where).querySelector(".arr-line")?.previousElementSibling?.getAttribute("data-arr-item");
+
+  it("draws the line where the drop lands when the target already has a copy", async () => {
+    const h = await render(startDoc({ github: [place("shipped"), place("pet")] }));
+    drag(handle("Today & home", "shipped"), column("Dev"), 200); // below pet
+    expect(lineAfter("Dev")).toBe("pet");
+    up(200);
+    await settle();
+    expect(h.last().areas.github?.map((p) => p.section)).toEqual(["pet", "shipped"]);
+  });
+
+  it.each([
+    ["above", 105, ["brief", "shipped", "pet", "weather"]],
+    ["below", 200, ["brief", "pet", "shipped", "weather"]],
+  ])("while searching, drops right %s the neighbour it was dropped beside", async (_side, y, order) => {
+    const h = await render(startDoc({ github: [place("brief"), place("pet"), place("weather")] }));
+    await userEvent.type(screen.getByLabelText("Find a section"), "p"); // Shipped log and Box pet
+    expect(names("Dev")).toEqual(["pet"]);
+    drag(handle("Today & home", "shipped"), column("Dev"), y);
+    up(y);
+    await settle();
+    expect(h.last().areas.github?.map((p) => p.section)).toEqual(order);
+  });
+
+  it("starts afresh when the release of an earlier drag was lost", async () => {
+    const h = await render();
+    drag(handle("Today & home", "shipped"), column("Dev"), 125);
+    drag(handle("Today & home", "money"), column("Dev"), 125); // no release in between
+    expect(document.querySelector(".arr-ghost")).toHaveTextContent("Money");
+    up(125);
+    await settle();
+    expect(h.saved).toHaveLength(1);
+    expect(h.last().areas.github?.map((p) => p.section)).toEqual(["money"]);
+  });
+
+  it("stops and says so when the dragged section moves away meanwhile", async () => {
+    let current = startDoc();
+    const h = await render(undefined, { "/ui/layout": () => json({ version: 1, doc: current, can_undo: false }) });
+    drag(handle("Today & home", "shipped"), column("Dev"), 125);
+    current = startDoc({ home: [place("money")], github: [place("shipped")] });
+    fireEvent(document, new Event("visibilitychange"));
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("Shipped log was moved somewhere else, so the drag stopped.");
+    expect(document.querySelector(".arr-ghost")).toBeNull();
+    up(125);
+    await settle();
+    expect(h.saved).toHaveLength(0);
   });
 
   it("scrolls near the bottom of the screen", async () => {

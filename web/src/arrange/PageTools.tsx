@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { deletePage, movePage, type LayoutDoc, type PageEntry } from "../sections/layout";
 import { pageHref } from "../sections/pages";
@@ -28,6 +28,12 @@ export function ButtonTools({
   order?: boolean;
   actions: PageActions;
 }) {
+  // Moving a page reorders the DOM, which can blur the arrow that was pressed.
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (pressed.current && document.activeElement === document.body) pressed.current.focus();
+    pressed.current = null;
+  }, [doc]);
   return (
     <>
       <label className="adm-check">
@@ -41,17 +47,25 @@ export function ButtonTools({
       </label>
       {order && (
         <div className="arr-actions">
-          {([-1, 1] as const).map((delta) => (
-            <button
-              key={delta}
-              type="button"
-              className="adm-btn arr-btn"
-              disabled={movePage(doc, page.id, delta) === doc}
-              onClick={() => actions.move(page, delta)}
-            >
-              {delta < 0 ? "Move button left" : "Move button right"}
-            </button>
-          ))}
+          {([-1, 1] as const).map((delta) => {
+            const end = movePage(doc, page.id, delta) === doc;
+            return (
+              // Not `disabled` at the ends: that would drop keyboard focus.
+              <button
+                key={delta}
+                type="button"
+                className="adm-btn arr-btn"
+                aria-disabled={end}
+                onClick={(e) => {
+                  if (end) return;
+                  pressed.current = e.currentTarget;
+                  actions.move(page, delta);
+                }}
+              >
+                {delta < 0 ? "Move button left" : "Move button right"}
+              </button>
+            );
+          })}
         </div>
       )}
     </>

@@ -2223,11 +2223,16 @@ body {
 .adm-check {
   display: inline-flex;
   align-items: center;
-  gap: 0.5em;
   min-height: 44px;
 }
 
+/* Margins, not flex gap: Chrome 83 ignores that. */
+.adm-check a {
+  margin-right: 0.35em;
+}
+
 .adm-check input {
+  margin: 0 0.5em 0 0;
   width: 22px;
   height: 22px;
 }

@@ -32,6 +32,8 @@ export interface ColumnProps {
   dim: boolean;
   /** The section being dragged, when it comes from this column. */
   dragged: string | null;
+  /** The section being dragged from anywhere: a copy here does not count as a row either. */
+  moving: string | null;
   /** Where the dragged section would land here. */
   line: number | null;
   onOpen: (section: string) => void;
@@ -39,13 +41,13 @@ export interface ColumnProps {
   children?: ReactNode;
 }
 
-export function Column({ column, doc, items, open, onFold, dim, dragged, line, onOpen, onHandle, children }: ColumnProps) {
+export function Column({ column, doc, items, open, onFold, dim, dragged, moving, line, onOpen, onHandle, children }: ColumnProps) {
   const rows: ReactNode[] = [];
   const marker = <li key="line" className="arr-line" aria-hidden="true" />;
   let place = 0;
   for (const item of items) {
     const { id, label } = item.meta;
-    if (id !== dragged) {
+    if (id !== moving) {
       // The order of "Not shown" is fixed, so it gets no line.
       if (line === place && column.area !== null) rows.push(marker);
       place += 1;

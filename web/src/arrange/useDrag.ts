@@ -57,7 +57,11 @@ export function useDrag(onDrop: (drop: Drop) => void, onCancel?: () => void) {
   useEffect(() => () => stop.current?.(), []);
 
   const start = useCallback((event: ReactPointerEvent<HTMLElement>, source: DragSource) => {
-    if (event.button !== 0 || stop.current) return;
+    if (event.button !== 0) return;
+    if (stop.current) {
+      if (!event.isPrimary) return; // a second finger
+      stop.current(); // the old drag's release never arrived
+    }
     event.preventDefault(); // no text selection
     const { pointerId, clientX: startX, clientY: startY } = event;
     event.currentTarget.setPointerCapture?.(pointerId);
@@ -125,5 +129,8 @@ export function useDrag(onDrop: (drop: Drop) => void, onCancel?: () => void) {
     stop.current = finish;
   }, []);
 
-  return { drag, start };
+  /** Ends the drag under way; nothing is dropped. */
+  const abandon = useCallback(() => stop.current?.(), []);
+
+  return { drag, start, abandon };
 }

@@ -30,13 +30,14 @@ interface BodyProps {
   always: boolean;
   /** Folded away by the note budget: the section still runs, but draws nothing. */
   folded: boolean;
+  track: boolean;
   onState: ReportState | undefined;
 }
 
-function Slot({ id, children }: { id: string; children: ReactNode }) {
+function Slot({ id, track, children }: { id: string; track: boolean; children: ReactNode }) {
   return (
     <div className="slot" data-slot={id}>
-      <TrackedCard id={id}>{children}</TrackedCard>
+      {track ? <TrackedCard id={id}>{children}</TrackedCard> : children}
     </div>
   );
 }
@@ -58,7 +59,7 @@ function MiniFrame({ meta, children }: { meta: SectionMeta; children: ReactNode 
   return (
     <>
       <div ref={ref}>{children}</div>
-      {!acts && (
+      {!acts && meta.openLink !== false && (
         <a className="mini-open" href={sectionHref(meta.id)} aria-label={`Open ${meta.label}`}>
           Open
         </a>
@@ -69,7 +70,7 @@ function MiniFrame({ meta, children }: { meta: SectionMeta; children: ReactNode 
 
 /** The component behind a loaded module; `use` is a hook, so it runs here, one instance per section. */
 function bodyFor(module: AnySection): ComponentType<BodyProps> {
-  return function SectionBody({ meta, view, always, folded, onState }: BodyProps) {
+  return function SectionBody({ meta, view, always, folded, track, onState }: BodyProps) {
     const state = module.use();
     const present = state.data !== null && state.relevant;
     const urgent = present && state.urgent === true;
@@ -91,7 +92,7 @@ function bodyFor(module: AnySection): ComponentType<BodyProps> {
         <p className="mini-line quiet-line">{state.data === null ? "No data yet" : "Nothing right now"}</p>
       </section>
     );
-    return <Slot id={meta.id}>{view === "mini" ? <MiniFrame meta={meta}>{content}</MiniFrame> : content}</Slot>;
+    return <Slot id={meta.id} track={track}>{view === "mini" ? <MiniFrame meta={meta}>{content}</MiniFrame> : content}</Slot>;
   };
 }
 
@@ -199,6 +200,7 @@ export function SectionHost({
   always,
   folded = false,
   defer = false,
+  track = true,
   onState,
 }: {
   meta: SectionMeta;
@@ -206,12 +208,16 @@ export function SectionHost({
   always: boolean;
   folded?: boolean;
   defer?: boolean;
+  /** false: looking at it does not count as using it, as in a preview. */
+  track?: boolean;
   onState?: ReportState;
 }) {
   const { guestOn } = useSectionGuest();
   // A section first drawn without waiting stays so, even if it moves further down.
   const [wait] = useState(defer);
-  if (meta.private && guestOn) return null;
-  const props = { meta, view, always, folded, onState };
-  return wait ? <Deferred {...props} /> : <Loaded {...props} waiting={null} />;
+  const frame = view === "medium" ? meta.frame : undefined;
+  const props = { meta, view, always, folded, track, onState };
+  let content: ReactNode = null;
+  if (!(meta.private && guestOn)) content = wait ? <Deferred {...props} /> : <Loaded {...props} waiting={null} />;
+  return frame ? <div className={frame}>{content}</div> : content;
 }

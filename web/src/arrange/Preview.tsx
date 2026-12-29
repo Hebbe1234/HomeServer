@@ -58,7 +58,7 @@ function Views({ meta }: { meta: SectionMeta }) {
         <div key={view} className={`arr-view arr-view-${view}`}>
           <h3 className="arr-view-title">{title}</h3>
           <Inert>
-            <SectionHost meta={meta} view={view} always />
+            <SectionHost meta={meta} view={view} always track={false} />
           </Inert>
         </div>
       ))}

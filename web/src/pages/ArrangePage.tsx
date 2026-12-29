@@ -47,6 +47,9 @@ export default function ArrangePage() {
   const [narrow] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
   const [folds, setFolds] = useState<Record<string, boolean | undefined>>({});
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  /** A change built before the undo answers would be saved over it. */
+  const undoPending = useRef(false);
 
   // The newest shown arrangement: two quick changes must build on each other.
   const latest = useRef(doc);
@@ -74,13 +77,18 @@ export default function ArrangePage() {
   };
 
   /** Shows and stores a change; does nothing when there is none. */
-  const change = (make: (now: LayoutDoc) => LayoutDoc, message: (next: LayoutDoc) => string) => {
+  const change = (make: (now: LayoutDoc) => LayoutDoc, message: (next: LayoutDoc) => string): boolean => {
+    if (undoPending.current) {
+      setStatus("Undoing... Make the change again in a moment.");
+      return false;
+    }
     const next = make(latest.current);
-    if (next === latest.current) return;
+    if (next === latest.current) return false;
     latest.current = next;
     setError(null);
     setStatus(message(next));
     save(next).catch(failed);
+    return true;
   };
 
   const takeOff = (section: string, from: AreaId) => {
@@ -114,7 +122,15 @@ export default function ArrangePage() {
     );
   };
 
-  const { drag, start } = useDrag(drop, () => setStatus("Move cancelled."));
+  const { drag, start, abandon } = useDrag(drop, () => setStatus("Move cancelled."));
+
+  // A poll can take the section from under the pointer.
+  const lost = drag !== null && !itemsIn(doc, drag.from, catalog).some((i) => i.meta.id === drag.section);
+  const stopped = lost ? `${drag.label} was moved somewhere else, so the drag stopped.` : null;
+  if (stopped && status !== stopped) setStatus(stopped);
+  useEffect(() => {
+    if (lost) abandon();
+  }, [lost, abandon]);
 
   const step = (section: string, area: AreaId, delta: -1 | 1) => {
     const ids = itemsIn(latest.current, area, catalog).map((i) => i.meta.id);
@@ -165,17 +181,32 @@ export default function ArrangePage() {
 
   const createPage = () => {
     if (!name.trim()) return setError("Give the page a name first.");
-    change(
+    const created = change(
       (now) => addPage(now, name).doc,
       () => `${name.trim()} created. It has a button on the home page.`,
     );
-    setName("");
+    if (created) setName("");
   };
 
   const undoLast = () => {
     setError(null);
     setStatus("Undoing...");
-    undo().then(() => setStatus("Undid the last change."), failed);
+    undoPending.current = true;
+    setUndoing(true);
+    const done = () => {
+      undoPending.current = false;
+      setUndoing(false);
+    };
+    undo().then(
+      () => {
+        done();
+        setStatus("Undid the last change.");
+      },
+      (e: unknown) => {
+        done();
+        failed(e);
+      },
+    );
   };
 
   // Where the panel's section is now; a move elsewhere or a failed save can take it from its column.
@@ -192,6 +223,19 @@ export default function ArrangePage() {
     const item = opened && `[data-arr-column="${key}"] [data-arr-item="${opened.section}"] .arr-name`;
     if (item) document.querySelector<HTMLElement>(item)?.focus();
     setOpened(null);
+  };
+
+  /** The panel's button goes away with the item, so focus moves on to what is left in the column. */
+  const takeOffAndMoveOn = (section: string, column: ColumnSpec, items: Item[]) => {
+    const next = items[items.findIndex((i) => i.meta.id === section) + 1]?.meta.id;
+    const within = `[data-arr-column="${columnKey(column.area)}"]`;
+    if (undoPending.current) return takeOff(section, column.area as AreaId);
+    const target =
+      document.querySelector<HTMLElement>(`${within} [data-arr-item="${next}"] .arr-name`) ??
+      document.querySelector<HTMLElement>(`${within} .arr-fold`);
+    target?.focus();
+    setOpened(null);
+    takeOff(section, column.area as AreaId);
   };
 
   if (!hasToken) {
@@ -226,7 +270,7 @@ export default function ArrangePage() {
         <p className="arr-note">Drag a section by ≡ to another place, or tap its name. Changes save at once.</p>
       </header>
       <div className="arr-bar">
-        <button type="button" className="adm-btn arr-btn" disabled={!canUndo} onClick={undoLast}>
+        <button type="button" className="adm-btn arr-btn" disabled={!canUndo || undoing} onClick={undoLast}>
           Undo
         </button>
         <p className="arr-status" role="status">
@@ -302,9 +346,11 @@ export default function ArrangePage() {
                   onFold={() => setFolds({ ...folds, [key]: !open })}
                   dim={searching && items.length === 0}
                   dragged={drag?.from === column.area ? drag.section : null}
+                  moving={drag?.section ?? null}
                   line={drag?.target && drag.target.to === column.area ? drag.target.index : null}
                   onOpen={(section) => setOpened({ section, from: column.area })}
                   onHandle={(event, item) => {
+                    if (undoPending.current) return setStatus("Undoing...");
                     setOpened(null);
                     start(event, { section: item.meta.id, from: column.area, label: item.meta.label });
                   }}
@@ -345,10 +391,7 @@ export default function ArrangePage() {
               () => `Always show is ${always ? "on" : "off"} for ${meta.label} on ${panel.column.label}.`,
             )
           }
-          onRemove={() => {
-            setOpened({ section: meta.id, from: null });
-            takeOff(meta.id, panel.column.area as AreaId);
-          }}
+          onRemove={() => takeOffAndMoveOn(meta.id, panel.column, panel.items)}
           onClose={close}
         />
       )}

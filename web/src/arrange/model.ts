@@ -79,9 +79,15 @@ export function dropIndex(rows: { top: number; height: number }[], y: number): n
  */
 export function docIndex(list: Placement[], section: string, shown: string[], index: number): number {
   const rest = list.filter((p) => p.section !== section);
-  const before = shown.filter((id) => id !== section)[index];
-  const at = before === undefined ? -1 : rest.findIndex((p) => p.section === before);
-  return at < 0 ? rest.length : at;
+  const others = shown.filter((id) => id !== section);
+  const before = others[index];
+  if (before !== undefined) {
+    const at = rest.findIndex((p) => p.section === before);
+    return at < 0 ? rest.length : at;
+  }
+  // Past the last shown item: right after it, not after entries that are out of sight.
+  const last = rest.findIndex((p) => p.section === others[others.length - 1]);
+  return last < 0 ? rest.length : last + 1;
 }
 
 const EDGE = 60;

@@ -45,5 +45,12 @@ export interface SectionMeta {
   folds?: boolean;
   /** Reads useTodayData(). */
   today?: boolean;
+  /** false: the host adds no "Open" link under a mini that has nothing to tap. */
+  openLink?: false;
+  /**
+   * CSS class of a box around the medium view. It is there before the section has anything to show,
+   * and for guests, so the page does not jump when the content arrives.
+   */
+  frame?: string;
   load: () => Promise<{ default: AnySection }>;
 }
