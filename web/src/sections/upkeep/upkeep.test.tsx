@@ -15,13 +15,13 @@ const NIGHT = {
   until: "2026-12-29T08:00:00Z",
   shipped: [{ kind: "pr", number: 7, title: "Fix the thing", at: "2026-12-29T01:00:00Z", page: "github" }],
   new_records: [],
-  failing: [{ page: "gcal", error: "boom" }],
+  failing: [{ page: "gcal", error: "boom", since: "2026-12-29T07:00:00+01:00" }],
   recovered: [],
   field_warnings: [],
 };
 
-const WINDOW = { start: "2026-12-30", end: "2027-01-06", source: "calendar", title: "Trip" };
-const entry = (kind: string, title: string, reason: string | null = null) => ({ kind, title, day: "2026-12-31", reason });
+const WINDOW = { start: "2026-12-30T06:00:00+01:00", end: "2027-01-06T18:00:00+01:00", source: "calendar", title: "Trip" };
+const entry = (kind: string, title: string, reason: string | null = null, day = "2026-12-31") => ({ kind, title, day, reason });
 const BEFORE = {
   state: "before",
   window: WINDOW,
@@ -33,17 +33,20 @@ const LONG_BEFORE = {
   ...BEFORE,
   before: { ...BEFORE.before, tasks: ["One", "Two", "Three", "Four"].map((t) => entry("task", t)) },
 };
+// As reentry.py builds it: overdue tasks never get a line, they are counted and listed in show_all.
+const OVERDUE = ["Call bank", "Water plants", "Post form"].map((t) => entry("task", t, "overdue", "2026-12-20"));
+const LINES = [entry("loan", "Dune", "overdue", "2026-12-22"), entry("task", "Pay bill", "due_today", "2026-12-29")];
 const BACK = {
   state: "back",
-  window: WINDOW,
+  window: { ...WINDOW, start: "2026-12-19T06:00:00+01:00", end: "2026-12-28T18:00:00+01:00" },
   day_one: false,
   before: null,
-  back: {
-    lines: [entry("loan", "Dune", "overdue"), entry("task", "Pay bill", "due_today")],
-    hidden_overdue: 3,
-    show_all: [entry("loan", "Dune", "overdue")],
-  },
+  back: { lines: LINES, hidden_overdue: 3, show_all: [...OVERDUE, ...LINES] },
 };
+const backWith = (lines: ReturnType<typeof entry>[], hidden: number) => ({
+  ...BACK,
+  back: { lines, hidden_overdue: hidden, show_all: [...OVERDUE.slice(0, hidden), ...lines] },
+});
 
 const task = (id: string) => ({ id, content: `Task ${id}`, due: null, priority: 1, labels: [], suggested: "2026-12-30" });
 const triage = (...ids: string[]) => ({
@@ -162,6 +165,14 @@ describe("night-shift", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("mini does not name a source that has recovered", async () => {
+    const recovered = [
+      { page: "gcal", error: "boom", failed_at: "2026-12-29T01:00:00+01:00", recovered_at: "2026-12-29T02:00:00+01:00" },
+    ];
+    const { container } = await show("night-shift", "mini", { "/night-shift": ok({ ...NIGHT, failing: [], recovered }) });
+    expect(lines(container)).toEqual(["1 merged, 1 hiccup", "Details"]);
+  });
+
   it.each(["medium", "full"] as const)("%s is today's line and dismissing removes the section", async (view) => {
     const { container } = await show("night-shift", view, hub);
     expect(screen.getByText("While you were away: 1 merged, 1 hiccup")).toBeInTheDocument();
@@ -185,14 +196,31 @@ describe("reentry", () => {
   it("mini names what falls due before a trip", async () => {
     const { container } = await show("reentry", "mini", { "/reentry": ok(LONG_BEFORE) });
     expect(screen.getByRole("heading", { name: "Before you go" })).toBeInTheDocument();
-    expect(lines(container)).toEqual(["City of dragons", "Anna", "+4 more"]);
+    expect(lines(container)).toEqual(["City of dragons, due 31 Dec", "Anna, birthday 31 Dec", "+4 more"]);
   });
 
   it("mini names what waits after a trip", async () => {
     const { container } = await show("reentry", "mini", { "/reentry": ok(BACK) });
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
-    expect(lines(container)).toEqual(["Dune", "Pay bill", "+3 more overdue"]);
+    expect(lines(container)).toEqual(["Dune, overdue", "Pay bill, due today", "+3 overdue"]);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  const more = [
+    entry("reservation", "Emma", "ready"),
+    entry("loan", "Ilium", "due_soon"),
+    entry("birthday", "Anna", "missed", "2026-12-21"),
+    entry("birthday", "Bo", "soon"),
+  ];
+
+  it.each([
+    [backWith(more.slice(0, 3), 2), ["Emma, ready to pick up", "Ilium, due soon", "+1 more, 2 overdue"]],
+    [backWith(more.slice(2), 0), ["Anna, birthday missed", "Bo, birthday coming up"]],
+    [backWith(more.slice(0, 3), 0), ["Emma, ready to pick up", "Ilium, due soon", "+1 more"]],
+    [backWith([], 3), ["3 overdue"]],
+  ])("mini counts what is left out apart from the overdue (%#)", async (body, expected) => {
+    const { container } = await show("reentry", "mini", { "/reentry": ok(body) });
+    expect(lines(container)).toEqual(expected);
   });
 
   it("mini says when nothing falls due", async () => {
@@ -334,6 +362,12 @@ describe("graveyard", () => {
     });
     expect(lines(container)).toEqual(["2 tasks keep moving", "Sort the attic, moved 6 times"]);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("mini does not pass the hub's limit of five off as the count", async () => {
+    const tasks = [1, 2, 3, 4, 5].map((n) => ({ id: `t${n}`, content: `Chore ${n}`, postponements: n, labels: [] }));
+    const { container } = await show("graveyard", "mini", { "/tasks/graveyard": ok({ tasks, by_label: [] }) });
+    expect(lines(container)).toEqual(["5 or more tasks keep moving", "Chore 5, moved 5 times"]);
   });
 
   it.each(["medium", "full"] as const)("%s is today's card and goes once every task is handled", async (view) => {

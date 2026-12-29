@@ -14,7 +14,7 @@ import { markHandled, useHandled } from "./handled";
 const keyOfAbsence = () => `night-shift:${beginSession().since}`;
 
 function Mini({ data }: ViewProps<NightShift>) {
-  const troubled = Array.from(new Set(data.hiccups.map((h) => h.page)));
+  const troubled = Array.from(new Set(data.hiccups.filter((h) => !h.recovered).map((h) => h.page)));
   return (
     <section className="mini-section" aria-label="While you were away">
       <h2 className="mini-title">While you were away</h2>
