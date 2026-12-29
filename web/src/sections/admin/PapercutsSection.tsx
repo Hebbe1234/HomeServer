@@ -6,6 +6,8 @@ import { formatAge } from "../../age";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
 import { defineSection, type ViewProps } from "../types";
+import { markHandled, useHandled } from "../upkeep/handled";
+import { once } from "./panelStore";
 import { MEDIUM_ROWS, MoreLink, PANEL_POLL_MS, names } from "./panelViews";
 
 interface Data {
@@ -16,6 +18,13 @@ interface Data {
 
 const status = (n: number) => `${n} logged`;
 const noteOf = (p: Papercut) => p.text ?? "(no note)";
+const goneKey = (id: number) => `papercuts:${id}`;
+
+/** Where it happened, on what and how long ago. */
+function contextOf(p: Papercut, now: Date): string {
+  const where = [p.screen, p.card].filter(Boolean).join(" / ");
+  return [where, p.device_kind, `${formatAge(p.created_at, now)} ago`].filter(Boolean).join(", ");
+}
 
 function Mini({ data }: ViewProps<Data>) {
   return (
@@ -43,13 +52,13 @@ function Medium({ data }: ViewProps<Data>) {
       )}
       {data.items.slice(0, MEDIUM_ROWS).map((p) => (
         <div key={p.id} className="mini-line">
-          <strong>{noteOf(p)}</strong>{" "}
+          <strong>{noteOf(p)}</strong> <span className="adm-sub">{contextOf(p, new Date())}</span>{" "}
           <button className="adm-btn" type="button" onClick={() => dismiss(p.id)}>
             Dismiss
           </button>
         </div>
       ))}
-      {data.items.length > MEDIUM_ROWS && <MoreLink id="papercuts" label="All papercuts" />}
+      <MoreLink id="papercuts" label="All papercuts" />
     </section>
   );
 }
@@ -71,22 +80,14 @@ function Full({ data }: ViewProps<Data>) {
           </p>
         )}
         <ul className="net-list">
-          {data.items.map((p) => {
-            const where = [p.screen, p.card].filter(Boolean).join(" / ");
-            return (
-              <li key={p.id} className="net-item">
-                <strong>{noteOf(p)}</strong>{" "}
-                <span className="adm-sub">
-                  {where ? `${where}, ` : ""}
-                  {p.device_kind ? `${p.device_kind}, ` : ""}
-                  {formatAge(p.created_at, now)} ago
-                </span>{" "}
-                <button className="adm-btn" type="button" onClick={() => dismiss(p.id)}>
-                  Dismiss
-                </button>
-              </li>
-            );
-          })}
+          {data.items.map((p) => (
+            <li key={p.id} className="net-item">
+              <strong>{noteOf(p)}</strong> <span className="adm-sub">{contextOf(p, now)}</span>{" "}
+              <button className="adm-btn" type="button" onClick={() => dismiss(p.id)}>
+                Dismiss
+              </button>
+            </li>
+          ))}
         </ul>
       </section>
     </Fold>
@@ -97,11 +98,23 @@ export default defineSection<Data>({
   use: () => {
     const { value, refetch } = usePolledWithRefetch(fetchPapercuts, PANEL_POLL_MS);
     const tellCopies = useCopies("papercuts", refetch);
+    // A dismissed one goes at once, also when the list cannot be fetched again.
+    const gone = useHandled();
+    const items = (value ?? []).filter((p) => !gone.has(goneKey(p.id)));
     const data: Data | null =
       value === null
         ? null
-        : { items: value, dismiss: (id) => dismissPapercut(id).then(tellCopies) };
-    return { data, relevant: value !== null && value.length > 0 };
+        : {
+            items,
+            dismiss: (id) =>
+              once(goneKey(id), () =>
+                dismissPapercut(id).then(() => {
+                  markHandled(goneKey(id));
+                  tellCopies();
+                }),
+              ),
+          };
+    return { data, relevant: items.length > 0 };
   },
   Mini,
   Medium,

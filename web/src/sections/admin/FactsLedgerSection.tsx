@@ -2,8 +2,8 @@ import type { Facts } from "../../api/facts";
 import FactsLedger from "../../components/FactsLedger";
 import { cut } from "../text";
 import { defineSection, type ViewProps } from "../types";
-import { factsStatus, factsStore } from "./panelData";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { factsStatus, useFactsData } from "./panelData";
+import { PanelMedium, PanelMini } from "./panelViews";
 
 const TITLE = "What the hub believes";
 const sentence = (d: Facts) => (d.due_count > 0 ? factsStatus(d) : "All confirmed");
@@ -21,7 +21,7 @@ function Medium({ data }: ViewProps<Facts>) {
 
 export default defineSection<Facts>({
   use: () => {
-    const data = factsStore.useData();
+    const data = useFactsData();
     return { data, relevant: data !== null };
   },
   Mini,

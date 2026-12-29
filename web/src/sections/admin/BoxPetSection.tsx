@@ -3,7 +3,7 @@ import { BoxPetArt, BoxPetCard } from "../../components/BoxPet";
 import { useBoxPet } from "../../hooks/useBoxPet";
 import { cut } from "../text";
 import { defineSection, type ViewProps } from "../types";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { PanelMedium, PanelMini } from "./panelViews";
 
 const mood = (pet: BoxPetData) => pet.mood.charAt(0).toUpperCase() + pet.mood.slice(1);
 const cause = (pet: BoxPetData) => (pet.mood === "happy" ? null : pet.cause);

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Fold } from "./Fold";
 import { createTapTag, rotateTapTag, setTapTagEnabled, type TapTag } from "../api/admin";
 import { tapTagAction, tapTagsStatus, tapTagsStore } from "../sections/admin/panelData";
-import { useRefused } from "../sections/admin/panelStore";
+import { once, useRefused } from "../sections/admin/panelStore";
 
 /** Admin section "Tap tags": list, enable or disable, create and rotate NFC tags. A token is shown once. */
 export default function TapTags() {
@@ -94,14 +94,14 @@ export default function TapTags() {
               <button
                 className="adm-btn"
                 type="button"
-                onClick={() => void toggle(t)}
+                onClick={() => void once(`tap:toggle:${t.id}`, () => toggle(t))}
               >
                 {t.enabled ? "Disable" : "Enable"}
               </button>{" "}
               <button
                 className="adm-btn"
                 type="button"
-                onClick={() => void rotate(t)}
+                onClick={() => void once(`tap:rotate:${t.id}`, () => rotate(t))}
               >
                 Rotate token
               </button>
@@ -112,7 +112,7 @@ export default function TapTags() {
           className="adm-add"
           onSubmit={(e) => {
             e.preventDefault();
-            void create();
+            void once(`tap:create:${label}`, create);
           }}
         >
           <input

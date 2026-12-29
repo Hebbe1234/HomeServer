@@ -5,6 +5,7 @@ import { Fold } from "../../components/Fold";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
 import { defineSection, type ViewProps } from "../types";
+import { once } from "./panelStore";
 import { MEDIUM_ROWS, MoreLink, PANEL_POLL_MS, names } from "./panelViews";
 
 interface Data {
@@ -19,6 +20,15 @@ function failure(e: unknown): string {
   return e instanceof Error ? e.message : "Something went wrong";
 }
 
+function useCardChange(data: Data) {
+  const [error, setError] = useState<string | null>(null);
+  const change = (card: string, run: (card: string) => Promise<void>) => {
+    setError(null);
+    data.change(card, run).catch((e: unknown) => setError(failure(e)));
+  };
+  return { error, change };
+}
+
 function Mini({ data }: ViewProps<Data>) {
   const dead = data.engagement.dead;
   return (
@@ -31,12 +41,9 @@ function Mini({ data }: ViewProps<Data>) {
 }
 
 function Medium({ data }: ViewProps<Data>) {
-  const [error, setError] = useState<string | null>(null);
-  const dead = data.engagement.dead;
-  const act = (card: string) => {
-    setError(null);
-    data.change(card, retireCard).catch((e: unknown) => setError(failure(e)));
-  };
+  const { error, change } = useCardChange(data);
+  const { dead, retired, cards } = data.engagement;
+  const views = new Map(cards.map((c) => [c.card, c.views]));
   return (
     <section className="mini-section" aria-label="Cards nobody uses">
       <h2 className="mini-title">Cards nobody uses</h2>
@@ -48,25 +55,30 @@ function Medium({ data }: ViewProps<Data>) {
       {dead.length === 0 && <p className="mini-line">No dead cards</p>}
       {dead.slice(0, MEDIUM_ROWS).map((card) => (
         <div key={card} className="mini-line">
-          <strong>{card}</strong>{" "}
-          <button className="adm-btn" type="button" onClick={() => act(card)}>
+          <strong>{card}</strong> <span className="adm-sub">{views.get(card) ?? 0} views, 0 actions</span>{" "}
+          <button className="adm-btn" type="button" onClick={() => change(card, retireCard)}>
             Retire this
           </button>
         </div>
       ))}
-      {dead.length > MEDIUM_ROWS && <MoreLink id="dead-cards" label="All cards nobody uses" />}
+      {retired.length > 0 && <h3>Retired</h3>}
+      {retired.slice(0, MEDIUM_ROWS).map((card) => (
+        <div key={card} className="mini-line">
+          <strong>{card}</strong>{" "}
+          <button className="adm-btn" type="button" onClick={() => change(card, restoreCard)}>
+            Restore
+          </button>
+        </div>
+      ))}
+      <MoreLink id="dead-cards" label="All cards nobody uses" />
     </section>
   );
 }
 
 function Full({ data }: ViewProps<Data>) {
-  const [error, setError] = useState<string | null>(null);
+  const { error, change } = useCardChange(data);
   const { engagement } = data;
   const byCard = new Map(engagement.cards.map((c) => [c.card, c]));
-  const change = (card: string, run: (card: string) => Promise<void>) => {
-    setError(null);
-    data.change(card, run).catch((e: unknown) => setError(failure(e)));
-  };
   return (
     <Fold title={"Cards nobody uses"} status={status(engagement.dead.length)} attention={engagement.dead.length > 0}>
       <section className="adm-dead" aria-label="Cards nobody uses">
@@ -121,7 +133,10 @@ export default defineSection<Data>({
     const data: Data | null =
       value === null
         ? null
-        : { engagement: value, change: (card, run) => run(card).then(tellCopies) };
+        : {
+            engagement: value,
+            change: (card, run) => once(`dead-cards:${card}`, () => run(card).then(tellCopies)),
+          };
     // As before: the panel is drawn whenever the hub answers, even with nothing to retire.
     return { data, relevant: value !== null };
   },

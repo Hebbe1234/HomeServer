@@ -1,9 +1,12 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json } from "../testHub";
+import { resetHandled } from "../upkeep/handled";
 import { showPanel, showPanelPair } from "./panelTestUtil";
+
+afterEach(resetHandled);
 
 const ago = () => new Date(Date.now() - 3 * 86_400_000).toISOString();
 const cut = (id: number, text: string | null) => ({
@@ -68,6 +71,9 @@ describe("papercuts", () => {
   it("draws nothing when empty or when the hub refuses", async () => {
     const empty = await showPanel("papercuts", "full", { "/papercuts": () => json([]) });
     await vi.waitFor(() => expect(empty.fetched).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Papercuts" })).toBeNull();
+    const refused = await showPanel("papercuts", "full", { "/papercuts": () => json({}, 403) });
+    await vi.waitFor(() => expect(refused.fetched).toHaveBeenCalled());
     expect(screen.queryByRole("heading", { name: "Papercuts" })).toBeNull();
   });
 });

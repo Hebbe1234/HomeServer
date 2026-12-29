@@ -1,8 +1,11 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json } from "../testHub";
+import { resetHandled } from "../upkeep/handled";
 import { showPanel, showPanelPair } from "./panelTestUtil";
+
+afterEach(resetHandled);
 
 const cand = (id: string) => ({
   series_id: id,
@@ -71,6 +74,9 @@ describe("dead-series", () => {
   it("draws nothing without candidates, or when the hub has no endpoint", async () => {
     const { fetched } = await showPanel("dead-series", "full", { "/dead-series": () => json({ candidates: [] }) });
     await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Series going quiet" })).toBeNull();
+    const missing = await showPanel("dead-series", "full", { "/dead-series": () => json({}, 404) });
+    await vi.waitFor(() => expect(missing.fetched).toHaveBeenCalled());
     expect(screen.queryByRole("heading", { name: "Series going quiet" })).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import Retyped from "../../components/Retyped";
 import { cut } from "../text";
 import { defineSection, type ViewProps } from "../types";
 import { localDay, retypedStatus, retypedStore, type RetypedData } from "./panelData";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { PanelMedium, PanelMini } from "./panelViews";
 
 const line = (p: RetypedPattern, max: number) => `${p.count} times: ${cut(p.quotes[0] ?? "", max)}`;
 

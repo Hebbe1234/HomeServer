@@ -1,17 +1,16 @@
 import type { CircleAdmin } from "../../api/circlePeople";
 import CirclePeople from "../../components/CirclePeople";
 import { defineSection, type ViewProps } from "../types";
-import { circleDetail, circleStatus, circleStore } from "./panelData";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { circleDetail, circleStore } from "./panelData";
+import { PanelMedium, PanelMini } from "./panelViews";
 
-const status = (d: CircleAdmin) => (d.people.length === 1 ? "1 person" : circleStatus(d));
 function counts(d: CircleAdmin): string {
   const muted = d.people.filter((p) => p.muted).length;
   return `${d.entries.length} tracked from meetings${muted > 0 ? `, ${muted} muted` : ""}`;
 }
 
 function Mini({ data }: ViewProps<CircleAdmin>) {
-  return <PanelMini title="Circle" lines={[status(data), counts(data)]} />;
+  return <PanelMini title="Circle" lines={[counts(data)]} />;
 }
 
 function Medium({ data }: ViewProps<CircleAdmin>) {

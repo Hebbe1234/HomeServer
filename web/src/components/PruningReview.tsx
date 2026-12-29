@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Fold } from "./Fold";
 import { answerPruning, type PruningRow, type Verdict } from "../api/pruning";
+import { once } from "../sections/admin/panelStore";
 import { pruningStatus, pruningStore, pruningTitle } from "../sections/admin/panelData";
 
 const VERDICTS: Verdict[] = ["keep", "mute", "retire"];
@@ -63,7 +64,7 @@ export default function PruningReview() {
                     type="button"
                     aria-pressed={r.answer === v}
                     aria-label={`${v} ${r.name}`}
-                    onClick={() => void answer(r, v)}
+                    onClick={() => void once(`pruning:${r.kind}:${r.name}:${v}`, () => answer(r, v))}
                   >
                     {v}
                   </button>

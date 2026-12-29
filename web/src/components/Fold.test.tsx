@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { FoldsStartOpen } from "../sections/foldsStartOpen";
 import { Fold } from "./Fold";
 
 describe("Fold", () => {
@@ -51,6 +52,21 @@ describe("Fold", () => {
     );
     await userEvent.click(screen.getByText("Taste"));
     expect(screen.getByRole("group")).toHaveAttribute("open");
+  });
+
+  it("starts open where a section has the page to itself, but its inner folds do not", () => {
+    render(
+      <FoldsStartOpen.Provider value={true}>
+        <Fold title="Taste">
+          <Fold title="Inner">
+            <p>inside</p>
+          </Fold>
+        </Fold>
+      </FoldsStartOpen.Provider>,
+    );
+    const [outer, inner] = screen.getAllByRole("group");
+    expect(outer).toHaveAttribute("open");
+    expect(inner).not.toHaveAttribute("open");
   });
 
   it("can start open", () => {

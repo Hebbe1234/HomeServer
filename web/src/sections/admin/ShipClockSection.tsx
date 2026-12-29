@@ -2,7 +2,8 @@ import { fetchShipClock, type ShipClock } from "../../api/shipClock";
 import { Fold } from "../../components/Fold";
 import { usePolled } from "../../hooks/usePolled";
 import { defineSection, type ViewProps } from "../types";
-import { PANEL_POLL_MS, cut } from "./panelViews";
+import { cut } from "../text";
+import { PANEL_POLL_MS } from "./panelViews";
 
 const status = (clock: ShipClock) => (clock.amber ? "over a week out" : "on track");
 
@@ -11,7 +12,7 @@ function Mini({ data }: ViewProps<ShipClock>) {
     <section className="mini-section" aria-label="Ship clock">
       <h2 className="mini-title">Ship clock</h2>
       <p className="mini-line">{data.amber ? "Over a week out" : "On track"}</p>
-      <p className="mini-line">{cut(data.message)}</p>
+      <p className="mini-line">{cut(data.message, 60)}</p>
     </section>
   );
 }

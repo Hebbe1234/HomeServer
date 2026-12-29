@@ -16,7 +16,7 @@ function Mini({ data }: ViewProps<Data>) {
     <section className="mini-section" aria-label="Quiet failures">
       <h2 className="mini-title">Quiet failures</h2>
       <p className="mini-line">{status(data.length)}</p>
-      <p className="mini-line">{names(data.map(sourceOf))}</p>
+      <p className="mini-line">{names(Array.from(new Set(data.map(sourceOf))))}</p>
     </section>
   );
 }

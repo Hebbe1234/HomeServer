@@ -3,7 +3,7 @@ import UnblockDesk from "../../components/UnblockDesk";
 import { cut } from "../text";
 import { defineSection, type ViewProps } from "../types";
 import { unblockStatus, unblockStore } from "./panelData";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { PanelMedium, PanelMini } from "./panelViews";
 
 const age = (i: UnblockItem) => `${i.age_days} ${i.age_days === 1 ? "day" : "days"} old`;
 

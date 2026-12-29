@@ -59,5 +59,8 @@ describe("ship-clock", () => {
     await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
     expect(screen.queryByLabelText("Ship clock")).toBeNull();
     await waitFor(() => expect(screen.queryByText("on track")).toBeNull());
+    const failed = await showPanel("ship-clock", "full", { "/ship-clock": () => json({}, 500) });
+    await vi.waitFor(() => expect(failed.fetched).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Ship clock")).toBeNull();
   });
 });

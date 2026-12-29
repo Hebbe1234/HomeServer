@@ -6,7 +6,8 @@ import { Fold } from "../../components/Fold";
 import { usePolled } from "../../hooks/usePolled";
 import { useAdminToken } from "../adminToken";
 import { defineSection, type ViewProps } from "../types";
-import { MEDIUM_ROWS, MoreLink, PANEL_POLL_MS, cut, names } from "./panelViews";
+import { cut } from "../text";
+import { MEDIUM_ROWS, MoreLink, PANEL_POLL_MS, names } from "./panelViews";
 
 const ORDER = { unused: 0, too_early: 1, keep: 2 } as const;
 
@@ -21,6 +22,7 @@ const status = (rows: AutopsyEpic[]) => {
   return unused ? `${unused} unused` : `${rows.length} checked`;
 };
 const titleOf = (e: AutopsyEpic) => `#${e.epic} ${e.title}`;
+const verdict = (e: AutopsyEpic) => `${e.label.replace("_", " ")}: ${oneLine(e)}`;
 
 function Mini({ data }: ViewProps<AutopsyEpic[]>) {
   return (
@@ -33,16 +35,18 @@ function Mini({ data }: ViewProps<AutopsyEpic[]>) {
 }
 
 function Medium({ data }: ViewProps<AutopsyEpic[]>) {
-  const rows = sorted(data);
   return (
     <section className="mini-section" aria-label="Idea autopsy">
       <h2 className="mini-title">Idea autopsy</h2>
-      {rows.slice(0, MEDIUM_ROWS).map((e) => (
-        <p key={e.epic} className="mini-line">
-          {cut(titleOf(e))}
-        </p>
-      ))}
-      {rows.length > MEDIUM_ROWS && <MoreLink id="idea-autopsy" label="All idea autopsy" />}
+      <p className="mini-line">{status(data)}</p>
+      {sorted(data)
+        .slice(0, MEDIUM_ROWS)
+        .map((e) => (
+          <div key={e.epic} className="mini-line">
+            <strong>{cut(titleOf(e), 60)}</strong> <span className="adm-sub">{verdict(e)}</span>
+          </div>
+        ))}
+      <MoreLink id="idea-autopsy" label="All idea autopsy" />
     </section>
   );
 }
@@ -61,7 +65,7 @@ function Full({ data }: ViewProps<AutopsyEpic[]>) {
                 #{e.epic} {e.title}
               </strong>{" "}
               <span className="adm-sub">
-                {e.label.replace("_", " ")}: {oneLine(e)}
+                {verdict(e)}
               </span>
             </li>
           ))}

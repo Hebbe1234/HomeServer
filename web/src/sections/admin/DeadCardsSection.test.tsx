@@ -74,7 +74,7 @@ describe("dead-cards", () => {
     const { fetched } = await showPanelPair("dead-cards", hub({ dead: ["fresh-air"], retired: [] }));
     await userEvent.click((await screen.findAllByRole("button", { name: "Retire this" }))[0]!);
     expect(fetched.mock.calls.some((c) => c[1]?.method === "POST" && c[0] === "/ui-engagement/fresh-air/retire")).toBe(true);
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Restore" })).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Restore" })).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "Retire this" })).toBeNull();
   });
 

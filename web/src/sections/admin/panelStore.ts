@@ -2,9 +2,22 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { AdminError } from "../../api/admin";
 import { useAdminToken } from "../adminToken";
+import { PANEL_POLL_MS } from "./panelViews";
 
-/** How often a panel on screen asks the hub again. */
-export const PANEL_POLL_MS = 15 * 60_000;
+/** The actions on their way, whichever copy started them. */
+const onTheirWay = new Set<string>();
+
+/**
+ * Runs `action` unless the same one (`key` names the item) is already on its way, so that the same button
+ * in two copies sends once. A press that is left out resolves at once and does nothing.
+ */
+export function once(key: string, action: () => Promise<unknown>): Promise<void> {
+  if (onTheirWay.has(key)) return Promise.resolve();
+  onTheirWay.add(key);
+  return action()
+    .finally(() => onTheirWay.delete(key))
+    .then(() => {});
+}
 
 interface State<T> {
   data: T | null;

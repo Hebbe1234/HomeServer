@@ -1,4 +1,6 @@
 // The hub data of the Admin panels, one store each, and the words their fold and mini share.
+import { useEffect, useRef } from "react";
+
 import { fetchTapTags, type TapTag } from "../../api/admin";
 import { fetchCircleAdmin, type CircleAdmin, type CircleEntry } from "../../api/circlePeople";
 import { fetchFacts, type Facts } from "../../api/facts";
@@ -6,9 +8,25 @@ import { fetchPruning, type PruningReview, type PruningRow } from "../../api/pru
 import { fetchRetyped, fetchRetypedScan, type RetypedPattern } from "../../api/retyped";
 import { fetchTaste, type Taste } from "../../api/taste";
 import { fetchUnblock, type Unblock } from "../../api/unblock";
+import { useHandled } from "../upkeep/handled";
 import { panelStore } from "./panelStore";
 
 export const factsStore = panelStore<Facts>(fetchFacts);
+
+/** The ledger, asked for again when a fact is confirmed elsewhere, as in "Still true?". */
+export function useFactsData(): Facts | null {
+  const data = factsStore.useData();
+  const confirmed = Array.from(useHandled())
+    .filter((key) => key.startsWith("facts:"))
+    .join();
+  const seen = useRef(confirmed);
+  useEffect(() => {
+    if (seen.current === confirmed) return;
+    seen.current = confirmed;
+    void factsStore.refresh().catch(() => {});
+  }, [confirmed]);
+  return data;
+}
 export const factsStatus = (d: Facts) => (d.due_count > 0 ? `${d.due_count} due for a check` : "all confirmed");
 
 export const tapTagsStore = panelStore<TapTag[]>(fetchTapTags);

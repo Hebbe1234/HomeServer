@@ -42,15 +42,22 @@ function Mini({ data }: ViewProps<WishLog>) {
 
 function Medium({ data }: ViewProps<WishLog>) {
   const rows = rowsOf(data, new Date());
+  // The broken tools come last: say how many there are when some of them are cut off.
+  const broken = data.silently_broken.length;
+  const cutOff = broken > 0 && rows.length > MEDIUM_ROWS;
   return (
     <section className="mini-section" aria-label="Asked but missing">
       <h2 className="mini-title">Asked but missing</h2>
+      <p className="mini-line">
+        {status(rows.length)}
+        {cutOff ? `, ${broken} silently broken` : ""}
+      </p>
       {rows.slice(0, MEDIUM_ROWS).map((r) => (
-        <p key={r.key} className="mini-line">
-          {r.name}
-        </p>
+        <div key={r.key} className="mini-line">
+          <strong>{r.name}</strong> <span className="adm-sub">{r.detail}</span>
+        </div>
       ))}
-      {rows.length > MEDIUM_ROWS && <MoreLink id="wish-gaps" label="All asked but missing" />}
+      <MoreLink id="wish-gaps" label="All asked but missing" />
     </section>
   );
 }

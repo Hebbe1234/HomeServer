@@ -3,7 +3,7 @@ import TapTags from "../../components/TapTags";
 import { cut } from "../text";
 import { defineSection, type ViewProps } from "../types";
 import { tapTagAction, tapTagsStatus, tapTagsStore } from "./panelData";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { PanelMedium, PanelMini } from "./panelViews";
 
 function Mini({ data }: ViewProps<TapTag[]>) {
   const off = data.filter((t) => !t.enabled).length;

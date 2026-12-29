@@ -4,7 +4,7 @@ import { Fold } from "./Fold";
 import { markUnblockDone } from "../api/admin";
 import type { TinkerBlock } from "../api/unblock";
 import { unblockStatus, unblockStore } from "../sections/admin/panelData";
-import { useRefused } from "../sections/admin/panelStore";
+import { once, useRefused } from "../sections/admin/panelStore";
 
 const ISSUES_URL = "https://github.com/Hebbe1234/HomeServer/issues";
 
@@ -27,20 +27,22 @@ export default function UnblockDesk() {
   useRefused(refused);
 
   const done = (number: number) => {
-    setBusy(true);
-    setError(null);
-    markUnblockDone(number).then(
-      () => {
-        setBusy(false);
-        setConfirming(null);
-        void unblockStore.refresh().catch(() => {});
-      },
-      (e: unknown) => {
-        setBusy(false);
-        setError(e instanceof Error ? e.message : "Could not mark it done");
-        setRefused(e);
-      },
-    );
+    void once(`unblock:${number}`, () => {
+      setBusy(true);
+      setError(null);
+      return markUnblockDone(number).then(
+        () => {
+          setBusy(false);
+          setConfirming(null);
+          void unblockStore.refresh().catch(() => {});
+        },
+        (e: unknown) => {
+          setBusy(false);
+          setError(e instanceof Error ? e.message : "Could not mark it done");
+          setRefused(e);
+        },
+      );
+    });
   };
 
   if (!desk || desk.items.length === 0) return null;

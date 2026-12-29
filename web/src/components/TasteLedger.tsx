@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Fold } from "./Fold";
 import { AdminError, setTasteStruck } from "../api/admin";
 import { percent, tasteStatus, tasteStore } from "../sections/admin/panelData";
-import { useRefused } from "../sections/admin/panelStore";
+import { once, useRefused } from "../sections/admin/panelStore";
 
 /** Admin section "What I have learned about your taste"; hidden until the ledger has any data. */
 export default function TasteLedger() {
@@ -111,7 +111,7 @@ export default function TasteLedger() {
                 type="button"
                 aria-pressed={d.struck}
                 disabled={busy === d.issue_number}
-                onClick={() => void toggle(d.issue_number, !d.struck)}
+                onClick={() => void once(`taste:${d.issue_number}:${!d.struck}`, () => toggle(d.issue_number, !d.struck))}
               >
                 {d.struck ? "Restore" : "Strike out"}
               </button>

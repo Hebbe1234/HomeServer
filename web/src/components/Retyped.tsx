@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Fold } from "./Fold";
 import { acceptRetyped, dismissRetyped, editRetyped, type RetypedPattern } from "../api/retyped";
+import { once } from "../sections/admin/panelStore";
 import { localDay, retypedStatus, retypedStore } from "../sections/admin/panelData";
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -30,24 +31,24 @@ export default function Retyped() {
   }
 
   const accept = (p: RetypedPattern) =>
-    run(async () => {
+    once(`retyped:accept:${p.id}`, () => run(async () => {
       const draft = await acceptRetyped(p.id);
       patch(p.id, { status: "accepted", draft_text: draft });
-    });
+    }));
 
   const dismiss = (p: RetypedPattern) =>
-    run(async () => {
+    once(`retyped:dismiss:${p.id}`, () => run(async () => {
       await dismissRetyped(p.id);
       retypedStore.change((d) => ({ ...d, items: d.items.filter((x) => x.id !== p.id) }));
-    });
+    }));
 
   const saveEdit = () =>
-    run(async () => {
+    once(`retyped:edit:${editing?.id}`, () => run(async () => {
       if (!editing || !editing.text.trim()) return;
       await editRetyped(editing.id, editing.text.trim());
       patch(editing.id, { draft_text: editing.text.trim() });
       setEditing(null);
-    });
+    }));
 
   const copy = (p: RetypedPattern) =>
     run(async () => {

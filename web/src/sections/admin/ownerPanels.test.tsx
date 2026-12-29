@@ -175,7 +175,7 @@ describe("minis", () => {
     ["tap-tags", "Tap tags", ["1 on", "1 off"]],
     ["pruning-review", "Pruning review (due)", ["1 to review", "Next: scrapey, suggested retire"]],
     ["retyped", "Retyped", ["1 pattern", "3 times: make it work on the phone too"]],
-    ["circle-people", "Circle", ["1 person", "1 tracked from meetings, 1 muted"]],
+    ["circle-people", "Circle", ["1 tracked from meetings, 1 muted"]],
     ["unblock-desk", "Unblock desk", ["2 waiting on you", "Longest: #12 Human: make a token", "9 days old"]],
     ["taste-ledger", "What I have learned about your taste", ["1 theme", "1 decision struck out"]],
   ])("%s says its status in words, without forms or actions", async (id, title, expected) => {

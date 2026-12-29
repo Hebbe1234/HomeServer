@@ -10,6 +10,7 @@ import {
   type CirclePerson,
 } from "../api/circlePeople";
 import { circleDetail, circleStatus, circleStore } from "../sections/admin/panelData";
+import { once } from "../sections/admin/panelStore";
 import { useCopies } from "../sections/home/copies";
 
 const splitList = (text: string) =>
@@ -20,11 +21,17 @@ const splitList = (text: string) =>
 
 const nothing = () => {};
 
-/** A field that follows the hub until the owner types in it. */
-function useSynced(server: string): [string, (text: string) => void] {
-  const [state, setState] = useState({ seen: server, text: server });
-  if (state.seen !== server) setState({ seen: server, text: state.text === state.seen ? server : state.text });
-  return [state.text, (text) => setState((old) => ({ ...old, text }))];
+/** A field that follows the hub, except while it holds something the owner typed and has not saved. */
+function useSynced(server: string) {
+  const [state, setState] = useState({ seen: server, text: server, typed: false });
+  if (state.seen !== server) {
+    const follow = !state.typed || state.text === state.seen;
+    setState({ seen: server, text: follow ? server : state.text, typed: !follow });
+  }
+  const type = (text: string) => setState((old) => ({ ...old, text, typed: true }));
+  /** Call once `sent` is saved; anything typed since stays. */
+  const saved = (sent: string) => setState((old) => (old.text === sent ? { ...old, typed: false } : old));
+  return [state.text, type, saved] as const;
 }
 
 function Row({
@@ -38,36 +45,42 @@ function Row({
   detail: string;
   person: CirclePerson | undefined;
   entry: CircleEntry | undefined;
-  run: (action: () => Promise<void>) => void;
+  run: (key: string, action: () => Promise<void>, saved?: () => void) => void;
 }) {
-  const [aliases, setAliases] = useSynced(person?.aliases.join(", ") ?? "");
-  const [gap, setGap] = useSynced(person?.target_gap_days?.toString() ?? "");
+  const [aliases, setAliases, aliasesSaved] = useSynced(person?.aliases.join(", ") ?? "");
+  const [gap, setGap, gapSaved] = useSynced(person?.target_gap_days?.toString() ?? "");
   const muted = person?.muted ?? false;
 
   // Birthday people get a settings row on first change; people who already have one are patched.
-  const change = (patch: {
-    aliases?: string[];
-    muted?: boolean;
-    target_gap_days?: number | null;
-  }) =>
-    run(() =>
-      person
-        ? patchCirclePerson(person.id, patch)
-        : addCirclePerson({
-            name,
-            birthday_id: entry?.birthday_id ?? null,
-            ...patch,
-          }),
+  const change = (
+    patch: {
+      aliases?: string[];
+      muted?: boolean;
+      target_gap_days?: number | null;
+    },
+    saved?: () => void,
+  ) =>
+    run(
+      `circle:${name}:${JSON.stringify(patch)}`,
+      () =>
+        person
+          ? patchCirclePerson(person.id, patch)
+          : addCirclePerson({
+              name,
+              birthday_id: entry?.birthday_id ?? null,
+              ...patch,
+            }),
+      saved,
     );
   const saveGap = () => {
     const days = gap.trim() === "" ? null : Number(gap);
     if (days !== null && !Number.isInteger(days)) {
-      run(() =>
+      run(`circle:${name}:gap`, () =>
         Promise.reject(new Error("Target gap must be a whole number of days")),
       );
       return;
     }
-    change({ target_gap_days: days });
+    change({ target_gap_days: days }, () => gapSaved(gap));
   };
 
   return (
@@ -86,7 +99,7 @@ function Row({
         <button
           className="adm-btn"
           type="button"
-          onClick={() => change({ aliases: splitList(aliases) })}
+          onClick={() => change({ aliases: splitList(aliases) }, () => aliasesSaved(aliases))}
         >
           Save aliases
         </button>
@@ -115,7 +128,7 @@ function Row({
           <button
             className="adm-btn"
             type="button"
-            onClick={() => run(() => deleteCirclePerson(person.id))}
+            onClick={() => run(`circle:delete:${person.id}`, () => deleteCirclePerson(person.id))}
           >
             {person.birthday_id === null ? `Remove ${name}` : `Reset ${name}`}
           </button>
@@ -135,21 +148,23 @@ export default function CirclePeople() {
 
   if (!data) return null; // not available (old hub): the section stays hidden
 
-  const run = (action: () => Promise<void>) => {
-    action().then(
-      () => {
-        setError(null);
-        changed();
-        return circleStore.refresh().catch(() => {});
-      },
-      (e: unknown) =>
-        setError(e instanceof Error ? e.message : "Could not save"),
+  const run = (key: string, action: () => Promise<void>, saved?: () => void) => {
+    void once(key, () =>
+      action().then(
+        () => {
+          saved?.();
+          setError(null);
+          changed();
+          return circleStore.refresh().catch(() => {});
+        },
+        (e: unknown) => setError(e instanceof Error ? e.message : "Could not save"),
+      ),
     );
   };
   const add = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    run(async () => {
+    run(`circle:add:${trimmed}`, async () => {
       await addCirclePerson({ name: trimmed, aliases: splitList(newAliases) });
       setName("");
       setNewAliases("");

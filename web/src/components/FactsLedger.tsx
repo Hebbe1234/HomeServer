@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { Fold } from "./Fold";
 import { confirmFact, type Fact } from "../api/facts";
 import { ADMIN_HREF } from "../route";
 import { factsStatus, factsStore } from "../sections/admin/panelData";
-import { markHandled, useHandled } from "../sections/upkeep/handled";
+import { once } from "../sections/admin/panelStore";
+import { markHandled } from "../sections/upkeep/handled";
 
 /** Where the fact lives: its settings for env facts, the table or module otherwise. */
 export function factWhere(f: Fact): string {
@@ -18,26 +19,18 @@ export default function FactsLedger() {
   const data = factsStore.useData(); // not available (old hub): the section just stays hidden
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  // A fact confirmed in "Still true?" is asked for again here.
-  const handled = Array.from(useHandled())
-    .filter((key) => key.startsWith("facts:"))
-    .join();
-  const seen = useRef(handled);
-  useEffect(() => {
-    if (seen.current === handled) return;
-    seen.current = handled;
-    void factsStore.refresh().catch(() => {});
-  }, [handled]);
   const confirm = (key: string) => {
-    setBusy(key);
-    setFailed(null);
-    confirmFact(key)
-      .then(() => {
-        markHandled(`facts:${key}`); // "Still true?" drops it at once
-        return factsStore.refresh();
-      })
-      .catch(() => setFailed(key))
-      .finally(() => setBusy(null));
+    void once(`facts:${key}`, () => {
+      setBusy(key);
+      setFailed(null);
+      return confirmFact(key)
+        .then(() => {
+          markHandled(`facts:${key}`); // "Still true?" drops it at once
+          return factsStore.refresh();
+        })
+        .catch(() => setFailed(key))
+        .finally(() => setBusy(null));
+    });
   };
   if (!data) return null;
   return (

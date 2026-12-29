@@ -5,6 +5,8 @@ import { Fold } from "../../components/Fold";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
 import { defineSection, type ViewProps } from "../types";
+import { markHandled, useHandled } from "../upkeep/handled";
+import { once } from "./panelStore";
 import { MEDIUM_ROWS, MoreLink, PANEL_POLL_MS, names } from "./panelViews";
 
 const ANSWERS: { answer: SeriesAnswer; label: string }[] = [
@@ -20,6 +22,8 @@ interface Data {
 }
 
 const status = (n: number) => `${n} going quiet`;
+const NOTE = "Fortnightly and End file a task in Todoist; the calendar itself is never changed.";
+const goneKey = (id: string) => `dead-series:${id}`;
 
 /** Shows the failed answer in this copy only; the list itself is shared by every copy. */
 function useAnswerError(data: Data) {
@@ -46,6 +50,7 @@ function Medium({ data }: ViewProps<Data>) {
   return (
     <section className="mini-section" aria-label="Series going quiet">
       <h2 className="mini-title">Series going quiet</h2>
+      <p className="mini-line">{NOTE}</p>
       {error && (
         <p className="net-error" role="alert">
           {error}
@@ -61,7 +66,7 @@ function Medium({ data }: ViewProps<Data>) {
           ))}
         </div>
       ))}
-      {data.items.length > MEDIUM_ROWS && <MoreLink id="dead-series" label="All series going quiet" />}
+      <MoreLink id="dead-series" label="All series going quiet" />
     </section>
   );
 }
@@ -71,10 +76,7 @@ function Full({ data }: ViewProps<Data>) {
   return (
     <Fold title={"Series going quiet"} status={status(data.items.length)} attention={true}>
       <section className="adm-dead" aria-label="Series going quiet">
-        <p className="adm-sub">
-          Fortnightly and End file a task in Todoist; the calendar itself is never changed. Keep leaves it alone for a
-          quarter.
-        </p>
+        <p className="adm-sub">{NOTE} Keep leaves it alone for a quarter.</p>
         {error && (
           <p className="net-error" role="alert">
             {error}
@@ -103,13 +105,21 @@ export default defineSection<Data>({
   use: () => {
     const { value, refetch } = usePolledWithRefetch(fetchDeadSeries, PANEL_POLL_MS);
     const tellCopies = useCopies("dead-series", refetch);
-    const items = value ?? [];
+    // An answered series goes at once, also when the list cannot be fetched again.
+    const gone = useHandled();
+    const items = (value ?? []).filter((i) => !gone.has(goneKey(i.series_id)));
     const data: Data | null =
       value === null
         ? null
         : {
             items,
-            answer: (item, choice) => answerDeadSeries(item.series_id, choice).then(tellCopies),
+            answer: (item, choice) =>
+              once(goneKey(item.series_id), () =>
+                answerDeadSeries(item.series_id, choice).then(() => {
+                  markHandled(goneKey(item.series_id));
+                  tellCopies();
+                }),
+              ),
           };
     return { data, relevant: items.length > 0 };
   },

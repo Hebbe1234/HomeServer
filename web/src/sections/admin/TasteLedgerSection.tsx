@@ -2,7 +2,7 @@ import type { Taste } from "../../api/taste";
 import TasteLedger from "../../components/TasteLedger";
 import { defineSection, type ViewProps } from "../types";
 import { percent, tasteStatus, tasteStore } from "./panelData";
-import { PanelMedium, PanelMini } from "./ownerViews";
+import { PanelMedium, PanelMini } from "./panelViews";
 
 const TITLE = "What I have learned about your taste";
 
