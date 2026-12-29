@@ -30,10 +30,15 @@ interface PageProps {
   extra?: ReactNode;
   /** Drawn in place of the sections while there is no admin token. */
   locked?: ReactNode;
+  /** Extra classes on the page, and on a box around the sections, for a page with a look of its own. */
+  className?: string;
+  bodyClassName?: string;
+  /** Drawn under the sections. It cannot be moved. */
+  footer?: ReactNode;
 }
 
 /** A page that is nothing but its arrangement: title, back link and sections. */
-export function LayoutPage({ id, notice, title, extra, locked }: PageProps) {
+export function LayoutPage({ id, ...look }: PageProps) {
   const { doc, settled, source } = useLayoutContext();
   const needsToday = useNeedsToday([id]);
   const page = doc.pages.find((p) => p.id === id);
@@ -44,13 +49,22 @@ export function LayoutPage({ id, notice, title, extra, locked }: PageProps) {
   }
   return (
     <PageData key={id} needsToday={needsToday}>
-      <Arranged page={page} notice={notice} title={title} extra={extra} locked={locked} />
+      <Arranged page={page} {...look} />
     </PageData>
   );
 }
 
 /** Its title says what is on it, so a guest is not shown that of a page with nothing for them. */
-function Arranged({ page, notice, title, extra, locked }: Omit<PageProps, "id"> & { page: PageEntry }) {
+function Arranged({
+  page,
+  notice,
+  title,
+  extra,
+  locked,
+  className,
+  bodyClassName,
+  footer,
+}: Omit<PageProps, "id"> & { page: PageEntry }) {
   const { doc, catalog } = useLayoutContext();
   const { known, guestOn } = useSectionGuest();
   const { token } = useAdminToken();
@@ -65,15 +79,17 @@ function Arranged({ page, notice, title, extra, locked }: Omit<PageProps, "id"> 
       </div>
     );
   }
+  const sections = locked && token === null ? locked : <Area area={page.id} foldable />;
   return (
-    <div className="source-page">
+    <div className={className ? `source-page ${className}` : "source-page"}>
       <header className="source-head">
         <BackLink />
         <h1 className="source-title">{title ?? page.label}</h1>
         {extra}
       </header>
       {notice}
-      {locked && token === null ? locked : <Area area={page.id} foldable />}
+      {bodyClassName ? <div className={bodyClassName}>{sections}</div> : sections}
+      {footer}
     </div>
   );
 }
