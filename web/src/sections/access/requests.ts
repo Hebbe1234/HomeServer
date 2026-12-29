@@ -27,15 +27,23 @@ export function loadProblem(): string {
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 function access<T>(request: () => Promise<T>): Shared<Answer<T>> {
-  return shared<Answer<T>>(async () => {
+  const inner = shared<Answer<T>>(async () => {
     try {
       return { signin: false, value: await request() };
     } catch (e) {
       if (e instanceof AccessError && e.kind === "signin") return { signin: true };
-      lastProblem = errorText(e);
       throw e;
     }
   });
+  // Noted here and not above: a request that never answers is given up by shared(), outside of it.
+  const load = () => {
+    const answer = inner.load();
+    answer.catch((e: unknown) => {
+      lastProblem = errorText(e);
+    });
+    return answer;
+  };
+  return { ...inner, load };
 }
 
 export const tokensRequest = access<AccessToken[]>(fetchTokens);

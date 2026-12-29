@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { addTask, AdminError, cancelTask, fetchTasks, getAdminToken, type Task, undoLast } from "../../api/admin";
 import { useAdminToken } from "../adminToken";
+import { MESSAGE_MS } from "../expiry";
 
 const POLL_MS = 60_000;
 
@@ -13,7 +14,8 @@ export interface Backlog {
   tasks: Task[] | null;
   error: { text: string; from: ErrorFrom } | null;
   added: { number: number; url: string } | null;
-  cancelled: number | null;
+  /** `auditId` names the row the cancel wrote; without it there is nothing safe to undo. */
+  cancelled: { number: number; auditId: number | undefined } | null;
   /** A cancel or an undo is on its way. */
   busy: boolean;
 }
@@ -25,9 +27,17 @@ let auth: { reject: (used?: string) => void; forget: () => void } = { reject: ()
 let timer: ReturnType<typeof setInterval> | undefined;
 let request: AbortController | null = null;
 let fetchFailed = false;
+/** Counts resets: a success from before one is no news to whoever looks now. */
+let generation = 0;
+const expiry = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Set<() => void>();
 
 function set(change: Partial<Backlog>): void {
+  for (const key of ["error", "added", "cancelled"] as const) {
+    if (!(key in change)) continue;
+    clearTimeout(expiry.get(key));
+    if (change[key] !== null) expiry.set(key, setTimeout(() => set({ [key]: null }), MESSAGE_MS));
+  }
   state = { ...state, ...change };
   listeners.forEach((listener) => listener());
 }
@@ -77,6 +87,9 @@ export function resetBacklog(): void {
   request?.abort();
   request = null;
   fetchFailed = false;
+  generation += 1;
+  expiry.forEach((pending) => clearTimeout(pending));
+  expiry.clear();
   state = EMPTY;
 }
 
@@ -113,8 +126,10 @@ export function add(input: { title: string; body: string; needs_human: boolean }
   }
   set({ error: null });
   const used = sent();
+  const asked = generation;
   return addTask({ ...input, title: input.title.trim() }).then(
     (r) => {
+      if (asked !== generation) return true;
       set({ added: { number: r.number, url: r.url } });
       load();
       return true;
@@ -130,29 +145,36 @@ export function cancel(number: number): void {
   if (state.busy) return;
   set({ busy: true, error: null });
   const used = sent();
+  const asked = generation;
   cancelTask(number).then(
-    () => {
-      set({ busy: false, cancelled: number, tasks: state.tasks?.filter((t) => t.number !== number) ?? null });
+    (r) => {
+      if (asked !== generation) return;
+      const tasks = state.tasks?.filter((t) => t.number !== number) ?? null;
+      set({ busy: false, cancelled: { number, auditId: r.audit_id }, tasks });
       load();
     },
     (e: unknown) => {
-      set({ busy: false });
+      if (asked === generation) set({ busy: false });
       fail(e, "queue", used);
     },
   );
 }
 
+/** Undoes this cancel and nothing else: without its id the hub would reverse the newest action by anyone. */
 export function undo(): void {
-  if (state.busy) return;
-  set({ busy: true });
+  const auditId = state.cancelled?.auditId;
+  if (state.busy || auditId === undefined) return;
+  set({ busy: true, error: null });
   const used = sent();
-  undoLast().then(
+  const asked = generation;
+  undoLast(auditId).then(
     () => {
+      if (asked !== generation) return;
       set({ busy: false, cancelled: null });
       load();
     },
     (e: unknown) => {
-      set({ busy: false });
+      if (asked === generation) set({ busy: false });
       fail(e, "queue", used);
     },
   );

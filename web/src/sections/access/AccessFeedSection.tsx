@@ -6,7 +6,7 @@ import { useAnswered } from "../answered";
 import { useCopies } from "../home/copies";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { Confirm, Problem, SignIn, TOKENS_CHANGED, useChange, useRelevant, when } from "./common";
+import { Confirm, Problem, REVOKED, SignIn, TOKENS_CHANGED, useChange, useRelevant, when } from "./common";
 import { ACCESS_POLL_MS, errorText, feedRequest, tokensRequest } from "./requests";
 
 const TITLE = "Calendar feed";
@@ -43,7 +43,7 @@ function Feed({ data }: ViewProps<Data>) {
   const now = useSectionNow();
   const [url, showLink, dropLink] = useNewLink();
   const [copied, setCopied] = useState(false);
-  const { problem, setProblem, run } = useChange(data.signin ? () => {} : data.changed);
+  const { problem, setProblem, revoke } = useChange(data.signin ? () => {} : data.changed, tokensRequest.load);
   if (data.signin) return <SignIn title={TITLE} />;
   const { settings, feed, changed } = data;
 
@@ -111,7 +111,7 @@ function Feed({ data }: ViewProps<Data>) {
             key={feed.id}
             label="feed link"
             onConfirm={() =>
-              run(async () => {
+              revoke(feed.id, async () => {
                 await revokeToken(feed.id);
                 dropLink();
               })
@@ -151,12 +151,13 @@ export default defineSection<Data>({
       tokensRequest.forget();
       copies();
     }, [copies]);
+    const [revoked] = useAnswered(REVOKED);
     const signin = settings?.signin === true || tokens?.signin === true;
     const relevant = useRelevant(signin);
     let data: Data | null = null;
     if (signin) data = { signin: true };
     else if (settings && !settings.signin && tokens && !tokens.signin) {
-      const feed = tokens.value.find((t) => t.scope === FEED_SCOPE && t.active);
+      const feed = tokens.value.find((t) => t.scope === FEED_SCOPE && t.active && !revoked.has(t.id));
       data = { signin: false, settings: settings.value, feed, changed };
     }
     return { data, relevant: data !== null && relevant };

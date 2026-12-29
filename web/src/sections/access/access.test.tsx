@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -136,6 +136,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup(); // before the stores are emptied
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   resetAccess();
   resetAnswered();
@@ -351,6 +352,8 @@ describe("the access sections", () => {
     await answered();
     expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
     expect(calls.filter((c) => c.url === "/auth/tokens" && c.method === "GET").length).toBeGreaterThan(0);
+    // The hub of this test still lists it as active: both copies know better.
+    expect(screen.queryByRole("button", { name: "Revoke laptop" })).toBeNull();
   });
 
   it("cuts the medium lists and links to the rest", async () => {
@@ -366,5 +369,100 @@ describe("the access sections", () => {
     // The revoked token is left out of the short list.
     expect(screen.queryByText("old-phone")).toBeNull();
     expect(screen.getByRole("link", { name: "1 more" })).toHaveAttribute("href", "#/x/access-tokens");
+  });
+});
+
+describe("after a change", () => {
+  /** From now on the list of tokens fails. */
+  const failTokens = () => {
+    const real = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/auth/tokens" ? Promise.resolve(new Response("{}", { status: 500 })) : real(url, init),
+    );
+  };
+  const revokeLaptop = async () => {
+    await userEvent.click(screen.getAllByRole("button", { name: "Revoke laptop" })[0]!);
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm revoke laptop" }));
+    await answered();
+  };
+
+  it("says when the list could not be reloaded, and no copy shows the token as active", async () => {
+    await showSections(accessCatalog, ["access-tokens", "access-tokens"]);
+    failTokens();
+    await revokeLaptop();
+    expect(screen.getByRole("alert")).toHaveTextContent("Revoked, but the list could not be reloaded: the hub answered HTTP 500");
+    expect(screen.queryByRole("button", { name: "Revoke laptop" })).toBeNull();
+    for (const name of screen.getAllByText("laptop")) expect(name.closest("li")).toHaveTextContent(/revoked/);
+  });
+
+  it("drops the message after ten minutes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await showSections(accessCatalog, ["access-tokens"]);
+    failTokens();
+    await revokeLaptop();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops another copy's secret when the feed link is revoked", async () => {
+    await showSections(accessCatalog, ["access-feed", "access-feed"]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Create feed link" })[0]!);
+    withFeed = true;
+    await answered();
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await answered();
+    expect(screen.getAllByDisplayValue(/hs_new_secret/)).toHaveLength(1);
+    await userEvent.click(screen.getAllByRole("button", { name: "Revoke feed link" })[1]!);
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm revoke feed link" }));
+    await answered();
+    expect(screen.queryByDisplayValue(/hs_new_secret/)).toBeNull();
+  });
+
+  it("names a request that never answers like any other failure", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const real = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url.startsWith("/auth/") ? new Promise<Response>(() => {}) : real(url, init),
+    );
+    await page();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_001);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("the hub did not answer in time");
+  });
+});
+
+describe("exposure", () => {
+  const client = (token: string, spikes: number) => ({
+    token,
+    spike: spikes > 0,
+    levels: ["financial", "health"].map((sensitivity, i) => ({ sensitivity, calls: 9, spike: i < spikes })),
+  });
+  const serve = (clients: unknown[]) => {
+    const real = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/auth/exposure"
+        ? Promise.resolve(new Response(JSON.stringify({ week_start: "2026-11-28", tokens: clients })))
+        : real(url, init),
+    );
+  };
+
+  it("counts jumps in the mini, not clients", async () => {
+    serve([client("a", 2), client("b", 0)]);
+    await showSections(accessCatalog, ["access-exposure"], { view: "mini" });
+    expect(screen.getByText("2 jumps over 5x")).toBeInTheDocument();
+  });
+
+  it("puts the clients with a jump first in the medium view", async () => {
+    serve(["a", "b", "c", "d", "e"].map((n) => client(n, 0)).concat(client("f", 1)));
+    await showSections(accessCatalog, ["access-exposure"], { view: "medium" });
+    expect(screen.getAllByRole("listitem").map((li) => li.querySelector("strong")!.textContent)).toEqual(["f", "a", "b", "c", "d"]);
   });
 });

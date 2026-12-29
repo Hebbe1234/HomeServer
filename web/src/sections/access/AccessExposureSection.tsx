@@ -69,7 +69,7 @@ function Medium({ data }: ViewProps<Data>) {
 function Mini({ data }: ViewProps<Data>) {
   if (data.signin) return <SignIn title={TITLE} />;
   const count = data.value.tokens.length;
-  const jumps = data.value.tokens.filter((t) => t.spike).length;
+  const jumps = data.value.tokens.flatMap((t) => t.levels).filter((l) => l.spike).length;
   return (
     <section className="mini-section" aria-label={TITLE}>
       <h2 className="mini-title">{TITLE}</h2>

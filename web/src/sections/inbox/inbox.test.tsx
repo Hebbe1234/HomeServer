@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,11 @@ const ITEMS = [
 ];
 
 let calls: string[];
+/** Added to Date.now(), to let an item have been on screen for a while. */
+let ahead = 0;
+const lookAt = () => {
+  ahead += 1_500;
+};
 let postStatus: number;
 let items: unknown[];
 
@@ -51,10 +56,14 @@ beforeEach(() => {
   calls = [];
   postStatus = 200;
   items = ITEMS;
+  const real = Date.now.bind(Date);
+  vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
 });
 afterEach(() => {
   cleanup(); // before the stores are emptied
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   resetAnswered();
 });
 
@@ -103,6 +112,7 @@ describe("the Inbox page", () => {
     hub();
     await page();
     await screen.findByRole("region", { name: "Inbox item" });
+    lookAt();
     await userEvent.keyboard(key);
     await answered();
     await waitFor(() => expect(calls).toContain(`POST /capture/2/${path}`));
@@ -207,5 +217,74 @@ describe("the inbox section elsewhere", () => {
     hub({ listStatus: 500 });
     await page();
     expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Inbox");
+  });
+});
+
+describe("what a key acts on", () => {
+  const NEWER = { ...ITEMS[1], id: 3, text: "Just shared" };
+  const poll = async () => {
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await answered();
+  };
+
+  it("keeps the item on screen when a newer one arrives", async () => {
+    hub();
+    await page();
+    items = [NEWER, ...ITEMS];
+    await poll();
+    const card = screen.getByRole("region", { name: "Inbox item" });
+    expect(within(card).getByText("Read this later")).toBeInTheDocument();
+    expect(within(card).getByText("1 of 3")).toBeInTheDocument();
+    lookAt();
+    await userEvent.keyboard("d");
+    await answered();
+    expect(calls).toContain("POST /capture/2/dismiss");
+    // The new one waits behind what was already there.
+    expect(within(screen.getByRole("region", { name: "Inbox item" })).getByText("Buy milk")).toBeInTheDocument();
+  });
+
+  it("ignores a key for an item shown less than a second", async () => {
+    hub();
+    await page();
+    await userEvent.keyboard("d");
+    await answered();
+    expect(calls.some((c) => c.startsWith("POST"))).toBe(false);
+    lookAt();
+    await userEvent.keyboard("d");
+    await answered();
+    expect(calls).toContain("POST /capture/2/dismiss");
+    // The next item has only just appeared.
+    await userEvent.keyboard("d");
+    await answered();
+    expect(calls).not.toContain("POST /capture/1/dismiss");
+  });
+
+  it("acts once when two copies are clicked for the same item", async () => {
+    hub();
+    await showSections(inboxCatalog, ["inbox-queue", "inbox-queue"]);
+    const buttons = screen.getAllByRole("button", { name: "Dismiss: Read this later" });
+    act(() => {
+      buttons[0]!.click();
+      buttons[1]!.click();
+    });
+    await answered();
+    expect(calls.filter((c) => c === "POST /capture/2/dismiss")).toHaveLength(1);
+    expect(screen.queryByText("Read this later")).toBeNull();
+  });
+
+  it("drops the action error after ten minutes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    postStatus = 502;
+    hub();
+    await page();
+    fireEvent.click(screen.getByRole("button", { name: "Make task: Buy milk" }));
+    await answered();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

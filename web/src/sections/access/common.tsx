@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { formatAge } from "../../age";
 import { sectionHref } from "../../route";
+import { useAnswered } from "../answered";
+import { useExpiry } from "../expiry";
 import { usePageArea } from "../PageData";
 import { errorText } from "./requests";
 
@@ -42,19 +44,30 @@ export function Confirm({ label, onConfirm }: { label: string; onConfirm: () => 
   );
 }
 
-/** Runs a change on the hub; a refusal stays in the section until a change works. */
-export function useChange(changed: () => void) {
+/** Ids of tokens and refs of sessions revoked on this screen: dead even if the list cannot be read again. */
+export const REVOKED = "access-revoked";
+
+/**
+ * Runs a change on the hub and keeps why it failed in the section, for a while. `reload` reads the
+ * changed list again (the same request the copies make).
+ */
+export function useChange(changed: () => void, reload: () => Promise<unknown>) {
   const [problem, setProblem] = useState<string | null>(null);
-  const run = (action: () => Promise<void>) => {
+  const [, markRevoked] = useAnswered(REVOKED);
+  const drop = useCallback(() => setProblem(null), []);
+  useExpiry(problem, drop);
+  const revoke = (key: string, action: () => Promise<void>) => {
+    setProblem(null);
     action().then(
       () => {
-        setProblem(null);
+        markRevoked(key);
         changed();
+        reload().catch((e: unknown) => setProblem(`Revoked, but the list could not be reloaded: ${errorText(e)}`));
       },
       (e: unknown) => setProblem(errorText(e)),
     );
   };
-  return { problem, setProblem, run };
+  return { problem, setProblem, revoke };
 }
 
 export function Problem({ text }: { text: string | null }) {

@@ -6,6 +6,7 @@ import { Fold } from "../../components/Fold";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { INBOX_HREF, sectionHref } from "../../route";
 import { useAnswered } from "../answered";
+import { useExpiry } from "../expiry";
 import { useCopies } from "../home/copies";
 import { usePageArea, useSectionNow } from "../PageData";
 import { cut } from "../text";
@@ -15,6 +16,8 @@ import { inboxRequest } from "./request";
 const POLL_MS = 5 * 60_000;
 const ID = "inbox-queue";
 const MINI_TEXT = 60;
+/** A key acts only on an item that has been on screen this long. */
+const SEEN_MS = 1_000;
 
 const ACTIONS: { action: CaptureAction; label: string; key: string }[] = [
   { action: "task", label: "Make task", key: "t" },
@@ -81,6 +84,8 @@ function useActions(changed: (id: number) => void) {
     },
     [changed],
   );
+  const drop = useCallback(() => setProblem(null), []);
+  useExpiry(problem, drop);
   return { busy, problem, act };
 }
 
@@ -111,14 +116,30 @@ function useKeys(onKeyAction: (action: CaptureAction) => void) {
   }, []);
 }
 
-function Keys({ onAction }: { onAction: (action: CaptureAction) => void }) {
-  useKeys(onAction);
+function Keys({ id, onAction }: { id: number; onAction: (action: CaptureAction) => void }) {
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = Date.now();
+  }, [id]);
+  useKeys((action) => {
+    if (Date.now() - since.current >= SEEN_MS) onAction(action);
+  });
   return <p className="inbox-hint">Keys: T make task, A archive, D dismiss</p>;
 }
 
-function Full({ data: { items, changed } }: ViewProps<Data>) {
+/** While `hold`, what was there keeps its place and what arrives goes behind it. */
+function useHeld(items: CaptureItem[], hold: boolean): CaptureItem[] {
+  const ids = items.map((i) => i.id);
+  const [order, setOrder] = useState(ids);
+  const next = hold ? [...order.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.includes(id))] : ids;
+  if (next.join() !== order.join()) setOrder(next);
+  return next.flatMap((id) => items.filter((i) => i.id === id));
+}
+
+function Full({ data: { items: newest, changed } }: ViewProps<Data>) {
   const now = useSectionNow();
   const own = usePageArea() === "inbox";
+  const items = useHeld(newest, own);
   const { busy, problem, act } = useActions(changed);
   const first = items[0];
   const rest = items.slice(1);
@@ -134,7 +155,7 @@ function Full({ data: { items, changed } }: ViewProps<Data>) {
           <ul className="inbox-list">
             <Item item={first} now={now} busy={busy === first.id} onAct={(a) => act(first, a)} />
           </ul>
-          {own && <Keys onAction={(a) => busy === null && act(first, a)} />}
+          {own && <Keys id={first.id} onAction={(a) => busy === null && act(first, a)} />}
         </section>
       )}
       {rest.length > 0 && (

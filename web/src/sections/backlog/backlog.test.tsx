@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +27,8 @@ let tasks: Task[];
 let posts: unknown[];
 let calls: string[];
 let cancelFails = false;
+let undoRefused = false;
+let undos: unknown[] = [];
 let layout: Handler | null = null;
 
 async function page() {
@@ -55,10 +57,12 @@ function install(failWith?: { status: number; detail: string }) {
         calls.push(url);
         if (cancelFails) return new Response(JSON.stringify({ detail: "Task is already being worked on" }), { status: 409 });
         tasks = tasks.filter((t) => t.number !== 1);
-        return new Response(JSON.stringify({ number: 1, action: "cancel", labels: [], state: "closed", board_synced: true }));
+        return new Response(JSON.stringify({ number: 1, action: "cancel", labels: [], state: "closed", board_synced: true, audit_id: 41 }));
       }
       if (url === "/admin/undo" && init?.method === "POST") {
         calls.push(url);
+        undos.push(init.body ? JSON.parse(init.body as string) : null);
+        if (undoRefused) return new Response(JSON.stringify({ detail: "A newer action on #1 must be undone first" }), { status: 409 });
         tasks = [task(1), ...tasks];
         return new Response(JSON.stringify({ undone_audit_id: 1, action: "cancel", number: 1, labels: [], board_synced: true }));
       }
@@ -75,6 +79,8 @@ async function answered() {
 
 beforeEach(() => {
   cancelFails = false;
+  undoRefused = false;
+  undos = [];
   layout = null;
   localStorage.clear();
   tasks = [
@@ -85,6 +91,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup(); // before the stores are emptied
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   resetBacklog();
   resetAdminToken();
@@ -351,5 +358,109 @@ describe("the backlog sections", () => {
     await answered();
     await page();
     expect(screen.queryByText(/Cancelled #1/)).toBeNull();
+  });
+});
+
+describe("late and old answers", () => {
+  const cancelFirst = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await answered();
+  };
+  /** Holds back the answer to one request until called. */
+  const hold = (path: string, answer: () => Response) => {
+    const real = fetch;
+    let release = () => {};
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === path && init?.method === "POST"
+        ? new Promise<Response>((resolve) => {
+            release = () => resolve(answer());
+          })
+        : real(url, init),
+    );
+    return () => release();
+  };
+
+  it("undoes exactly its own cancel", async () => {
+    setAdminToken("tok");
+    install();
+    await page();
+    await cancelFirst();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await answered();
+    expect(undos).toEqual([{ audit_id: 41 }]);
+  });
+
+  it("says why the hub would not undo", async () => {
+    setAdminToken("tok");
+    undoRefused = true;
+    install();
+    await page();
+    await cancelFirst();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await answered();
+    expect(screen.getByRole("alert")).toHaveTextContent("A newer action on #1 must be undone first");
+  });
+
+  it("forgets an answer that comes after the page was left", async () => {
+    setAdminToken("tok");
+    install();
+    const release = hold("/admin/tasks/1/cancel", () => new Response(JSON.stringify({ number: 1, audit_id: 41 })));
+    const first = await renderWith(backlogCatalog, <LayoutPage id="backlog" notice={<BacklogMessages />} />);
+    for (let i = 0; i < 4; i++) await settle();
+    await cancelFirst();
+    first.unmount();
+    await answered();
+    await act(async () => release());
+    await answered();
+    await page();
+    expect(screen.queryByText(/Cancelled #1/)).toBeNull();
+  });
+
+  it("does not drop a newer token for a late refusal of the old one", async () => {
+    setAdminToken("tok");
+    install();
+    const release = hold("/admin/tasks/1/cancel", () => new Response("{}", { status: 401 }));
+    await page();
+    await cancelFirst();
+    act(() => setAdminToken("newer"));
+    await act(async () => release());
+    await answered();
+    expect(getAdminToken()).toBe("newer");
+  });
+
+  it.each([
+    ["added and cancelled", false],
+    ["error", true],
+  ])("drops the %s messages after ten minutes", async (_name, fails) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setAdminToken("tok");
+    cancelFails = fails;
+    install();
+    await page();
+    await userEvent.type(screen.getByLabelText("Task title"), "Fresh");
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await answered();
+    await cancelFirst();
+    expect(screen.queryAllByText(/Added #80|Cancelled #1|already being worked on/).length).toBeGreaterThan(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
+    });
+    expect(screen.queryByText(/Added #80/)).toBeNull();
+    expect(screen.queryByText(/Cancelled #1/)).toBeNull();
+    expect(screen.queryByText(/already being worked on/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("shows an added task's message in a queue placed elsewhere", async () => {
+    setAdminToken("tok");
+    install();
+    await showSections(backlogCatalog, ["backlog-add", "backlog-queue"]);
+    await userEvent.type(screen.getByLabelText("Task title"), "Fresh");
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await answered();
+    const queue = document.querySelector<HTMLElement>('[data-slot="backlog-queue"]')!;
+    expect(within(queue).getByRole("link", { name: "View issue #80" })).toBeInTheDocument();
   });
 });

@@ -2,10 +2,11 @@ import { useCallback, useId } from "react";
 
 import { type AccessToken, FEED_SCOPE, revokeToken } from "../../api/access";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
+import { useAnswered } from "../answered";
 import { useCopies } from "../home/copies";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { Confirm, latest, MEDIUM_ROWS, MoreLink, Problem, SignIn, TOKENS_CHANGED, useChange, useRelevant, when } from "./common";
+import { Confirm, latest, MEDIUM_ROWS, MoreLink, Problem, REVOKED, SignIn, TOKENS_CHANGED, useChange, useRelevant, when } from "./common";
 import { ACCESS_POLL_MS, tokensRequest } from "./requests";
 
 const ID = "access-tokens";
@@ -16,7 +17,7 @@ type Data = { signin: true } | { signin: false; tokens: AccessToken[]; changed: 
 function List({ data, short }: { data: Data; short?: boolean }) {
   const heading = useId();
   const now = useSectionNow();
-  const { problem, run } = useChange(data.signin ? () => {} : data.changed);
+  const { problem, revoke } = useChange(data.signin ? () => {} : data.changed, tokensRequest.load);
   if (data.signin) return <SignIn title={TITLE} />;
   // The short view leaves out what is revoked or expired.
   const shown = short ? data.tokens.filter((t) => t.active).slice(0, MEDIUM_ROWS) : data.tokens;
@@ -35,7 +36,7 @@ function List({ data, short }: { data: Data; short?: boolean }) {
               {t.revoked_at ? ` · revoked ${t.revoked_at.slice(0, 10)}` : ""}
               {!t.active && !t.revoked_at ? " · expired" : ""}
             </span>{" "}
-            {t.active && <Confirm label={t.name} onConfirm={() => run(() => revokeToken(t.id))} />}
+            {t.active && <Confirm label={t.name} onConfirm={() => revoke(t.id, () => revokeToken(t.id))} />}
           </li>
         ))}
       </ul>
@@ -85,9 +86,13 @@ export default defineSection<Data>({
       copies();
     }, [copies]);
     const relevant = useRelevant(value?.signin === true);
+    const [revoked] = useAnswered(REVOKED);
     // The calendar feed's token is shown by the feed section.
-    const data: Data | null =
-      value && (value.signin ? value : { signin: false, tokens: value.value.filter((t) => t.scope !== FEED_SCOPE), changed });
+    const shown = (all: AccessToken[]) =>
+      all
+        .filter((t) => t.scope !== FEED_SCOPE)
+        .map((t) => (t.active && revoked.has(t.id) ? { ...t, active: false, revoked_at: new Date().toISOString() } : t));
+    const data: Data | null = value && (value.signin ? value : { signin: false, tokens: shown(value.value), changed });
     return { data, relevant: data !== null && relevant };
   },
   Mini,

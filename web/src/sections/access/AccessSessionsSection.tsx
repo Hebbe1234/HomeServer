@@ -2,10 +2,11 @@ import { useCallback, useId } from "react";
 
 import { type AccessSession, revokeSession } from "../../api/access";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
+import { useAnswered } from "../answered";
 import { useCopies } from "../home/copies";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
-import { Confirm, latest, MEDIUM_ROWS, MoreLink, Problem, SignIn, useChange, useRelevant, when } from "./common";
+import { Confirm, latest, MEDIUM_ROWS, MoreLink, Problem, REVOKED, SignIn, useChange, useRelevant, when } from "./common";
 import { ACCESS_POLL_MS, sessionsRequest } from "./requests";
 
 const ID = "access-sessions";
@@ -16,7 +17,7 @@ type Data = { signin: true } | { signin: false; sessions: AccessSession[]; chang
 function List({ data, limit }: { data: Data; limit?: number }) {
   const heading = useId();
   const now = useSectionNow();
-  const { problem, run } = useChange(data.signin ? () => {} : data.changed);
+  const { problem, revoke } = useChange(data.signin ? () => {} : data.changed, sessionsRequest.load);
   if (data.signin) return <SignIn title={TITLE} />;
   const shown = data.sessions.slice(0, limit);
   return (
@@ -37,7 +38,7 @@ function List({ data, limit }: { data: Data; limit?: number }) {
               {" "}
               · signed in {when(s.created_at, now)} · last seen {when(s.last_seen_at, now)}
             </span>{" "}
-            {!s.current && <Confirm label={`session ${s.ref}`} onConfirm={() => run(() => revokeSession(s.ref))} />}
+            {!s.current && <Confirm label={`session ${s.ref}`} onConfirm={() => revoke(s.ref, () => revokeSession(s.ref))} />}
           </li>
         ))}
       </ul>
@@ -77,7 +78,9 @@ export default defineSection<Data>({
       copies();
     }, [copies]);
     const relevant = useRelevant(value?.signin === true);
-    const data: Data | null = value && (value.signin ? value : { signin: false, sessions: value.value, changed });
+    const [revoked] = useAnswered(REVOKED);
+    const data: Data | null =
+      value && (value.signin ? value : { signin: false, sessions: value.value.filter((s) => !revoked.has(s.ref)), changed });
     return { data, relevant: data !== null && relevant };
   },
   Mini,
