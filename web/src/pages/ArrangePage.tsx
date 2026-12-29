@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { AdminError } from "../api/admin";
+import { AdminError, getAdminToken } from "../api/admin";
 import { Column } from "../arrange/Column";
 import { ItemPanel } from "../arrange/ItemPanel";
 import { columnKey, columnsOf, columnsWith, docIndex, itemsIn, matches, type ColumnSpec, type Item } from "../arrange/model";
@@ -67,10 +67,13 @@ export default function ArrangePage() {
   const failed = (e: unknown) => {
     setStatus("");
     if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
-      setLost401(e.kind === "rejected-token");
-      if (e.kind === "rejected-token") reject();
-      else forget();
-      return;
+      if (e.kind === "rejected-token") reject(e.token);
+      else if (getAdminToken() === null) forget();
+      // A token saved since the request was sent stays; the change is still reported as lost.
+      if (getAdminToken() === null) {
+        setLost401(e.kind === "rejected-token");
+        return;
+      }
     }
     // The first reason stands: changes queued behind a failed one only say that it failed.
     setError((old) => old ?? `Not saved. ${reason(e)}`);

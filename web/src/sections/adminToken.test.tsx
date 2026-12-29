@@ -84,3 +84,26 @@ describe("useAdminToken", () => {
     expect(a.result.current.token).toBeNull();
   });
 });
+
+describe("a refusal that comes late", () => {
+  it("does nothing to a token saved after the request was sent", () => {
+    setAdminToken("new");
+    const a = count();
+    act(() => a.result.current.reject("old"));
+    expect(a.result.current.token).toBe("new");
+    expect(a.result.current.notice).toBeNull();
+    act(() => a.result.current.reject("new"));
+    expect(a.result.current.token).toBeNull();
+  });
+
+  it("says that another tab removed the token", () => {
+    setAdminToken("tok");
+    const a = count();
+    localStorage.removeItem("homeserver.adminToken");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "homeserver.adminToken", oldValue: "tok" }));
+    });
+    expect(a.result.current.token).toBeNull();
+    expect(a.result.current.notice).toBe("The admin token was removed on another tab.");
+  });
+});
