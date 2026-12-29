@@ -1,0 +1,75 @@
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { resetCardEvents } from "../hooks/useCardEvents";
+import { LayoutPage, SingleSection } from "./LayoutPage";
+import { calls, docOf, fake, fakeHub, hubDoc, json, place, renderWith, today } from "./testHub";
+import { useTodayData } from "./PageData";
+
+afterEach(() => {
+  cleanup();
+  resetCardEvents();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const useDated = () => ({ data: useTodayData().data?.date ?? null, relevant: true });
+
+describe("LayoutPage", () => {
+  it("shows title, back link and the page's sections, asking for today only if needed", async () => {
+    const hub = fakeHub();
+    await renderWith([fake("a")], <LayoutPage id="home" />);
+    expect(screen.getByRole("heading", { name: "Today & home" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Today$/ })).toHaveAttribute("href", "#/");
+    expect(screen.getByText("a full")).toBeInTheDocument();
+    expect(calls(hub, "/today")).toBe(0);
+    cleanup();
+    await renderWith([fake("b", { today: true }, { use: useDated })], <LayoutPage id="home" />);
+    expect(screen.getByText(`${today().date} full`)).toBeInTheDocument();
+    expect(calls(hub, "/today")).toBe(1);
+  });
+
+  it("shows a page the owner made", async () => {
+    const doc = docOf({ "c-mine": [place("a", { placed: true })] }, ["a"]);
+    doc.pages.push({ id: "c-mine", label: "Mine", button: true, custom: true });
+    fakeHub({ "/ui/layout": hubDoc(doc) });
+    await renderWith([fake("a")], <LayoutPage id="c-mine" />);
+    expect(screen.getByRole("heading", { name: "Mine" })).toBeInTheDocument();
+    expect(screen.getByText("a full")).toBeInTheDocument();
+  });
+
+  it("waits for the hub before saying a page is not there", async () => {
+    fakeHub({ "/ui/layout": () => new Promise<Response>(() => {}) });
+    await renderWith([fake("a")], <LayoutPage id="c-new" />);
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    cleanup();
+    fakeHub();
+    await renderWith([fake("a")], <LayoutPage id="constructor" />);
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+});
+
+describe("SingleSection", () => {
+  it("shows the full view, always on, even for a section in no area", async () => {
+    fakeHub();
+    await renderWith([fake("a", { area: null })], <SingleSection id="a" />);
+    expect(screen.getByText("a full")).toBeInTheDocument();
+    cleanup();
+    await renderWith([fake("b", { area: null, state: { relevant: false } })], <SingleSection id="b" />);
+    expect(screen.getByText("Nothing right now")).toBeInTheDocument();
+  });
+
+  it("an unknown section id shows not found on #/x", async () => {
+    fakeHub();
+    await renderWith([fake("a")], <SingleSection id="nope" />);
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+
+  it("says nothing about a private section to a guest", async () => {
+    fakeHub({ "/guest-mode": () => json({ active: true, reason: "manual", until: null }) });
+    const catalog = [fake("a", { private: true })];
+    const { container } = await renderWith(catalog, <SingleSection id="a" />);
+    expect(container.textContent).not.toMatch(/Label a|a full/);
+    expect(catalog[0]?.load).not.toHaveBeenCalled();
+  });
+});

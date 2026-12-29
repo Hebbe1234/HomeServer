@@ -4591,3 +4591,40 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   font-weight: 700;
   text-decoration: underline;
 }
+
+/* Movable sections: the compact look a section's mini view is built from, and the host's own lines. */
+.mini-section {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.5em;
+  font-size: 0.95em;
+}
+
+.mini-title {
+  margin: 0 0 0.3em;
+  font-family: var(--serif);
+  font-size: 1.1em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.mini-line {
+  margin: 0.25em 0 0;
+  overflow-wrap: break-word;
+}
+
+.mini-line + .mini-line,
+.quiet-line {
+  color: var(--muted);
+}
+
+.mini-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.section-placeholder {
+  min-height: 4rem;
+}
