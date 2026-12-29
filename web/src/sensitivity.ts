@@ -88,6 +88,15 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   "dev-history": "public",
   "claude-usage": "public",
   "agent-yield": "public",
+  "trips-head": "private",
+  "trips-bookings": "private",
+  "trips-weather": "private",
+  "trips-packing": "private",
+  "trips-others": "private",
+  "trips-new": "private",
+  "network-line": "public",
+  "network-online": "private",
+  "network-offline": "private",
 };
 
 /** Items (calendar events or tasks) whose title carries this word are private as well. */
