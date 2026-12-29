@@ -6,7 +6,7 @@ import { BUILTIN_PAGES } from "./pages";
 
 /** The default arrangement: today's site, area by area, top to bottom. */
 const DEFAULT: Record<string, string[]> = {
-  "front:side": ["clock", "weather", "price", "library", "parcels", "checkin"],
+  "front:side": ["clock", "weather", "price", "library", "parcels", "trip", "checkin"],
   "front:main": [
     "standing-orders", "search", "brief", "attention", "fresh-start", "guest-chip",
     "timeline", "tomorrow-preview", "page-buttons", "sources", "admin-links", "source-notes",
@@ -48,9 +48,9 @@ const NOT_SHOWN = ["wish-add"];
 const ids = catalog.map((m) => m.id);
 
 describe("the section catalog", () => {
-  it("has 145 unique ids the hub accepts", () => {
-    expect(ids).toHaveLength(145);
-    expect(new Set(ids).size).toBe(145);
+  it("has 146 unique ids the hub accepts", () => {
+    expect(ids).toHaveLength(146);
+    expect(new Set(ids).size).toBe(146);
     // The narrower rule of src/homeserver/api/ui_events.py, which refuses a whole batch for one bad id.
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,40}$/);
   });

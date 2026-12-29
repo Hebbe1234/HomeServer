@@ -28,10 +28,11 @@ const ALLOWED = new Set([
   "/fresh-start", // the fresh-start card on a landmark day (one small request, no card when empty)
   "/standing-orders", // the one-line note when a promise is not armed (hidden when all are)
   "/parcels", // the "On its way" card (one small request, no card when nothing is active)
+  "/trips", // the trip countdown card (one small request, no card with no trip within 60 days)
   "/ui/layout", // the saved arrangement: which sections are on which page
   "/guest-mode", // whether private sections may be shown
 ]);
-const MAX_DISTINCT = 19;
+const MAX_DISTINCT = 20;
 
 let requested: string[];
 

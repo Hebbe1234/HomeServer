@@ -63,3 +63,8 @@ def test_reason_is_one_plain_line() -> None:
 def test_unknown_kind_raises() -> None:
     with pytest.raises(ValueError):
         autopsy.verdict("page", 1, 1)
+
+
+def test_seed_has_the_trip_planner_card() -> None:
+    epics = {e.epic: e for e in autopsy.load_feature_keys(SEED.read_text())}
+    assert [(k.kind, k.name) for k in epics[48].keys] == [("card", "trip")]

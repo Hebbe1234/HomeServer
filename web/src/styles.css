@@ -4993,3 +4993,27 @@ a.arr-btn {
 .media-more {
   margin: 0 0 1em;
 }
+
+.trip-card {
+  border-top: 2px solid var(--ink);
+  padding-top: 0.7em;
+  font-size: 0.95em;
+}
+
+.trip-card-heading {
+  margin: 0 0 0.4em;
+  font-family: var(--serif);
+  font-size: 1.2em;
+  font-weight: 400;
+  font-style: italic;
+}
+
+.trip-card-when {
+  margin: 0.3em 0 0;
+  font-weight: 600;
+}
+
+.trip-card-packed {
+  margin: 0.3em 0 0;
+  color: var(--muted);
+}

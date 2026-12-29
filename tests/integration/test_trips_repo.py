@@ -1,6 +1,9 @@
-from datetime import UTC, date, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from homeserver.store.repo import Repository
@@ -88,3 +91,36 @@ def test_delete_trip_removes_bookings_and_items(repo: Repository) -> None:
     assert repo.list_trip_bookings(trip_id) == []
     assert repo.list_trip_pack_items(trip_id) == []
     assert repo.delete_trip(trip_id) is False
+
+
+def test_grafana_trip_views_expose_counts_but_no_names_or_references(
+    repo: Repository, session: Session
+) -> None:
+    sql = (Path(__file__).resolve().parents[2] / "deploy" / "grafana-view.sql").read_text()
+    match = re.search(
+        r"CREATE OR REPLACE VIEW grafana_trip AS"
+        r".*?CREATE OR REPLACE VIEW grafana_trip_booking AS.*?;",
+        sql,
+        flags=re.DOTALL,
+    )
+    assert match
+    today = datetime.now(UTC).date()
+    trip = repo.add_trip(
+        "SecretName",
+        "SecretPlace",
+        today + timedelta(days=5),
+        today + timedelta(days=8),
+        "SecretNote",
+        ["a", "b", "c"],
+        T0,
+    )
+    repo.add_trip_booking(trip.id, "hotel", "SecretTitle", "SECRETREF", T0, "SecretNote2")
+    items = repo.list_trip_pack_items(trip.id)
+    repo.update_trip_pack_item(trip.id, items[0].id, {"packed": True})
+    session.flush()
+    session.execute(text(match.group(0)))
+    row = session.execute(text("SELECT * FROM grafana_trip")).mappings().one()
+    assert (row["status"], row["packed"], row["pack_total"]) == ("upcoming", 1, 3)
+    assert set(row) == {"created_at", "start_date", "end_date", "status", "packed", "pack_total"}
+    booking = session.execute(text("SELECT * FROM grafana_trip_booking")).mappings().one()
+    assert set(booking) == {"kind", "starts_at"} and booking["kind"] == "hotel"

@@ -77,6 +77,8 @@ class TripOut(BaseModel):
     note: str | None
     days_until: int
     status: TripStatus
+    packed: int
+    pack_total: int
 
 
 class TripDayOut(BaseModel):
@@ -104,7 +106,8 @@ def _today(request: Request) -> date:
     return clock.now().date()
 
 
-def _trip_out(t: Trip, today: date) -> TripOut:
+def _trip_out(repo: Repository, t: Trip, today: date) -> TripOut:
+    pack = repo.list_trip_pack_items(t.id)
     return TripOut(
         id=t.id,
         name=t.name,
@@ -117,6 +120,8 @@ def _trip_out(t: Trip, today: date) -> TripOut:
         note=t.note,
         days_until=days_until(t.start_date, today),
         status=status(t.start_date, t.end_date, today),
+        packed=sum(1 for i in pack if i.packed),
+        pack_total=len(pack),
     )
 
 
@@ -137,7 +142,7 @@ def _pack_out(i: TripPackItem) -> PackOut:
 
 def _detail(repo: Repository, t: Trip, today: date) -> TripDetailOut:
     return TripDetailOut(
-        **_trip_out(t, today).model_dump(),
+        **_trip_out(repo, t, today).model_dump(),
         bookings=[_booking_out(b) for b in repo.list_trip_bookings(t.id)],
         pack=[_pack_out(i) for i in repo.list_trip_pack_items(t.id)],
     )
@@ -188,14 +193,14 @@ def add_trip(
         raise HTTPException(status_code=422, detail=str(exc)) from None
     repo.session.commit()
     trip = _locate(repo, trip)
-    return _trip_out(trip, _today(request))
+    return _trip_out(repo, trip, _today(request))
 
 
 @router.get("")
 def list_trips(request: Request, repo: Annotated[Repository, Depends(get_repo)]) -> list[TripOut]:
     """All trips, soonest start first."""
     today = _today(request)
-    return [_trip_out(t, today) for t in repo.list_trips()]
+    return [_trip_out(repo, t, today) for t in repo.list_trips()]
 
 
 @router.get("/{trip_id}")
@@ -225,7 +230,7 @@ def patch_trip(
     repo.session.commit()
     if "destination" in changes and "lat" not in changes and "lon" not in changes:
         trip = _locate(repo, trip)
-    return _trip_out(trip, _today(request))
+    return _trip_out(repo, trip, _today(request))
 
 
 @router.get("/{trip_id}/weather")
