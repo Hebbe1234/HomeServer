@@ -888,14 +888,14 @@ def build_mcp(deps: McpDeps) -> MCPServer:
     async def get_standing_orders() -> StandingOrdersOut:
         """What are you watching for me? Everything the hub has promised to do, grouped by `kind`
         (tripwire, cooling_off, rhythm, tap_timer, hub_task), each with owner-facing `text`, the
-        `next_fire_at` time if it has one, the source it depends on and a nightly `verdict`:
+        `next_fire_at` time if it has one, the source it depends on and its current `verdict`:
         armed, waiting_on_stale_source, overdue or orphaned (its row or source is gone). `since`
         is when the verdict last changed. `not_armed` counts the ones needing a look. Report
         only; nothing is repaired."""
 
         def load() -> StandingOrdersOut:
             with deps.open_repo() as repo:
-                return build_standing_orders_out(repo)
+                return build_standing_orders_out(repo, deps.settings, deps.clock, deps.sources())
 
         return await asyncio.to_thread(load)
 

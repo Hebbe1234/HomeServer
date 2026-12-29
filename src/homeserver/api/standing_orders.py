@@ -1,11 +1,15 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from homeserver.api.weather import get_repo
-from homeserver.standing_orders_check import list_standing_orders
+from homeserver.core.clock import Clock
+from homeserver.core.config import Settings
+from homeserver.sources.base import Source
+from homeserver.standing_orders_check import current_standing_orders
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -32,10 +36,12 @@ class StandingOrdersOut(BaseModel):
     not_armed: int
 
 
-def build_standing_orders_out(repo: Repository) -> StandingOrdersOut:
-    """The /standing-orders payload from the nightly verdicts; the MCP tool serves the same."""
+def build_standing_orders_out(
+    repo: Repository, settings: Settings, clock: Clock, sources: Sequence[Source]
+) -> StandingOrdersOut:
+    """The /standing-orders payload, evaluated now; the MCP tool serves the same."""
     groups: dict[str, list[StandingOrderOut]] = {}
-    for o in list_standing_orders(repo):
+    for o in current_standing_orders(repo, settings, clock, sources):
         groups.setdefault(o.kind, []).append(
             StandingOrderOut(
                 key=o.key,
@@ -55,5 +61,8 @@ def build_standing_orders_out(repo: Repository) -> StandingOrdersOut:
 
 
 @router.get("/standing-orders")
-def get_standing_orders(repo: Annotated[Repository, Depends(get_repo)]) -> StandingOrdersOut:
-    return build_standing_orders_out(repo)
+def get_standing_orders(
+    request: Request, repo: Annotated[Repository, Depends(get_repo)]
+) -> StandingOrdersOut:
+    state = request.app.state
+    return build_standing_orders_out(repo, state.settings, state.clock, state.registry.all())
