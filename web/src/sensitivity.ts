@@ -70,6 +70,8 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   shipped: "public",
   "home-more": "public",
   meter: "public",
+  "parcels-list": "private",
+  "parcels-add": "private",
   "dev-counts": "public",
   "dev-history": "public",
   "claude-usage": "public",

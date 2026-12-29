@@ -105,7 +105,7 @@ describe("columns", () => {
   it("has both home columns, every movable page and Not shown, in order", async () => {
     await render();
     const titles = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
-    expect(titles).toEqual(["Home: sidebar", "Home: main", "Today & home", "Dev", "Garden", "Outdoors", "Me", "Housekeeping", "Not shown", "Not movable yet"]);
+    expect(titles).toEqual(["Home: sidebar", "Home: main", "Today & home", "Dev", "Garden", "Outdoors", "Me", "Housekeeping", "Parcels", "Not shown", "Not movable yet"]);
     expect(names("Today & home")).toEqual(["shipped", "money"]);
     expect(names("Not shown")).toEqual(["pet"]);
   });
