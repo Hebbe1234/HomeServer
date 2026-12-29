@@ -1,0 +1,2 @@
+# Hemmelig
+Skal aldrig indekseres.
