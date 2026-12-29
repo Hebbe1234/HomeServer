@@ -9,7 +9,7 @@ error entry and the other providers still answer.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -57,10 +57,18 @@ def registered_kinds() -> list[str]:
     return sorted(_PROVIDERS)
 
 
-def list_promises(repo: Repository, now: datetime, settings: Settings) -> list[Promise]:
-    """Every open promise of every provider, soonest first, those without a time last."""
+def list_promises(
+    repo: Repository,
+    now: datetime,
+    settings: Settings,
+    instead: Mapping[str, Provider] | None = None,
+) -> list[Promise]:
+    """Every open promise of every provider, soonest first, those without a time last.
+
+    `instead` replaces the registered provider of a kind for this call.
+    """
     found: list[Promise] = []
-    for kind, fn in _PROVIDERS.items():
+    for kind, fn in {**_PROVIDERS, **(instead or {})}.items():
         try:
             found.extend(fn(repo, now, settings))
         except Exception as exc:

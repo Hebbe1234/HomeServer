@@ -9,7 +9,7 @@ from homeserver.api.weather import get_repo
 from homeserver.core.clock import Clock
 from homeserver.core.config import Settings
 from homeserver.sources.base import Source
-from homeserver.standing_orders_check import current_standing_orders
+from homeserver.standing_orders_check import READ_PROVIDERS, current_standing_orders
 from homeserver.store.repo import Repository
 
 router = APIRouter()
@@ -41,7 +41,7 @@ def build_standing_orders_out(
 ) -> StandingOrdersOut:
     """The /standing-orders payload, evaluated now; the MCP tool serves the same."""
     groups: dict[str, list[StandingOrderOut]] = {}
-    for o in current_standing_orders(repo, settings, clock, sources):
+    for o in current_standing_orders(repo, settings, clock, sources, READ_PROVIDERS):
         groups.setdefault(o.kind, []).append(
             StandingOrderOut(
                 key=o.key,
