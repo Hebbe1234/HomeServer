@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { AdminError, clearAdminToken, getAdminToken } from "../api/admin";
+import { AdminError } from "../api/admin";
 import { Column } from "../arrange/Column";
 import { ItemPanel } from "../arrange/ItemPanel";
 import { columnKey, columnsOf, columnsWith, docIndex, itemsIn, matches, type ColumnSpec, type Item } from "../arrange/model";
@@ -11,6 +11,7 @@ import { BackLink } from "../components/SourcePage";
 import { TokenForm } from "../components/TokenForm";
 import { placementsIn, useLayoutActions, useLayoutContext } from "../hooks/useLayout";
 import { ADMIN_HREF } from "../route";
+import { useAdminToken } from "../sections/adminToken";
 import {
   addCopy,
   addPage,
@@ -39,8 +40,9 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : "So
 export default function ArrangePage() {
   const { doc, catalog, settled, source, canUndo, undoing } = useLayoutContext();
   const { save, undo, isUndoing } = useLayoutActions();
-  const [hasToken, setHasToken] = useState(() => getAdminToken() !== null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { token, notice, reject, forget } = useAdminToken();
+  /** A change of this page was refused with the token, so its notice says that it was lost. */
+  const [lost401, setLost401] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -65,9 +67,9 @@ export default function ArrangePage() {
   const failed = (e: unknown) => {
     setStatus("");
     if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
-      clearAdminToken();
-      setNotice(e.kind === "rejected-token" ? "The hub rejected that token. Enter it again. The last change was not saved." : null);
-      setHasToken(false);
+      setLost401(e.kind === "rejected-token");
+      if (e.kind === "rejected-token") reject();
+      else forget();
       return;
     }
     // The first reason stands: changes queued behind a failed one only say that it failed.
@@ -226,7 +228,7 @@ export default function ArrangePage() {
     takeOff(section, column.area as AreaId);
   };
 
-  if (!hasToken) {
+  if (token === null) {
     return (
       <div className="source-page">
         <header className="source-head">
@@ -235,11 +237,10 @@ export default function ArrangePage() {
         </header>
         <TokenForm
           purpose="arrange pages"
-          notice={notice}
+          notice={notice && lost401 ? `${notice} The last change was not saved.` : notice}
           onSaved={() => {
-            setNotice(null);
+            setLost401(false);
             setError(null);
-            setHasToken(true);
           }}
         />
       </div>

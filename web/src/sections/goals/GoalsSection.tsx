@@ -1,7 +1,7 @@
-import { fetchGoals, type GoalProgress, type GoalStatus } from "../../api/goals";
+import type { GoalProgress, GoalStatus } from "../../api/goals";
 import { usePolled } from "../../hooks/usePolled";
 import { defineSection, type ViewProps } from "../types";
-import { setBehindCount } from "./badge";
+import { goalsRequest } from "./request";
 
 const GOALS_POLL_MS = 10 * 60_000;
 
@@ -48,13 +48,6 @@ function progressText(goal: GoalProgress): string {
   return `${num(goal.progress)} of ${num(goal.target)}${unit}`;
 }
 
-// Module-level so that usePolled's load stays the same function between renders.
-async function loadGoals(signal: AbortSignal): Promise<GoalProgress[]> {
-  const goals = await fetchGoals(signal);
-  if (!signal.aborted) setBehindCount(goals.filter((g) => g.status === "behind").length);
-  return goals;
-}
-
 function Full({ data }: ViewProps<GoalProgress[]>) {
   return (
     <>
@@ -87,7 +80,7 @@ function Mini({ data }: ViewProps<GoalProgress[]>) {
 
 export default defineSection<GoalProgress[]>({
   use: () => {
-    const goals = usePolled(loadGoals, GOALS_POLL_MS);
+    const goals = usePolled(goalsRequest.load, GOALS_POLL_MS);
     return { data: goals, relevant: goals !== null && goals.length > 0 };
   },
   Mini,

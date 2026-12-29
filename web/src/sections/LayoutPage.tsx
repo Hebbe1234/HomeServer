@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { BackLink, NotFoundPage } from "../components/SourcePage";
 import { emptyForGuest, useLayoutContext, useNeedsToday } from "../hooks/useLayout";
+import { useAdminToken } from "./adminToken";
 import { Area } from "./Area";
 import type { PageEntry } from "./layout";
 import { PageData, useSectionGuest } from "./PageData";
@@ -21,8 +22,18 @@ function Unreached() {
   );
 }
 
+interface PageProps {
+  id: string;
+  notice?: ReactNode;
+  title?: string;
+  /** Drawn in the header after the title. It cannot be moved. */
+  extra?: ReactNode;
+  /** Drawn in place of the sections while there is no admin token. */
+  locked?: ReactNode;
+}
+
 /** A page that is nothing but its arrangement: title, back link and sections. */
-export function LayoutPage({ id, notice, title }: { id: string; notice?: ReactNode; title?: string }) {
+export function LayoutPage({ id, notice, title, extra, locked }: PageProps) {
   const { doc, settled, source } = useLayoutContext();
   const needsToday = useNeedsToday([id]);
   const page = doc.pages.find((p) => p.id === id);
@@ -33,26 +44,36 @@ export function LayoutPage({ id, notice, title }: { id: string; notice?: ReactNo
   }
   return (
     <PageData key={id} needsToday={needsToday}>
-      <Arranged page={page} notice={notice} title={title} />
+      <Arranged page={page} notice={notice} title={title} extra={extra} locked={locked} />
     </PageData>
   );
 }
 
 /** Its title says what is on it, so a guest is not shown that of a page with nothing for them. */
-function Arranged({ page, notice, title }: { page: PageEntry; notice: ReactNode; title?: string }) {
+function Arranged({ page, notice, title, extra, locked }: Omit<PageProps, "id"> & { page: PageEntry }) {
   const { doc, catalog } = useLayoutContext();
   const { known, guestOn } = useSectionGuest();
+  const { token } = useAdminToken();
   if (guestOn && emptyForGuest(doc, catalog, page)) {
-    return known ? <NotFoundPage /> : <p className="empty">Loading…</p>;
+    if (known) return <NotFoundPage />;
+    return (
+      <div className="source-page">
+        <header className="source-head">
+          <BackLink />
+        </header>
+        <p className="empty">Loading…</p>
+      </div>
+    );
   }
   return (
     <div className="source-page">
       <header className="source-head">
         <BackLink />
         <h1 className="source-title">{title ?? page.label}</h1>
+        {extra}
       </header>
       {notice}
-      <Area area={page.id} foldable />
+      {locked && token === null ? locked : <Area area={page.id} foldable />}
     </div>
   );
 }

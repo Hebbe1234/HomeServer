@@ -5,7 +5,7 @@ import type { StandingOrders } from "../../api/standingOrders";
 import { showSections } from "../showSections";
 import { calls, fakeHub, json } from "../testHub";
 import { ordersCatalog } from "./catalog";
-import { OrdersNotice } from "./OrdersNotice";
+import { OrdersNotice } from "../notices";
 
 const order = (key: string, text: string, verdict: string, link: string | null, next: string | null) => ({
   key,

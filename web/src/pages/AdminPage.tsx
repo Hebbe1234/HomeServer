@@ -4,11 +4,9 @@ import {
   addIdea,
   AdminError,
   approveAndBreakdown,
-  clearAdminToken,
   editIdea,
   fetchChildren,
   fetchIdeas,
-  getAdminToken,
   runAction,
   runBulk,
   undoDecision,
@@ -52,6 +50,7 @@ import WishGaps from "../components/WishGaps";
 import { BackLink } from "../components/SourcePage";
 import { TokenForm } from "../components/TokenForm";
 import { ARRANGE_HREF } from "../route";
+import { useAdminToken } from "../sections/adminToken";
 
 const POLL_MS = 60_000;
 
@@ -196,8 +195,8 @@ function byAge(a: Idea, b: Idea): number {
 }
 
 export default function AdminPage() {
-  const [hasToken, setHasToken] = useState(() => getAdminToken() !== null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { token, notice, reject, forget } = useAdminToken();
+  const hasToken = token !== null;
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -222,13 +221,12 @@ export default function AdminPage() {
 
   const fail = useCallback((e: unknown) => {
     if (e instanceof AdminError && (e.kind === "rejected-token" || e.kind === "missing-token")) {
-      clearAdminToken();
-      setNotice(e.kind === "rejected-token" ? "The hub rejected that token. Enter it again." : null);
-      setHasToken(false);
+      if (e.kind === "rejected-token") reject();
+      else forget();
       return;
     }
     setError(message(e));
-  }, []);
+  }, [reject, forget]);
 
   useEffect(() => {
     if (!hasToken) return;
@@ -271,11 +269,7 @@ export default function AdminPage() {
         <TokenForm
           purpose="manage ideas"
           notice={notice}
-          onSaved={() => {
-            setNotice(null);
-            setHasToken(true);
-            setTick((t) => t + 1);
-          }}
+          onSaved={refresh}
         />
       </div>
     );
@@ -580,10 +574,8 @@ export default function AdminPage() {
             className="adm-btn"
             type="button"
             onClick={() => {
-              clearAdminToken();
-              setNotice(null);
+              forget();
               setIdeas(null);
-              setHasToken(false);
             }}
           >
             Forget token

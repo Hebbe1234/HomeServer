@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { addTrip } from "../../api/trips";
 import { useAnswered } from "../answered";
 import { defineSection } from "../types";
-import { TRIPS_ID } from "./useTrips";
+import { TRIPS_ID, tripsRequest } from "./useTrips";
 
 let additions = 0;
 
@@ -35,6 +35,7 @@ function NewTripForm() {
         setStart("");
         setEnd("");
         setFailed(false);
+        tripsRequest.forget();
         tell(`added-${++additions}`); // every trip section asks the hub again
       },
       () => setFailed(true),

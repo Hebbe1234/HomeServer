@@ -5,7 +5,7 @@ import { showSections } from "../showSections";
 import { calls, fakeHub, json } from "../testHub";
 import type { View } from "../types";
 import { triageCatalog } from "./catalog";
-import { TriageNotice } from "./TriageNotice";
+import { TriageNotice } from "../notices";
 
 const TASKS = {
   tasks: [

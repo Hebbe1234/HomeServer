@@ -682,3 +682,14 @@ describe("dragging", () => {
     fireEvent.pointerCancel(window);
   });
 });
+
+describe("the Person page", () => {
+  it("has its column but is offered no home button", async () => {
+    await render();
+    const person = column("Person");
+    await click("Page settings", person);
+    expect(within(person).getByRole("link", { name: "Open page" })).toBeInTheDocument();
+    expect(within(person).queryByRole("checkbox", { name: "Button on the home page" })).toBeNull();
+    expect(within(person).queryByRole("button", { name: /Move button/ })).toBeNull();
+  });
+});

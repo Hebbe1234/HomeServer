@@ -28,8 +28,7 @@ import MediaPage from "./pages/MediaPage";
 import { getSourcePage } from "./pages/registry";
 import { ADMIN_HREF, TRIAGE_HREF, useEscapeToDay, useRoute, type Route } from "./route";
 import { Area } from "./sections/Area";
-import { EditionNotice } from "./sections/edition/EditionNotice";
-import { TriageNotice } from "./sections/triage/TriageNotice";
+import { EditionNotice, ParcelsNotice, TriageNotice } from "./sections/notices";
 import { catalog } from "./sections/catalog";
 import { LayoutPage, SingleSection } from "./sections/LayoutPage";
 import { PageData, useDay, useSectionGuest, useSectionNow, useTodayData } from "./sections/PageData";
@@ -160,7 +159,7 @@ function Screen({ route }: { route: Route }) {
   if (route.kind === "meals") return <MealsPage />;
   if (route.kind === "shipped") return <ShippedPage />;
   if (route.kind === "engine") return <EnginePage />;
-  if (route.kind === "parcels") return <LayoutPage id="parcels" />;
+  if (route.kind === "parcels") return <LayoutPage id="parcels" notice={<ParcelsNotice />} />;
   if (route.kind === "media") return <MediaPage view={route.view} />;
   if (route.kind === "away") return <NightShiftSettingsPage />;
   if (route.kind === "awayDetails") return <NightShiftDetailsPage />;

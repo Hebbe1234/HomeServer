@@ -136,3 +136,30 @@ describe("the parcels sections", () => {
     expect(await screen.findByText("Shoes")).toBeInTheDocument();
   });
 });
+
+describe("a change while the list is being asked for", () => {
+  it("asks again instead of taking the older answer", async () => {
+    list = [];
+    let hold: ((r: Response) => void) | undefined;
+    let held = false;
+    const fn = hub();
+    const answer = fn.getMockImplementation()!;
+    fn.mockImplementation((url, init) => {
+      if (url === "/parcels" && !init?.method && held) {
+        held = false;
+        return new Promise<Response>((resolve) => (hold = resolve));
+      }
+      return answer(url, init);
+    });
+    await show();
+    await screen.findByText("No parcels on their way");
+    held = true;
+    document.dispatchEvent(new Event("visibilitychange")); // a poll that stays in flight
+    await userEvent.type(screen.getByLabelText("Tracking number"), "NEW1");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("NEW1")).toBeInTheDocument();
+    hold?.(json([]));
+    await settle();
+    expect(screen.getByText("NEW1")).toBeInTheDocument();
+  });
+});

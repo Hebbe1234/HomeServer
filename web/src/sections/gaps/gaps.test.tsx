@@ -7,7 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { gapsCatalog } from "./catalog";
-import { GapsNotice } from "./GapsNotice";
+import { GapsNotice } from "../notices";
 
 function hours(state: "complete" | "missing"): ("complete" | "missing")[] {
   return Array.from({ length: 24 }, () => state);

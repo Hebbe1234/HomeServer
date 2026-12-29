@@ -7,7 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { ynabCatalog } from "./catalog";
-import { YnabNotice } from "./YnabNotice";
+import { YnabNotice } from "../notices";
 
 function budget(over: Partial<Budget> = {}): Budget {
   return {

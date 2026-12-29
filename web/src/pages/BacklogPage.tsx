@@ -5,14 +5,13 @@ import {
   addTask,
   AdminError,
   cancelTask,
-  clearAdminToken,
   fetchTasks,
-  getAdminToken,
   setAdminToken,
   type Task,
   undoLast,
 } from "../api/admin";
 import { BackLink } from "../components/SourcePage";
+import { useAdminToken } from "../sections/adminToken";
 
 const POLL_MS = 60_000;
 const STATUS_LABEL: Record<Task["status"], string> = {
@@ -130,8 +129,8 @@ function AddTaskForm({
 }
 
 export default function BacklogPage() {
-  const [hasToken, setHasToken] = useState(() => getAdminToken() !== null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { token, notice, reject, forget } = useAdminToken();
+  const hasToken = token !== null;
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<{ number: number; url: string } | null>(
@@ -148,17 +147,12 @@ export default function BacklogPage() {
       e instanceof AdminError &&
       (e.kind === "rejected-token" || e.kind === "missing-token")
     ) {
-      clearAdminToken();
-      setNotice(
-        e.kind === "rejected-token"
-          ? "The hub rejected that token. Enter it again."
-          : null,
-      );
-      setHasToken(false);
+      if (e.kind === "rejected-token") reject();
+      else forget();
       return;
     }
     setError(message(e));
-  }, []);
+  }, [reject, forget]);
 
   useEffect(() => {
     if (!hasToken) return;
@@ -231,11 +225,7 @@ export default function BacklogPage() {
         </header>
         <TokenForm
           notice={notice}
-          onSaved={() => {
-            setNotice(null);
-            setHasToken(true);
-            setTick((t) => t + 1);
-          }}
+          onSaved={() => setTick((t) => t + 1)}
         />
       </div>
     );

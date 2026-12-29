@@ -7,7 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { libraryCatalog } from "./catalog";
-import { LibraryNotice } from "./LibraryNotice";
+import { LibraryNotice } from "../notices";
 
 function lib(extra: Partial<Library> = {}): Library {
   return {

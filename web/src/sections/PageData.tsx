@@ -6,6 +6,7 @@ import { addDays, isoDate } from "../format";
 import { useGuestActive } from "../hooks/useGuest";
 import { useNow } from "../hooks/useNow";
 import { useToday, type UseToday } from "../hooks/useToday";
+import type { AreaId } from "./layout";
 
 export interface SectionGuest {
   /** The hub has said whether guest mode is on. */
@@ -122,6 +123,15 @@ export const PreviewContext = createContext(false);
 /** True in a preview, which is for looking only: report nothing to the hub from there. */
 export function useInPreview(): boolean {
   return useContext(PreviewContext);
+}
+
+/** Set by Area around its sections. */
+export const PageAreaContext = createContext<AreaId | null>(null);
+
+/** The area this section is drawn in; null on #/x/<id> and in Arrange previews. */
+export function usePageArea(): AreaId | null {
+  const area = useContext(PageAreaContext);
+  return useInPreview() ? null : area;
 }
 
 export function useDay(): Day {

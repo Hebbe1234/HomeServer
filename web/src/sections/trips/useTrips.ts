@@ -10,15 +10,14 @@ import {
 } from "../../api/trips";
 import { usePolledWithRefetch } from "../../hooks/usePolled";
 import { useCopies } from "../home/copies";
+import { shared } from "../shared";
 
 export const TRIPS_POLL_MS = 5 * 60_000; // trips change when the owner edits them, the forecast twice a day
 
 /** The id every trip section shares: an action in one makes every copy load again. */
 export const TRIPS_ID = "trips-changed";
 
-function loadTrips(signal: AbortSignal): Promise<Trip[]> {
-  return fetchTrips(signal);
-}
+export const tripsRequest = shared<Trip[]>(() => fetchTrips());
 
 export function countdown(trip: Trip): string {
   const n = trip.days_until;
@@ -49,9 +48,13 @@ export interface Chosen {
 
 /** The trip list, and which trip this copy of a section is about. null until the hub has answered. */
 export function useChosenTrip(): Chosen | null {
-  const { value, refetch } = usePolledWithRefetch(loadTrips, TRIPS_POLL_MS);
+  const { value, refetch } = usePolledWithRefetch(tripsRequest.load, TRIPS_POLL_MS);
   const [picked, setPicked] = useState<number | null>(null);
-  const changed = useCopies(TRIPS_ID, refetch);
+  const tell = useCopies(TRIPS_ID, refetch);
+  const changed = () => {
+    tripsRequest.forget();
+    tell();
+  };
   if (value === null) return null;
   const active = value.filter((t) => t.status !== "done");
   const trip = active.find((t) => t.id === picked) ?? active[0] ?? null;
@@ -65,7 +68,11 @@ export function useTripDetail(id: number | null): { detail: TripDetail | null; c
     [id],
   );
   const { value, refetch } = usePolledWithRefetch(load, TRIPS_POLL_MS);
-  const changed = useCopies(TRIPS_ID, refetch);
+  const tell = useCopies(TRIPS_ID, refetch);
+  const changed = () => {
+    tripsRequest.forget();
+    tell();
+  };
   return { detail: value !== null && value.id === id ? value : null, changed };
 }
 

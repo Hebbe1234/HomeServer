@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { addParcel } from "../../api/parcels";
 import { useAnswered } from "../answered";
 import { defineSection } from "../types";
-import { PARCELS_LIST_ID } from "./useParcelList";
+import { PARCELS_LIST_ID, parcelsRequest } from "./useParcelList";
 
 let additions = 0;
 
@@ -22,6 +22,7 @@ function Form() {
       setNumber("");
       setLabel("");
       setProblem(null);
+      parcelsRequest.forget();
       tell(`added-${++additions}`); // every parcel list asks the hub again
     } catch (e) {
       setProblem(e instanceof Error ? e.message : "Could not add the parcel");

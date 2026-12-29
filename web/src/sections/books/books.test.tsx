@@ -6,7 +6,7 @@ import { stars } from "../../format";
 import { showSections } from "../showSections";
 import { calls, fakeHub, json } from "../testHub";
 import type { View } from "../types";
-import { BooksNotice } from "./BooksNotice";
+import { BooksNotice } from "../notices";
 import { booksCatalog } from "./catalog";
 
 function data(extra: Partial<Books> = {}): Books {

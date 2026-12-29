@@ -29,6 +29,17 @@ with nothing to say draws nothing unless the owner chose "Always show".
 * **No fixed element ids** in the views (use `useId`): the same section can be drawn twice.
 * **Chrome 83** (the owner's phone): no newer web APIs without a polyfill in `web/src/polyfills.ts`.
 
+## Shared ground
+
+* **A page word when the hub is down.** Read data through `shared(fetch)` (`shared.ts`) and give the page
+  a `PageNotice` in `notices.ts` (label, `shared().useOutcome()`, and an empty text only if no section
+  says it). After a change on the hub call `forget()`, so no copy takes an answer asked for before it.
+* **`needsToken: true`** in the entry for a section that uses the admin token: without one the host shows
+  "Unlock in Admin" and runs nothing. Read it with `useAdminToken()`; call `reject()` when the hub refuses it.
+* **`usePageArea()`** is the area the section is drawn in (null on `#/x/<id>` and in previews), for what
+  differs on its own page. `LayoutPage` takes `extra` (fixed, in the header) and `locked` (shown instead of
+  the sections while there is no token).
+
 ## Tests
 
 Test the three views with data, without data and failing. `catalog.test.ts` also holds the list of

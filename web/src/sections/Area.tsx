@@ -5,6 +5,7 @@ import { NoteBudget, useNoteBudget } from "../components/NoteBudget";
 import { useEngagement } from "../hooks/useEngagement";
 import { placementsIn, useLayoutContext } from "../hooks/useLayout";
 import { viewFor, type AreaId, type Placement } from "./layout";
+import { PageAreaContext } from "./PageData";
 import { SectionHost } from "./SectionHost";
 import type { SectionMeta } from "./types";
 
@@ -56,7 +57,7 @@ export function Area({ area, foldable = false }: { area: AreaId; foldable?: bool
   );
 
   return (
-    <>
+    <PageAreaContext.Provider value={area}>
       {entries.map((entry, index) => (
         <SectionHost
           key={entry.meta.id}
@@ -71,6 +72,6 @@ export function Area({ area, foldable = false }: { area: AreaId; foldable?: bool
       ))}
       {candidates.length > 0 && <EngagementPoller onAnswer={setEngagement} />}
       <NoteBudget budget={budget} />
-    </>
+    </PageAreaContext.Provider>
   );
 }

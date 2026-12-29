@@ -45,6 +45,8 @@ export interface SectionMeta {
   folds?: boolean;
   /** Reads useTodayData(). */
   today?: boolean;
+  /** Without an admin token the host shows "Unlock in Admin" and does not run the section. */
+  needsToken?: true;
   /** false: the host adds no "Open" link under a mini that has nothing to tap. */
   openLink?: false;
   /**

@@ -65,19 +65,29 @@ export class AdminError extends Error {
   }
 }
 
-const TOKEN_KEY = "homeserver.adminToken";
+export const ADMIN_TOKEN_KEY = "homeserver.adminToken";
 const TIMEOUT_MS = 20_000;
 
 export function getAdminToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY) || null;
+  return localStorage.getItem(ADMIN_TOKEN_KEY) || null;
+}
+
+const tokenListeners = new Set<() => void>();
+
+/** Told after setAdminToken and clearAdminToken (not about other tabs: see sections/adminToken.ts). */
+export function onAdminTokenChange(listener: () => void): () => void {
+  tokenListeners.add(listener);
+  return () => tokenListeners.delete(listener);
 }
 
 export function setAdminToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token.trim());
+  localStorage.setItem(ADMIN_TOKEN_KEY, token.trim());
+  tokenListeners.forEach((tell) => tell());
 }
 
 export function clearAdminToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ADMIN_TOKEN_KEY);
+  tokenListeners.forEach((tell) => tell());
 }
 
 async function call<T>(

@@ -1,11 +1,12 @@
 import { useState } from "react";
 
 import { formatAge } from "../../age";
-import { fetchWhatsOn, type WhatsOn, type WhatsOnEvent } from "../../api/whatsOn";
+import type { WhatsOn, WhatsOnEvent } from "../../api/whatsOn";
 import { formatDate, isoDate } from "../../format";
 import { usePolled } from "../../hooks/usePolled";
 import { useSectionNow } from "../PageData";
 import { defineSection, type ViewProps } from "../types";
+import { whatsOnRequest } from "./request";
 import {
   buildComingUp,
   buildLayout,
@@ -183,11 +184,6 @@ function WhatsOnView({ events, now }: { events: WhatsOnEvent[]; now: Date }) {
 
 const POLL_MS = 30 * 60_000; // programmes change slowly
 
-// Module-level so that usePolled's load stays the same function between renders.
-function loadWhatsOn(signal: AbortSignal): Promise<WhatsOn> {
-  return fetchWhatsOn(signal);
-}
-
 /** The next seven days, grouped by day, with kind chips, then later shows. */
 function Full({ data }: ViewProps<WhatsOn>) {
   const now = useSectionNow();
@@ -227,7 +223,7 @@ function Mini({ data }: ViewProps<WhatsOn>) {
 
 export default defineSection<WhatsOn>({
   use: () => {
-    const data = usePolled(loadWhatsOn, POLL_MS);
+    const data = usePolled(whatsOnRequest.load, POLL_MS);
     return { data, relevant: data !== null && data.events.length > 0 };
   },
   Mini,

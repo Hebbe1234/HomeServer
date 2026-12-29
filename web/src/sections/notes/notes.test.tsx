@@ -7,7 +7,7 @@ import { SectionHost } from "../SectionHost";
 import { calls, fakeHub, json, renderWith, settle } from "../testHub";
 import type { View } from "../types";
 import { notesCatalog } from "./catalog";
-import { NotesNotice } from "./NotesNotice";
+import { NotesNotice } from "../notices";
 import { NoteText } from "./NotesSection";
 
 const LIST: NoteItem[] = [

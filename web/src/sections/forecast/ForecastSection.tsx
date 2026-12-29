@@ -1,6 +1,7 @@
-import { fetchForecastSkill, type ForecastSkill, type VariableSkill } from "../../api/forecastSkill";
+import type { ForecastSkill, VariableSkill } from "../../api/forecastSkill";
 import { usePolled } from "../../hooks/usePolled";
 import { defineSection, type ViewProps } from "../types";
+import { skillRequest } from "./request";
 
 const POLL_MS = 6 * 60 * 60_000; // the report card changes once a day
 
@@ -43,11 +44,6 @@ function Row({ v, days }: { v: VariableSkill; days: number }) {
   );
 }
 
-// Module-level so that usePolled's load stays the same function between renders.
-function loadSkill(signal: AbortSignal): Promise<ForecastSkill> {
-  return fetchForecastSkill(signal);
-}
-
 /** The forecast report card (which model was closest at home). */
 function Full({ data }: ViewProps<ForecastSkill>) {
   return (
@@ -81,7 +77,7 @@ function Mini({ data }: ViewProps<ForecastSkill>) {
 
 export default defineSection<ForecastSkill>({
   use: () => {
-    const data = usePolled(loadSkill, POLL_MS);
+    const data = usePolled(skillRequest.load, POLL_MS);
     return { data, relevant: data !== null && data.enough_data && data.variables.length > 0 };
   },
   Mini,

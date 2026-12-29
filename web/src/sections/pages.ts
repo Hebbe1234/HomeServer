@@ -70,3 +70,8 @@ export const BUILTIN_PAGES: BuiltinPage[] = [
 export function pageHref(id: string): string {
   return BUILTIN_PAGES.find((p) => p.id === id)?.href ?? topicHref(id);
 }
+
+/** False for a page with no address of its own (Person): a button for it could only lead home. */
+export function canHaveButton(id: string): boolean {
+  return pageHref(id) !== "#/";
+}

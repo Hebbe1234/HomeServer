@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { deletePage, movePage, type LayoutDoc, type PageEntry } from "../sections/layout";
-import { pageHref } from "../sections/pages";
+import { canHaveButton, pageHref } from "../sections/pages";
 import { columnsWith, itemsIn, type ColumnSpec } from "./model";
 import type { SectionMeta } from "../sections/types";
 
@@ -144,7 +144,7 @@ export function PageTools({
           <a className="adm-btn arr-btn" href={page ? pageHref(page.id) : "#/"}>
             Open page
           </a>
-          {page && <ButtonTools doc={doc} page={page} actions={actions} />}
+          {page && canHaveButton(page.id) && <ButtonTools doc={doc} page={page} actions={actions} />}
           {page?.custom && <Rename key={page.label} page={page} actions={actions} />}
           {resettable && asking !== "reset" && (
             <button type="button" className="adm-btn arr-btn" onClick={() => setAsking("reset")}>
