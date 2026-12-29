@@ -4547,4 +4547,34 @@ button.storage-row[aria-expanded="true"] .storage-facts::after {
   display: flex;
   flex-direction: column;
   font-size: 0.9em;
+.note-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.note-list {
+  list-style: none;
+  padding: 0;
+}
+
+.note-meta {
+  opacity: 0.7;
+}
+
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.note-tag-active {
+  font-weight: 700;
+  text-decoration: underline;
 }

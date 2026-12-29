@@ -3,6 +3,7 @@ import GapsPage from "./GapsPage";
 import GoalsPage, { goalsBadgeCount } from "./GoalsPage";
 import InstapaperPage, { instapaperBadgeCount } from "./InstapaperPage";
 import NetworkPage from "./NetworkPage";
+import NotesPage from "./NotesPage";
 import { registerSourcePage } from "./registry";
 import StandingOrdersPage from "./StandingOrdersPage";
 import TripsPage from "./TripsPage";
@@ -20,6 +21,7 @@ export function registerSourcePages(): void {
   registerSourcePage({ id: "whats_on", label: "What's on", Page: WhatsOnPage });
   registerSourcePage({ id: "goals", label: "Goals", Page: GoalsPage, count: goalsBadgeCount });
   registerSourcePage({ id: "trips", label: "Trips", Page: TripsPage });
+  registerSourcePage({ id: "notes", label: "Notes", Page: NotesPage });
   registerSourcePage({ id: "gaps", label: "Data completeness", Page: GapsPage });
   registerSourcePage({ id: "standing-orders", label: "Standing orders", Page: StandingOrdersPage });
 }

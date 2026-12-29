@@ -80,6 +80,7 @@ from homeserver.api.nature import router as nature_router
 from homeserver.api.network import router as network_router
 from homeserver.api.news import router as news_router
 from homeserver.api.night_shift import router as night_shift_router
+from homeserver.api.notes import router as notes_router
 from homeserver.api.novelty import router as novelty_router
 from homeserver.api.oauth_google import PROVIDER as GOOGLE_PROVIDER
 from homeserver.api.oauth_google import router as oauth_google_router
@@ -1185,6 +1186,7 @@ def create_app(
     app.include_router(guest_mode_router)
     app.include_router(tripwires_router)
     app.include_router(parcels_router)
+    app.include_router(notes_router)
     app.include_router(meals_router)
     app.include_router(papercuts_router)
     app.include_router(pruning_router)
