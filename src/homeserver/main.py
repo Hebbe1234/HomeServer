@@ -49,6 +49,7 @@ from homeserver.api.dead_series import router as dead_series_router
 from homeserver.api.detour import router as detour_router
 from homeserver.api.dev_activity import router as dev_activity_router
 from homeserver.api.edition import router as edition_router
+from homeserver.api.engine import router as engine_router
 from homeserver.api.errata import router as errata_router
 from homeserver.api.events import router as events_router
 from homeserver.api.exposure import router as exposure_router
@@ -1220,6 +1221,7 @@ def create_app(
     app.include_router(reentry_router)
     app.include_router(attention_router)
     app.include_router(night_shift_router)
+    app.include_router(engine_router)
     app.include_router(week_margin_router)
     app.include_router(priorities_router)
     app.include_router(horizon_router)
