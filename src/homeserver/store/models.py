@@ -504,6 +504,24 @@ class TripwireRow(Base):
     shown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ParcelRow(Base):
+    """A parcel followed through a tracking aggregator (see homeserver.parcels)."""
+
+    __tablename__ = "parcel"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tracking_number: Mapped[str] = mapped_column(String(50), unique=True)
+    carrier: Mapped[str | None] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(24), default="unknown", server_default="unknown")
+    status_text: Mapped[str | None] = mapped_column(Text)
+    eta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class PapercutRow(Base):
     """A one-line annoyance with the screen context it was logged in; dismissed rows are kept."""
 

@@ -47,6 +47,7 @@ from homeserver.store.models import (
     OAuthTokenRow,
     PapercutClusterRow,
     PapercutRow,
+    ParcelRow,
     PersonRow,
     PlaceRow,
     PurchaseVerdictRow,
@@ -103,6 +104,40 @@ class Tripwire:
     cancelled_at: datetime | None
     fired_value: float | None = None
     shown_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Parcel:
+    id: int
+    tracking_number: str
+    carrier: str | None
+    label: str
+    status: str
+    status_text: str | None
+    eta: datetime | None
+    last_event_at: datetime | None
+    delivered_at: datetime | None
+    archived: bool
+    created_at: datetime
+
+
+def _parcel(row: ParcelRow) -> Parcel:
+    return Parcel(
+        id=row.id,
+        tracking_number=row.tracking_number,
+        carrier=row.carrier,
+        label=row.label,
+        status=row.status,
+        status_text=row.status_text,
+        eta=row.eta,
+        last_event_at=row.last_event_at,
+        delivered_at=row.delivered_at,
+        archived=row.archived,
+        created_at=row.created_at,
+    )
+
+
+PARCEL_EDITABLE = ("label", "carrier", "archived")
 
 
 def _tripwire(row: TripwireRow) -> Tripwire:
@@ -1156,6 +1191,45 @@ class Repository:
             .values(dismissed_at=at)
         )
         return bool(getattr(result, "rowcount", 0))
+
+    def add_parcel(self, tracking_number: str, label: str, at: datetime) -> Parcel | None:
+        """Store a new parcel; None if the tracking number is already followed."""
+        taken = self._session.scalar(
+            select(ParcelRow.id).where(ParcelRow.tracking_number == tracking_number)
+        )
+        if taken is not None:
+            return None
+        row = ParcelRow(tracking_number=tracking_number, label=label, created_at=at)
+        self._session.add(row)
+        self._session.flush()
+        return _parcel(row)
+
+    def list_parcels(self) -> list[Parcel]:
+        """Active parcels first (undelivered, then delivered), archived last; newest first."""
+        stmt = select(ParcelRow).order_by(
+            ParcelRow.archived, ParcelRow.delivered_at.is_not(None), ParcelRow.id.desc()
+        )
+        return [_parcel(r) for r in self._session.scalars(stmt)]
+
+    def update_parcel(self, parcel_id: int, changes: dict[str, Any]) -> Parcel | None:
+        """Set label, carrier and/or archived (PARCEL_EDITABLE); None if the parcel is unknown."""
+        row = self._session.get(ParcelRow, parcel_id)
+        if row is None:
+            return None
+        for key, value in changes.items():
+            if key not in PARCEL_EDITABLE:
+                raise ValueError(f"parcel field not editable: {key}")
+            setattr(row, key, value)
+        self._session.flush()
+        return _parcel(row)
+
+    def delete_parcel(self, parcel_id: int) -> bool:
+        row = self._session.get(ParcelRow, parcel_id)
+        if row is None:
+            return False
+        self._session.delete(row)
+        self._session.flush()
+        return True
 
     def add_tripwire(
         self, text: str, source: str, predicate: dict[str, Any], rearm: bool, at: datetime
