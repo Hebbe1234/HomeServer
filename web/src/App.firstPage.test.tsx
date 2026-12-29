@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -87,5 +87,16 @@ describe("the wish button", () => {
     });
     expect(screen.getByRole("button", { name: "I want this" })).toBeInTheDocument();
     expect(requested.filter((u) => u.startsWith("/cooling-off"))).toEqual([]);
+  });
+
+  it("sits next to Access in the admin row", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    const row = screen.getByRole("navigation", { name: "Admin" });
+    const items = within(row).getAllByRole("listitem");
+    expect(items.map((li) => li.textContent).slice(-2)).toEqual(["Access", "I want this"]);
   });
 });

@@ -1,8 +1,11 @@
+import type { ReactNode } from "react";
+
 import { useAdminInbox } from "../hooks/useAdminInbox";
 import { ACCESS_HREF, ADMIN_HREF, BACKLOG_HREF, INBOX_HREF } from "../route";
 
-/** Nav entry to the admin page, with the inbox count once a token is set. */
-export function AdminLink() {
+/** Nav entry to the admin page, with the inbox count once a token is set.
+ *  `children` sits last in the row, after Access. */
+export function AdminLink({ children }: { children?: ReactNode }) {
   const inbox = useAdminInbox();
   return (
     <nav className="sources-row" aria-label="Admin">
@@ -35,6 +38,7 @@ export function AdminLink() {
             Access
           </a>
         </li>
+        {children && <li>{children}</li>}
       </ul>
     </nav>
   );
