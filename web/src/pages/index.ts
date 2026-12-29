@@ -5,6 +5,7 @@ import InstapaperPage, { instapaperBadgeCount } from "./InstapaperPage";
 import NetworkPage from "./NetworkPage";
 import { registerSourcePage } from "./registry";
 import StandingOrdersPage from "./StandingOrdersPage";
+import TripsPage from "./TripsPage";
 import WeatherPage from "./WeatherPage";
 import WhatsOnPage from "./WhatsOnPage";
 import YnabPage from "./YnabPage";
@@ -18,6 +19,7 @@ export function registerSourcePages(): void {
   registerSourcePage({ id: "weather", label: "Weather", Page: WeatherPage });
   registerSourcePage({ id: "whats_on", label: "What's on", Page: WhatsOnPage });
   registerSourcePage({ id: "goals", label: "Goals", Page: GoalsPage, count: goalsBadgeCount });
+  registerSourcePage({ id: "trips", label: "Trips", Page: TripsPage });
   registerSourcePage({ id: "gaps", label: "Data completeness", Page: GapsPage });
   registerSourcePage({ id: "standing-orders", label: "Standing orders", Page: StandingOrdersPage });
 }
