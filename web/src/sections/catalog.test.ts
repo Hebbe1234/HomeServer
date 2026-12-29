@@ -50,6 +50,10 @@ describe("the section catalog", () => {
     }
   });
 
+  it("has every private section on the guest mode list, so the list is complete", () => {
+    for (const m of catalog.filter((s) => s.private)) expect(SENSITIVITY[m.id], m.id).toBe("private");
+  });
+
   it("loads every section with a hook and three views", { timeout: 30_000 }, async () => {
     await Promise.all(
       catalog.map(async (m) => {

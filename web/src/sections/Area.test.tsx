@@ -226,7 +226,7 @@ describe("Area", () => {
     expect(calls(hub, "/ui-engagement")).toBe(0);
   });
 
-  it("waits with sections after the sixth until they are near", async () => {
+  it("waits with sections after the eighth until they are near", async () => {
     const seen: { el: Element; show: () => void; margin: string | undefined }[] = [];
     vi.stubGlobal(
       "IntersectionObserver",
@@ -242,17 +242,17 @@ describe("Area", () => {
         disconnect() {}
       },
     );
-    const catalog = ["a", "b", "c", "d", "e", "f", "g"].map((id) => fake(id));
+    const catalog = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((id) => fake(id));
     fakeHub();
     const { container } = await renderWith(catalog, page("home"));
-    expect(screen.getByText("f full")).toBeInTheDocument();
-    expect(screen.queryByText("g full")).toBeNull();
-    expect(catalog[6]?.load).not.toHaveBeenCalled();
+    expect(screen.getByText("h full")).toBeInTheDocument();
+    expect(screen.queryByText("i full")).toBeNull();
+    expect(catalog[8]?.load).not.toHaveBeenCalled();
     expect(container.querySelectorAll(".section-placeholder")).toHaveLength(1);
     expect(seen[0]?.margin).toBe("800px");
     await act(async () => seen[0]?.show());
     await settle();
-    expect(screen.getByText("g full")).toBeInTheDocument();
+    expect(screen.getByText("i full")).toBeInTheDocument();
     expect(container.querySelector(".section-placeholder")).toBeNull();
   });
 

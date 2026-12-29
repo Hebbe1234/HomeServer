@@ -32,15 +32,15 @@ function Card({ data }: ViewProps<AttentionItem[]>) {
 export default defineSection<AttentionItem[]>({
   use: () => {
     const { offset } = useDay();
-    const { guestOn } = useSectionGuest();
+    const { guestOn, known } = useSectionGuest();
     const { items, refetch } = useAttention();
     // The hub filters for guests too, so ask again when guest mode changes.
-    const seen = useRef(guestOn);
+    const seen = useRef<boolean | null>(null);
     useEffect(() => {
-      if (seen.current === guestOn) return;
+      if (!known) return; // the first answer is not a change
+      if (seen.current !== null && seen.current !== guestOn) refetch();
       seen.current = guestOn;
-      refetch();
-    }, [guestOn, refetch]);
+    }, [known, guestOn, refetch]);
     // Polled slowly, so guest mode (and doubt about it) filters here instead of waiting for a poll.
     const shown = items && items.filter((item) => !(guestOn && isPrivateCard(item.id)));
     return { data: shown, relevant: offset === 0 && (shown?.length ?? 0) > 0 };

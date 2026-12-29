@@ -1,5 +1,6 @@
 import {
   Component,
+  createContext,
   lazy,
   Suspense,
   useEffect,
@@ -7,6 +8,7 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type ContextType,
   type ErrorInfo,
   type LazyExoticComponent,
   type ReactNode,
@@ -21,6 +23,15 @@ import type { AnySection, SectionMeta, View } from "./types";
 const NEAR = "800px";
 /** How long a failed section waits before it tries again by itself. */
 const RETRY_MS = 5 * 60_000;
+
+/**
+ * For a page that reports failed downloads itself. Called with the section's id; returns how to take
+ * the report back, or undefined to leave the message to the section.
+ */
+export const LoadFailures = createContext<((id: string) => (() => void) | undefined) | null>(null);
+
+/** The section's code could not be fetched, as opposed to failing while it drew. */
+class LoadError extends Error {}
 
 export type ReportState = (id: string, present: boolean, urgent: boolean) => void;
 
@@ -106,7 +117,7 @@ function lazyBody(meta: SectionMeta): LazyExoticComponent<ComponentType<BodyProp
         (module) => ({ default: bodyFor(module.default) }),
         (error: unknown) => {
           loaded.delete(meta); // the next mount tries again
-          throw error;
+          throw new LoadError(String(error));
         },
       ),
     );
@@ -115,8 +126,14 @@ function lazyBody(meta: SectionMeta): LazyExoticComponent<ComponentType<BodyProp
   return body;
 }
 
-class SectionBoundary extends Component<{ meta: SectionMeta; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+class SectionBoundary extends Component<
+  { meta: SectionMeta; children: ReactNode },
+  { failed: boolean; reported: boolean }
+> {
+  static contextType = LoadFailures;
+  declare context: ContextType<typeof LoadFailures>;
+  state = { failed: false, reported: false };
+  private withdraw: (() => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   static getDerivedStateFromError() {
     return { failed: true };
@@ -127,6 +144,10 @@ class SectionBoundary extends Component<{ meta: SectionMeta; children: ReactNode
     this.stopWaiting();
     this.timer = setTimeout(this.retry, RETRY_MS);
     document.addEventListener("visibilitychange", this.onVisible);
+    if (error instanceof LoadError) {
+      this.withdraw = this.context?.(this.props.meta.id);
+      if (this.withdraw) this.setState({ reported: true });
+    }
   }
   componentWillUnmount() {
     this.stopWaiting();
@@ -134,16 +155,19 @@ class SectionBoundary extends Component<{ meta: SectionMeta; children: ReactNode
   private stopWaiting() {
     clearTimeout(this.timer);
     document.removeEventListener("visibilitychange", this.onVisible);
+    this.withdraw?.();
+    this.withdraw = undefined;
   }
   private retry = () => {
     this.stopWaiting();
-    this.setState({ failed: false }); // mounts the children afresh
+    this.setState({ failed: false, reported: false }); // mounts the children afresh
   };
   private onVisible = () => {
     if (document.visibilityState === "visible") this.retry();
   };
   render() {
     if (!this.state.failed) return this.props.children;
+    if (this.state.reported) return null;
     const { id, label } = this.props.meta;
     return (
       <div className="slot" data-slot={id}>

@@ -4983,3 +4983,14 @@ a.arr-btn {
 .front-main {
   min-width: 0;
 }
+
+/* Movable sections: the standing orders line inside the main column, not across the whole page. */
+.front-main .standing-note {
+  padding-left: 0;
+  padding-right: 0;
+  margin-bottom: 1rem;
+}
+
+.front-main .standing-note a {
+  color: var(--accent);
+}

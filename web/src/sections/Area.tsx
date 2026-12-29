@@ -9,7 +9,7 @@ import { SectionHost } from "./SectionHost";
 import type { SectionMeta } from "./types";
 
 /** How many sections of an area load without waiting to be scrolled near. A foldable area never waits. */
-const EAGER = 6;
+const EAGER = 8;
 
 interface Entry {
   meta: SectionMeta;

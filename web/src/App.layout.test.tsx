@@ -75,6 +75,8 @@ const side = () => screen.getByRole("complementary", { name: "Date and weather" 
 describe("a section moved off home", () => {
   it("requests nothing there", async () => {
     saved = remove(defaultLayout(catalog), "library");
+    // The device copy, so that the default is not drawn (and fetched for) before the hub answers.
+    localStorage.setItem("homeserver.layout", JSON.stringify(saved));
     await open();
     expect(paths()).toContain("/prices");
     expect(paths()).not.toContain("/library");
@@ -179,6 +181,82 @@ describe("the way back to Admin", () => {
     expect(await within(main()).findByRole("link", { name: "Admin" })).toBeInTheDocument();
     // Without a guest chip in either column it stays beside the link, to turn guest mode on again.
     expect(within(main()).getByRole("button", { name: "Guests" })).toBeInTheDocument();
+  });
+});
+
+describe("a guest chip moved off the front page", () => {
+  const chips = () => within(main()).queryAllByRole("button", { name: /^Guests/ });
+
+  it("still shows at the bottom while guest mode is on, with the admin links in place", async () => {
+    saved = remove(defaultLayout(catalog), "guest-chip");
+    guestActive = true;
+    await open();
+    expect(chips().map((b) => b.textContent)).toEqual(["Guests: off"]);
+    vi.useRealTimers();
+    await userEvent.click(chips()[0]!);
+    // Guest mode is over, the admin links are back and the extra chip has nothing left to do.
+    expect(await within(main()).findByRole("link", { name: "Backlog" })).toBeInTheDocument();
+    expect(chips()).toEqual([]);
+  });
+
+  it("shows while nobody knows whether guest mode is on", async () => {
+    saved = remove(defaultLayout(catalog), "guest-chip");
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => (url === "/guest-mode" ? Promise.reject(new TypeError("offline")) : base(url, init))),
+    );
+    await open();
+    expect(chips().map((b) => b.textContent)).toEqual(["Guests"]);
+  });
+
+  it("is not added when the chip is in the sidebar", async () => {
+    saved = moveSection(defaultLayout(catalog), "guest-chip", "front:main", "front:side", 0);
+    guestActive = true;
+    await open();
+    expect(chips()).toEqual([]);
+    expect(screen.getAllByRole("button", { name: /^Guests/ })).toHaveLength(1);
+  });
+});
+
+/** The usual hub, except that `path` fails. */
+function failing(path: string) {
+  const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) =>
+      url.split("?")[0] === path ? Promise.resolve(new Response("{}", { status: 500 })) : base(url, init),
+    ),
+  );
+}
+
+describe("when the hub does not answer", () => {
+  it("says so on the Dev page", async () => {
+    failing("/dev-activity");
+    await open("#/s/github");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Dev");
+  });
+
+  it("says nothing on the Dev page when its data loads", async () => {
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>;
+    const dev = { backlog: 1, ideas: 1, merged_24h: 1, merged_total: 1, as_of: null, stale: false, history: [] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) =>
+        url.startsWith("/dev-activity") ? Promise.resolve(new Response(JSON.stringify(dev))) : base(url, init),
+      ),
+    );
+    await open("#/s/github");
+    expect(screen.getByRole("region", { name: "Counts" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not call a page missing before the arrangement has arrived", async () => {
+    failing("/ui/layout");
+    await open("#/t/c-errands");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the hub");
+    expect(screen.queryByText("Page not found")).toBeNull();
+    expect(screen.getByRole("link", { name: /Today$/ })).toHaveAttribute("href", "#/");
   });
 });
 

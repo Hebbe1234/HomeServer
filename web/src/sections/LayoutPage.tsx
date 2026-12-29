@@ -1,17 +1,34 @@
+import type { ReactNode } from "react";
+
 import { BackLink, NotFoundPage } from "../components/SourcePage";
 import { useLayoutContext, useNeedsToday } from "../hooks/useLayout";
 import { Area } from "./Area";
 import { PageData } from "./PageData";
 import { SectionHost } from "./SectionHost";
 
+/** Whether there is such a page cannot be told yet; the next poll asks again. */
+function Unreached() {
+  return (
+    <div className="source-page">
+      <header className="source-head">
+        <BackLink />
+      </header>
+      <p className="source-error" role="alert">
+        Could not reach the hub
+      </p>
+    </div>
+  );
+}
+
 /** A page that is nothing but its arrangement: title, back link and sections. */
-export function LayoutPage({ id }: { id: string }) {
-  const { doc, settled } = useLayoutContext();
+export function LayoutPage({ id, notice }: { id: string; notice?: ReactNode }) {
+  const { doc, settled, source } = useLayoutContext();
   const needsToday = useNeedsToday([id]);
   const page = doc.pages.find((p) => p.id === id);
   if (!page) {
     // A page made on another device is unknown until the hub has answered.
-    return settled ? <NotFoundPage /> : <p className="empty">Loading…</p>;
+    if (!settled) return <p className="empty">Loading…</p>;
+    return source === "hub" ? <NotFoundPage /> : <Unreached />;
   }
   return (
     <PageData key={id} needsToday={needsToday}>
@@ -20,6 +37,7 @@ export function LayoutPage({ id }: { id: string }) {
           <BackLink />
           <h1 className="source-title">{page.label}</h1>
         </header>
+        {notice}
         <Area area={id} foldable />
       </div>
     </PageData>

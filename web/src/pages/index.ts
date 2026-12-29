@@ -1,5 +1,6 @@
 import { createElement } from "react";
 
+import { DevUnreachable } from "../sections/dev/DevUnreachable";
 import { LayoutPage } from "../sections/LayoutPage";
 import GapsPage from "./GapsPage";
 import GoalsPage, { goalsBadgeCount } from "./GoalsPage";
@@ -14,7 +15,7 @@ import WhatsOnPage from "./WhatsOnPage";
 import YnabPage from "./YnabPage";
 
 /** The Dev page is nothing but sections. */
-const DevPage = () => createElement(LayoutPage, { id: "github" });
+const DevPage = () => createElement(LayoutPage, { id: "github", notice: createElement(DevUnreachable) });
 
 /** Register every real source page; the badge shows only when the hub reports the source enabled. */
 export function registerSourcePages(): void {

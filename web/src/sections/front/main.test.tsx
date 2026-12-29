@@ -160,6 +160,14 @@ describe.each(VIEWS)("attention %s", (view) => {
   });
 });
 
+describe("attention at start", () => {
+  it("asks the hub once: learning that guest mode is off is not a change", async () => {
+    const hub = fakeHub({ "/attention": body(ATTENTION) });
+    await show("attention", "medium");
+    expect(calls(hub, "/attention")).toBe(1);
+  });
+});
+
 const OFFER = { offer: { id: 7, kind: "goal", name: "Run", message: "Restart 'Run' at half the old target?" } };
 
 describe("fresh start", () => {

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 import { BreakingBanner } from "./components/BreakingBanner";
-import { ChunkBoundary } from "./components/ChunkBoundary";
+import { ChunkBoundary, ReloadNotice } from "./components/ChunkBoundary";
 import { GuestChip } from "./components/GuestChip";
 import { HealthNote } from "./components/HealthNote";
 import { HubBanner } from "./components/HubBanner";
@@ -34,7 +34,9 @@ import { Area } from "./sections/Area";
 import { catalog } from "./sections/catalog";
 import { LayoutPage, SingleSection } from "./sections/LayoutPage";
 import { PageData, useDay, useSectionGuest, useSectionNow, useTodayData } from "./sections/PageData";
+import { frontCatalog } from "./sections/front/catalog";
 import { BUILTIN_PAGES } from "./sections/pages";
+import { LoadFailures } from "./sections/SectionHost";
 import { markSeen } from "./sourceSeen";
 import { readOpenedDay, rememberOpened, shouldAutoOpenTriage } from "./triageGate";
 
@@ -46,6 +48,14 @@ const FRONT = ["front:side", "front:main"];
 function DayScreen() {
   const serverHealth = useServerHealth();
   const breaking = useBreakingNews();
+  // The front sections come in one download: when it fails, say so once for all of them.
+  const [unloaded, setUnloaded] = useState<ReadonlySet<string>>(new Set());
+  const report = useCallback((id: string) => {
+    if (!frontCatalog.some((m) => m.id === id)) return undefined;
+    setUnloaded((old) => new Set(old).add(id));
+    return () => setUnloaded((old) => new Set([...old].filter((other) => other !== id)));
+  }, []);
+  const broken = unloaded.size > 0;
   return (
     // /today is polled whatever is placed here: the hub banner depends on it.
     <PageData needsToday>
@@ -55,15 +65,18 @@ function DayScreen() {
         <HealthNote health={serverHealth} />
       </TrackedCard>
       <EveningTriage />
-      <div className="screen">
-        <aside className="side" aria-label="Date and weather">
-          <Area area="front:side" />
-        </aside>
-        <main className="front-main" aria-label="Timeline">
-          <Area area="front:main" />
-          <WayToAdmin />
-        </main>
-      </div>
+      <LoadFailures.Provider value={report}>
+        <div className="screen">
+          <aside className="side" aria-label="Date and weather">
+            <Area area="front:side" />
+          </aside>
+          <main className="front-main" aria-label="Timeline">
+            {broken && <ReloadNotice />}
+            <Area area="front:main" />
+            <WayToAdmin broken={broken} />
+          </main>
+        </div>
+      </LoadFailures.Provider>
     </PageData>
   );
 }
@@ -89,17 +102,19 @@ function EveningTriage() {
 }
 
 /**
- * A fixed Admin link for when the admin links were moved off the front page. It is hidden from guests
- * like them, so without a guest chip in either column the chip comes too: guest mode can be ended here.
+ * What keeps the owner from being locked out when sections were moved off the front page: a fixed
+ * Admin link without the admin links (hidden from guests like them), and the guest chip without one
+ * in either column, so guest mode can always be ended here.
  */
-function WayToAdmin() {
+function WayToAdmin({ broken }: { broken: boolean }) {
   const { doc } = useLayoutContext();
   const { known, guestOn, toggle } = useSectionGuest();
   const onFront = (id: string) => FRONT.some((area) => placementsIn(doc, area).some((p) => p.section === id));
-  if (onFront("admin-links")) return null;
+  // Sections that could not be loaded are as good as gone.
+  const noLinks = broken || !onFront("admin-links");
   return (
     <>
-      {!guestOn && (
+      {noLinks && !guestOn && (
         <nav className="sources-row" aria-label="Admin">
           <ul className="sources-pills">
             <li>
@@ -110,7 +125,8 @@ function WayToAdmin() {
           </ul>
         </nav>
       )}
-      {!onFront("guest-chip") && <GuestChip active={known && guestOn} toggle={toggle} />}
+      {/* guestOn is also true while the hub has not said. */}
+      {(broken || !onFront("guest-chip")) && (noLinks || guestOn) && <GuestChip active={known && guestOn} toggle={toggle} />}
     </>
   );
 }
