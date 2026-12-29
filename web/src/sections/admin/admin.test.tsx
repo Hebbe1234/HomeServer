@@ -2,8 +2,30 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setAdminToken, type Idea } from "../api/admin";
-import AdminPage from "./AdminPage";
+import { setAdminToken, type Idea } from "../../api/admin";
+import { LayoutProvider } from "../../hooks/useLayout";
+import { resetAdminToken } from "../adminToken";
+import { catalog } from "../catalog";
+import { LayoutPage } from "../LayoutPage";
+import { showSections } from "../showSections";
+import AdminRoute from "./AdminRoute";
+import { resetIdeas } from "./ideas";
+
+const AdminPage = () => (
+  <LayoutProvider catalog={catalog}>
+    <AdminRoute />
+  </LayoutProvider>
+);
+
+/** What every page asks, beside the admin routes: kept out of `calls` and never refused. */
+function pageAnswer(url: string, areas?: unknown): Response | null {
+  const path = url.split("?")[0];
+  if (path === "/guest-mode") return new Response(JSON.stringify({ active: false, reason: null, until: null }));
+  if (path === "/ui-events") return new Response("{}");
+  if (path !== "/ui/layout") return null;
+  const doc = areas && { pages: [{ id: "home", label: "Home", button: true, custom: false }], areas, known: catalog.map((m) => m.id) };
+  return new Response(JSON.stringify({ version: doc ? 1 : null, doc: doc ?? null, can_undo: false }));
+}
 
 const idea = (number: number, over: Partial<Idea> = {}): Idea => ({
   number,
@@ -24,11 +46,13 @@ let auditSeq = 0;
 let ideas: Idea[];
 let calls: { url: string; method: string; body: unknown }[];
 
-function install(failWith?: { status: number; detail: string }) {
+function install(failWith?: { status: number; detail: string }, areas?: unknown) {
   calls = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      const page = pageAnswer(url, areas);
+      if (page) return page;
       const method = init?.method ?? "GET";
       calls.push({ url, method, body: init?.body ? JSON.parse(init.body as string) : undefined });
       if (failWith) return new Response(JSON.stringify({ detail: failWith.detail }), { status: failWith.status });
@@ -64,6 +88,8 @@ function install(failWith?: { status: number; detail: string }) {
 
 beforeEach(() => {
   localStorage.clear();
+  resetAdminToken();
+  resetIdeas();
   ideas = [idea(1, { labels: ["idea", "agent-generated"] }), idea(2, { epic: true, origin: "owner", status: "ready" }), idea(3, { needs_human: true, status: "parked" })];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -79,7 +105,7 @@ describe("AdminPage", () => {
   it("asks for the token when missing and keeps it once entered", async () => {
     install();
     render(<AdminPage />);
-    expect(screen.getByLabelText("Admin token")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Admin token")).toBeInTheDocument();
     expect(calls).toHaveLength(0);
     await userEvent.type(screen.getByLabelText("Admin token"), "tok");
     await userEvent.click(screen.getByRole("button", { name: "Save token" }));
@@ -95,6 +121,26 @@ describe("AdminPage", () => {
     expect(localStorage.getItem("homeserver.adminToken")).toBeNull();
   });
 
+  it("keeps a new token when a request sent with the old one is refused late", async () => {
+    setAdminToken("old");
+    let refuse: (() => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        pageAnswer(url) ? Promise.resolve(pageAnswer(url) as Response) : url.startsWith("/admin/ideas")
+          ? new Promise<Response>((resolve) => (refuse = () => resolve(new Response("{}", { status: 401 }))))
+          : Promise.resolve(new Response("{}", { status: 500 })),
+      ),
+    );
+    render(<AdminPage />);
+    await waitFor(() => expect(refuse).toBeDefined());
+    act(() => setAdminToken("new"));
+    await act(async () => refuse?.());
+    expect(localStorage.getItem("homeserver.adminToken")).toBe("new");
+    expect(screen.queryByLabelText("Admin token")).toBeNull();
+    expect(screen.queryByText(/rejected that token/)).toBeNull();
+  });
+
   it("links to the engine room", async () => {
     setAdminToken("tok");
     install();
@@ -107,7 +153,7 @@ describe("AdminPage", () => {
     install();
     render(<AdminPage />);
     const card = await screen.findByRole("region", { name: "Ideas to review" });
-    const main = card.parentElement as HTMLElement;
+    const main = card.closest(".source-page") as HTMLElement;
     const firstSection = main.querySelector("section, details") as HTMLElement;
     expect(firstSection).toBe(card);
     for (const title of ["All ideas", "Add idea", "Undo and token"]) {
@@ -627,5 +673,200 @@ describe("AdminPage box pet", () => {
     render(<AdminPage />);
     expect(await screen.findByText(/Streak: 8 days \(longest 12\), wearing scarf, hat/)).toBeInTheDocument();
     expect(screen.getByText("Fed: ok")).toBeInTheDocument();
+  });
+});
+
+describe("admin sections in several places", () => {
+  const posts = () => calls.filter((c) => c.method === "POST").map((c) => c.url);
+  const cards = () => screen.getAllByRole("region", { name: "Ideas to review" });
+  const agentIdeas = (numbers: number[]) => numbers.map((n) => idea(n, { labels: ["idea", "agent-generated"] }));
+
+  it("one decision reaches the hub once with two copies", async () => {
+    setAdminToken("tok");
+    ideas = agentIdeas([1, 2]);
+    auditSeq = 70;
+    install();
+    await showSections(catalog, ["idea-review", "idea-review"]);
+    const [first, second] = cards() as [HTMLElement, HTMLElement];
+    const approve = (card: HTMLElement) => within(card).getByRole("button", { name: "Approve + breakdown" });
+    const [a, b] = [approve(first), approve(second)];
+    act(() => {
+      a.click(); // a double tap across the copies, before either is drawn again
+      b.click();
+    });
+    await waitFor(() => expect(within(second).getByText(/Approved #1/)).toBeInTheDocument());
+    expect(within(first).getByText(/Approved #1/)).toBeInTheDocument();
+    expect(within(second).getByRole("link", { name: "Idea 2" })).toBeInTheDocument();
+    expect(posts()).toEqual(["/admin/ideas/1/approve", "/admin/ideas/1/auto-breakdown"]);
+    await userEvent.click(within(second).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/admin/undo")).toHaveLength(2));
+    expect(calls.filter((c) => c.url === "/admin/undo").map((c) => c.body)).toEqual([{ audit_id: 72 }, { audit_id: 71 }]);
+    expect(within(first).queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("every copy's Undo names the latest decision, and reverses that one", async () => {
+    setAdminToken("tok");
+    ideas = agentIdeas([1, 2, 3]);
+    auditSeq = 80;
+    install();
+    await showSections(catalog, ["idea-review", "idea-review"]);
+    const [first, second] = cards() as [HTMLElement, HTMLElement];
+    await userEvent.click(within(first).getByRole("button", { name: "Reject" }));
+    await within(second).findByText(/Rejected #1/);
+    await userEvent.click(within(second).getByRole("button", { name: "Park" }));
+    await within(first).findByText(/Parked #2/);
+    expect(within(first).getByRole("link", { name: "Idea 3" })).toBeInTheDocument();
+    await userEvent.click(within(first).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls.filter((c) => c.url === "/admin/undo")).toHaveLength(1));
+    expect(calls.find((c) => c.url === "/admin/undo")?.body).toEqual({ audit_id: 82 });
+  });
+
+  it("a row approve in two copies of the list reaches the hub once, and so does Undo last", async () => {
+    setAdminToken("tok");
+    install();
+    await showSections(catalog, ["idea-list", "idea-list", "admin-token", "admin-token"]);
+    const lists = screen.getAllByRole("list", { name: "All ideas" });
+    const [a, b] = lists.map((l) => within(within(l).getByText("Idea 1").closest("li") as HTMLElement).getByRole("button", { name: "Approve" }));
+    act(() => {
+      a!.click();
+      b!.click();
+    });
+    await waitFor(() => expect(screen.getAllByText("Last: approve #1")).toHaveLength(2));
+    expect(posts()).toEqual(["/admin/ideas/1/approve"]);
+    const [u, v] = screen.getAllByRole("button", { name: "Undo last" });
+    act(() => {
+      u!.click();
+      v!.click();
+    });
+    expect(await screen.findByText("Undid approve on #1")).toBeInTheDocument(); // drawn once
+    expect(posts()).toEqual(["/admin/ideas/1/approve", "/admin/undo"]);
+    expect(calls.filter((c) => c.url === "/admin/ideas")).toHaveLength(1); // one shared poll
+  });
+
+  it("a selection made before another copy acted is dropped, so bulk cannot send it again", async () => {
+    setAdminToken("tok");
+    install();
+    await showSections(catalog, ["idea-list", "idea-list"]);
+    const [a, b] = screen.getAllByRole("list", { name: "All ideas" }) as [HTMLElement, HTMLElement];
+    await userEvent.click(within(b).getByLabelText("Select #1"));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await userEvent.click(within(within(a).getByText("Idea 1").closest("li") as HTMLElement).getByRole("button", { name: "Approve" }));
+    expect(screen.queryByText("1 selected")).toBeNull();
+  });
+
+  it("keys do nothing when the review card is on another page", async () => {
+    setAdminToken("tok");
+    install(undefined, { home: [{ section: "idea-review", always: false, placed: true }] });
+    render(
+      <LayoutProvider catalog={catalog}>
+        <LayoutPage id="home" />
+      </LayoutProvider>,
+    );
+    await screen.findByRole("button", { name: "Approve + breakdown" });
+    for (const key of ["a", "r", "p"]) await userEvent.keyboard(key);
+    expect(posts()).toEqual([]);
+    expect(screen.queryByText("(A)")).toBeNull();
+    expect(screen.queryByText("(R)")).toBeNull();
+    expect(screen.queryByText("(P)")).toBeNull();
+  });
+
+  it("shows the key hints on the Admin page", async () => {
+    setAdminToken("tok");
+    install();
+    render(<AdminPage />);
+    await screen.findByRole("button", { name: "Approve + breakdown" });
+    expect(screen.getByText("(A)")).toBeInTheDocument();
+    expect(screen.getByText("(P)")).toBeInTheDocument();
+    expect(screen.getByText("(R)")).toBeInTheDocument();
+  });
+
+  it("forgetting the token clears the list everywhere", async () => {
+    setAdminToken("tok");
+    install();
+    await showSections(catalog, ["idea-list", "idea-list", "idea-review", "admin-token"]);
+    const [a] = screen.getAllByRole("list", { name: "All ideas" }) as [HTMLElement];
+    await userEvent.click(within(within(a).getByText("Idea 1").closest("li") as HTMLElement).getByRole("button", { name: "Approve" }));
+    await screen.findByText("Last: approve #1");
+    await userEvent.click(within(within(a).getByText("Idea 3").closest("li") as HTMLElement).getByRole("button", { name: "Reject" }));
+    await screen.findByText("Last: reject #3");
+    await userEvent.click(screen.getByRole("button", { name: "Forget token" }));
+    expect(screen.getAllByRole("link", { name: "Unlock in Admin" })).toHaveLength(4);
+    expect(screen.queryByText("Idea 1")).toBeNull();
+    ideas = [idea(3), idea(9)]; // #3 is open again: the guard on it went with the token
+    const before = calls.length;
+    act(() => setAdminToken("other"));
+    await waitFor(() => expect(screen.getAllByRole("list", { name: "All ideas" })).toHaveLength(2));
+    expect((await screen.findAllByText("Idea 9")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Idea 1")).toBeNull();
+    expect(screen.getAllByText("Idea 3").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Last: reject #3")).toBeNull();
+    expect(calls.slice(before).filter((c) => c.url === "/admin/ideas")).toHaveLength(1);
+  });
+
+  it("a rejected token locks every admin section and clears the ideas", async () => {
+    setAdminToken("bad");
+    install({ status: 401, detail: "no" });
+    await showSections(catalog, ["idea-review", "idea-list", "admin-token"]);
+    expect(await screen.findAllByRole("link", { name: "Unlock in Admin" })).toHaveLength(3);
+    expect(localStorage.getItem("homeserver.adminToken")).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  describe("minis", () => {
+    const mini = async (ids: string[]) => {
+      await showSections(catalog, ids, { view: "mini", always: true });
+    };
+
+    it("says how many wait and names the oldest, cut, with no button", async () => {
+      setAdminToken("tok");
+      const long = "Show the household's electricity price for tomorrow beside the dishwasher reminder on the front page";
+      ideas = [idea(1, { created_at: "2026-12-20T10:00:00Z" }), idea(2, { created_at: "2026-12-01T10:00:00Z", title: long })];
+      install();
+      await mini(["idea-review"]);
+      expect(screen.getByText("2 ideas to decide")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Show the household's electricity price for tomorrow beside t…" })).toHaveAttribute("href", "#/x/idea-review");
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("is right for one and for none", async () => {
+      setAdminToken("tok");
+      ideas = [idea(1)];
+      install();
+      await mini(["idea-review", "idea-list"]);
+      expect(screen.getByText("1 idea to decide")).toBeInTheDocument();
+      expect(screen.getByText("1 idea open")).toBeInTheDocument();
+    });
+
+    it("says when there is nothing", async () => {
+      setAdminToken("tok");
+      ideas = [];
+      install();
+      await mini(["idea-review", "idea-list", "idea-add", "admin-token", "admin-more", "admin-panels"]);
+      expect(screen.getByText("No ideas waiting")).toBeInTheDocument();
+      expect(screen.getByText("0 ideas open")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Write a new idea" })).toHaveAttribute("href", "#/x/idea-add");
+      expect(screen.getByText("Nothing to undo")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Undo and token" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Standing orders" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "All admin panels" })).toBeInTheDocument();
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("says when the list cannot be loaded", async () => {
+      setAdminToken("tok");
+      install({ status: 502, detail: "GitHub request failed" });
+      await mini(["idea-review", "idea-list"]);
+      expect(screen.getByText("Could not load ideas", { selector: "[aria-label='All ideas'] p" })).toBeInTheDocument();
+      expect(screen.getAllByText("Could not load ideas")).toHaveLength(2);
+    });
+  });
+
+  it("medium review has a heading and buttons but no key hints", async () => {
+    setAdminToken("tok");
+    install();
+    await showSections(catalog, ["idea-review"], { view: "medium" });
+    expect(screen.getByRole("heading", { name: "Ideas to review" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Park" })).toBeInTheDocument();
+    expect(screen.queryByText("(A)")).toBeNull();
   });
 });
