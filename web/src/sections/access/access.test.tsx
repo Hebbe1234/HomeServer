@@ -1,8 +1,14 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import AccessPage from "./AccessPage";
+import { resetAnswered } from "../answered";
+import { LayoutPage } from "../LayoutPage";
+import { showSections } from "../showSections";
+import { renderWith, settle } from "../testHub";
+import { accessCatalog } from "./catalog";
+import { AccessNotice } from "./page";
+import { resetAccess } from "./requests";
 
 const tokens = [
   {
@@ -64,6 +70,8 @@ function install(status = 200) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
+      if (url === "/guest-mode") return new Response(JSON.stringify({ active: false, reason: null, until: null }));
+      if (url === "/ui/layout") return new Response(JSON.stringify({ version: null, doc: null, can_undo: false }));
       calls.push({ url, method });
       if (status !== 200)
         return new Response(JSON.stringify({ detail: "no browser session" }), {
@@ -117,15 +125,30 @@ function install(status = 200) {
   );
 }
 
+/** Lets a change reach the hub and the list be read again. */
+async function answered() {
+  for (let i = 0; i < 4; i++) await settle();
+}
+
 beforeEach(() => {
   withFeed = false;
   install();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup(); // before the stores are emptied
+  vi.unstubAllGlobals();
+  resetAccess();
+  resetAnswered();
+});
 
-describe("AccessPage", () => {
+async function page() {
+  await renderWith(accessCatalog, <LayoutPage id="access" notice={<AccessNotice />} />);
+  for (let i = 0; i < 4; i++) await settle();
+}
+
+describe("the Access page", () => {
   it("lists sessions with the current one marked and tokens with their use", async () => {
-    render(<AccessPage />);
+    await page();
     expect(await screen.findByText("laptop")).toBeInTheDocument();
     expect(screen.getByText("this browser")).toBeInTheDocument();
     expect(screen.getAllByText("owner@example.com")).toHaveLength(2);
@@ -138,7 +161,7 @@ describe("AccessPage", () => {
   });
 
   it("lists reads per client and sensitivity and flags a jump", async () => {
-    render(<AccessPage />);
+    await page();
     const section = (await screen.findByRole("heading", { name: "Exposure" })).closest("section") as HTMLElement;
     const claude = within(section).getByText("claude").closest("li") as HTMLElement;
     expect(within(claude).getByText(/jump over 5x/)).toBeInTheDocument();
@@ -150,10 +173,12 @@ describe("AccessPage", () => {
 
   it("revokes a token after confirmation and reloads the list", async () => {
     const user = userEvent.setup();
-    render(<AccessPage />);
+    await page();
     await user.click(await screen.findByRole("button", { name: "Revoke laptop" }));
+    await answered();
     expect(calls.some((c) => c.method === "DELETE")).toBe(false); // asks first
     await user.click(screen.getByRole("button", { name: "Confirm revoke laptop" }));
+    await answered();
     await waitFor(() =>
       expect(calls).toContainEqual({
         url: "/auth/tokens/tok1",
@@ -165,10 +190,11 @@ describe("AccessPage", () => {
 
   it("revokes another session but offers sign out, not revoke, for this browser", async () => {
     const user = userEvent.setup();
-    render(<AccessPage />);
+    await page();
     await screen.findByText("this browser");
     expect(screen.queryByRole("button", { name: /Revoke session aaaaaaaaaaaa/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Revoke session bbbbbbbbbbbb" }));
+    await answered();
     await user.click(
       screen.getByRole("button", {
         name: "Confirm revoke session bbbbbbbbbbbb",
@@ -184,13 +210,13 @@ describe("AccessPage", () => {
 
   it("explains that sign-in is needed when the hub answers 401", async () => {
     install(401);
-    render(<AccessPage />);
+    await page();
     expect(await screen.findByText(/sign in with Google/i)).toBeInTheDocument();
     expect(screen.queryByText("laptop")).toBeNull();
   });
 
   it("tells how to create a token", async () => {
-    render(<AccessPage />);
+    await page();
     expect(await screen.findByText(/homeserver token create/)).toBeInTheDocument();
   });
 
@@ -198,27 +224,31 @@ describe("AccessPage", () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    render(<AccessPage />);
+    await page();
     expect(await screen.findByRole("heading", { name: "Calendar feed" })).toBeInTheDocument();
     expect(screen.getByText(/Birthdays/)).toBeInTheDocument();
     expect(screen.getByText(/Goals/).textContent).toMatch(/off/i);
     await user.click(screen.getByRole("button", { name: "Create feed link" }));
+    await answered();
     const url = `webcal://${window.location.host}/feed/calendar.ics?token=hs_new_secret`;
     expect(await screen.findByDisplayValue(url)).toBeInTheDocument();
     expect(calls).toContainEqual({ url: "/auth/feed-token", method: "POST" });
     await user.click(screen.getByRole("button", { name: "Copy link" }));
+    await answered();
     expect(writeText).toHaveBeenCalledWith(url);
   });
 
   it("revokes an active feed link and keeps it out of the machine tokens", async () => {
     withFeed = true;
     const user = userEvent.setup();
-    render(<AccessPage />);
+    await page();
     expect(await screen.findByText(/A feed link is active/)).toBeInTheDocument();
     expect(screen.queryByText("calendar-feed-feed1")).toBeNull();
     expect(screen.queryByRole("button", { name: "Create feed link" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Revoke feed link" }));
+    await answered();
     await user.click(screen.getByRole("button", { name: "Confirm revoke feed link" }));
+    await answered();
     await waitFor(() =>
       expect(calls).toContainEqual({
         url: "/auth/tokens/feed1",
@@ -230,8 +260,111 @@ describe("AccessPage", () => {
   it("rotates an active feed link", async () => {
     withFeed = true;
     const user = userEvent.setup();
-    render(<AccessPage />);
+    await page();
     await user.click(await screen.findByRole("button", { name: "Rotate feed link" }));
+    await answered();
     expect(await screen.findByDisplayValue(/hs_new_secret/)).toBeInTheDocument();
+  });
+});
+
+describe("the access sections", () => {
+  const ALL = ["access-sessions", "access-feed", "access-tokens", "access-exposure"];
+  const show = async (ids: string[], view: "mini" | "medium" | "full" = "full", always = false) => {
+    await showSections(accessCatalog, ids, { view, always });
+  };
+
+  it.each([
+    ["access-sessions", ["/auth/sessions"]],
+    ["access-feed", ["/auth/feed", "/auth/tokens"]],
+    ["access-tokens", ["/auth/tokens"]],
+    ["access-exposure", ["/auth/exposure"]],
+  ])("%s loads only its own data", async (id, urls) => {
+    await show([id]);
+    expect([...new Set(calls.map((c) => c.url))].sort()).toEqual(urls);
+  });
+
+  it("says the sign-in words once on the page, in the order of today", async () => {
+    install(401);
+    await page();
+    expect(screen.getAllByText(/Sign in with Google/i)).toHaveLength(1);
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  });
+
+  it("says it in short in a section placed elsewhere", async () => {
+    install(401);
+    await show(ALL, "medium");
+    expect(screen.getAllByText("Sign in with Google to manage access")).toHaveLength(4);
+  });
+
+  it("says once what went wrong when the hub fails", async () => {
+    install(500);
+    await page();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("the hub answered HTTP 500");
+  });
+
+  it("has a short mini for each", async () => {
+    withFeed = true;
+    await show(ALL, "mini");
+    expect(screen.getByText("2 browser sessions")).toBeInTheDocument();
+    expect(screen.getByText("Calendar feed on")).toBeInTheDocument();
+    expect(screen.getByText("Not used yet")).toBeInTheDocument();
+    expect(screen.getByText("1 machine token")).toBeInTheDocument();
+    expect(screen.getByText(/^Last used .+ ago$/)).toBeInTheDocument();
+    expect(screen.getByText("2 clients read this week")).toBeInTheDocument();
+    expect(screen.getByText("1 jump over 5x")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/owner@example.com|laptop|claude/)).toBeNull();
+  });
+
+  it("says the feed is off in the mini", async () => {
+    await show(["access-feed"], "mini");
+    expect(screen.getByText("Calendar feed off")).toBeInTheDocument();
+  });
+
+  it("keeps the feed secret in the copy that made it", async () => {
+    const user = userEvent.setup();
+    await show(["access-feed", "access-feed"]);
+    await user.click(screen.getAllByRole("button", { name: "Create feed link" })[0]!);
+    await answered();
+    expect(screen.getAllByDisplayValue(/hs_new_secret/)).toHaveLength(1);
+    expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain("hs_new_secret");
+  });
+
+  it("drops a secret that another copy replaced", async () => {
+    const user = userEvent.setup();
+    await show(["access-feed", "access-feed"]);
+    await user.click(screen.getAllByRole("button", { name: "Create feed link" })[0]!);
+    await answered();
+    await user.click(screen.getAllByRole("button", { name: "Create feed link" })[1]!);
+    await answered();
+    expect(screen.getAllByDisplayValue(/hs_new_secret/)).toHaveLength(1);
+  });
+
+  it("shows a revoke in every copy", async () => {
+    const user = userEvent.setup();
+    await show(["access-tokens", "access-tokens"]);
+    await user.click(screen.getAllByRole("button", { name: "Revoke laptop" })[0]!);
+    await answered();
+    calls = [];
+    await user.click(screen.getByRole("button", { name: "Confirm revoke laptop" }));
+    await answered();
+    expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
+    expect(calls.filter((c) => c.url === "/auth/tokens" && c.method === "GET").length).toBeGreaterThan(0);
+  });
+
+  it("cuts the medium lists and links to the rest", async () => {
+    const real = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/auth/sessions"
+        ? Promise.resolve(new Response(JSON.stringify({ sessions: Array.from({ length: 7 }, (_, i) => ({ ...sessions[1], ref: `r${i}` })) })))
+        : real(url, init),
+    );
+    await show(["access-sessions", "access-tokens"], "medium");
+    expect(screen.getAllByRole("button", { name: /^Revoke session/ })).toHaveLength(5);
+    expect(screen.getByRole("link", { name: "2 more" })).toHaveAttribute("href", "#/x/access-sessions");
+    // The revoked token is left out of the short list.
+    expect(screen.queryByText("old-phone")).toBeNull();
+    expect(screen.getByRole("link", { name: "1 more" })).toHaveAttribute("href", "#/x/access-tokens");
   });
 });

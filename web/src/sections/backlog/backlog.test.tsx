@@ -1,9 +1,16 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getAdminToken, setAdminToken, type Task } from "../api/admin";
-import BacklogPage from "./BacklogPage";
+import { getAdminToken, setAdminToken, type Task } from "../../api/admin";
+import { resetAdminToken } from "../adminToken";
+import { resetAnswered } from "../answered";
+import { LayoutPage } from "../LayoutPage";
+import { showSections } from "../showSections";
+import { docOf, renderWith, settle, type Handler } from "../testHub";
+import { backlogCatalog } from "./catalog";
+import { BacklogLocked, BacklogMessages, QueueCount } from "./page";
+import { resetBacklog } from "./store";
 
 const task = (number: number, over: Partial<Task> = {}): Task => ({
   number,
@@ -20,6 +27,15 @@ let tasks: Task[];
 let posts: unknown[];
 let calls: string[];
 let cancelFails = false;
+let layout: Handler | null = null;
+
+async function page() {
+  await renderWith(
+    backlogCatalog,
+    <LayoutPage id="backlog" notice={<BacklogMessages />} extra={<QueueCount />} locked={<BacklogLocked />} />,
+  );
+  for (let i = 0; i < 4; i++) await settle();
+}
 
 function install(failWith?: { status: number; detail: string }) {
   posts = [];
@@ -27,6 +43,8 @@ function install(failWith?: { status: number; detail: string }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/guest-mode") return new Response(JSON.stringify({ active: false, reason: null, until: null }));
+      if (url === "/ui/layout") return layout ? layout("") : new Response(JSON.stringify({ version: null, doc: null, can_undo: false }));
       if (failWith) return new Response(JSON.stringify({ detail: failWith.detail }), { status: failWith.status });
       if (url === "/admin/tasks" && init?.method === "POST") {
         posts.push(JSON.parse(init.body as string));
@@ -50,8 +68,14 @@ function install(failWith?: { status: number; detail: string }) {
   );
 }
 
+/** Lets a change reach the hub and the list be read again. */
+async function answered() {
+  for (let i = 0; i < 4; i++) await settle();
+}
+
 beforeEach(() => {
   cancelFails = false;
+  layout = null;
   localStorage.clear();
   tasks = [
     task(1),
@@ -59,14 +83,22 @@ beforeEach(() => {
     task(3, { status: "in_review", pr_url: "https://example.test/pr/9" }),
   ];
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup(); // before the stores are emptied
+  vi.unstubAllGlobals();
+  resetBacklog();
+  resetAdminToken();
+  resetAnswered();
+});
 
-describe("BacklogPage", () => {
+describe("the Backlog page", () => {
   it("asks for the token first and saves it", async () => {
     install();
-    render(<BacklogPage />);
+    await page();
     await userEvent.type(screen.getByLabelText("Admin token"), "tok");
+    await answered();
     await userEvent.click(screen.getByRole("button", { name: "Save token" }));
+    await answered();
     expect(getAdminToken()).toBe("tok");
     expect(await screen.findByText("Task 1")).toBeInTheDocument();
   });
@@ -74,8 +106,7 @@ describe("BacklogPage", () => {
   it("lists tasks with status chips and links", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
-    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    await page();
     expect(await screen.findByText("Task 1")).toBeInTheDocument();
     expect(screen.getByText("queued")).toBeInTheDocument();
     expect(screen.getByText("working")).toBeInTheDocument();
@@ -89,21 +120,21 @@ describe("BacklogPage", () => {
     setAdminToken("tok");
     tasks = [];
     install();
-    render(<BacklogPage />);
+    await page();
     expect(await screen.findByText("The queue is empty")).toBeInTheDocument();
   });
 
   it("shows an error", async () => {
     setAdminToken("tok");
     install({ status: 502, detail: "GitHub is down" });
-    render(<BacklogPage />);
+    await page();
     expect(await screen.findByRole("alert")).toHaveTextContent("GitHub is down");
   });
 
   it("returns to the token form when the token is rejected", async () => {
     setAdminToken("bad");
     install({ status: 401, detail: "no" });
-    render(<BacklogPage />);
+    await page();
     expect(await screen.findByText(/rejected that token/)).toBeInTheDocument();
     expect(getAdminToken()).toBeNull();
   });
@@ -111,9 +142,10 @@ describe("BacklogPage", () => {
   it("does not submit without a title", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await answered();
     expect(posts).toEqual([]);
     expect(screen.getByRole("alert")).toHaveTextContent("Give the task a title");
   });
@@ -121,12 +153,16 @@ describe("BacklogPage", () => {
   it("adds a task, links the issue, and refreshes the list", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     await userEvent.type(screen.getByLabelText("Task title"), "  Fresh  ");
+    await answered();
     await userEvent.type(screen.getByLabelText("Task details"), "do it");
+    await answered();
     await userEvent.click(screen.getByLabelText("Needs me"));
+    await answered();
     await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await answered();
     expect(await screen.findByRole("status")).toHaveTextContent("Added #80");
     expect(screen.getByRole("link", { name: "View issue #80" })).toHaveAttribute("href", "https://example.test/80");
     expect(posts).toEqual([{ title: "Fresh", body: "do it", needs_human: true }]);
@@ -137,7 +173,7 @@ describe("BacklogPage", () => {
   it("offers Cancel only on queued rows", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     expect(screen.getAllByRole("button", { name: /^Cancel #/ })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Cancel #1" })).toBeInTheDocument();
@@ -146,7 +182,7 @@ describe("BacklogPage", () => {
   it("folds the add form under a closed heading", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     expect(screen.getByRole("heading", { name: "Add task" }).closest("details")).not.toHaveAttribute("open");
   });
@@ -154,7 +190,7 @@ describe("BacklogPage", () => {
   it("keeps Cancel behind a closed More control, only on queued rows", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     const more = screen.getAllByText("More");
     expect(more).toHaveLength(1);
@@ -166,15 +202,18 @@ describe("BacklogPage", () => {
   it("asks to confirm, cancels, removes the row, and undoes from the toast", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await answered();
     expect(calls).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await answered();
     await waitFor(() => expect(screen.queryByText("Task 1")).not.toBeInTheDocument());
     expect(calls).toEqual(["/admin/tasks/1/cancel"]);
     expect(screen.getByRole("status")).toHaveTextContent("Cancelled #1");
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await answered();
     expect(await screen.findByText("Task 1")).toBeInTheDocument();
     expect(calls).toEqual(["/admin/tasks/1/cancel", "/admin/undo"]);
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
@@ -183,10 +222,12 @@ describe("BacklogPage", () => {
   it("keeps the task when the confirmation is dismissed", async () => {
     setAdminToken("tok");
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await answered();
     await userEvent.click(screen.getByRole("button", { name: "Keep #1" }));
+    await answered();
     expect(screen.getByRole("button", { name: "Cancel #1" })).toBeInTheDocument();
     expect(calls).toEqual([]);
   });
@@ -195,11 +236,120 @@ describe("BacklogPage", () => {
     setAdminToken("tok");
     cancelFails = true;
     install();
-    render(<BacklogPage />);
+    await page();
     await screen.findByText("Task 1");
     await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await answered();
     await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await answered();
     expect(await screen.findByRole("alert")).toHaveTextContent("already being worked on");
     expect(screen.getByText("Task 1")).toBeInTheDocument();
+  });
+});
+
+describe("the backlog sections", () => {
+  const show = async (ids: string[], view: "mini" | "medium" | "full" = "full") => {
+    await showSections(backlogCatalog, ids, { view });
+  };
+
+  it("says Loading before the first answer", async () => {
+    setAdminToken("tok");
+    install();
+    const real = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      url === "/admin/tasks" ? new Promise<Response>(() => {}) : real(url, init),
+    );
+    await page();
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.getByText("Queue: 0")).toBeInTheDocument();
+  });
+
+  it("shows the queue count", async () => {
+    setAdminToken("tok");
+    install();
+    await page();
+    expect(screen.getByText("Queue: 3")).toBeInTheDocument();
+  });
+
+  it("only offers the way to Admin without a token away from its page", async () => {
+    install();
+    await show(["backlog-add", "backlog-queue"]);
+    expect(screen.getAllByRole("link", { name: "Unlock in Admin" })).toHaveLength(2);
+    expect(screen.queryByLabelText("Admin token")).toBeNull();
+  });
+
+  it("has a short mini for each", async () => {
+    setAdminToken("tok");
+    install();
+    await show(["backlog-queue", "backlog-add"], "mini");
+    expect(screen.getByText("3 tasks in the queue")).toBeInTheDocument();
+    expect(screen.getByText("1 working, 1 in review")).toBeInTheDocument();
+    expect(screen.getByText("1 needs me")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add a task" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("says one and none in the mini", async () => {
+    setAdminToken("tok");
+    tasks = [task(1)];
+    install();
+    await show(["backlog-queue"], "mini");
+    expect(screen.getByText("1 task in the queue")).toBeInTheDocument();
+  });
+
+  it("shows five and a link to the rest in the medium view", async () => {
+    setAdminToken("tok");
+    tasks = [1, 2, 3, 4, 5, 6, 7].map((n) => task(n));
+    install();
+    await show(["backlog-queue"], "medium");
+    expect(screen.getByRole("heading", { name: "Backlog queue" })).toBeInTheDocument();
+    expect(screen.queryByText("Task 6")).toBeNull();
+    expect(screen.getByRole("link", { name: "2 more" })).toHaveAttribute("href", "#/x/backlog-queue");
+  });
+
+  it("shows an added task and a cancel in every copy", async () => {
+    setAdminToken("tok");
+    install();
+    await show(["backlog-add", "backlog-queue", "backlog-queue"]);
+    await userEvent.type(screen.getByLabelText("Task title"), "Fresh");
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Add task" }));
+    await answered();
+    expect(screen.getAllByText("Fresh")).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "View issue #80" }).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getAllByRole("button", { name: "Cancel #1" })[0]!);
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await answered();
+    expect(screen.queryByText("Task 1")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(2);
+  });
+
+  it("keeps the messages in the sections when they are on another page", async () => {
+    setAdminToken("tok");
+    layout = () => new Response(JSON.stringify({ version: 1, can_undo: false, doc: docOf({ home: [{ section: "backlog-queue", always: false, placed: false }] }, ["backlog-add", "backlog-queue"]) }));
+    install();
+    await renderWith(backlogCatalog, <LayoutPage id="home" />);
+    for (let i = 0; i < 4; i++) await settle();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await answered();
+    expect(screen.getByRole("status")).toHaveTextContent("Cancelled #1");
+  });
+
+  it("forgets the messages when the page is left", async () => {
+    setAdminToken("tok");
+    install();
+    const first = await renderWith(backlogCatalog, <LayoutPage id="backlog" notice={<BacklogMessages />} />);
+    for (let i = 0; i < 4; i++) await settle();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel #1" }));
+    await answered();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm cancel #1" }));
+    await answered();
+    first.unmount();
+    await answered();
+    await page();
+    expect(screen.queryByText(/Cancelled #1/)).toBeNull();
   });
 });
