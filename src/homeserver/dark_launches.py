@@ -73,6 +73,7 @@ ENTRIES: tuple[Entry, ...] = (
         ("parcels_api_key",),
         "Create a 17TRACK API key and set HOMESERVER_PARCELS_API_KEY.",
         issue=1885,
+        gates_registration=False,  # also needs the database, which the registry test lacks
     ),
     Entry(
         "jellyfin",
