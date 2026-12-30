@@ -15,4 +15,4 @@ always incomplete.
 ## Hub data panels
 - "Nature radar: sightings and species per week": total sightings and distinct species per week, from
   `grafana_records` (source `nature`, kind `species_week`).
-- "Nature radar: last run": last attempt and last success from `source_status`.
+- Last attempt and last success are in the "Source freshness" table.

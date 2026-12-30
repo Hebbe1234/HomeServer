@@ -100,6 +100,14 @@ and only `grafana_records` and `source_status`: temperature over time, the numbe
 snapshot, the electricity spot price (empty until that source has data; the panel does not error) and a table of
 the last success, attempt and error per source. Time-series panels follow the dashboard time range.
 
+The panels are grouped into rows. Only "Overview" is open; the others are collapsed: "Home & weather",
+"Money", "Health & habits", "Media & reading", "Travel & commute", "Planning & tasks",
+"Agents & development", "Hub internals & security" and "No data yet" (panels that had nothing to show when
+the rows were made). A new panel goes inside the row for its topic, not at the top level
+(`tests/deploy/test_grafana_provisioning.py` fails otherwise). Move a panel out of "No data yet" once it has
+data. Do not add a table that only repeats a source's last success and error; "Source freshness" already
+lists every source.
+
 ## Retention
 
 Loki keeps 14 days (`retention_period: 336h` in `grafana/loki.yaml`), which matches the `find -mtime +14`

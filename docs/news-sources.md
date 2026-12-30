@@ -50,7 +50,7 @@ lists the stories with a "Save to read later" link per item (Instapaper's add pa
 closing line "That is the paper. You are done until tomorrow." It is fetched once per visit and never
 refreshed during the day; Saturday shows Slow Saturday. When the edition is disabled (`GET /edition`
 answers 404) or not built yet, there is no button and the page says so quietly. Hub data panels:
-"Edition: headlines per day" and "Edition: last fetch".
+"Edition: headlines per day"; the last fetch is in "Source freshness".
 
 ## The news source (issue #403, breaking headlines)
 
