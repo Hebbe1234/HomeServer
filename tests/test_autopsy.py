@@ -14,6 +14,11 @@ def test_seed_file_loads() -> None:
     assert epics[0].keys and epics[0].closed == date(2026, 12, 23)
 
 
+def test_seed_file_has_the_parcels_epic() -> None:
+    epics = {e.epic: e for e in autopsy.load_feature_keys(SEED.read_text())}
+    assert [(k.kind, k.name) for k in epics[23].keys] == [("card", "parcels")]
+
+
 def test_rejects_unknown_kind() -> None:
     text = "epics:\n  - {epic: 1, title: t, closed: 2026-01-01, keys: [{kind: page, name: x}]}\n"
     with pytest.raises(ValueError, match="kind"):
