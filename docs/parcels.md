@@ -57,3 +57,15 @@ The Day screen sidebar shows a `parcels` card ("On its way", count, next ETA, ou
 highlighted) only while a parcel is active; it links to `#/parcels`, the page with the active
 parcels, an add form (number and label), delete, and a folded "Delivered" list. The daily brief
 gets a "Parcel out for delivery today" heads-up line. The card is private (hidden in guest mode).
+
+## Source
+
+`ParcelsSource` (`sources/parcels/`) runs every 2 hours when `HOMESERVER_PARCELS_API_KEY` is
+set (otherwise the source is not registered). It polls parcels that are neither delivered nor
+archived. A parcel whose status is still `unknown` is registered first (an "already
+registered" answer counts as success); a failed registration leaves it `unknown` and is retried
+on the next run. `delivered_at` is set once, when the parcel is first seen delivered, and the
+parcel is archived 7 days later. A 429, 5xx or other failure for one parcel leaves its previous
+status, the other parcels are still updated, and the run is marked failed. The key travels only
+in the `17token` header; errors carry the HTTP or API code only and the httpx logger is held at
+WARNING.
