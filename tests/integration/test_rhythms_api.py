@@ -53,7 +53,7 @@ async def test_overdue_endpoint_is_empty_without_history(app: FastAPI) -> None:
         transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as http:
         response = await http.get("/rhythms/overdue")
-    assert response.json() == {"rhythms": []}
+    assert response.json() == {"rhythms": [], "notes": []}
 
 
 async def _call(app: FastAPI, method: str, path: str) -> httpx.Response:
@@ -72,7 +72,7 @@ async def test_mute_hides_the_rhythm_everywhere_and_unmute_restores_it(
 
     assert (await _call(app, "POST", "/rhythms/haircut/mute")).status_code == 204
     assert (await _call(app, "POST", "/rhythms/haircut/mute")).status_code == 204  # idempotent
-    assert (await _call(app, "GET", "/rhythms/overdue")).json() == {"rhythms": []}
+    assert (await _call(app, "GET", "/rhythms/overdue")).json() == {"rhythms": [], "notes": []}
     review = (await _call(app, "GET", "/weekly-review")).json()
     assert review["overdue_rhythms"] == []
 
