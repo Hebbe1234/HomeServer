@@ -291,7 +291,7 @@ async def test_rest_cause_from_stored_record_and_mcp_same(app: FastAPI, session:
     rest = (await get(app, "/commute?days=60")).json()
     assert rest["directions"][0]["cause"] == "Ice hockey at Gigantium 17:30"
     async with connect(app) as client:
-        result = await client.call_tool("get_commute", {})
+        result = await client.call_tool("get_commute", {"days": 60})
     assert result.structured_content is not None
     assert {k: v for k, v in result.structured_content.items() if k != "detours"} == rest
 
