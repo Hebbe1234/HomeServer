@@ -270,6 +270,8 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Simkl: series",
         "Simkl: episodes watched per month",
         "Simkl: source health",
+        "Parcels: by status",
+        "Parcels: days from registered to delivered",
         "Line: latency per target",
         "Line: failure rate per target",
         "Line: nightly download speed",
@@ -388,6 +390,7 @@ READABLE = {
     "grafana_moot",
     "grafana_ui_card_day",
     "grafana_homework_answer",
+    "grafana_parcel",
     "grafana_note_folder",
     "grafana_trip",
     "grafana_trip_booking",
@@ -1877,3 +1880,23 @@ def test_trip_views_hide_names_destinations_references_and_notes() -> None:
         target = panels[title]["targets"][0]
         assert f"FROM {view}" in target["rawSql"]
         assert target["format"] == "table"
+
+
+def test_parcel_view_and_panels_never_expose_numbers_or_labels() -> None:
+    sql = VIEW_SQL.read_text()
+    view = sql[sql.index("VIEW grafana_parcel") :].split(";")[0]
+    assert "FROM parcel" in view and "SELECT *" not in view
+    for private in ("tracking_number", "label", "status_text", "carrier"):
+        assert private not in view
+    assert "GRANT SELECT ON grafana_parcel TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    by_status = panels["Parcels: by status"]["targets"][0]["rawSql"]
+    assert "FROM grafana_parcel" in by_status and "status" in by_status
+    days = panels["Parcels: days from registered to delivered"]["targets"][0]
+    assert days["format"] == "time_series"
+    assert (
+        "FROM grafana_parcel" in days["rawSql"] and "$__timeFilter(observed_at)" in days["rawSql"]
+    )
+    for title in ("Parcels: by status", "Parcels: days from registered to delivered"):
+        for private in ("tracking_number", "label"):
+            assert private not in panels[title]["targets"][0]["rawSql"]

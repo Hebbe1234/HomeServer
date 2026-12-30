@@ -685,3 +685,15 @@ BEGIN
     GRANT SELECT ON grafana_trip, grafana_trip_booking TO grafana_ro;
   END IF;
 END $$;
+
+-- Parcels (#23): status and timestamps only. Never the tracking number, the label, the carrier or
+-- the status text (they identify what was ordered). created_at is exposed as observed_at for time
+-- filters. The table comes from migration 0077.
+CREATE OR REPLACE VIEW grafana_parcel AS
+  SELECT status, created_at AS observed_at, last_event_at, eta, delivered_at, archived FROM parcel;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_parcel TO grafana_ro;
+  END IF;
+END $$;

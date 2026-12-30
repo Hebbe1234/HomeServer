@@ -7315,6 +7315,91 @@
           "rawSql": "SELECT kind, count(*) AS bookings\nFROM grafana_trip_booking\nGROUP BY 1\nORDER BY 2 DESC"
         }
       ]
+    },
+    {
+      "id": 171,
+      "type": "table",
+      "title": "Parcels: by status",
+      "description": "Parcels followed, by current status. Status only, never tracking numbers or labels.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 781
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT status, count(*) AS parcels FROM grafana_parcel GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ]
+    },
+    {
+      "id": 172,
+      "type": "timeseries",
+      "title": "Parcels: days from registered to delivered",
+      "description": "Average days between a parcel being registered and delivered, per month of registration. Timestamps only.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 781
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "spanNulls": false
+          },
+          "unit": "d",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('month', observed_at) AS time, avg(extract(epoch FROM (delivered_at - observed_at)) / 86400.0) AS days FROM grafana_parcel WHERE delivered_at IS NOT NULL AND $__timeFilter(observed_at) GROUP BY 1 ORDER BY 1"
+        }
+      ]
     }
   ]
 }
