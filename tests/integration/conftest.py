@@ -52,8 +52,9 @@ def seeded_tables(engine: Engine) -> frozenset[str]:
 
 def _tables_with_rows(conn: Connection) -> list[str]:
     names = conn.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))
-    query = " UNION ALL ".join(
-        f"SELECT '{name}' WHERE EXISTS (SELECT 1 FROM \"{name}\")" for name in names
+    query = " UNION ALL ".join(  # table names come from the catalog, not from input
+        f"SELECT '{name}' WHERE EXISTS (SELECT 1 FROM \"{name}\")"  # noqa: S608
+        for name in names
     )
     return list(conn.scalars(text(query)))
 
@@ -64,7 +65,7 @@ def _remove_committed_rows(request: pytest.FixtureRequest) -> Iterator[None]:
 
     Autouse, so it is set up before `session` and torn down after its rollback.
     """
-    if "engine" not in request.fixturenames:
+    if "database_url" not in request.fixturenames:
         yield
         return
     engine: Engine = request.getfixturevalue("engine")
@@ -89,7 +90,7 @@ class _LockedSession(Session):
 
     def _execute_internal(self, *args: Any, **kwargs: Any) -> Any:
         with self._lock:
-            return super()._execute_internal(*args, **kwargs)  # type: ignore[misc]
+            return super()._execute_internal(*args, **kwargs)
 
     def flush(self, *args: Any, **kwargs: Any) -> None:
         with self._lock:
