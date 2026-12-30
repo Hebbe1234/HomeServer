@@ -321,6 +321,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Obsidian: notes indexed and last scan",
         "Obsidian: notes per top folder",
         "Obsidian: source health",
+        "Trips: by status",
+        "Trips: packing progress",
+        "Trips: bookings by kind",
     }
 
 
@@ -386,6 +389,8 @@ READABLE = {
     "grafana_ui_card_day",
     "grafana_homework_answer",
     "grafana_note_folder",
+    "grafana_trip",
+    "grafana_trip_booking",
 }
 
 
@@ -1844,3 +1849,31 @@ def test_obsidian_view_and_panels_expose_counts_only() -> None:
         in panels["Obsidian: notes per top folder"]["targets"][0]["rawSql"]
     )
     assert "FROM source_status" in panels["Obsidian: source health"]["targets"][0]["rawSql"]
+
+
+def test_trip_views_hide_names_destinations_references_and_notes() -> None:
+    sql = VIEW_SQL.read_text()
+    for name, table in (("grafana_trip", "trip"), ("grafana_trip_booking", "trip_booking")):
+        view = sql[sql.index(f"VIEW {name} AS") :].split(";")[0]
+        assert f"FROM {table}" in view and "SELECT *" not in view
+        for hidden in (
+            "name",
+            "destination",
+            "lat",
+            "lon",
+            "geo_state",
+            "note",
+            "reference",
+            "title",
+        ):
+            assert not re.search(rf"\b{hidden}\b", view.replace(f"VIEW {name}", "")), hidden
+    assert "GRANT SELECT ON grafana_trip, grafana_trip_booking TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    for title, view in (
+        ("Trips: by status", "grafana_trip"),
+        ("Trips: packing progress", "grafana_trip"),
+        ("Trips: bookings by kind", "grafana_trip_booking"),
+    ):
+        target = panels[title]["targets"][0]
+        assert f"FROM {view}" in target["rawSql"]
+        assert target["format"] == "table"

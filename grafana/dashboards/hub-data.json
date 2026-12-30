@@ -7213,6 +7213,108 @@
           "rawSql": "SELECT source, last_success, last_attempt, last_error FROM source_status WHERE source = 'obsidian'"
         }
       ]
+    },
+    {
+      "id": 168,
+      "type": "table",
+      "title": "Trips: by status",
+      "description": "Trips by status today (upcoming, under way, done). Counts only, never names or destinations.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 775
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT status, count(*) AS trips\nFROM grafana_trip\nGROUP BY 1\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 169,
+      "type": "table",
+      "title": "Trips: packing progress",
+      "description": "Packed and total packing items per trip that is not done yet, by start date. No names, items or notes.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 10,
+        "x": 8,
+        "y": 775
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT start_date, status, packed, pack_total,\n       round(100.0 * packed / NULLIF(pack_total, 0)) AS \"percent packed\"\nFROM grafana_trip\nWHERE status <> 'done'\nORDER BY start_date"
+        }
+      ]
+    },
+    {
+      "id": 170,
+      "type": "table",
+      "title": "Trips: bookings by kind",
+      "description": "Bookings per kind (flight, hotel, train, car, other). No titles, references or notes.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 18,
+        "y": 775
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT kind, count(*) AS bookings\nFROM grafana_trip_booking\nGROUP BY 1\nORDER BY 2 DESC"
+        }
+      ]
     }
   ]
 }

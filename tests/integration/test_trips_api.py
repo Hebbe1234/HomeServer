@@ -267,3 +267,16 @@ async def test_weather_forecast_failure_is_502(app: FastAPI, respx_mock: respx.M
     respx_mock.get(FORECAST).mock(return_value=httpx.Response(500))
     resp = await call(app, "GET", f"/trips/{trip['id']}/weather")
     assert resp.status_code == 502
+
+
+async def test_trip_list_carries_the_packing_progress(app: FastAPI) -> None:
+    trip = (await call(app, "POST", "/trips", json=TRIP)).json()
+    assert (trip["packed"], trip["pack_total"]) == (0, len(DEFAULT_PACKING))
+    pack = (await call(app, "GET", f"/trips/{trip['id']}")).json()["pack"]
+    for item in pack[:3]:
+        await call(app, "PATCH", f"/trips/{trip['id']}/pack/{item['id']}", json={"packed": True})
+    listed = (await call(app, "GET", "/trips")).json()
+    assert (listed[0]["packed"], listed[0]["pack_total"]) == (3, len(DEFAULT_PACKING))
+    body = {**TRIP, "name": "Bare", "template": False}
+    bare = (await call(app, "POST", "/trips", json=body)).json()
+    assert (bare["packed"], bare["pack_total"]) == (0, 0)

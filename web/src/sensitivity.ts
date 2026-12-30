@@ -33,6 +33,7 @@ export const SENSITIVITY: Readonly<Record<string, "private" | "public">> = {
   "fresh-start": "private", // names of lapsed goals and rhythms
   "tomorrow-preview": "private", // may list tasks
   parcels: "private", // what you ordered
+  trip: "private", // where you are going and when
   "admin-links": "private",
   "dark-launches": "private",
   "wish-add": "private",

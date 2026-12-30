@@ -664,3 +664,24 @@ BEGIN
     GRANT SELECT ON grafana_note_folder TO grafana_ro;
   END IF;
 END $$;
+
+-- Trip planner (#48): dates, status and packing counts only. Never the trip name, destination,
+-- coordinates or note, and for bookings never the title, reference or note.
+-- The tables come from migrations 0074 and 0075.
+CREATE OR REPLACE VIEW grafana_trip AS
+  SELECT t.created_at, t.start_date, t.end_date,
+         CASE WHEN current_date < t.start_date THEN 'upcoming'
+              WHEN current_date > t.end_date THEN 'done'
+              ELSE 'under_way' END AS status,
+         (SELECT count(*) FROM trip_pack_item p WHERE p.trip_id = t.id AND p.packed) AS packed,
+         (SELECT count(*) FROM trip_pack_item p WHERE p.trip_id = t.id) AS pack_total
+  FROM trip t;
+CREATE OR REPLACE VIEW grafana_trip_booking AS
+  SELECT kind, starts_at
+  FROM trip_booking;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'grafana_ro') THEN
+    GRANT SELECT ON grafana_trip, grafana_trip_booking TO grafana_ro;
+  END IF;
+END $$;

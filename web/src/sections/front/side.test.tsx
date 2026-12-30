@@ -138,6 +138,42 @@ describe.each(["mini", "medium", "full"] as const)("parcels %s", (view) => {
   });
 });
 
+const TRIP = {
+  id: 1,
+  name: "Lisbon",
+  destination: "Lisbon",
+  start_date: "2027-01-21",
+  end_date: "2027-01-23",
+  note: null,
+  days_until: 23,
+  status: "upcoming",
+  packed: 7,
+  pack_total: 18,
+};
+
+describe.each(["mini", "medium", "full"] as const)("trip %s", (view) => {
+  it("shows the countdown and packing progress within 60 days", async () => {
+    fakeHub({ "/trips": body([TRIP]) });
+    await show("trip", view);
+    expect(screen.getByText("in 23 days")).toBeInTheDocument();
+    expect(screen.getByText("7 of 18 packed")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Lisbon/ })).toHaveAttribute("href", "#/s/trips");
+    expect(screen.queryByRole("link", { name: "Trips page" }) !== null).toBe(view === "full");
+  });
+
+  it("is not relevant when the next trip is more than 60 days away", async () => {
+    fakeHub({ "/trips": body([{ ...TRIP, days_until: 61 }]) });
+    await show("trip", view, true);
+    expect(screen.getByText("Nothing right now")).toBeInTheDocument();
+  });
+
+  it("says no data when the hub does not answer", async () => {
+    fakeHub();
+    await show("trip", view, true);
+    expect(screen.getByText("No data yet")).toBeInTheDocument();
+  });
+});
+
 describe.each(["mini", "medium", "full"] as const)("checkin %s", (view) => {
   it("asks how today was and saves the answer", async () => {
     const saved = { date: "2026-12-29", mood: 4, energy: 3, note: null };

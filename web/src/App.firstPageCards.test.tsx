@@ -33,6 +33,19 @@ const PARCEL = {
   created_at: "2026-12-10T10:00:00Z",
 };
 
+const TRIP = {
+  id: 1,
+  name: "Lisbon",
+  destination: "Lisbon",
+  start_date: "2027-01-21",
+  end_date: "2027-01-23",
+  note: null,
+  days_until: 23,
+  status: "upcoming",
+  packed: 7,
+  pack_total: 18,
+};
+
 const BODIES: Record<string, unknown> = {
   "/prices": {
     hours: [{ start: "2026-12-11T12:00:00+01:00", dkk_per_kwh: 1.234 }],
@@ -67,6 +80,7 @@ beforeEach(() => {
   guestActive = false;
   BODIES["/fresh-start"] = FRESH_START;
   delete BODIES["/parcels"];
+  delete BODIES["/trips"];
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 11, 10, 0, 0));
   vi.stubGlobal(
@@ -161,6 +175,26 @@ describe("the first page sidebar cards", () => {
     guestActive = true;
     await open();
     expect(document.querySelector('[data-slot="parcels"]')).toBeNull();
+  });
+
+  it("shows the trip card within 60 days and hides it in guest mode", async () => {
+    BODIES["/trips"] = [TRIP];
+    await open();
+    expect(document.querySelector('aside.side [data-slot="trip"]')).not.toBeNull();
+    expect(screen.getByText("7 of 18 packed")).toBeInTheDocument();
+  });
+
+  it("has no trip card when the next trip is more than 60 days away", async () => {
+    BODIES["/trips"] = [{ ...TRIP, days_until: 61 }];
+    await open();
+    expect(document.querySelector('[data-slot="trip"]')).toBeNull();
+  });
+
+  it("hides the trip card in guest mode", async () => {
+    BODIES["/trips"] = [TRIP];
+    guestActive = true;
+    await open();
+    expect(document.querySelector('[data-slot="trip"]')).toBeNull();
   });
 
   it("hides the fresh-start card in guest mode", async () => {

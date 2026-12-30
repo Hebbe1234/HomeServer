@@ -47,3 +47,8 @@ epics:
     closed: 2026-12-13
     keys:
       - {kind: mcp_tool, name: get_subscriptions}
+  - epic: 48
+    title: Trip planner
+    closed: 2026-12-29
+    keys:
+      - {kind: card, name: trip}

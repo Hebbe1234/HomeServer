@@ -6,6 +6,7 @@ export const frontCatalog: SectionMeta[] = [
   { id: "price", label: "Prices", description: "Petrol and electricity prices.", private: false, area: "front:side", openLink: false, load: () => import("./PriceSection") },
   { id: "library", label: "Library", description: "Loans, due dates and reservations.", private: false, area: "front:side", load: () => import("./LibrarySection") },
   { id: "parcels", label: "Parcels", description: "Parcels that are on their way.", private: true, area: "front:side", load: () => import("./ParcelsSection") },
+  { id: "trip", label: "Trip countdown", description: "Countdown to the next trip and how much is packed.", private: true, area: "front:side", load: () => import("./TripSection") },
   { id: "checkin", label: "Check-in", description: "Today's mood and energy.", private: true, area: "front:side", today: true, load: () => import("./CheckinSection") },
   { id: "standing-orders", label: "Standing orders", description: "A warning when a promise is not armed.", private: false, openLink: false, area: "front:main", load: () => import("./StandingOrdersSection") },
   { id: "search", label: "Search", description: "Search everything in the hub.", private: true, area: "front:main", load: () => import("./SearchSection") },

@@ -9,6 +9,8 @@ export interface Trip {
   note: string | null;
   days_until: number;
   status: "upcoming" | "under_way" | "done";
+  packed: number;
+  pack_total: number;
 }
 
 export interface Booking {
