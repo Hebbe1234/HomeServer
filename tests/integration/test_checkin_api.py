@@ -127,8 +127,9 @@ async def test_note_never_logged(app: FastAPI, caplog: pytest.LogCaptureFixture)
 
 
 def test_grafana_view_hides_the_note(session: Session) -> None:
-    script = (ROOT / "deploy" / "grafana-db-reader.sh").read_text()
-    match = re.search(r"CREATE OR REPLACE VIEW grafana_records AS.*?;", script, flags=re.DOTALL)
+    script = (ROOT / "deploy" / "grafana-view.sql").read_text()
+    sql = re.sub(r"--.*", "", script)  # comments may hold semicolons
+    match = re.search(r"CREATE OR REPLACE VIEW grafana_records AS.*?;", sql, flags=re.DOTALL)
     assert match
     repo = Repository(session)
     repo.upsert_record(

@@ -100,6 +100,7 @@ def test_registry_without_token_has_no_todoist() -> None:
         "meter",
         "checkin",
         "server",
+        "squeeze",
     ]
 
 
@@ -142,6 +143,7 @@ def test_empty_token_counts_as_not_configured(monkeypatch: pytest.MonkeyPatch) -
         "meter",
         "checkin",
         "server",
+        "squeeze",
     ]
 
 

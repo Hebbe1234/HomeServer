@@ -150,7 +150,10 @@ async def test_sections_populated_day(app: FastAPI, session: Session) -> None:
         "hint": "umbrella",
     }
     assert sections["schedule"] == [{"time": "10:00", "title": "Standup", "kind": "event"}]
-    assert sections["heads_up"] == ["Library: 1 loan due in 1 day."]
+    assert sections["heads_up"] == [
+        "Nothing planned to look forward to.",
+        "Library: 1 loan due in 1 day.",
+    ]
 
 
 async def test_sections_with_missing_source(app: FastAPI) -> None:
