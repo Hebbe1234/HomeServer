@@ -141,8 +141,68 @@ HUB_DASHBOARD = ROOT / "grafana" / "dashboards" / "hub-data.json"
 HUB_UID = "hub-postgres"
 
 
-def _hub_panels() -> list[dict]:
+def _hub_layout() -> list[dict]:
     return json.loads(HUB_DASHBOARD.read_text())["panels"]
+
+
+def _hub_panels() -> list[dict]:
+    """All charts and tables, including those inside collapsed rows."""
+    found = []
+    for panel in _hub_layout():
+        if panel["type"] == "row":
+            found.extend(panel.get("panels", []))
+        else:
+            found.append(panel)
+    return found
+
+
+HUB_ROWS = [
+    "Overview",
+    "Home & weather",
+    "Money",
+    "Health & habits",
+    "Media & reading",
+    "Travel & commute",
+    "Planning & tasks",
+    "Agents & development",
+    "Hub internals & security",
+    "No data yet",
+]
+
+
+def test_hub_dashboard_is_grouped_into_rows_with_only_the_overview_open() -> None:
+    layout = _hub_layout()
+    rows = [p for p in layout if p["type"] == "row"]
+    assert [r["title"] for r in rows] == HUB_ROWS
+    assert [r["collapsed"] for r in rows] == [False] + [True] * (len(HUB_ROWS) - 1)
+    # Only the overview panels sit at the top level, between its row and the next one.
+    assert layout[0] is not None and layout[0]["title"] == "Overview"
+    end = layout.index(rows[1])
+    assert [p["title"] for p in layout[1:end]] == [
+        "Source freshness",
+        "Server load",
+        "Server memory and disk used (%)",
+        "Backup age (minutes)",
+        "Temperature (weather)",
+        "Electricity price",
+        "Active Todoist tasks",
+    ]
+    assert all(p["type"] == "row" for p in layout[end:])
+    assert all(r["panels"] for r in rows[1:])
+    ids = [p["id"] for p in rows] + [p["id"] for p in _hub_panels()]
+    assert len(ids) == len(set(ids))
+
+
+def test_no_hub_panel_only_repeats_the_source_freshness_table() -> None:
+    # The news panel adds the time since the last success, so it is allowed.
+    repeat = re.compile(
+        r"SELECT (source, )?last_success, last_attempt, last_error\s+FROM source_status\b"
+    )
+    for panel in _hub_panels():
+        if panel["title"] == "Source freshness":
+            continue
+        queries = [t["rawSql"] for t in panel["targets"]]
+        assert not all(repeat.match(q.strip()) for q in queries), panel["title"]
 
 
 def test_hub_dashboard_is_valid_json_with_a_unique_stable_uid() -> None:
@@ -188,9 +248,7 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Letterboxd: watchlist size",
         "Runway (days left)",
         "Letterboxd: average rating",
-        "Letterboxd: source health",
         "Jellyfin: films on the shelf",
-        "Jellyfin: source health",
         "Jellyfin: recently played",
         "Auth: failures in the last 10 minutes",
         "Auth: active sessions and machine tokens",
@@ -215,7 +273,6 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Drop box: captures per week",
         "Mail capture: items per week",
         "Nature radar: sightings and species per week",
-        "Nature radar: last run",
         "Light budget: estimated outdoor daylight minutes per week",
         "Errata: hit rate per claim kind per week",
         "Errata: latest misses",
@@ -229,14 +286,12 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Fjord: water temperature (C)",
         "Exposure: reads per sensitivity per day",
         "Edition: headlines per day",
-        "Edition: last fetch",
         "News: last run and staleness",
         "Lumps: projected expensive months",
         "Wish log: events per outcome per day",
         "Taste ledger: idea outcomes per week",
         "Taste ledger: approval rate per theme",
         "Normals: temperature against the p10-p90 band",
-        "Normals: last fetch",
         "Sun patch: sunny forecast minutes per day",
         "Library events: events per week by branch",
         "Data diet: heaviest tables (bytes)",
@@ -269,7 +324,6 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Subscriptions: monthly cost and last detection",
         "Simkl: series",
         "Simkl: episodes watched per month",
-        "Simkl: source health",
         "Parcels: by status",
         "Parcels: days from registered to delivered",
         "Line: latency per target",
@@ -322,7 +376,6 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Homework desk: tasks labelled lektie",
         "Obsidian: notes indexed and last scan",
         "Obsidian: notes per top folder",
-        "Obsidian: source health",
         "Trips: by status",
         "Trips: packing progress",
         "Trips: bookings by kind",
@@ -560,10 +613,8 @@ def test_hub_dashboard_has_the_fuel_server_and_cheapest_hours_queries() -> None:
     assert "payload->>'title'" in recent
     assert "review" not in recent.lower()
     assert "payload->>'rating'" in by_title["Letterboxd: average rating"]
-    assert "'letterboxd_watchlist'" in by_title["Letterboxd: source health"]
     jelly = by_title["Jellyfin: films on the shelf"]
     assert "source = 'jellyfin'" in jelly and "kind = 'film'" in jelly
-    assert "source = 'jellyfin'" in by_title["Jellyfin: source health"]
     assert "payload->>'last_played'" in by_title["Jellyfin: recently played"]
     network = by_title["Network: source health"]
     assert "source = 'network'" in network
@@ -936,14 +987,12 @@ def test_unblock_panel_reads_the_whitelisted_weekly_record_without_titles() -> N
     assert "unblock" in _whitelisted_sources()
 
 
-def test_nature_panels_chart_weekly_counts_and_last_run() -> None:
+def test_nature_panels_chart_weekly_counts() -> None:
     panels = {p["title"]: p for p in _hub_panels()}
     weekly = panels["Nature radar: sightings and species per week"]["targets"][0]["rawSql"]
     assert "source = 'nature'" in weekly and "kind = 'species_week'" in weekly
     assert "grafana_records" in weekly and "$__timeFilter(observed_at)" in weekly
     assert "count" in weekly and "species" in weekly
-    last = panels["Nature radar: last run"]["targets"][0]["rawSql"]
-    assert "source_status" in last and "last_success" in last and "source = 'nature'" in last
     assert "nature" in _whitelisted_sources()
 
 
@@ -1153,14 +1202,12 @@ def test_edition_is_in_the_view_whitelist() -> None:
     assert "edition" in _whitelisted_sources()
 
 
-def test_edition_panels_chart_headlines_per_day_and_last_fetch() -> None:
+def test_edition_panels_chart_headlines_per_day() -> None:
     panels = {p["title"]: p for p in _hub_panels()}
     heads = panels["Edition: headlines per day"]["targets"][0]["rawSql"]
     assert "source = 'edition'" in heads and "kind = 'headline'" in heads
     assert "payload->>'outlet' AS metric" in heads and "$__timeFilter(observed_at)" in heads
     assert "payload->>'title'" not in heads
-    status = panels["Edition: last fetch"]["targets"][0]["rawSql"]
-    assert "source_status" in status and "source = 'edition'" in status
     assert "edition" in _whitelisted_sources()
 
 
@@ -1225,7 +1272,7 @@ def test_climate_view_exposes_only_the_percentile_band() -> None:
     assert not re.search(r"GRANT[^;]*\bON climate_daily\b", sql)
 
 
-def test_normals_panels_chart_temperature_against_the_band_and_last_fetch() -> None:
+def test_normals_panels_chart_temperature_against_the_band() -> None:
     panels = {p["title"]: p for p in _hub_panels()}
     band = panels["Normals: temperature against the p10-p90 band"]["targets"][0]
     assert band["format"] == "time_series"
@@ -1233,9 +1280,6 @@ def test_normals_panels_chart_temperature_against_the_band_and_last_fetch() -> N
     assert "$__timeFilter(" in band["rawSql"]
     for series in ("p10", "p90", "observed"):
         assert series in band["rawSql"]
-    last = panels["Normals: last fetch"]["targets"][0]
-    assert last["format"] == "table"
-    assert "source_status" in last["rawSql"] and "source = 'climate'" in last["rawSql"]
 
 
 def test_sun_patch_panel_charts_sunny_minutes_per_day_from_weather_records() -> None:
@@ -1851,7 +1895,6 @@ def test_obsidian_view_and_panels_expose_counts_only() -> None:
         "FROM grafana_note_folder"
         in panels["Obsidian: notes per top folder"]["targets"][0]["rawSql"]
     )
-    assert "FROM source_status" in panels["Obsidian: source health"]["targets"][0]["rawSql"]
 
 
 def test_trip_views_hide_names_destinations_references_and_notes() -> None:
