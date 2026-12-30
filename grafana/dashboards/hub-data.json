@@ -7082,6 +7082,137 @@
           "rawSql": "SELECT source, last_success, last_attempt, last_error FROM source_status WHERE source = 'simkl'"
         }
       ]
+    },
+    {
+      "id": 165,
+      "type": "stat",
+      "title": "Obsidian: notes indexed and last scan",
+      "description": "Notes in the allow-listed folders at the last 30-minute scan, and when that was. Counts only: never a title, path or text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 767
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^notes$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT (payload->>'notes')::int AS notes, observed_at AS last_scan\nFROM grafana_records\nWHERE source = 'obsidian' AND kind = 'vault_scan'\nORDER BY observed_at DESC\nLIMIT 1"
+        }
+      ]
+    },
+    {
+      "id": 166,
+      "type": "table",
+      "title": "Obsidian: notes per top folder",
+      "description": "Indexed notes per top-level folder of the vault (notes in the root count as (root)). Folder names and counts only: never note titles or text.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 6,
+        "y": 767
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT folder, notes, indexed_at AS last_indexed\nFROM grafana_note_folder\nORDER BY notes DESC, folder"
+        }
+      ]
+    },
+    {
+      "id": 167,
+      "type": "table",
+      "title": "Obsidian: source health",
+      "description": "Last successful and last attempted run of the Obsidian source, and its last error.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "hub-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 15,
+        "y": 767
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "hub-postgres"
+          },
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true,
+          "rawSql": "SELECT source, last_success, last_attempt, last_error FROM source_status WHERE source = 'obsidian'"
+        }
+      ]
     }
   ]
 }

@@ -318,6 +318,9 @@ def test_hub_dashboard_has_the_expected_panels() -> None:
         "Standing orders: not armed now",
         "Homework desk: answers per week",
         "Homework desk: tasks labelled lektie",
+        "Obsidian: notes indexed and last scan",
+        "Obsidian: notes per top folder",
+        "Obsidian: source health",
     }
 
 
@@ -382,6 +385,7 @@ READABLE = {
     "grafana_moot",
     "grafana_ui_card_day",
     "grafana_homework_answer",
+    "grafana_note_folder",
 }
 
 
@@ -1817,3 +1821,26 @@ def test_homework_view_and_panels_show_counts_only() -> None:
     queue = panels["Homework desk: tasks labelled lektie"]["targets"][0]["rawSql"]
     assert "FROM grafana_records" in queue and "kind = 'task_snapshot'" in queue
     assert "lektie" in queue and "content" not in queue
+
+
+def test_obsidian_view_and_panels_expose_counts_only() -> None:
+    sql = VIEW_SQL.read_text()
+    assert "obsidian" in _whitelisted_sources()
+    view = sql[sql.index("VIEW grafana_note_folder") :].split(";")[0]
+    assert "FROM note" in view and "GROUP BY" in view and "SELECT *" not in view
+    columns = view.split("SELECT", 1)[1].split("FROM")[0]
+    assert re.findall(r"\bAS (\w+)", columns) == ["folder", "notes", "indexed_at"]
+    for hidden in ("title", "tags", "links", "sha", "mtime"):
+        assert re.search(rf"\b{hidden}\b", view) is None
+    assert (
+        re.sub(r"split_part\(path, '/', 1\)|position\('/' IN path\)", "", view).count("path") == 0
+    )
+    assert "GRANT SELECT ON grafana_note_folder TO grafana_ro" in sql
+    panels = {p["title"]: p for p in _hub_panels()}
+    scan = panels["Obsidian: notes indexed and last scan"]["targets"][0]["rawSql"]
+    assert "source = 'obsidian'" in scan and "kind = 'vault_scan'" in scan
+    assert (
+        "FROM grafana_note_folder"
+        in panels["Obsidian: notes per top folder"]["targets"][0]["rawSql"]
+    )
+    assert "FROM source_status" in panels["Obsidian: source health"]["targets"][0]["rawSql"]
