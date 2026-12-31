@@ -23,7 +23,7 @@ setup_env() {
   export BACKUP_SCRIPT="$TMP/backup-stub.sh"
   # shellcheck disable=SC2016 # expanded when the stub runs
   printf '#!/usr/bin/env bash\necho backup-stub >>"$LOG"\n[ -z "${BACKUP_FAIL:-}" ] || { echo "backup failed (stub)" >&2; exit 1; }\n' >"$BACKUP_SCRIPT"
-  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL BUILDER_PRUNE_FAIL BUILDER_PRUNE_FREED BUILD_CACHE_CAP_GB GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED SERVICE_FAIL SERVICE_FAIL_ONCE
+  unset VIEW_ABSENT VIEW_APPLY_FAIL FRESH_INSTALL NO_CONTAINERS BACKUP_FAIL DEPLOY_PULL BUILD_FAIL COMPOSE_CONFIG_FAIL HEALTH_URL HOMESERVER_PORT HEALTH_UP_ONLY_FOR VERIFY_FAIL PRUNE_FAIL BUILDER_PRUNE_FAIL BUILDER_PRUNE_FREED BUILD_CACHE_CAP_GB BUILD_CACHE_TOTAL GIT_BROKEN NOT_ON_MASTER OLDER_THAN_DEPLOYED SERVICE_FAIL SERVICE_FAIL_ONCE
 
   cat >"$TMP/bin/git" <<'STUB'
 #!/usr/bin/env bash
@@ -97,6 +97,10 @@ if [ "$1 $2 $3" = "compose exec -T" ]; then
       [ -z "${VIEW_APPLY_FAIL:-}" ] || { echo "psql failed (stub)" >&2; exit 1; }
       exit 0 ;;
   esac
+fi
+if [ "$1 $2" = "buildx du" ]; then
+  printf 'Reclaimable:\t1GB\nTotal:\t\t%s\n' "${BUILD_CACHE_TOTAL:-12.01GB}"
+  exit 0
 fi
 if [ "$1 $2" = "builder prune" ]; then
   [ -z "${BUILDER_PRUNE_FAIL:-}" ] || { echo "builder prune failed (stub)" >&2; exit 1; }

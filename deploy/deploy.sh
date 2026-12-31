@@ -192,22 +192,33 @@ apply_grafana_view() {
     echo "warning: grafana view refresh failed (panels for new sources may show No data; run deploy/grafana-db-reader.sh)" >&2
 }
 
-# Keep the build cache under BUILD_CACHE_CAP_GB (default 10; 0 disables). Never fails a good deploy.
+# A docker size such as "2.5GB" as bytes; empty or unreadable is 0.
+to_bytes() {
+  awk -v t="${1:-0}" 'BEGIN {
+    match(t, /[A-Za-z]+$/); u = tolower(substr(t, RSTART)); n = t + 0
+    if (u == "kb") n *= 1000; else if (u == "mb") n *= 1000^2; else if (u == "gb") n *= 1000^3; else if (u == "tb") n *= 1000^4
+    else if (u == "kib") n *= 1024; else if (u == "mib") n *= 1024^2; else if (u == "gib") n *= 1024^3; else if (u == "tib") n *= 1024^4
+    printf "%.0f", n }' || echo 0
+}
+
+# Prune the build cache when it is over BUILD_CACHE_CAP_GB (default 10; 0 disables). Never fails a
+# good deploy. By age, not size: --keep-storage and --max-used-space free nothing on the server.
 prune_build_cache() {
-  local cap out total bytes
+  local cap out total bytes used
   cap=$(env_value BUILD_CACHE_CAP_GB)
   [[ $cap =~ ^[0-9]+$ ]] || cap=10
   [ "$cap" -gt 0 ] || return 0
-  if ! out=$(docker builder prune -f --keep-storage "${cap}GB"); then
+  used=$(to_bytes "$(docker buildx du | awk '/^Total:/ {print $2}' | tail -n 1)")
+  if [ "$used" -le $((cap * 1000000000)) ]; then
+    echo "build cache under cap: $used bytes"
+    return 0
+  fi
+  if ! out=$(docker builder prune -f --all --filter until=48h); then
     echo "warning: docker builder prune failed (build cache is not reclaimed)" >&2
     return 0
   fi
   total=$(printf '%s\n' "$out" | awk '/^Total:/ {print $2}' | tail -n 1)
-  bytes=$(awk -v t="${total:-0}" 'BEGIN {
-    match(t, /[A-Za-z]+$/); u = tolower(substr(t, RSTART)); n = t + 0
-    if (u == "kb") n *= 1000; else if (u == "mb") n *= 1000^2; else if (u == "gb") n *= 1000^3; else if (u == "tb") n *= 1000^4
-    else if (u == "kib") n *= 1024; else if (u == "mib") n *= 1024^2; else if (u == "gib") n *= 1024^3; else if (u == "tib") n *= 1024^4
-    printf "%.0f", n }') || bytes=0
+  bytes=$(to_bytes "$total")
   echo "pruned build cache: ${bytes:-0} bytes"
 }
 
