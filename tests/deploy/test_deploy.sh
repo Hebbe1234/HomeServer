@@ -196,7 +196,7 @@ test_prune_failure_does_not_fail_deploy() {
 test_builder_prune_runs_with_default_cap_after_deploy() {
   run_deploy "$NEW"
   [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
-  assert_log_has '^docker builder prune -f --keep-storage 10GB$' || return 1
+  assert_log_has '^docker builder prune -f --all --filter until=48h$' || return 1
   assert_out_has 'pruned build cache: 2500000000 bytes' || return 1
   local up bp
   up=$(grep -n '^docker compose up' "$LOG" | head -1 | cut -d: -f1)
@@ -206,8 +206,17 @@ test_builder_prune_runs_with_default_cap_after_deploy() {
 
 test_builder_prune_cap_read_from_env_file() {
   echo 'BUILD_CACHE_CAP_GB=4' >"$DEPLOY_DIR/.env"
+  export BUILD_CACHE_TOTAL=5GB
   run_deploy "$NEW"
-  assert_log_has '^docker builder prune -f --keep-storage 4GB$' || return 1
+  assert_log_has '^docker builder prune -f --all --filter until=48h$' || return 1
+}
+
+test_builder_prune_skipped_when_cache_is_under_the_cap() {
+  export BUILD_CACHE_TOTAL=8.219GB
+  run_deploy "$NEW"
+  [ "$RC" -eq 0 ] || fail "expected exit 0" || return 1
+  assert_log_lacks 'builder prune' || return 1
+  assert_out_has 'build cache under cap' || return 1
 }
 
 test_builder_prune_cap_zero_skips() {
@@ -220,7 +229,7 @@ test_builder_prune_cap_zero_skips() {
 test_builder_prune_junk_cap_falls_back_to_default() {
   echo 'BUILD_CACHE_CAP_GB=lots' >"$DEPLOY_DIR/.env"
   run_deploy "$NEW"
-  assert_log_has '^docker builder prune -f --keep-storage 10GB$' || return 1
+  assert_log_has '^docker builder prune -f --all --filter until=48h$' || return 1
 }
 
 test_builder_prune_failure_does_not_fail_or_roll_back() {
